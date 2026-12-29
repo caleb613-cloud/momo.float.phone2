@@ -23,6 +23,9 @@ import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { Trash2, MoreHorizontal, MapPin, Heart, MessageCircle, Pencil } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { failedMomentReactions, retryMomentReaction } from "@/lib/moments-engine";
 import { CommentLineIcon, HeartLineIcon, MoreDotsIcon } from "./chat-art-icons";
 
 type Props = {
@@ -629,6 +632,13 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 </button>
                 {postActionMenu}
             </div>
+
+            {/* 沒回應成的：說原因，她按了才再送一次 */}
+            {failedMomentReactions(post.id).map(item => (
+                <p key={item.id} className="moment-art-unanswered" role="status">
+                    {item.running ? `${item.who}正在回應…` : <>{item.who}{item.text}：<ErrorText text={item.reason} comeBack /><RegenerateButton onClick={() => void retryMomentReaction(item.id)} /></>}
+                </p>
+            ))}
 
             {/* Likes + Comments section */}
             {(likeNames.length > 0 || comments.length > 0) && showFeedback && (

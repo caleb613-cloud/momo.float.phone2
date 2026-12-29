@@ -58,7 +58,8 @@ export function getCustomAppSceneDefaultTag(
   return cleanText(scene.id, 120);
 }
 
-function sceneMatches(scene: CustomAppChatScene, refs: Set<string>): boolean {
+function sceneMatches(scene: CustomAppChatScene, refs: Set<string>, exactIds: Set<string>): boolean {
+  if (exactIds.has(cleanText(scene.id, 120))) return true;
   if (refs.size === 0) return false;
   const candidates = [
     scene.id,
@@ -87,17 +88,25 @@ export function buildCustomAppChatTags(
   addTags(tags, input.sceneTag);
   addTags(tags, input.sceneTags);
 
+  const scenes = getCustomAppDeclaredScenes(app);
+  const sceneIds = new Set(scenes.map(scene => cleanText(scene.id, 120)));
+  const exactIds = new Set<string>();
   const refs = new Set<string>();
-  for (const value of [input.sceneId, input.scene, input.slot, input.directiveId, input.actionId]) {
+  for (const [index, value] of [input.sceneId, input.scene, input.slot, input.directiveId, input.actionId].entries()) {
     const text = cleanText(value, 120);
     if (!text) continue;
+    // 前三個是指場景的欄位：剛好是某個場景的編號時只認那一個，不再拿名稱或標籤去比
+    if (index < 3 && sceneIds.has(text)) {
+      exactIds.add(text);
+      continue;
+    }
     refs.add(text);
     const id = cleanId(text);
     if (id) refs.add(id);
   }
 
-  for (const scene of getCustomAppDeclaredScenes(app)) {
-    if (!sceneMatches(scene, refs)) continue;
+  for (const scene of scenes) {
+    if (!sceneMatches(scene, refs, exactIds)) continue;
     const defaultTag = getCustomAppSceneDefaultTag(app, scene);
     if (defaultTag) tags.add(defaultTag);
     addTags(tags, scene.tags);

@@ -6,8 +6,10 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
+import { quietFor } from "./rested-text";
+import { restedBlock } from "./rested-topics";
 import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
-import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
@@ -180,7 +182,16 @@ export interface AssemblerInput {
     cocreateChapterIndex?: string;
     cocreateArchivedChapterContext?: string;
     cocreateWriterNotebook?: string;
+    /** 她在這個 App 當下寫的或要求的：自己提到「先不要提的事」，這次就以她寫的為準。劇情、漫卷、共創、小劇場不給就看她最近幾句 */
+    hers?: readonly string[];
+    /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
+    skipRestedTopics?: boolean;
 }
+
+/** 對話紀錄就是這個 App 自己的：最近幾句裡有她當下寫的 */
+const OWN_HISTORY_APPS = new Set(["story", "vn", "cocreate", "black_market_theater", "adventure"]);
+export const latestOwnWords = (history: readonly Pick<ChatMessage, "role" | "content">[]): string[] =>
+    history.filter(message => message.role === "user").slice(-3).map(message => String(message.content ?? ""));
 
 type PromptBlock = {
     text: string;
@@ -733,6 +744,10 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
     if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
+    if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
+    // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
+    const quiet = quietFor(character.id);
     if (wantsNoCopy(activeTags)) blocks.push({ text: NO_COPY_RULE, role: "system", depth: 0, order: -1, marker: "NoCopy" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
@@ -802,7 +817,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         engine.xiaohongshuBilingualInstruction = input.xiaohongshuBilingualInstruction ?? "";
         engine.phoneAppId = input.phoneAppId ?? "";
         engine.phoneAppLabel = input.phoneAppLabel ?? "";
-        engine.phoneSnapshotSummary = input.phoneSnapshotSummary ?? "";
+        engine.phoneSnapshotSummary = quiet(input.phoneSnapshotSummary ?? "");
         engine.phoneLastRefreshAt = input.phoneLastRefreshAt ?? "";
         engine.dwellingRoom = input.dwellingRoom ?? "";
         engine.dwellingFurniture = input.dwellingFurniture ?? "";
@@ -812,8 +827,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         engine.chapterTitle = input.chapterTitle ?? "";
         engine.chapterContent = input.chapterContent ?? "";
         engine.annotationHistory = input.annotationHistory ?? "";
-        engine.noteWallContext = input.noteWallContext ?? "";
-        engine.diaryEntryContext = input.diaryEntryContext ?? "";
+        engine.noteWallContext = quiet(input.noteWallContext ?? "");
+        engine.diaryEntryContext = quiet(input.diaryEntryContext ?? "");
         engine.xiaohongshuFeedContext = input.xiaohongshuFeedContext ?? "";
         engine.xiaohongshuUserPostContext = input.xiaohongshuUserPostContext ?? "";
         engine.xiaohongshuCommentContext = input.xiaohongshuCommentContext ?? "";
@@ -2203,7 +2218,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         engine.stateStr = formatStateValuesForPrompt(m.currentStateValues, history.length === 0);
         engine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         engine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        engine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        engine.lastMessage = lastRealMessage(history)?.content ?? "";
         engine.customStickerNames = input.customStickerNames ?? "";
         engine.customStickerExample = input.customStickerExample ?? "";
         engine.musicLocal = input.musicLocal ?? "";
@@ -2356,7 +2371,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         groupEngine.group = groupName || "";
         groupEngine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         groupEngine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        groupEngine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        groupEngine.lastMessage = lastRealMessage(history)?.content ?? "";
         groupEngine.customStickerNames = input.customStickerNames ?? "";
         groupEngine.customStickerExample = input.customStickerExample ?? "";
         groupEngine.musicLocal = input.musicLocal ?? "";

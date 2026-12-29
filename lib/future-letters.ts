@@ -1,6 +1,7 @@
 // lib/future-letters.ts — 寫給未來的信：角色自己挑寄達日，到那天以私聊訊息送到。
 import { toneAfter } from "./tone-rule";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { lengthLimitText, lengthTokenCap } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
@@ -236,7 +237,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
   const readRecent = () => recentPrivateChatLines(characterId, names, 20);
   const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }));
   if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE };
-  const recent = readRecent();
+  const recent = quietFor(characterId)(readRecent());
 
   // 她那邊的今天；寄達日也從這天算，寫到跨過半夜日子不會自己多一天
   const today = zonedDay(new Date(), userLetterZone());
@@ -250,7 +251,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語）。`,
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(characterId, userName, [userNote ?? ""]),
     houseProse("first", appWorldBooks(characterId, "letters")),
     writingMomentRule(new Date(), characterLetterZone(characterId), userName),
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
@@ -269,7 +270,7 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
   );
 
   const userParts = [recent ? `最近的對話：\n${recent}` : "（最近沒有對話）"];
-  const written = recentOwnLetters(characterId);
+  const written = quietFor(characterId)(recentOwnLetters(characterId));
   if (written) userParts.push(`你最近寫給${userName}的信（這封不要重複一樣的內容、開頭和標題）：\n${written}`);
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
@@ -438,7 +439,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
   const readRecent = () => recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
   const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true);
-  const recent = readRecent();
+  const recent = quietFor(letter.characterId)(readRecent());
 
   const systemLines: string[] = [];
   systemLines.push(
@@ -451,7 +452,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     replyMomentRule({ receivedAt, writtenAt, arrival, writerZone: characterLetterZone(letter.characterId), userZone: userLetterZone(), userName }),
     letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(letter.characterId, userName, [letter.body]),
     houseProse("first", appWorldBooks(letter.characterId, "letters")),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({

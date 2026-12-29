@@ -11,7 +11,11 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { STORY_PHONE_TRANSCRIPT_PREFIX, isStoryFailureNotice, storyRetryMessageId } from "@/lib/story-failure";
+import { failureToRetry, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
+import { formatFailureLine } from "@/lib/usage-log";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { STORY_PHONE_TRANSCRIPT_PREFIX, isStoryFailureNotice, storyRetryPlan, withoutTrailingFailures } from "@/lib/story-failure";
 import {
   BookOpenIcon,
   PaperAirplaneIcon,
@@ -59,9 +63,8 @@ import { userPronouns } from "@/lib/user-pronouns";
 import { readStoryVoiceSegments, storySpeechText } from "@/lib/story-voice-groups";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
-import { allHiddenIn, visibleCharacters, visibleIdIn } from "@/lib/character-view";
+import { allHiddenIn, visibleCharacters } from "@/lib/character-view";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
-import { NoOneHere } from "@/components/ui/no-one-here";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { incrementEventCounter } from "@/lib/memory-storage";
 import { loadBindingConfig, loadPresets, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
@@ -105,7 +108,7 @@ import {
   type StoryGroup,
   type StoryOwnerType,
 } from "@/lib/story-storage";
-import { createOrGetSession, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage } from "@/lib/chat-storage";
+import { createOrGetSession, deleteChatMessagesByIds, hydrateChatStorage, loadChatMessages, loadChatSessions, markChatSessionRead, pushChatMessage } from "@/lib/chat-storage";
 import { flattenCompletionResult, generateChatCompletion } from "@/lib/chat-engine";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
@@ -123,7 +126,9 @@ import {
 } from "@/lib/tts-service";
 import { GENERATION_OTHER_TAB_MESSAGE, GenerationBusyError, claimAcrossTabs, isAccidentalStop } from "@/lib/generation-runs";
 import { StoryClothCover } from "./story-cloth-cover";
-import { StoryScriptCover, StoryScriptPages, type StorySheet } from "./story-script-pages";
+import { StoryScriptPages, type StorySheet } from "./story-script-pages";
+import { StoryShelf } from "./story-shelf";
+import { storyCastKey, storyCasts, storyPlainText, storyShelfBooks, type StoryCast, type StoryShelfBook } from "@/lib/story-shelf";
 import { splitStoryAsides } from "@/lib/story-file";
 import { storyScriptBook, storyScriptOpening, type StoryScriptState } from "@/lib/story-scripts";
 import { beginGenerationJournal, takeRecoveredInput } from "@/lib/generation-journal";
@@ -290,9 +295,31 @@ type StoryComposerAppendRequest = {
 
 const STORY_GENERATION_STATUS = ["整理場景", "續寫劇情", "打磨對白", "寫入故事"];
 const STORY_BOOK_ART = "/art/story/book.webp";
-const STORY_BOOK_ART_DARK = "/art/story/book-dark.webp";
-/** 底圖是 1290×2795、置中鋪滿；書頁上緣在圖上的高度（白天、夜晚的書不一樣高），正文從這裡往下排 */
-const STORY_ART = { width: 1290, height: 2795, dayEdge: 246, nightEdge: 364 };
+const STORY_BOOK_ART_DARK = "/art/story/book-dark-read.webp";
+/** 底圖是 1290×2795、置中鋪滿；書頁上緣在圖上的高度，正文從這裡往下排 */
+const STORY_ART = { width: 1290, height: 2795, dayEdge: 246 };
+/** 夜晚的書：左右、裝訂線、紙邊跟白天那張同一組數字，只有書頁上緣停在標題列正下方，標題列整條留在爐火上 */
+const STORY_NIGHT = { height: 2953, edge: 404, gap: 6 };
+/** 夜晚的設定、書架、目錄：舊的那張書放大到 118%，平常往上收 19.5%；書頁上緣在圖上的高度 */
+const STORY_PAPER = { zoom: 1.18, shift: 0.195, edge: 340, gap: 8 };
+/** 底圖是 center / cover：把倍率和書頁邊緣落在畫面的哪裡交給 CSS。書架、書頁、劇本頁共用 */
+function placeStoryArt(shell: HTMLElement): void {
+  const scale = Math.max(shell.clientWidth / STORY_ART.width, shell.clientHeight / STORY_ART.height);
+  const top = (shell.clientHeight - STORY_ART.height * scale) / 2;
+  shell.style.setProperty("--story-edge-day", `${Math.round(top + STORY_ART.dayEdge * scale)}px`);
+  const header = shell.querySelector<HTMLElement>(":scope > .story-shell-inner > .story-header");
+  const paperScale = (shell.clientWidth * STORY_PAPER.zoom) / STORY_ART.width;
+  const title = header ?? shell.querySelector<HTMLElement>(".story-settings-header");
+  const headerBottom = title ? title.offsetTop + title.offsetHeight : 0;
+  // 比較矮的螢幕書會被收得太上面，書頁上緣穿過標題：最多只收到標題列正下方
+  const paperTop = Math.max((shell.clientHeight - STORY_ART.height * paperScale) * STORY_PAPER.shift, headerBottom - STORY_PAPER.gap - STORY_PAPER.edge * paperScale);
+  shell.style.setProperty("--story-paper-top", `${paperTop}px`);
+  if (!header) return;
+  const nightTop = headerBottom - STORY_NIGHT.gap;
+  shell.style.setProperty("--story-night-top", `${nightTop}px`);
+  shell.style.setProperty("--story-night-pos", `50% ${nightTop - STORY_NIGHT.edge * scale}px`);
+  shell.style.setProperty("--story-night-size", `${STORY_ART.width * scale}px ${STORY_NIGHT.height * scale}px`);
+}
 /** 開書的翻頁只在這次打開 Float 的第一次播 */
 let storyBookOpened = false;
 
@@ -306,8 +333,8 @@ function chapterNumber(n: number): string {
 
 /** 「夜讀」不管系統深淺都用夜晚的書；「紙白」跟著系統；其他配色是她自己挑的淺色紙，深色模式也不換 */
 function StoryBookArt({ theme }: { theme: string }) {
-  if (theme === "night") return <ArtBackdrop src={STORY_BOOK_ART_DARK} darkSrc={STORY_BOOK_ART_DARK} />;
-  return <ArtBackdrop src={STORY_BOOK_ART} darkSrc={theme === "paper" ? STORY_BOOK_ART_DARK : undefined} />;
+  if (theme === "night") return <ArtBackdrop className="story-book-art" src={STORY_BOOK_ART_DARK} darkSrc={STORY_BOOK_ART_DARK} />;
+  return <ArtBackdrop className="story-book-art" src={STORY_BOOK_ART} darkSrc={theme === "paper" ? STORY_BOOK_ART_DARK : undefined} />;
 }
 
 /** 使用者的自訂 CSS 自己畫了背景：照她的，不蓋上書頁 */
@@ -464,16 +491,16 @@ const StoryComposer = memo(function StoryComposer({
     const root = rootRef.current;
     const shell = root?.closest<HTMLElement>(".story-app-shell");
     if (!root || !shell) return;
+    const sides = { width: 0, height: 0 };
     const sync = () => {
       shell.style.setProperty("--story-composer-h", `${root.offsetHeight}px`);
-      // 書頁上緣落在畫面的哪裡：跟底圖的 center / cover 用同一個算法
-      const scale = Math.max(shell.clientWidth / STORY_ART.width, shell.clientHeight / STORY_ART.height);
-      const top = (shell.clientHeight - STORY_ART.height * scale) / 2;
-      shell.style.setProperty("--story-edge-day", `${Math.round(top + STORY_ART.dayEdge * scale)}px`);
-      shell.style.setProperty("--story-art-unit", `${scale}px`);
-      shell.style.setProperty("--story-art-x", `${(shell.clientWidth - STORY_ART.width * scale) / 2}px`);
-      shell.style.setProperty("--story-art-y", `${top}px`);
-      shell.style.setProperty("--story-edge-night", `${Math.round(top + STORY_ART.nightEdge * scale)}px`);
+      placeStoryArt(shell);
+      // 正文的左右只跟寬度走：打字時鍵盤把畫面變矮，字不能跟著重新換行
+      if (sides.width !== shell.clientWidth) { sides.width = shell.clientWidth; sides.height = 0; }
+      sides.height = Math.max(sides.height, shell.clientHeight);
+      const sideUnit = Math.max(sides.width / STORY_ART.width, sides.height / STORY_ART.height);
+      shell.style.setProperty("--story-side-unit", `${sideUnit}px`);
+      shell.style.setProperty("--story-side-x", `${(sides.width - STORY_ART.width * sideUnit) / 2}px`);
     };
     sync();
     if (typeof ResizeObserver === "undefined") return;
@@ -628,13 +655,15 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [loadTry, setLoadTry] = useState(0);
   const openedAtRef = useRef(Date.now());
   const [bookOpening, setBookOpening] = useState(() => !storyBookOpened);
+  /** 書架開著。書不拆掉，只是看不到：還在寫的照寫，打到一半的字、讀到哪都在 */
+  const [shelfOpen, setShelfOpen] = useState(true);
   // 關掉動效時不會有 animationend，用計時收掉翻頁那一層
   useEffect(() => {
-    if (!ready || !bookOpening) return;
+    if (!ready || !bookOpening || shelfOpen) return;
     storyBookOpened = true;
     const timer = window.setTimeout(() => setBookOpening(false), 1400);
     return () => window.clearTimeout(timer);
-  }, [ready, bookOpening]);
+  }, [ready, bookOpening, shelfOpen]);
   const [, setStorageVersion] = useState(0);
   // 公用方案倉庫版本：倉庫內容變化（設定頁/小卷工具寫入）時重新整理方案相關 UI
   const [schemeRepoVersion, setSchemeRepoVersion] = useState(0);
@@ -670,15 +699,11 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [continueFromId, setContinueFromId] = useState<string | null>(null);
-  /** 重寫、接著寫失敗的那次：「再試一次」照同樣的方式再做 */
-  const [failedRewrite, setFailedRewrite] = useState<{ sessionId: string; msgId: string; keepSelf: boolean; resumeCut: boolean } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ kind: "one" | "from" | "retry"; id: string; count: number } | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [cssModalOpen, setCssModalOpen] = useState(false);
   const [cssFromSettings, setCssFromSettings] = useState(false);
-  const [quickStoryOpen, setQuickStoryOpen] = useState(false);
-  const [quickStoryIndependent, setQuickStoryIndependent] = useState(false);
-  // 選劇本、他現在以為的、故事檔案、結局
+  // 選劇本、故事檔案、結局
   const [sheet, setSheet] = useState<StorySheet | null>(null);
   const [hideSpoilers, setHideSpoilers] = useState(loadStoryHideSpoilers);
   const [playingVoiceSegmentId, setPlayingVoiceSegmentId] = useState<string | null>(null);
@@ -778,6 +803,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const floatingChatMessages = useMemo(() => floatingChatSession
     ? loadChatMessages(floatingChatSession.id).filter((item) => (item.role === "user" || item.role === "assistant") && !item.isRetracted && !isPromptHiddenChatMessage(item) && !isReadingDiscussMessage(item) && Boolean(item.content?.trim() || item.mediaType || item.mediaData?.label)).slice(-30)
     : [], [floatingChatSession, floatingChatVersion]);
+  /** 小手機裡最後那句沒回成：原因，和她問的是哪一句 */
+  const floatingFailure = useMemo(() => {
+    const all = floatingChatSession ? loadChatMessages(floatingChatSession.id) : [];
+    const failed = failureToRetry(all);
+    const asked = failed && [...all.slice(0, all.indexOf(failed))].reverse().find((item) => item.role !== "system");
+    return failed && asked?.role === "user" && asked.origin === "story_floating_phone" ? { asked: asked.content, reason: failed.content.replace(/^\s*⚠️\s*/, "") } : null;
+  }, [floatingChatSession, floatingChatVersion]);
   const floatingChatContext = useMemo(() => floatingChatMessages.map((message) => {
     // 群聊照每一則是誰說的標名；語音帶文字稿
     const sender = message.senderCharacterId ? loadCharacters().find((item) => item.id === message.senderCharacterId)?.name || message.senderName : undefined;
@@ -869,6 +901,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
     void hydrateStoryStorage().then(() => {
       // 沒讀出來就停在這裡，不開新主線（會把原本那條擠掉）
       if (!isStoryHydrated()) { setLoadFailed(true); return; }
+      // 平常先到書架，打開哪一本才載入哪一本；從聊天指名過來的直接進那一本
+      if (!storyJustLaunched()) { setReady(true); return; }
       const availableCharacters = loadCharacters();
       const groups = loadStoryGroups();
       const rememberedTarget = loadStoryActiveTarget();
@@ -879,14 +913,13 @@ export function StoryApp({ onClose }: StoryAppProps) {
         : availableCharacters.some((item) => item.id === recentCharacterId)
           ? recentCharacterId
           : "";
-      // 從聊天指名點進來的照開；其他時候隱藏的換到下一位
-      const launched = storyJustLaunched();
-      const initialChar = (launched ? lastChar : visibleIdIn("story", lastChar, availableCharacters)) || visibleCharacters("story", availableCharacters)[0]?.id || "";
+      // 指名的就算在劇情裡隱藏了也照開
+      const initialChar = lastChar || visibleCharacters("story", availableCharacters)[0]?.id || "";
       const rememberedGroup = rememberedTarget?.ownerType === "group"
         ? groups.find((group) => group.id === rememberedTarget.ownerId)
         : null;
       const groupPrimary = rememberedGroup?.characterIds.find((id) => availableCharacters.some((character) => character.id === id));
-      if (rememberedGroup && groupPrimary && (launched || !allHiddenIn("story", rememberedGroup.characterIds))) {
+      if (rememberedGroup && groupPrimary) {
         setActiveGroupId(rememberedGroup.id);
         setActiveCharacterId(groupPrimary);
         activateStorySession(resolveOwnerSession("group", rememberedGroup.id, groupPrimary, rememberedGroup.characterIds));
@@ -895,6 +928,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         setActiveCharacterId(initialChar);
         activateStorySession(resolveOwnerSession("single", initialChar, initialChar, [initialChar]));
       }
+      setShelfOpen(!initialChar && !groupPrimary);
       setReady(true);
     });
   }, [loadTry]);
@@ -1340,49 +1374,62 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if ("contextExcludedTags" in updates) setContextExcludedTagsDraft(next.contextExcludedTags ?? "think,thinking,story_theater");
   }
 
-  function handleStoryCharacterChange(characterId: string) {
-    if (!characters.some((character) => character.id === characterId)) return;
-    setActiveGroupId("");
-    setActiveCharacterId(characterId);
-    activateStorySession(resolveOwnerSession("single", characterId, characterId, [characterId]));
+  /** 打開某一本的某一章 */
+  function openStoryBook(cast: StoryCast, session: StorySession) {
+    setSettingsOpen(false);
+    setSheet(null);
+    // 同一章：書還在底下，原本讀到哪就在哪
+    if (session.id !== activeSessionId) {
+      setActiveGroupId(cast.ownerType === "group" ? cast.ownerId : "");
+      setActiveCharacterId(cast.characterId);
+      activateStorySession(session);
+    }
+    setShelfOpen(false);
   }
 
-  function handleStoryGroupSelect(groupId: string) {
-    const group = loadStoryGroups().find((item) => item.id === groupId);
-    if (!group) return;
-    const primaryId = group.characterIds.find((id) => characters.some((character) => character.id === id));
-    if (!primaryId) return;
-    setActiveGroupId(group.id);
-    setActiveCharacterId(primaryId);
-    activateStorySession(resolveOwnerSession("group", group.id, primaryId, group.characterIds));
+  /** 回書架：朗讀、自動捲動停下來，正在寫的不停 */
+  function openShelf() {
+    setMoreOpen(false);
+    setSettingsOpen(false);
+    setSheet(null);
+    setActiveMessageId(null);
+    setFloatingPhoneOpen(false);
+    setAutoReading(false);
+    voiceRequestIdRef.current += 1;
+    voicePlaybackRef.current?.abort();
+    voicePlaybackRef.current = null;
+    setPlayingVoiceSegmentId(null);
+    setStorageVersion((value) => value + 1);
+    setShelfOpen(true);
   }
 
-  function handleStoryGroupCreate(characterIds: string[], name: string) {
+  /** 新的一章掛在這一本底下；主線還沒有就先開一條空的，目錄才有第一章 */
+  function openCastMain(cast: StoryCast): StorySession {
+    const baseSession = cast.ownerType === "group"
+      ? loadStorySessionsForOwner("single", cast.characterId).find((session) => (session.branchId || "main") === "main")
+      : undefined;
+    return createOrGetStorySession(cast.characterId, { ownerType: cast.ownerType, ownerId: cast.ownerId, participantIds: cast.characterIds, branchId: "main", baseSession });
+  }
+
+  function handleStoryGroupCreate(characterIds: string[], name: string): StoryCast | null {
     const validIds = Array.from(new Set(characterIds.filter((id) => characters.some((character) => character.id === id))));
-    if (validIds.length < 2) return;
+    if (validIds.length < 2) return null;
     const group = createStoryGroup(validIds, name);
-    const primaryId = validIds[0];
-    const baseSession = loadStorySessionsForOwner("single", primaryId).find((session) => (session.branchId || "main") === "main");
-    const session = createOrGetStorySession(primaryId, {
-      ownerType: "group",
-      ownerId: group.id,
-      participantIds: validIds,
-      branchId: "main",
-      baseSession,
-    });
-    setActiveGroupId(group.id);
-    setActiveCharacterId(primaryId);
-    activateStorySession(session);
+    setStorageVersion((value) => value + 1);
+    return { ownerType: "group", ownerId: group.id, characterId: validIds[0], characterIds: validIds, name: group.name };
   }
 
   function handleStoryGroupDelete(groupId: string) {
     const deletingActive = activeGroupId === groupId;
     deleteStoryGroup(groupId);
-    if (deletingActive && activeCharacterId) {
-      const nextId = visibleIdIn("story", activeCharacterId, characters) || activeCharacterId;
+    if (deletingActive) {
+      // 這一本沒了：合上，回書架
+      setActiveSessionId("");
+      activeSessionIdRef.current = "";
       setActiveGroupId("");
-      setActiveCharacterId(nextId);
-      activateStorySession(resolveOwnerSession("single", nextId, nextId, [nextId]));
+      setActiveCharacterId("");
+      setMessages([]);
+      openShelf();
     } else {
       setStorageVersion((value) => value + 1);
     }
@@ -1428,17 +1475,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setStorageVersion((value) => value + 1);
   }
 
-  function cleanStoryTextForExport(text: string): string {
-    return text
-      .replace(/<!--RHR-FOLD:(?:think|thinking|story_status|story_theater|summary)-->[\s\S]*?<!--\/RHR-FOLD-->/gi, "")
-      .replace(/<(?:think|thinking|story_status|story_theater|summary)[^>]*>[\s\S]*?<\/(?:think|thinking|story_status|story_theater|summary)>/gi, "")
-      // 思考寫到一半沒收尾的，收到正文為止
-      .replace(/<think(?:ing)?\b[^>]*>[\s\S]*?(?=<content\b|$)/gi, "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
   function storyChapterTitle(session: StorySession, branchIndex: number): string {
     if ((session.branchId || "main") === "main") return "主線";
     return `分線${branchIndex}「${session.branchName || `分線劇情 ${branchIndex}`}」`;
@@ -1447,7 +1483,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
   function buildStoryTxt(session: StorySession, chapterTitle: string, includeBookTitle = true): string {
     const rows = loadStoryMessages(session.id)
       .map((message) => {
-        const content = cleanStoryTextForExport(message.renderedContent || message.rawContent);
+        const content = storyPlainText(message.renderedContent || message.rawContent);
         if (!content) return "";
         const speaker = message.role === "assistant" ? storyDisplayName : message.role === "user" ? (userIdentity?.name || "我") : "旁白";
         const him = message.hisSide ? `\n\n他那邊\n${message.hisSide}` : "";
@@ -1498,55 +1534,54 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (message.ending && activeSessionIdRef.current === sessionId) setSheet({ kind: "ending", messageId: message.id });
   }
 
-  function handleScriptStart(script: StoryScriptState) {
-    if (!activeOwnerId || !activeCharacterId) return;
+  function handleScriptStart(script: StoryScriptState, cast: StoryCast) {
+    const main = openCastMain(cast);
     const now = new Date().toISOString();
     const title = script.bookId === "custom" ? "我的劇本" : storyScriptBook(script.bookId)?.title ?? "劇本";
     // 同一本再玩一次：書名後面加次數，目錄才分得出來
-    const taken = new Set(loadStorySessionsForOwner(activeOwnerType, activeOwnerId).map((item) => item.branchName));
+    const taken = new Set(loadStorySessionsForOwner(cast.ownerType, cast.ownerId).map((item) => item.branchName));
     let branchName = title;
     for (let n = 2; taken.has(branchName); n += 1) branchName = `${title}・${n}`;
-    if (currentSession) updateStorySession(currentSession.id, { endedAt: now });
-    const session = createOrGetStorySession(activeCharacterId, {
-      ownerType: activeOwnerType,
-      ownerId: activeOwnerId,
-      participantIds: activeGroup?.characterIds || [activeCharacterId],
+    const session = createOrGetStorySession(cast.characterId, {
+      ownerType: cast.ownerType,
+      ownerId: cast.ownerId,
+      participantIds: cast.characterIds,
       branchId: `script_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       branchName,
       inheritRecentMemory: false,
       // 劇本裡的過去是另外寫的：不帶、也不寫進角色記憶
       independentStory: true,
       script,
-      baseSession: ownerMainSession || currentSession || undefined,
+      baseSession: main,
     });
-    const next = updateStorySession(session.id, { autoStartPrompt: storyScriptOpening(script, storyDisplayName), autoStartRequestedAt: now }) || session;
-    setSheet(null);
-    activateStorySession(next);
+    openStoryBook(cast, updateStorySession(session.id, { autoStartPrompt: storyScriptOpening(script, cast.name), autoStartRequestedAt: now }) || session);
   }
 
-  function handleQuickStoryCreate() {
-    if (!activeOwnerId || !activeCharacterId) return;
+  /** 自己開一個：opening＝讓他先寫開場（會算一次），不然就是空白的一頁 */
+  function handleBlankStart(cast: StoryCast, { independent, opening }: { independent: boolean; opening: boolean }) {
+    const main = openCastMain(cast);
+    // 還沒跟他寫過：直接用主線，不多開一章空的
+    if (!independent && !opening && !main.lastMessageId && loadStorySessionsForOwner(cast.ownerType, cast.ownerId).length === 1) {
+      openStoryBook(cast, main);
+      return;
+    }
     const now = new Date();
     const branchName = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const baseSession = ownerMainSession || currentSession || undefined;
-    if (currentSession) updateStorySession(currentSession.id, { endedAt: now.toISOString() });
-    const session = createOrGetStorySession(activeCharacterId, {
-      ownerType: activeOwnerType,
-      ownerId: activeOwnerId,
-      participantIds: activeGroup?.characterIds || [activeCharacterId],
+    const session = createOrGetStorySession(cast.characterId, {
+      ownerType: cast.ownerType,
+      ownerId: cast.ownerId,
+      participantIds: cast.characterIds,
       branchId: `quick_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       branchName,
-      inheritRecentMemory: !quickStoryIndependent,
-      independentStory: quickStoryIndependent,
-      baseSession,
+      inheritRecentMemory: !independent,
+      independentStory: independent,
+      baseSession: main,
     });
-    const prompt = quickStoryIndependent
-      ? `這是一個獨立的新劇情，不繼承主線上下文。請由${storyDisplayName}自然開啟一個全新的見面場景。`
-      : `當前劇情已經結束，請結合最近上下文，由${storyDisplayName}自然開啟一段新的見面劇情。`;
-    const next = updateStorySession(session.id, { autoStartPrompt: prompt, autoStartRequestedAt: now.toISOString() }) || session;
-    setQuickStoryOpen(false);
-    setQuickStoryIndependent(false);
-    activateStorySession(next);
+    if (!opening) { openStoryBook(cast, session); return; }
+    const prompt = independent
+      ? `這是一個獨立的新劇情，不繼承主線上下文。請由${cast.name}自然開啟一個全新的見面場景。`
+      : `當前劇情已經結束，請結合最近上下文，由${cast.name}自然開啟一段新的見面劇情。`;
+    openStoryBook(cast, updateStorySession(session.id, { autoStartPrompt: prompt, autoStartRequestedAt: now.toISOString() }) || session);
   }
 
   const showVoiceNotice = useCallback((message: string) => {
@@ -1656,20 +1691,26 @@ export function StoryApp({ onClose }: StoryAppProps) {
     voiceSequenceIndexRef.current = segments.length;
   }, [collectStoryVoiceSegments, playStoryVoice, playingVoiceSegmentId, showVoiceNotice, uiPrefs.voiceEnabled]);
 
+  /** 結尾的失敗訊息收掉：那一次已經換成新的了 */
+  function dropTrailingFailures(sessionId: string) {
+    const rows = loadStoryMessages(sessionId), kept = withoutTrailingFailures(rows);
+    if (kept !== rows) replaceStoryMessages(sessionId, kept);
+  }
+
   async function handleSend(userTextInput: string) {
     const userText = userTextInput.trim();
     if (!activeSessionId || !userText || isGenerating || activeStoryGenerationRuns.has(activeSessionId)) return;
     const sessionId = activeSessionId;
     const characterId = activeCharacterId;
-    setFailedRewrite(null);
 
-    const userMessage = pushStoryMessage({
+    dropTrailingFailures(sessionId);
+    pushStoryMessage({
       sessionId,
       role: "user",
       rawContent: userText,
       renderedContent: userText,
     });
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages(loadStoryMessages(sessionId));
     setStorageVersion((value) => value + 1);
     userScrolledDuringGenRef.current = false;
     markGenerating(sessionId, true);
@@ -1767,7 +1808,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
   function runAutoStart(session: StorySession, prompt: string) {
     if (!activeCharacterId || activeStoryGenerationRuns.has(session.id)) return;
-    // 先收走，重開不會自己再送一次；沒寫成時她按「續寫」才照這份再開
+    // 先收走，重開不會自己再送一次；沒寫成時她按「重新生成」或「續寫」才照這份再開
     updateStorySession(session.id, { autoStartPrompt: undefined, autoStartRequestedAt: undefined, autoStartRetry: prompt });
     setStorageVersion((value) => value + 1);
     const sessionId = session.id;
@@ -1787,6 +1828,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     // 離開劇情照樣收完存好（這次已經扣了），只有按停止才算不要
     const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
 
+    // 寫成了、或又失敗了才換掉上一次的失敗訊息；中途按停止就留著，還按得到重新生成
+    const clearOldFailures = () => dropTrailingFailures(sessionId);
+
     void generateStoryOnce(sessionId, characterId, [...loadStoryMessages(sessionId), virtualMessage], {
       sessionFoldTags: session.foldTags,
       sessionContextExcludedTags: session.contextExcludedTags,
@@ -1804,6 +1848,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       signal: generationRun.controller.signal,
     }).then((result) => {
       if (!isCurrentGeneration() || !storySessionExists(sessionId)) return;
+      clearOldFailures();
       const assistantMessage = pushStoryMessage({
         sessionId,
         role: "assistant",
@@ -1834,8 +1879,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     }).catch((error) => {
       if (!isCurrentGeneration() || isAbortLikeError(error) || !storySessionExists(sessionId)) return;
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }
-      const text = error instanceof Error ? error.message : "劇情自動開場失敗，請點選續寫重試。";
-      pushStoryMessage({ sessionId, role: "system", rawContent: text, renderedContent: text });
+      const text = error instanceof Error ? error.message : "劇情自動開場失敗，按「重新生成」再試一次。";
+      clearOldFailures();
+      pushStoryMessage({ sessionId, role: "system", rawContent: text, renderedContent: text, retry: { auto: true } });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       setStorageVersion((value) => value + 1);
     }).finally(() => {
@@ -1843,8 +1889,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     });
   }
 
-  async function handleFloatingChatSend() {
-    const text = floatingChatDraft.trim();
+  /** again：上次沒回成，照她那一句再要一次回覆，不再送一次那句 */
+  async function handleFloatingChatSend(again = false) {
+    const text = again ? floatingFailure?.asked ?? "" : floatingChatDraft.trim();
     if (!text || !activeCharacterId || floatingChatGenerating || floatingSendingRef.current) return;
     floatingSendingRef.current = true;
     const draftKey = floatingDraftKey;
@@ -1853,7 +1900,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const characterId = activeCharacterId;
     const characterName = currentCharacter?.name || "角色";
     const userName = userIdentity?.name || "使用者";
-    setFloatingChatDraft("");
+    if (!again) setFloatingChatDraft("");
     setFloatingChatGenerating(true);
     try {
       await hydrateChatStorage();
@@ -1862,8 +1909,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
       // 圍觀群、被禁言：跟聊天室一樣不能說話，寫好的字留著
       const blocked = groupSpeakBlock(chatSession).replace("，只能點生成", ""); // 小手機裡沒有生成鈕
       if (blocked) throw new Error(blocked);
-      pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
+      if (!again) pushChatMessage({ sessionId: chatSession.id, role: "user", content: text, origin: "story_floating_phone" });
       written = true;
+      const failedBefore = openReplyFailures(chatSession.id);
       setFloatingChatVersion((value) => value + 1);
 
       const history = loadChatMessages(chatSession.id);
@@ -1911,6 +1959,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         });
         settleSessionMemory(chatSession.id);
       }
+      deleteChatMessagesByIds(chatSession.id, failedBefore);
 
       const stamp = new Date().toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
       const transcriptWith = (speaker: string) => [
@@ -1930,18 +1979,20 @@ export function StoryApp({ onClose }: StoryAppProps) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "懸浮聊天傳送失敗";
       // 還沒寫進聊天就失敗：字放回去
-      if (!written) setFloatingDrafts((all) => all[draftKey] ? all : { ...all, [draftKey]: text });
+      if (!written && !again) setFloatingDrafts((all) => all[draftKey] ? all : { ...all, [draftKey]: text });
       const chatSession = floatingChatSession || loadChatSessions().find((item) => item.contactId === characterId && !item.isGroup);
-      if (chatSession) pushChatMessage({ sessionId: chatSession.id, role: "system", content: `⚠️ ${message}` });
+      // 沒回成：聊天裡留一行（前一次的換掉），小手機裡那句下面說原因、按得到重新生成
+      if (chatSession && written) pushReplyFailure(chatSession.id, `⚠️ ${formatFailureLine(error)}`);
+      else if (chatSession) pushChatMessage({ sessionId: chatSession.id, role: "system", content: `⚠️ ${message}` });
       setFloatingChatVersion((value) => value + 1);
-      showVoiceNotice(message);
+      if (!written || !floatingPhoneOpenRef.current) showVoiceNotice(message);
     } finally {
       floatingSendingRef.current = false;
       setFloatingChatGenerating(false);
     }
   }
 
-  /** 目錄、選擇角色是設定頁裡的其中一頁：從書頁直接打開，選完就回到書頁 */
+  /** 目錄是設定頁裡的其中一頁：從書頁直接打開，選完就回到書頁 */
   function openSettings(view: StorySettingsView) {
     setMoreOpen(false);
     setSettingsView(view);
@@ -2108,19 +2159,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
     if (messages.slice(idx + 1).some(m => !isStoryFailureNotice(m))) setContinueFromId(msgId);
     else void handleStoryRetry(msgId, true);
   }
-  /** 失敗訊息下面的「再試一次」：使用者自己按才送，不會多存一句 */
+  /** 失敗訊息下面的「重新生成」：使用者自己按才送，照那次原本的做法，不會多存一句 */
   function handleStoryFailureRetry() {
-    if (failedRewrite?.sessionId === activeSessionId) {
-      const { msgId, keepSelf, resumeCut } = failedRewrite;
-      const idx = messages.findIndex(m => m.id === msgId);
-      if (idx === -1) return;
-      if (keepSelf && resumeCut) void handleStoryRetry(msgId, true, true);
-      else if (keepSelf) handleStoryContinueFrom(msgId);
-      else askStoryDelete("retry", msgId);
-      return;
-    }
-    const msgId = storyRetryMessageId(messages);
-    if (msgId) void handleStoryRetry(msgId);
+    const plan = storyRetryPlan(messages, currentSession?.autoStartRetry);
+    if (!plan || isGenerating || !currentSession) return;
+    if ("auto" in plan) { if (currentSession.autoStartRetry) runAutoStart(currentSession, currentSession.autoStartRetry); return; }
+    const { msgId, keepSelf, resumeCut } = plan;
+    if (keepSelf && resumeCut) void handleStoryRetry(msgId, true, true);
+    else if (keepSelf) handleStoryContinueFrom(msgId);
+    else if (messages.find(m => m.id === msgId)?.role === "user") void handleStoryRetry(msgId);
+    else askStoryDelete("retry", msgId);
   }
   async function handleStoryRetry(msgId: string, keepSelf = false, resumeCut = false) {
     const msgIndex = messages.findIndex(m => m.id === msgId);
@@ -2141,7 +2189,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const discardedIds = new Set(firstDiscardedMessage ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).map((message) => message.id) : []);
     const keptIds = new Set(loadStoryMessages(sessionId).filter((message) => !discardedIds.has(message.id)).map((message) => message.id));
     let savedRetry = false;
-    setFailedRewrite(null);
     // 沒重寫成（失敗或按了停止）：原本那幾段放回來，不會兩頭空
     const restoreDiscarded = () => {
       if (savedRetry || discarded.length === 0 || !storySessionExists(sessionId)) return;
@@ -2212,8 +2259,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       if (error instanceof GenerationBusyError) { showVoiceNotice(error.message); return; }
       const errText = error instanceof Error ? error.message : "重試失敗，請稍後再試。";
       restoreDiscarded();
-      setFailedRewrite({ sessionId, msgId, keepSelf, resumeCut });
-      const systemMessage = pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText });
+      pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText, retry: { msgId, keepSelf, resumeCut } });
       if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
       setStorageVersion(v => v + 1);
     } finally {
@@ -2245,7 +2291,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
   if (!ready) {
     return (
-      <div className="story-app-shell" data-story-theme="paper" data-art="on" aria-busy={!loadFailed}>
+      <div className="story-app-shell" data-story-theme="paper" data-art="on" aria-busy={!loadFailed} ref={(shell) => { if (shell) placeStoryArt(shell); }}>
         <StoryBookArt theme="paper" />
         <div className="story-shell-inner">
           {bareHeader}
@@ -2260,33 +2306,27 @@ export function StoryApp({ onClose }: StoryAppProps) {
     );
   }
 
-  if (characters.length === 0 || (!currentCharacter && pickable.length === 0)) {
-    return (
-      <div className="story-app-shell" data-story-theme="paper" data-art="on">
-        <StoryBookArt theme="paper" />
-        <div className="story-shell-inner">
-          {bareHeader}
-
-          <div className="story-stage story-stage-empty">
-            <div className="story-stage-inner">
-              <div className="story-empty story-empty-panel">
-                <BookOpenIcon width={30} height={30} opacity={0.45} />
-                <div>
-                  <div className="story-empty-title">{characters.length ? "角色都隱藏了" : "還沒有角色卡"}</div>
-                  <div className="story-empty-desc"><NoOneHere titled hidden={characters.length > 0}>請先建立或匯入角色卡，再進入劇情 APP 開始故事。</NoOneHere></div>
-                </div>
-                <button className="story-empty-action" onClick={onClose}>
-                  返回
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!currentCharacter || !currentSession) return null;
+  const casts = storyCasts(pickable, characters, storyGroups.filter((group) => !allHiddenIn("story", group.characterIds)));
+  const target = loadStoryActiveTarget();
+  const shelf = shelfOpen || !currentCharacter || !currentSession ? (
+    <StoryShelf
+      books={storyShelfBooks(casts, (cast) => loadStorySessionsForOwner(cast.ownerType, cast.ownerId), loadStoryActivePageMap())}
+      lastKey={target ? storyCastKey(target) : ""}
+      casts={casts}
+      characters={characters}
+      pickable={pickable}
+      generating={generatingSessionIds}
+      formatTime={formatStoryTime}
+      chapterName={chapterNumber}
+      placeArt={placeStoryArt}
+      onClose={onClose}
+      onOpen={(book: StoryShelfBook) => openStoryBook(book.cast, book.current)}
+      onStartScript={handleScriptStart}
+      onStartBlank={handleBlankStart}
+      onCreateGroup={handleStoryGroupCreate}
+    />
+  ) : null;
+  if (!currentCharacter || !currentSession) return shelf;
 
   // 打開劇情之後才寫好的那一段輕輕浮上來；翻舊的不動
   const isFreshMessage = (createdAt: string) => {
@@ -2299,7 +2339,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const sectionIndex = Math.max(0, ownerSessions.findIndex((session) => session.id === currentSession.id)) + 1;
   const isMainBranch = (currentSession.branchId || "main") === "main";
   const branchTitle = currentSession.branchName || (isMainBranch ? "主線劇情" : "分線劇情");
-  const storyStatus = isGenerating ? "撰寫中…" : messages.at(-1)?.cut ? "尚未寫完" : messages.length ? "可續寫" : "尚未開始";
+  // 失敗訊息不是故事內容，不算進則數
+  const writtenCount = messages.filter((message) => !isStoryFailureNotice(message)).length;
+  const lastRow = messages.at(-1);
+  const storyStatus = isGenerating ? "撰寫中…" : lastRow && isStoryFailureNotice(lastRow) ? "還沒寫成" : lastRow?.cut ? "尚未寫完" : messages.length ? "可續寫" : "尚未開始";
 
   if (settingsOpen) {
     return (
@@ -2308,7 +2351,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
         <StorySettingsPage
           view={settingsView}
           characters={characters}
-          pickable={pickable}
           activeCharacterId={activeCharacterId}
           activeGroupId={activeGroupId}
           groups={storyGroups.filter((group) => group.id === activeGroupId || !allHiddenIn("story", group.characterIds))}
@@ -2325,9 +2367,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           foldTags={foldTagsDraft}
           contextExcludedTags={contextExcludedTagsDraft}
           onClose={() => setSettingsOpen(false)}
-          onCharacterChange={handleStoryCharacterChange}
-          onGroupSelect={handleStoryGroupSelect}
-          onGroupCreate={handleStoryGroupCreate}
+          onShelf={openShelf}
           onGroupRename={(groupId, name) => {
             updateStoryGroup(groupId, { name });
             setStorageVersion((value) => value + 1);
@@ -2367,8 +2407,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
     );
   }
 
-  return (
+  return <>
     <div
+      data-shelved={shelfOpen ? "" : undefined}
       className={`story-app-shell story-session-${currentSession.id}`}
       data-story-theme={uiPrefs.theme || "paper"}
       data-art={showBookArt ? "on" : "off"}
@@ -2391,7 +2432,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
         <SessionCustomCSS css={currentSession.customCSS} scope={sessionScope} />
       ) : null}
 
-      {showBookArt ? <div className="story-ribbon-top" aria-hidden="true" /> : null}
       <div className="story-shell-inner" ref={shellInnerRef}>
 
         {/* ====== 固定頂部標題欄 ====== */}
@@ -2399,7 +2439,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           <div className="story-header-safe-area" />
           <div className="story-header-content">
             <div className="story-header-left">
-              <button className="story-top-btn" onClick={onClose} aria-label="關閉劇情模式"><LineIcon name="back" /></button>
+              <button className="story-top-btn" onClick={openShelf} aria-label="返回書架"><LineIcon name="back" /></button>
             </div>
             <div className="story-header-center">
               <span className="story-header-name">劇情</span>
@@ -2439,7 +2479,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                   <div className="story-meta-chapter">第{chapterNumber(sectionIndex)}章{isMainBranch ? ` · ${branchTitle}` : ""}</div>
                   <div className="story-meta-title">{isMainBranch ? storyDisplayName : branchTitle}</div>
                   <div className="story-meta-tags">{userIdentity?.name || "我"} × {storyDisplayName}</div>
-                  <div className="story-reading-stats"><span>{messages.length} 則訊息</span><strong>{storyStatus}</strong></div>
+                  <div className="story-reading-stats">{writtenCount || !messages.length ? <span>{writtenCount} 則訊息</span> : null}<strong>{storyStatus}</strong></div>
                 </div>
                 <StoryCoverPlate image={ownerMainSession?.storyAvatar} name={storyDisplayName} />
               </div>
@@ -2600,9 +2640,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
                         </div>
                       ) : null}
                       {!isGenerating && message.id === messages[messages.length - 1]?.id && isStoryFailureNotice(message)
-                        && (failedRewrite?.sessionId === activeSessionId || storyRetryMessageId(messages)) ? (
+                        && storyRetryPlan(messages, currentSession.autoStartRetry) ? (
                         <div className="story-cut" data-kind="retry" onPointerDown={(e) => e.stopPropagation()}>
-                          <button type="button" className="story-cut-btn" onClick={handleStoryFailureRetry}>再試一次</button>
+                          <button type="button" className="story-cut-btn" onClick={handleStoryFailureRetry}>重新生成</button>
                         </div>
                       ) : null}
                     </article>
@@ -2616,8 +2656,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
                 avatar={currentCharacter.avatar || undefined}
               />
             ) : (<>
-              <div className="story-meta-desc">“有些故事，在開始之前就已經寫好了結局。”</div>
-              {messages.length ? <div className="story-folio" aria-label={`共 ${messages.length} 則訊息`}>— {messages.length} —</div> : null}
+              <div className="story-meta-desc">「有些故事，在開始之前就已經寫好了結局。」</div>
+              {writtenCount ? <div className="story-folio" aria-label={`共 ${writtenCount} 則訊息`}>— {writtenCount} —</div> : null}
             </>)}
           </div>
         </div>
@@ -2635,10 +2675,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {moreOpen ? (
         <div className="story-more-backdrop" onClick={() => setMoreOpen(false)}>
           <div className="story-more-menu" role="menu" onClick={(event) => event.stopPropagation()}>
-            <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{messages.length} 則訊息 · {storyStatus}</span></p>
-            <button type="button" role="menuitem" onClick={() => openSettings("cast")}>選擇角色</button>
-            <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setQuickStoryOpen(true); }}>新劇情</button>
-            {hideSpoilers ? null : <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "know" }); }}>他現在以為的</button>}
+            <p><strong>{userIdentity?.name || "我"}、{storyDisplayName}</strong><span>{writtenCount || !messages.length ? `${writtenCount} 則訊息 · ` : ""}{storyStatus}</span></p>
             <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setSheet({ kind: "file" }); }}>故事檔案</button>
             <button type="button" role="menuitem" onClick={() => openSettings("all")}>劇情設定</button>
           </div>
@@ -2672,7 +2709,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
         autoReadingEnabled={Boolean(uiPrefs.autoReadingEnabled)}
         autoReading={autoReading}
         currentReadExpanded={currentReadExpanded}
-        canAutoRead={messages.length > 0}
+        canAutoRead={writtenCount > 0}
         onToggleAutoReading={() => {
           if (autoReading) setAutoReading(false);
           else startAutoReading("latest");
@@ -2708,6 +2745,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                   <p>{message.content || message.mediaData?.label || (message.mediaType ? `[${message.mediaType}]` : "")}</p>
                 </div>
               )) : <p className="story-mini-phone-empty">{activeGroup && !floatingChatSession ? floatingPhoneHint : "還沒有線上聊天記錄"}</p>}
+              {floatingFailure && !floatingChatGenerating ? <div data-role="system" role="status"><p><ErrorText text={floatingFailure.reason} comeBack /><RegenerateButton onClick={() => void handleFloatingChatSend(true)} /></p></div> : null}
               {floatingChatGenerating ? <div className="story-mini-phone-typing"><i /><i /><i /></div> : null}
             </div>
             <div className="story-mini-phone-composer">
@@ -2732,31 +2770,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
         </div>
       ) : null}
 
-      {quickStoryOpen ? (
-        <div className="story-dialog-backdrop story-quick-story-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setQuickStoryOpen(false);
-        }}>
-          <section className="story-dialog story-quick-story-dialog" role="dialog" aria-modal="true" aria-label="新劇情">
-            <header><strong>新劇情</strong><button type="button" onClick={() => setQuickStoryOpen(false)}><XMarkIcon width={16} /></button></header>
-            <button type="button" className="story-script-entry" onClick={() => { setQuickStoryOpen(false); setSheet({ kind: "scripts" }); }}>
-              <StoryScriptCover bookId="second-chance" theme={uiPrefs.theme || "paper"} />
-              <span><strong>選劇本</strong><small>挑一個開頭，會慢慢走到結局</small></span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
-            <p className="story-quick-story-question">是否結束目前劇情，快捷進入新劇情？</p>
-            <p className="story-settings-note">新分線會按目前時間自動命名，之後可在劇情目錄中修改。</p>
-            <label className="story-settings-toggle-row">
-              <span><strong>獨立劇情分線</strong></span>
-              <input type="checkbox" checked={quickStoryIndependent} onChange={(event) => setQuickStoryIndependent(event.target.checked)} />
-            </label>
-            <footer><button type="button" onClick={() => setQuickStoryOpen(false)}>取消</button><button type="button" className="story-settings-primary" onClick={handleQuickStoryCreate}>結束並新建</button></footer>
-          </section>
-        </div>
-      ) : null}
-
       <StoryScriptPages
         sheet={sheet}
         onSheet={setSheet}
+        placeArt={placeStoryArt}
         session={currentSession}
         messages={messages}
         theme={uiPrefs.theme || "paper"}
@@ -2764,10 +2781,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
         wallpaper={uiPrefs.wallpaper}
         style={storyShellStyle}
         hideSpoilers={hideSpoilers}
-        onHideSpoilers={() => changeHideSpoilers(true)}
         onEdits={(fileEdits) => applySessionUpdates({ fileEdits })}
         onWorld={applySessionUpdates}
-        onStart={handleScriptStart}
         onShelve={() => applySessionUpdates({ shelvedAt: currentSession.shelvedAt ? undefined : new Date().toISOString() })}
         onContinue={() => {
           const last = [...messages].reverse().find((message) => message.role !== "system");
@@ -2807,7 +2822,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {cssModalOpen && (
         <div className="story-settings-page story-css-page">
           <header className="story-settings-header">
-            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("all"); }} aria-label={cssFromSettings ? "返回劇情設定" : "返回劇情"}><LineIcon name="back" /></button>
+            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("advanced"); }} aria-label={cssFromSettings ? "返回進階" : "返回劇情"}><LineIcon name="back" /></button>
             <strong>頁面樣式</strong>
             <span />
           </header>
@@ -2856,5 +2871,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
         </div>
       )}
     </div>
-  );
+    {shelf}
+  </>;
 }

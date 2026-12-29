@@ -252,6 +252,11 @@ export function factsConflict(one: string, other: string): boolean {
     return [...byUnit(a)].some(([unit, values]) => apart(values, theirs.get(unit) ?? new Set()));
 }
 
+/** 句子裡會改變意思的記號：否定、取消、改期、假設、夢、討厭 */
+export const meaningMarks = (text: string): string[] => { const { body } = factsOf(text, []); return [NEG, "\uE002", "\uE003", "\uE007", "\uE009", HATE].filter(mark => body.includes(mark)); };
+/** 提到星期幾：週一是 0 */
+export const weekdaysOf = (text: string): number[] => [...factsOf(text, []).weekdays].map(day => "一二三四五六日".indexOf(day === "末" ? "六" : day));
+
 /** 有一小句字都一樣、順序不同：「阿青去接小雨」和「小雨去接阿青」，主客對調了 */
 function turnedAround(one: string, other: string): boolean {
     const clauses = (text: string) => text.split(/[，,。.！!？?；;、\s]+/).filter(clause => clause.length >= 5);

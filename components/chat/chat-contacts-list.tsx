@@ -5,17 +5,20 @@ import { loadChatContacts, ChatContact, createOrGetSession, ChatSession } from "
 import { addFriend } from "@/lib/add-friend";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
 import { Character } from "@/lib/character-types";
 import { loadMomentPosts } from "@/lib/moments-storage";
 import {
+    getFailedReactions,
     getPendingFriendRequests,
     updateFriendRequestStatus,
     dispatchFriendRequestUpdated,
     type FriendRequest,
 } from "@/lib/friend-request-storage";
-import { handleAcceptFriendRequest, triggerRejectReaction } from "@/lib/friend-request-engine";
+import { handleAcceptFriendRequest, isFriendReacting, retryFriendReaction, triggerRejectReaction } from "@/lib/friend-request-engine";
 import { PageShell } from "@/components/ui/page-shell";
 import { pinyin } from "pinyin-pro";
 import { kvSet } from "@/lib/kv-db";
@@ -61,6 +64,9 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
     const [contactFilter, setContactFilter] = useState("");
     const [latestPost, setLatestPost] = useState<Record<string, string>>({});
     const [pendingRequests, setPendingRequests] = useState<FriendRequest[]>([]);
+    /** 刪好友、拒絕申請之後，他的反應沒收到的 */
+    const [failedReactions, setFailedReactions] = useState<(FriendRequest & { asking: boolean })[]>([]);
+    const newFriendCount = pendingRequests.length + failedReactions.length;
     const [showRequestList, setShowRequestList] = useState(false);
     const [selectedRequest, setSelectedRequest] = useState<FriendRequest | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -144,6 +150,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
         setLatestPost(map);
 
         setPendingRequests(getPendingFriendRequests());
+        setFailedReactions(getFailedReactions().map(req => ({ ...req, asking: isFriendReacting(req.characterId) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -289,8 +296,8 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                         <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center">
                             <div className="ts-16 text-[var(--c-text-title)]">新的朋友</div>
                         </div>
-                        {pendingRequests.length > 0 && (
-                            <div className="minimal-unread-count ml-auto shrink-0" aria-label={`${pendingRequests.length} 則好友申請`}>{pendingRequests.length > 99 ? "99+" : pendingRequests.length}</div>
+                        {newFriendCount > 0 && (
+                            <div className="minimal-unread-count ml-auto shrink-0" aria-label={`${newFriendCount} 則好友申請`}>{newFriendCount > 99 ? "99+" : newFriendCount}</div>
                         )}
                     </div>
 
@@ -381,12 +388,36 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                         <div className="ts-17 text-center text-[var(--c-text-title)]">
                             新的朋友
                         </div>
-                        {pendingRequests.length === 0 ? (
+                        {newFriendCount === 0 ? (
                             <div className="py-6 text-center text-[var(--c-text)] ts-14">
                                 目前沒有新的好友申請
                             </div>
                         ) : (
                             <div className="freq-list">
+                                {failedReactions.map(req => {
+                                    const char = getCharForRequest(req);
+                                    return (
+                                        <div key={req.id} className="freq-list-item freq-list-failed">
+                                            <div className="freq-avatar">
+                                                {char?.avatar ? (
+                                                    <img src={char.avatar} alt="" />
+                                                ) : (
+                                                    <div className="freq-avatar-fallback">
+                                                        {(char?.name || "?")[0]}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 overflow-hidden">
+                                                <div className="menu-label truncate">
+                                                    {char?.name || "未知角色"}
+                                                </div>
+                                                <div className="ts-12 text-[var(--c-text)] mt-[2px]" role="status">
+                                                    {req.asking ? "正在等他的反應…" : <>沒收到他的反應：<ErrorText text={req.message} comeBack /><RegenerateButton onClick={() => void retryFriendReaction(req.characterId)} /></>}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                                 {pendingRequests.map(req => {
                                     const char = getCharForRequest(req);
                                     return (

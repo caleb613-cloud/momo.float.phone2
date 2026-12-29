@@ -17,7 +17,7 @@ import {
   type HotNewsDigest,
   type HotNewsItem,
 } from "@/lib/hot-news";
-import { readableNewsText } from "@/lib/hot-news-text";
+import { readableNewsText, safeNewsLink } from "@/lib/hot-news-text";
 
 /** 報紙上的日期：用這份日報更新的那一天 */
 function paperDate(iso?: string): string {
@@ -72,7 +72,7 @@ function NewsRow({ item, rank }: { item: HotNewsItem; rank: number }) {
   const time = clock(item.pubDate);
   return (
     <li className="hotnews-item" value={rank}>
-      <a href={item.link} target="_blank" rel="noreferrer" className="hotnews-link" onClick={() => recordHotNewsRead(item)}>
+      <a href={item.link} target="_blank" rel="noreferrer" className="hotnews-link" onClick={() => recordOpened(item)}>
         {time ? <time dateTime={item.pubDate}>{time}</time> : <span>{String(rank).padStart(2, "0")}</span>}
         <span className="hotnews-title">{title}</span>
       </a>
@@ -93,6 +93,9 @@ function NewsRow({ item, rank }: { item: HotNewsItem; rank: number }) {
     </li>
   );
 }
+
+/** 網址打不開的（手機裡舊的那份才會有）不算看過 */
+const recordOpened = (item: HotNewsItem) => { if (safeNewsLink(item.link)) recordHotNewsRead(item); };
 
 const sections = ["即時", "熱門", "生活"] as const;
 // RSS 沒有分類與點閱數。「熱門」看多家報導，「生活」只比對標題，保留原本順序與排名。
@@ -162,6 +165,7 @@ export function HotNewsApp({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -178,7 +182,10 @@ export function HotNewsApp({ onClose }: { onClose: () => void }) {
       if (mountedRef.current) setDigest(data);
     } catch (err) {
       if (mountedRef.current) {
-        setError((err instanceof Error && readableNewsText(err.message)) || "熱點日報讀取失敗");
+        const message = (err instanceof Error && readableNewsText(err.message)) || "熱點日報讀取失敗";
+        setError(message);
+        // 捲到下面時看不到上方那行提示，另外跳一次共用的短提示
+        if ((bodyRef.current?.scrollTop ?? 0) > 40) window.dispatchEvent(new CustomEvent("global-notice", { detail: message }));
       }
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -218,7 +225,7 @@ export function HotNewsApp({ onClose }: { onClose: () => void }) {
       }
     >
       <ArtBackdrop src="/art/hotnews/desk.webp" darkSrc="/art/hotnews/newspaper-dark.webp" tone="#ecebea" />
-      <div className="hotnews-body">
+      <div className="hotnews-body" ref={bodyRef}>
         <div className="hotnews-notes" role="status">
           {error && digest ? <p className="hotnews-error-note">{error}（顯示上次抓到的內容）</p> : null}
           {loading && digest ? <p className="hotnews-loading-note">更新中…</p> : null}
@@ -240,7 +247,7 @@ export function HotNewsApp({ onClose }: { onClose: () => void }) {
             target="_blank"
             rel="noreferrer"
             className="hotnews-lead"
-            onClick={() => recordHotNewsRead(lead)}
+            onClick={() => recordOpened(lead)}
           >
             <Paper date={date} fill={!leadText ? "none" : leadText.length < 44 ? "some" : "full"}>
               <h1 className="hotnews-headline" style={{ fontSize: `calc(${headlineSize(leadTitle)}px * var(--app-text-scale, 1))` }}>{leadTitle}</h1>

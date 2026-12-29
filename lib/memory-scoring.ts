@@ -441,6 +441,9 @@ export type SummaryItem = {
     sameEvent?: string;
     /** 跟這批輸出裡前面第幾條（從 1 數）是同一件事：同一批的兩條也能收進同一個事件盒 */
     sameEventNew?: number;
+    /** 模型判斷只是把已經記過的同一件事再說一次：哪條舊記憶（M1、M2…），或這批前面第幾條（從 1 數） */
+    repeatOf?: string;
+    repeatOfNew?: number;
     /** 這件事發生在哪一天（YYYY-MM-DD，模型寫的；summarizer 再檢查是否在這批時間內） */
     date?: string;
     /** 提到的專有名稱（人名、寵物、地名…），點名比對時當標籤用；最多 12 個 */
@@ -518,7 +521,7 @@ export function splitLongItems(items: SummaryItem[], max = MEMORY_ITEM_MAX_CHARS
             parts.push(rest.slice(0, cut));
             rest = rest.slice(cut);
         }
-        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, eventTitle: _title, ...shared } = item;
+        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, repeatOf: _repeat, repeatOfNew: _repeatNew, eventTitle: _title, ...shared } = item;
         extra.push(...parts.slice(1).map(part => ({ ...shared, content: part.trim() })).filter(part => part.content));
         return { ...item, content: parts[0].trim() };
     });
@@ -559,6 +562,10 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         const newIdx = /^#\d+$/.test(sameEventRaw) ? Number(sameEventRaw.slice(1)) : NaN;
         // 只能指向這條前面、真的有收進來的條目
         const sameEventNew = Number.isInteger(newIdx) && newIdx <= rawIndex ? itemNo.get(newIdx) : undefined;
+        const repeatRaw = typeof record.repeat_of === "string" ? record.repeat_of.replace(/[\[\]\s]/g, "").toUpperCase() : "";
+        const repeatOf = /^M\d+$/.test(repeatRaw) ? repeatRaw : undefined;
+        const repeatNo = /^#\d+$/.test(repeatRaw) ? Number(repeatRaw.slice(1)) : NaN;
+        const repeatOfNew = repeatNo <= rawIndex ? itemNo.get(repeatNo) : undefined;
         const date = typeof record.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.date.trim()) ? record.date.trim() : undefined;
         const entities = textList(record.entities).filter(name => name.length <= 20).slice(0, 12);
         const about = typeof record.about_user === "boolean" ? record.about_user : /^(?:true|false)$/i.test(String(record.about_user ?? "")) ? /true/i.test(String(record.about_user)) : undefined;
@@ -566,6 +573,7 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         const eventTitle = (sameEvent || sameEventNew) && typeof record.event === "string" ? record.event.replace(/\s+/g, " ").trim().slice(0, 16) : "";
         items.push({ content, importance, category, tags, ...(room ? { room } : {}), ...(mood ? { mood } : {}), ...(pinDays ? { pinDays } : {}), ...(correct ? { correct } : {}),
             ...(sameEvent ? { sameEvent } : {}), ...(sameEventNew ? { sameEventNew } : {}), ...(eventTitle ? { eventTitle } : {}),
+            ...(repeatOf ? { repeatOf } : {}), ...(repeatOfNew ? { repeatOfNew } : {}),
             ...(date ? { date } : {}), ...(entities.length ? { entities } : {}),
             ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}), ...(isHowKnown(typeof record.source === "string" ? record.source.trim() : "") ? { howKnown: (record.source as string).trim() } : {}) });
         itemNo.set(rawIndex + 1, items.length);

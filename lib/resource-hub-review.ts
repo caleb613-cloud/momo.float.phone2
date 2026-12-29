@@ -3,6 +3,7 @@
 // 在應用內預覽與通過/拒絕。前端直連 GitHub API，許可權由 GitHub 服務端裁決——
 // token 沒有倉庫寫許可權時合併/關閉會被 403，介面偽造無意義。
 
+import { clipText } from "./clip-text";
 import { loadResourceHubSource, purgeShareIndexCache } from "./resource-hub-client";
 import { loadUploadConfig } from "./resource-hub-upload";
 
@@ -49,9 +50,14 @@ async function gh<T>(token: string, method: string, url: string, body?: unknown)
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const message = (data as { message?: string })?.message || `GitHub API ${res.status}`;
-        throw new Error(res.status === 403 || res.status === 404 ? `沒有權限或投稿不存在（${message}）` : message);
+        const error = new Error(res.status === 403 || res.status === 404 ? `沒有權限或投稿不存在（${message}）` : message);
+        throw Object.assign(error, { status: res.status });
     }
     return data as T;
+}
+
+function previewText(text: string): string {
+    return clipText(text, TEXT_PREVIEW_MAX) + (text.length > TEXT_PREVIEW_MAX ? "\n…（已截斷）" : "");
 }
 
 function decodeBase64Utf8(b64: string): string {
@@ -83,22 +89,36 @@ export async function listShareSubmissions(): Promise<ShareSubmission[]> {
 
 export async function fetchShareSubmissionFiles(prNumber: number): Promise<ShareSubmissionFile[]> {
     const { token, owner, repo } = getReviewAuth();
-    const files = await gh<Array<{ filename: string; contents_url: string; status: string }>>(
-        token, "GET", `/repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100`);
+    type PullFile = { filename: string; contents_url: string; status: string };
+    const files: PullFile[] = [];
+    // GitHub 最多給 3000 個檔案；這一頁滿了才問下一頁
+    for (let page = 1; page <= 30; page++) {
+        const list = await gh<PullFile[]>(
+            token, "GET", `/repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100${page > 1 ? `&page=${page}` : ""}`);
+        files.push(...list);
+        if (list.length < 100) break;
+    }
 
     const result: ShareSubmissionFile[] = [];
-    for (const file of files.filter(f => f.status !== "removed")) {
+    for (const file of files) {
         const entry: ShareSubmissionFile = { path: file.filename, size: 0 };
+        if (file.status === "removed") {
+            entry.note = "這次投稿會刪除這個檔案";
+            result.push(entry);
+            continue;
+        }
         try {
             const blob = await gh<{ content?: string; encoding?: string; size?: number }>(token, "GET", file.contents_url);
             entry.size = blob.size ?? 0;
-            if (blob.encoding === "base64" && blob.content) {
+            if (blob.size === 0) {
+                entry.note = "空檔案";
+            } else if (blob.encoding === "base64" && blob.content) {
                 if (IMAGE_EXT_RE.test(file.filename)) {
                     const ext = file.filename.split(".").pop()!.toLowerCase().replace("jpg", "jpeg");
                     entry.imageDataUrl = `data:image/${ext};base64,${blob.content.replace(/\s/g, "")}`;
                 } else {
                     const text = decodeBase64Utf8(blob.content);
-                    entry.textPreview = text.slice(0, TEXT_PREVIEW_MAX) + (text.length > TEXT_PREVIEW_MAX ? "\n…（已截斷）" : "");
+                    entry.textPreview = previewText(text);
                 }
             } else {
                 entry.note = `檔案較大（${Math.round(entry.size / 1024)}KB），請到 GitHub 檢視`;
@@ -145,11 +165,22 @@ export async function setAutoApprove(enabled: boolean): Promise<void> {
     const { token, owner, repo } = getReviewAuth();
     let sha: string | undefined;
     let current: Record<string, unknown> = {};
+    let file: { sha?: string; content?: string } | null = null;
     try {
-        const file = await gh<{ sha?: string; content?: string }>(token, "GET", `/repos/${owner}/${repo}/contents/${CONFIG_FILE}`);
+        file = await gh<{ sha?: string; content?: string }>(token, "GET", `/repos/${owner}/${repo}/contents/${CONFIG_FILE}`);
+    } catch (error) {
+        // 只有「檔案不存在」算首次寫入；其他讀取失敗一律不寫，免得蓋掉原設定
+        if ((error as { status?: number }).status !== 404) throw error;
+    }
+    if (file) {
         sha = file.sha;
-        current = JSON.parse(decodeBase64Utf8(file.content || "")) as Record<string, unknown>;
-    } catch { /* 首次寫入 */ }
+        let parsed: unknown = null;
+        try { parsed = JSON.parse(decodeBase64Utf8(file.content || "")); } catch { /* 下面統一報錯 */ }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error(`自動審核的設定檔讀不出來，沒有做任何改動。請到 GitHub 檢查 ${CONFIG_FILE}`);
+        }
+        current = parsed as Record<string, unknown>;
+    }
     const body = JSON.stringify({ ...current, autoApprove: enabled }, null, 2);
     const content = btoa(unescape(encodeURIComponent(body)));
     await gh(token, "PUT", `/repos/${owner}/${repo}/contents/${CONFIG_FILE}`, {
@@ -247,11 +278,12 @@ export type ShareClaimInfo = {
 export function parseShareClaim(submission: ShareSubmission): ShareClaimInfo | null {
     if (!submission.title.startsWith(SHARE_CLAIM_TITLE_PREFIX)) return null;
     // 資源標題裡常有空格，必須取整行（\S+ 會在第一個空格截斷，曾寫錯過路徑）
-    const entryPath = submission.body.match(/^資源路徑[:：]\s*(.+?)\s*$/m)?.[1];
-    const ownerHash = submission.body.match(/^新鑰匙指紋[:：]\s*([0-9a-f]{64})/m)?.[1];
-    const nickname = submission.body.match(/^申請人[:：]\s*(.+)$/m)?.[1]?.trim() || "匿名";
-    const claimId = submission.body.match(/^申請編號[:：]\s*(\S+)/m)?.[1];
-    const vaultRepo = submission.body.match(/^證明倉庫[:：]\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/m)?.[1];
+    // 冒號後只吃同一行的空白（[^\S\r\n]），欄位留空才不會把下一行吃進來
+    const entryPath = submission.body.match(/^資源路徑[:：][^\S\r\n]*(.+?)[^\S\r\n]*$/m)?.[1];
+    const ownerHash = submission.body.match(/^新鑰匙指紋[:：][^\S\r\n]*([0-9a-f]{64})/m)?.[1];
+    const nickname = submission.body.match(/^申請人[:：][^\S\r\n]*(.*)$/m)?.[1]?.trim() || "匿名";
+    const claimId = submission.body.match(/^申請編號[:：][^\S\r\n]*(\S+)/m)?.[1];
+    const vaultRepo = submission.body.match(/^證明倉庫[:：][^\S\r\n]*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/m)?.[1];
     return entryPath && ownerHash ? { entryPath, ownerHash, nickname, claimId, vaultRepo } : null;
 }
 
@@ -273,13 +305,15 @@ export async function fetchClaimProofFiles(prNumber: number, claim: ShareClaimIn
         try {
             const blob = await gh<{ content?: string; encoding?: string }>(
                 token, "GET", `/repos/${vaultOwner}/${vaultRepo}/contents/${encode(item.path)}`);
-            if (blob.encoding === "base64" && blob.content) {
+            if (item.size === 0) {
+                entry.note = "空檔案";
+            } else if (blob.encoding === "base64" && blob.content) {
                 if (IMAGE_EXT_RE.test(item.name)) {
                     const ext = item.name.split(".").pop()!.toLowerCase().replace("jpg", "jpeg");
                     entry.imageDataUrl = `data:image/${ext};base64,${blob.content.replace(/\s/g, "")}`;
                 } else {
                     const text = decodeBase64Utf8(blob.content);
-                    entry.textPreview = text.slice(0, TEXT_PREVIEW_MAX) + (text.length > TEXT_PREVIEW_MAX ? "\n…（已截斷）" : "");
+                    entry.textPreview = previewText(text);
                 }
             } else {
                 entry.note = `檔案較大（${Math.round(item.size / 1024)}KB），請到保管庫倉庫檢視`;

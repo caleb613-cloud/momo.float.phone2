@@ -2,11 +2,13 @@
 // 只在使用者手動按下時執行一次模型呼叫；只讀既有本機資料的短摘要，不含其他角色的聊天、記憶、金鑰。
 import { cancelledPlanItems } from "./her-corrections";
 import { toneAfter } from "./tone-rule";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
-import { createOrGetSession, pushChatMessage } from "./chat-storage";
+import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage } from "./chat-storage";
+import { NO_API_MESSAGE } from "./provider-error-text";
+import { explainRequestFailure } from "./usage-log";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadLedger, monthKey, summarizeMonth } from "./ledger";
@@ -255,8 +257,8 @@ export function parsePeekOutput(
 
 export type PeekGenResult =
   | { ok: true; steps: PeekStep[]; closing: string; sources: PeekSourceId[] }
-  /** off：等的時候關掉過，這次不算 */
-  | { ok: false; reason: "empty" | "failed" | "off" };
+  /** off：等的時候關掉過，這次不算；why：沒連上的原因，給她看的 */
+  | { ok: false; reason: "empty" | "failed" | "off"; why?: string };
 
 /** 正在等的那次放在畫面外面：離開再回來接同一次，不會再送。畫面用 isGenerationRunning("peek:編號") 看 */
 type PeekRun = { result: Promise<PeekGenResult>; end: () => void };
@@ -293,7 +295,7 @@ async function requestPeek(characterId: string, now: Date): Promise<PeekGenResul
   const character = loadCharacters().find(c => c.id === characterId);
   const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
   const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!character || !apiConfig) return { ok: false, reason: "failed" };
+  if (!character || !apiConfig) return { ok: false, reason: "failed", ...(character ? { why: NO_API_MESSAGE } : {}) };
 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const most = Math.min(PEEK_STEPS_MAX, available.length);
@@ -306,7 +308,7 @@ async function requestPeek(characterId: string, now: Date): Promise<PeekGenResul
     character.personality ? `性格：\n${fillCardNames(character.personality, character.name, userName)}` : "",
     // 關係、稱呼、能不能見面，跟專注、背單字同一份
     buildCompanionContext(characterId, userName, now),
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(characterId, userName),
     `${isRemotePeek(characterId) ? `你和${userName}見不到面。${userName}隔著螢幕把手機畫面分享給你看，手機一直在${userName}手上；禁止說得像你拿著手機或人在旁邊。` : `${userName}讓你拿著 TA 的手機翻看。`}${stepsRule}不要編造沒給的內容。`,
     `每步：app 是下列代號之一（${available.join("、")}）；saw 是你注意到的重點（${PEEK_SAW_MAX} 字內）；says 是你用自己口吻說的反應（${PEEK_SAYS_MAX} 字內）。最後給一句收尾的話 closing（${PEEK_CLOSING_MAX} 字內）。`,
     "繁體中文（台灣用語）。只輸出 JSON，不要說明、不要程式碼框：",
@@ -321,11 +323,11 @@ async function requestPeek(characterId: string, now: Date): Promise<PeekGenResul
       { temperature: 0.9, max_tokens: 600, label: character.name },
     );
     const parsed = result.content ? parsePeekOutput(result.content, available) : null;
-    if (!parsed) return { ok: false, reason: "failed" };
+    if (!parsed) return { ok: false, reason: "failed", why: result.content ? "模型有回，但格式不對，讀不出來" : explainRequestFailure(new Error(result.error || "模型沒有回內容")) };
     return { ok: true, ...parsed, sources: [...new Set(parsed.steps.map(s => s.app))] };
   } catch (err) {
     console.warn("[peek-phone] generate failed", err);
-    return { ok: false, reason: "failed" };
+    return { ok: false, reason: "failed", why: explainRequestFailure(err) };
   }
 }
 
@@ -341,9 +343,12 @@ function pushToChat(characterId: string, role: "system" | "assistant", content: 
   }
 }
 
-/** 失敗時留一句平淡的話在聊天室。 */
+/** 失敗時留一句平淡的話在聊天室；連著幾次都沒成只留一句。 */
 export function pushPeekFailure(characterId: string): void {
-  pushToChat(characterId, "system", peekFailLine(characterId));
+  const line = peekFailLine(characterId), session = loadChatSessions().find(item => !item.isGroup && item.contactId === characterId);
+  const last = session && loadChatMessages(session.id).at(-1);
+  if (last?.role === "system" && last.content === line) return;
+  pushToChat(characterId, "system", line);
 }
 
 /** 播完或被搶回：存歷史、聊天室只留不含細節的一句，沒被搶回才送他的收尾話。被搶回的只存播過的，收尾不存。 */

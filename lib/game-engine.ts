@@ -14,6 +14,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { resolvePromptTimeAware } from "./prompt-time";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { resolveCharacterEra } from "./real-world/era";
+import { quietFor } from "./rested-text";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { loadCharacterWorldGroups } from "./character-world-storage";
 import { relationshipLabels } from "./real-world/relationship";
@@ -192,6 +193,7 @@ export async function buildGameRolePackage(input: {
     || configs.character.persona
     || configs.character.name;
 
+  const quiet = quietFor(input.characterId);
   const messages = assemblePromptPayload({
     character: configs.character,
     history: shortTerm?.truncatedHistory ?? [],
@@ -211,7 +213,7 @@ export async function buildGameRolePackage(input: {
     worldBookActivationContext: activationContext,
     recentBlocks: shortTerm?.recentBlocks ?? [],
     unifiedRecentItems: shortTerm?.unifiedRecentItems
-      ?? recentLines.map(text => ({ kind: "event" as const, timestamp: "", sourceApp: "chat" as const, sourceTag: "recent", text })),
+      ?? recentLines.map(text => ({ kind: "event" as const, timestamp: "", sourceApp: "chat" as const, sourceTag: "recent", text: quiet(text) })).filter(item => item.text),
   }).flatMap(dropEmptyRecentFrame);
   if (input.recent) {
     const note = buildGameNowNote(configs.character, userName, userIdentity?.gender);

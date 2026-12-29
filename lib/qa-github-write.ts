@@ -196,7 +196,10 @@ export async function createQaPullRequest(
     input: { title: string; head: string; base?: string; body?: string },
     signal?: AbortSignal,
 ): Promise<QaPullResult> {
-    const base = input.base?.trim() || (await resolveBranch(config, signal));
+    // 沒指定目標分支就用倉庫的預設分支（工坊設定的工作分支常常就是來源分支）
+    const base = input.base?.trim()
+        || (await ghJson<{ default_branch: string }>(config, `/repos/${config.owner}/${config.repo}`, { method: "GET" }, signal)).default_branch
+        || "main";
     const pull = await ghJson<{ number: number; html_url?: string }>(
         config,
         `/repos/${config.owner}/${config.repo}/pulls`,

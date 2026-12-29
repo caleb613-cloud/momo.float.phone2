@@ -51,6 +51,11 @@ function cleanText(value: unknown, maxLength: number): string {
   return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
+/** 草稿欄位保留頭尾空白：分段追加時接縫的空格與換行不能在讀回時消失。 */
+function draftText(value: unknown, maxLength = Infinity): string {
+  return clipText(String(value ?? "").replace(/\u0000/g, ""), maxLength);
+}
+
 function cleanHtml(value: unknown): string {
   return String(value ?? "").replace(/\u0000/g, "").trim();
 }
@@ -130,6 +135,8 @@ export function normalizeGameTemplate(value: unknown): GameTemplate | null {
     gameHtml,
     allowExternalControl: record.allowExternalControl === true || record.allow_external_control === true,
     ...(record.workshopGame === true || record.authorId === WORKSHOP_GAME_AUTHOR_ID ? { workshopGame: true } : {}),
+    // 資源集市匯入件的來源（倉庫＋原始路徑），重新匯入時靠它認回同一份
+    ...(typeof record.hubSource === "string" && record.hubSource ? { hubSource: record.hubSource } : {}),
     purchaseCount: clampNumber(record.purchaseCount ?? record.purchase_count, 0, Number.MAX_SAFE_INTEGER, 0),
     rating: Math.min(5, Math.max(0, Number(record.rating) || 0)),
     likeCount: clampNumber(record.likeCount ?? record.like_count, 0, Number.MAX_SAFE_INTEGER, 0),
@@ -216,7 +223,8 @@ function normalizeSave(value: unknown): GameSaveRecord | null {
 function normalizeDraft(value: unknown): GameTemplateDraft | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const playNote = cleanText(record.playNote, 3000) || cleanText(record.synopsis, 3000);
+  const ownPlayNote = draftText(record.playNote, 3000);
+  const playNote = ownPlayNote.trim() ? ownPlayNote : cleanText(record.synopsis, 3000);
   return {
     title: cleanText(record.title, 80) || "自訂遊戲",
     codeName: "✦",
@@ -224,12 +232,13 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
     synopsis: "",
     playNote,
     coverImage: cleanText(record.coverImage, 300000),
-    tagsText: typeof record.tagsText === "string" ? cleanText(record.tagsText, 300) : "互動",
+    // 清空的標籤照樣是空的；沒有這一欄或只有空白才補預設
+    tagsText: record.tagsText === "" || cleanText(record.tagsText, 300) ? draftText(record.tagsText, 300) : "互動",
     authorName: cleanText(record.authorName, 80),
     // 這是一整段 JSON，截短就整份讀不出來
     roleSlotsText: cleanText(record.roleSlotsText, Infinity) || "[]",
-    pickerHtml: cleanHtml(record.pickerHtml),
-    gameHtml: cleanHtml(record.gameHtml),
+    pickerHtml: draftText(record.pickerHtml),
+    gameHtml: draftText(record.gameHtml),
     allowExternalControl: record.allowExternalControl !== false,
   };
 }
