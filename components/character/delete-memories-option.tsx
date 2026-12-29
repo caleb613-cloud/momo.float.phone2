@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { hasCharacterPhoneData } from "@/lib/character-phone-data";
 import { getMemoryCount } from "@/lib/memory-storage";
+import { describeGameDelete } from "@/lib/game-character-delete";
 
 export function DeleteMemoriesOption({ characterId, checked, disabled, onChange }: {
   characterId: string;
@@ -11,6 +12,8 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
   disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
+  // 他在別的 App 裡、勾了會一起刪的東西
+  const extras: string[] = [];
   const [found, setFound] = useState<{ id: string; count: number; phone: boolean } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -20,17 +23,19 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
     );
     return () => { cancelled = true; };
   }, [characterId]);
+  extras.push(...describeGameDelete(characterId));
   // 換人之後數到之前，不拿上一位的數字頂著
   const { count, phone } = found?.id === characterId ? found : { count: 0, phone: false };
-  if (!count && !phone) return null;
+  if (!count && !phone && !extras.length) return null;
   const what = [count ? ` ${count} 條記憶` : "", phone ? "查手機內容" : ""].filter(Boolean).join("和");
   const after = [count ? "記憶會先備份，可在記憶庫復原" : "", phone ? "查手機內容刪了救不回來" : ""].filter(Boolean);
   return (
     <label className="char-delete-memories">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span>
-        一起刪除他的{what}
+        一起刪除他的{what || "記憶和紀錄"}
         {(checked ? after : ["不勾就留著；其他角色的都不會動"]).map(line => <small key={line}>{line}</small>)}
+        {extras.map(line => <small key={line}>勾了也會刪掉{line}，刪了救不回來</small>)}
       </span>
     </label>
   );

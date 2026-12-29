@@ -92,7 +92,8 @@ export function normalizeGameRoleSlot(value: unknown): GameRoleSlot | null {
     id,
     label,
     description: cleanText(record.description, 240),
-    required: record.required !== false,
+    // 沒寫 required 又寫下限 0 的是選填
+    required: record.required !== false && (record.required !== undefined || min > 0),
     min,
     max,
   };

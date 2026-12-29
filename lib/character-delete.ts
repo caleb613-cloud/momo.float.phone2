@@ -12,6 +12,7 @@ import { deleteWithBackup, listDeleteRecordOwners, restoreDeleted, type DeleteDe
 import { deleteMemoryEntries, deleteMemoryEntry, loadMemoryEntries, saveMemoryEntry } from "./memory-storage";
 import type { MemoryEntry } from "./memory-types";
 import { markCharacterDeleted, markCharacterDeleting, unmarkCharacterDeleting } from "./gone";
+import { purgeGameCharacter } from "./game-character-delete";
 
 export type CharacterDeleteDeps = DeleteDeps & {
     /** strict：讀不到要丟錯，不能當成沒有記憶 */
@@ -61,11 +62,14 @@ export async function cleanupDeletedCharacter(
     withMemories: boolean,
     deps: CharacterDeleteDeps = defaultDeps,
 ): Promise<CharacterCleanup> {
+    // 別的 App 裡跟著他的資料
+    const purges: (() => unknown)[] = [];
     let record: DeleteRecord | null = null;
     let phone: ErasedPhoneData | undefined;
     let cleaning = false;
     // 從現在起他正在等的生成、整理、回信都不再寫回來
     markCharacterDeleting(character.id);
+    purges.push(() => purgeGameCharacter(character.id, withMemories));
     try {
         if (withMemories) {
             const own = (await deps.load(character.id, { strict: true })).filter(entry => entry.characterId === character.id);
@@ -74,12 +78,15 @@ export async function cleanupDeletedCharacter(
         }
         cleaning = true;
         await deps.cleanup(character.id);
+        // 放最後清：刪了救不回
+        for (const purge of purges) await purge();
     } catch (error) {
         unmarkCharacterDeleting(character.id);
         const phoneBack = phone ? await phone.undo() : !isPhoneDataNotRestored(error);
         const memoriesBack = !record || await restoreDeleted(character.id, deps, record.id).then(() => true, () => false);
         throw new CharacterDeleteError([
             cleaning ? "只刪了一部分：聊天紀錄可能少了，角色還在，請再刪一次" : phoneBack && memoriesBack ? "沒有刪成，什麼都沒動，請再試一次" : "沒有刪成，角色還在",
+            ...(error instanceof Error && error.name === "PurgeError" ? [error.message] : []),
             ...(memoriesBack ? [] : ["有些記憶沒放回來，可以到記憶庫復原"]),
             ...(phoneBack ? [] : ["查手機內容可能少了一些"]),
         ].join("；"), { cause: error });
