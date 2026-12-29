@@ -1,5 +1,5 @@
 // lib/story-phone-transcript.ts — 小手機聊完接回劇情的那段逐字稿，送給模型前照現在的聊天室再看一次。
-// 「聊天接進劇情」關著：整段不送。原句在聊天室收回、刪掉、改過：只拿掉那一句。只改送出的那一份，存著的不動。
+// 「聊天接進劇情」自己關掉的：整段不送（沒碰過的照送）。原句在聊天室收回、刪掉、改過：只拿掉那一句。只改送出的那一份，存著的不動。
 import { isChatStorageHydrated, loadChatMessages, loadChatSessions, type ChatMessage } from "./chat-storage";
 import { STORY_PHONE_TRANSCRIPT_PREFIX } from "./story-failure";
 import type { StoryMessage, StoryPhoneSource } from "./story-storage";

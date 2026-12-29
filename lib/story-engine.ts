@@ -351,8 +351,10 @@ async function buildStoryPromptMessages(
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   // 小手機接回來的那幾段要對照聊天室現在的樣子；下面每個送出前文的地方都用這一份
-  if (settings?.floatingPhoneInContext && storedHistory.some(isPhoneTranscript)) await hydrateChatStorage();
-  const history = storyHistoryForSend(storedHistory, { phoneInContext: Boolean(settings?.floatingPhoneInContext), characterIds: participantIds?.length ? participantIds : [characterId] });
+  // 自己關掉的才整段不送；沒碰過開關的照舊接得上（在小手機約好的事，劇情要知道）
+  const phoneInContext = settings?.floatingPhoneInContext !== false;
+  if (phoneInContext && storedHistory.some(isPhoneTranscript)) await hydrateChatStorage();
+  const history = storyHistoryForSend(storedHistory, { phoneInContext, characterIds: participantIds?.length ? participantIds : [characterId] });
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
     throw new ChatEngineError(`Character not found: ${characterId}`);

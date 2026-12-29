@@ -37,14 +37,14 @@ function scene(source: boolean, replies = ["帶傘", "門口的\n藍色那把", 
 }
 const phonePart = (body: string) => { const text = (JSON.parse(body).messages as { content: string }[]).map(m => m.content).join("\n"); const at = text.indexOf(HEAD); return at < 0 ? null : text.slice(at + HEAD.length + 1).split(/\n\n|\n\(2026/)[0]; };
 
-test("關著（或沒開過）：每一段逐字稿都不送，她和他寫的劇情照送；打開就照常帶", async () => {
+test("自己關掉：每一段逐字稿都不送，她和他寫的劇情照送；打開、沒碰過開關的照常帶", async () => {
     for (const source of [true, false]) for (const extra of [{}, { world: {}, script: undefined }]) {
         const s = scene(source);
-        for (const off of [undefined, {}, { floatingPhoneInContext: false }]) {
-            const body = await s.send(off, extra);
+        {
+            const body = await s.send({ floatingPhoneInContext: false }, extra);
             assert.doesNotMatch(body, /線上聊天 ·|明天看海|藍色那把/); assert.match(body, /窗戶關上/); assert.match(body, /他看著雨/); assert.match(body, /走吧/);
         }
-        assert.equal(phonePart(await s.send(ON, extra)), "小滿：明天看海\n阿澈：帶傘\n阿澈：門口的\n藍色那把\n阿澈：好");
+        for (const on of [ON, undefined, {}]) assert.equal(phonePart(await s.send(on, extra)), "小滿：明天看海\n阿澈：帶傘\n阿澈：門口的\n藍色那把\n阿澈：好");
     }
 });
 
@@ -95,5 +95,5 @@ test("看提示詞的預覽跟送出的一樣", async () => {
     const s = scene(true), session = story.createOrGetStorySession(s.id), rows = s.rows.map(row => ({ ...row, sessionId: session.id }));
     const look = async () => JSON.stringify((await previewStoryPromptPayload(s.id, rows)).messages);
     story.updateStorySession(session.id, { independentStory: true, settings: ON as never }); assert.match(await look(), /明天看海/);
-    story.updateStorySession(session.id, { settings: {} as never }); assert.doesNotMatch(await look(), /明天看海/);
+    story.updateStorySession(session.id, { settings: { floatingPhoneInContext: false } as never }); assert.doesNotMatch(await look(), /明天看海/);
 });
