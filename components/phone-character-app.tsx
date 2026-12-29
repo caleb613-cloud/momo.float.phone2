@@ -1248,7 +1248,8 @@ function CharListView({
           addNote(item.row, `世界書${item.books.map(b => `「${b.name}」`).join("")}沒有存進去，角色有匯入`);
         }
       }
-      // 外部卡附的世界書：同名的書內容不一樣就問，不自己覆蓋
+      // 外部卡附的世界書：同名的書內容不一樣就問，不自己覆蓋。進度條先收掉，不會透在詢問視窗後面
+      if (ownBooks.length > 0) batchUi.setProgress(null);
       for (const item of ownBooks) {
         try {
           addNote(item.row, await importCardOwnBook(item.id, item.book, item.row.file, createWorldBook, resolveBookConflict));
