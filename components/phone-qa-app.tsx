@@ -1232,7 +1232,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
         </div>
         <button type="button" className="qa-header-center" aria-label="連線倉庫" onClick={() => setRepoSheetOpen(true)}>
           <span className="qa-header-title">工坊</span>
-          {repoConnected && <span className="qa-header-sub">已設定倉庫</span>}
+          {repoConnected && <span className="qa-header-sub">已連線倉庫</span>}
         </button>
         <div className="qa-header-right">
           <button

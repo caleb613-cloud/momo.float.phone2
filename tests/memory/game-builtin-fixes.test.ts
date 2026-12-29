@@ -73,8 +73,10 @@ function ddz(host: Record<string, Any> = {}) {
 }
 
 test("HTML 和程式裡的內建遊戲是同一份", () => {
-    assert.equal(DOUDIZHU_GAME_HTML, fs.readFileSync("public/game-builtins/doudizhu.html", "utf8"));
-    assert.equal(TRUTH_OR_DARE_GAME_HTML, fs.readFileSync("public/game-builtins/truth-or-dare.html", "utf8"));
+    // Windows 取出來的檔案是 CRLF，只比內容
+    const page = (name: string) => fs.readFileSync(`public/game-builtins/${name}.html`, "utf8").replace(/\r\n/g, "\n");
+    assert.equal(DOUDIZHU_GAME_HTML, page("doudizhu"));
+    assert.equal(TRUTH_OR_DARE_GAME_HTML, page("truth-or-dare"));
 });
 
 test("鬥地主：列出來的每一手，自己驗牌都認得", () => {

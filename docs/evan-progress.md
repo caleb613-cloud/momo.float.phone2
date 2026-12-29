@@ -3749,3 +3749,11 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 弄壞別處的檢查，兩邊各在瀏覽器跑同一個小應用：寫日記後讀訂單，main 讀到 1 筆、新版 0 筆；同編號付兩次 30 元再付「1,2」，main 剩 9928、新版剩 9970。沒有呼叫模型。
 - 畫面比對：5 個畫面 × 淺色深色 × 390、320 共 20 張，只有「創作」的 4 張不同，差在那個狀態標籤（已上架改成待上架）。圖在 `docs/qa/app-market-fixes/`。
 - 沒證明：沒連真的 Supabase 市集、沒呼叫真模型、沒試 iPhone 麥克風；稽核頁沒在瀏覽器看過。
+
+## Sylus 修錯分支第一批（evan/sylus-batch-a，從 evan/story-and-retry 開）
+
+- 合了 threads、hotnews、phone-resources、shell、game、resource-hub、phone-qa、app-market。
+- 衝突：`lib/cross-app-timeline.ts` 兩邊的引用都留；`lib/game-storage.ts` 草稿欄位保留頭尾空白（問答工坊）、槽位 JSON 不截短、清空的標籤維持空白（遊戲）、集市來源記號（資源集市）都留，新測試 `game-storage-merged`。
+- 外觀先留著：問答工坊頁首「已設定倉庫」、應用市集「創作」待審作品顯示「待上架」，都改回原本的字，等 Amber 看過圖。
+- 內建遊戲比對測試在 Windows 會因換行失敗，改成只比內容。
+- 沒證明：沒連真的 GitHub、集市上傳服務、Supabase、模型和 iPhone。

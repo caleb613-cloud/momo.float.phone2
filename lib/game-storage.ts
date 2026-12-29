@@ -231,7 +231,8 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
     synopsis: "",
     playNote,
     coverImage: cleanText(record.coverImage, 300000),
-    tagsText: typeof record.tagsText === "string" ? draftText(record.tagsText, 300) : "互動",
+    // 清空的標籤照樣是空的；沒有這一欄或只有空白才補預設
+    tagsText: record.tagsText === "" || cleanText(record.tagsText, 300) ? draftText(record.tagsText, 300) : "互動",
     authorName: cleanText(record.authorName, 80),
     // 這是一整段 JSON，截短就整份讀不出來
     roleSlotsText: cleanText(record.roleSlotsText, Infinity) || "[]",

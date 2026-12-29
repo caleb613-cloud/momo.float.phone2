@@ -1373,8 +1373,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                               <strong>{app.name}</strong>
                               <span className="am-list-author">v{app.version}</span>
                               {linkedItem && app.hasUnpublishedChanges ? <i className="am-dirty-hint">有未發布改動</i> : null}
-                              <b className="am-list-status am-list-status-corner" data-status={linkedItem ? linkedItem.reviewStatus : "offline"}>
-                                {linkedItem ? statusLabel(linkedItem.reviewStatus) : "未上架"}
+                              <b className="am-list-status am-list-status-corner" data-status={linkedItem ? "approved" : "offline"}>
+                                {linkedItem ? "已上架" : "未上架"}
                               </b>
                             </span>
                           </span>
