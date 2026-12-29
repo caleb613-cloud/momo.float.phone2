@@ -400,6 +400,11 @@ function cropBoxFromArgs(args: {
     return { x, y, width, height };
 }
 
+// 截字時不把表情符號切成半個
+function truncateText(value: string, max: number): string {
+    return value.slice(0, max).replace(/[\ud800-\udbff]$/, "");
+}
+
 function sizeLine(record: Pick<CssAssetRecord, "width" | "height" | "size" | "mimeType">): string {
     const dimensions = record.width && record.height ? `${record.width}x${record.height}` : "未知尺寸";
     const kb = record.size ? `${Math.max(1, Math.round(record.size / 1024))}KB` : "未知大小";
@@ -414,8 +419,31 @@ export function formatCssAssetRecord(record: CssAssetRecord): string {
         `規格: ${sizeLine(record)}`,
     ];
     if (record.publicUrl) parts.push(`圖床URL: ${record.publicUrl}`);
-    if (record.prompt) parts.push(`提示詞: ${record.prompt.slice(0, 240)}${record.prompt.length > 240 ? "..." : ""}`);
+    if (record.prompt) parts.push(`提示詞: ${truncateText(record.prompt, 240)}${record.prompt.length > 240 ? "..." : ""}`);
     return parts.join("\n");
+}
+
+// 依最外層逗號拆開選擇器清單；括號、方括號與引號裡的逗號不算
+function splitSelectorList(selector: string): string[] {
+    const parts: string[] = [];
+    let depth = 0;
+    let quote = "";
+    let start = 0;
+    for (let index = 0; index < selector.length; index += 1) {
+        const char = selector[index];
+        if (char === "\\") index += 1;
+        else if (quote) {
+            if (char === quote) quote = "";
+        } else if (char === '"' || char === "'") quote = char;
+        else if (char === "(" || char === "[") depth += 1;
+        else if (char === ")" || char === "]") depth -= 1;
+        else if (char === "," && depth === 0) {
+            parts.push(selector.slice(start, index));
+            start = index + 1;
+        }
+    }
+    parts.push(selector.slice(start));
+    return parts.map(part => part.trim()).filter(Boolean);
 }
 
 function buildNineSliceSnippet(options: {
@@ -454,14 +482,15 @@ function buildNineSliceSnippet(options: {
         minWidth,
         minHeight,
     } = options;
-    const targetSelector = `${selector}:not(.chat-bubble-media)`;
+    const targets = splitSelectorList(selector).map(part => `${part}:not(.chat-bubble-media)`);
+    const selectorFor = (suffix: string) => targets.map(target => `${target}${suffix}`).join(",\n");
     const minSizeLines = [
         typeof minWidth === "number" && minWidth > 0 ? `  min-width: ${Math.round(minWidth)}px;` : "",
         typeof minHeight === "number" && minHeight > 0 ? `  min-height: ${Math.round(minHeight)}px;` : "",
     ].filter(Boolean);
     return [
         `/* slice 是源圖切片畫素；border-width 是圖片保護區顯示寬度；padding 只控制文字留白，可進入保護區。 */`,
-        `${targetSelector} {`,
+        `${selectorFor("")} {`,
         `  position: relative;`,
         `  isolation: isolate;`,
         `  overflow: visible !important;`,
@@ -472,7 +501,7 @@ function buildNineSliceSnippet(options: {
         ...minSizeLines,
         `  box-sizing: border-box;`,
         `}`,
-        `${targetSelector}::before {`,
+        `${selectorFor("::before")} {`,
         `  content: "";`,
         `  position: absolute;`,
         `  inset: 0;`,
@@ -486,7 +515,7 @@ function buildNineSliceSnippet(options: {
         `  border-image-repeat: stretch;`,
         `  box-sizing: border-box;`,
         `}`,
-        `${targetSelector} > * {`,
+        `${selectorFor(" > *")} {`,
         `  position: relative;`,
         `  z-index: 1;`,
         `}`,
@@ -635,7 +664,7 @@ async function resolveUserImageBlob(ref: string): Promise<{ blob: Blob; mimeType
 
 function summarizeUserImageEntry(entry: UserImageEntry): string {
     const summary = entry.messageText
-        ? entry.messageText.replace(/\s+/g, " ").slice(0, 48)
+        ? truncateText(entry.messageText.replace(/\s+/g, " "), 48)
         : "（該訊息沒有文字）";
     return `· ${entry.sourceImageId} — 第 ${entry.messageOffset + 1} 條帶圖使用者訊息 / 第 ${entry.imageIndex + 1} 張 / ${summary}`;
 }
@@ -644,6 +673,9 @@ export async function listUserUploadedImages(args: {
     history?: CssAssetUserImageHistoryMessage[];
     limit?: number;
 }): Promise<ToolResult> {
+    if (typeof args.limit === "number" && args.limit < 1) {
+        return { name: "列出使用者圖片", success: false, error: "limit 必須是 1 到 20 的數字。" };
+    }
     const limit = Math.max(1, Math.min(20, Math.round(args.limit || 12)));
     const entries = collectUserImageEntries(args.history, limit);
     if (entries.length === 0) {
@@ -675,16 +707,19 @@ export async function importUserImageAsCssAsset(args: {
         return { name: "匯入使用者圖片為素材", success: false, error: "最近的小卷對話裡沒有可匯入的使用者圖片。" };
     }
     const sourceImageId = args.sourceImageId?.trim();
+    if (!sourceImageId && ((args.messageOffset ?? 0) < 0 || (args.imageIndex ?? 0) < 0)) {
+        return { name: "匯入使用者圖片為素材", success: false, error: "messageOffset 和 imageIndex 不能是負數。" };
+    }
     const entry = sourceImageId
         ? entries.find(item => item.sourceImageId === sourceImageId)
-        : typeof args.messageOffset === "number"
-            ? entries.find(item => item.messageOffset === Math.max(0, Math.floor(args.messageOffset || 0)) && item.imageIndex === Math.max(0, Math.floor(args.imageIndex || 0)))
+        : typeof args.messageOffset === "number" || typeof args.imageIndex === "number"
+            ? entries.find(item => item.messageOffset === Math.floor(args.messageOffset || 0) && item.imageIndex === Math.floor(args.imageIndex || 0))
             : entries[0];
     if (!entry) {
         return {
             name: "匯入使用者圖片為素材",
             success: false,
-            error: `找不到使用者圖片：${sourceImageId || `messageOffset=${args.messageOffset}, imageIndex=${args.imageIndex || 0}`}。請先呼叫「列出使用者圖片」。`,
+            error: `找不到使用者圖片：${sourceImageId || `messageOffset=${args.messageOffset || 0}, imageIndex=${args.imageIndex || 0}`}。請先呼叫「列出使用者圖片」。`,
         };
     }
 
@@ -981,7 +1016,7 @@ export function buildCssAssetNineSliceCss(args: {
     minHeight?: number;
 }): ToolResult {
     const record = args.assetId ? getCssAssetRecord(args.assetId) : null;
-    const url = args.url || record?.publicUrl || "";
+    const url = args.url?.trim() || record?.publicUrl || "";
     if (!url) {
         return { name: "生成九宮格CSS", success: false, error: "請先上傳素材拿到 publicUrl，或直接傳 url 參數。" };
     }
@@ -1009,10 +1044,10 @@ export function buildCssAssetNineSliceCss(args: {
     }
     const values: NineSliceValues = {
         selector: args.selector?.trim() || ".chat-bubble-role-assistant",
-        sliceTop: Math.max(1, Math.round(args.sliceTop || 1)),
-        sliceRight: Math.max(1, Math.round(args.sliceRight || 1)),
-        sliceBottom: Math.max(1, Math.round(args.sliceBottom || 1)),
-        sliceLeft: Math.max(1, Math.round(args.sliceLeft || 1)),
+        sliceTop: Math.max(0, Math.round(args.sliceTop || 0)),
+        sliceRight: Math.max(0, Math.round(args.sliceRight || 0)),
+        sliceBottom: Math.max(0, Math.round(args.sliceBottom || 0)),
+        sliceLeft: Math.max(0, Math.round(args.sliceLeft || 0)),
         displayTop: Math.max(1, Math.round(args.displayTop || 1)),
         displayRight: Math.max(1, Math.round(args.displayRight || 1)),
         displayBottom: Math.max(1, Math.round(args.displayBottom || 1)),
@@ -1091,22 +1126,21 @@ async function convertBlobForUpload(record: CssAssetRecord, blob: Blob, mimeType
     }
 }
 
+function imageHostingBlocker(hosting: ReturnType<typeof loadImageGenerationSettings>["imageHosting"]): string | null {
+    if (!hosting.allowMascotUpload) return "目前未允許小卷上傳圖床。請到 Image Generation 設定裡開啟「允許小卷上傳圖床」。";
+    if (hosting.provider !== "imgbb") return "圖床提供方還沒有選擇 ImgBB。";
+    if (!hosting.imgbbApiKey.trim()) return "請先填寫 ImgBB API Key。";
+    return null;
+}
+
 export async function uploadCssAssetToImageHost(args: {
     assetId: string;
     filename?: string;
     expirationSeconds?: number;
 }): Promise<ToolResult> {
-    const settings = loadImageGenerationSettings();
-    const hosting = settings.imageHosting;
-    if (!hosting.allowMascotUpload) {
-        return { name: "上傳圖床", success: false, error: "目前未允許小卷上傳圖床。請到 Image Generation 設定裡開啟「允許小卷上傳圖床」。" };
-    }
-    if (hosting.provider !== "imgbb") {
-        return { name: "上傳圖床", success: false, error: "圖床提供方還沒有選擇 ImgBB。" };
-    }
-    if (!hosting.imgbbApiKey.trim()) {
-        return { name: "上傳圖床", success: false, error: "請先填寫 ImgBB API Key。" };
-    }
+    const hosting = loadImageGenerationSettings().imageHosting;
+    const blocker = imageHostingBlocker(hosting);
+    if (blocker) return { name: "上傳圖床", success: false, error: blocker };
 
     const record = getCssAssetRecord(args.assetId);
     if (!record) return { name: "上傳圖床", success: false, error: `找不到素材：${args.assetId}` };
@@ -1123,13 +1157,20 @@ export async function uploadCssAssetToImageHost(args: {
         };
     }
 
-    const expiration = args.expirationSeconds ?? hosting.defaultExpirationSeconds;
+    // 0 是永久；負數不是有效期限，改用設定頁預設值
+    const expiration = typeof args.expirationSeconds === "number" && args.expirationSeconds >= 0
+        ? args.expirationSeconds
+        : hosting.defaultExpirationSeconds;
     const normalizedExpiration = expiration > 0 ? Math.max(60, Math.min(15552000, Math.floor(expiration))) : 0;
     const fallbackName = `${record.label}.${extensionFromMime(prepared.mimeType)}`;
     const filename = sanitizeFilename(args.filename || fallbackName, fallbackName);
     const file = new File([prepared.blob], filename, { type: prepared.mimeType });
     const form = new FormData();
-    form.set("apiKey", hosting.imgbbApiKey);
+    // 讀圖、轉檔期間設定可能改了，送出前再確認一次
+    const latest = loadImageGenerationSettings().imageHosting;
+    const lateBlocker = imageHostingBlocker(latest);
+    if (lateBlocker) return { name: "上傳圖床", success: false, error: lateBlocker };
+    form.set("apiKey", latest.imgbbApiKey);
     form.set("expiration", String(normalizedExpiration));
     form.set("name", filename.replace(/\.[^.]+$/, ""));
     form.set("file", file);
@@ -1151,6 +1192,9 @@ export async function uploadCssAssetToImageHost(args: {
         return { name: "上傳圖床", success: false, error: data.error || `ImgBB 上傳失敗 ${response.status}` };
     }
 
+    if (getCssAssetRecord(record.id)?.mediaRef !== record.mediaRef) {
+        return { name: "上傳圖床", success: false, error: `上傳期間素材已更換或刪除，網址沒有寫回素材。剛上傳的是原本那張圖：${data.url}` };
+    }
     const updated = updateCssAssetRecord(record.id, {
         publicUrl: data.url,
         deleteUrl: data.deleteUrl,

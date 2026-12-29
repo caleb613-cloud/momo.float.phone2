@@ -1,7 +1,7 @@
 // lib/mascot-engine.ts
 // 小卷 LLM 引擎：雙協議（原生工具 + 文本協議），agent 迴圈由 UI 層驅動。
 
-import { resolveAuxiliaryApiConfig } from "./settings-storage";
+import { loadWorldBooks, resolveAuxiliaryApiConfig } from "./settings-storage";
 import { getMascotPersonaPrompt } from "./mascot-settings";
 import { loadMascotFeatureKnowledgePrompt } from "./mascot-feature-knowledge";
 import type { MascotPageContext } from "./mascot-context";
@@ -59,15 +59,19 @@ export type MascotMsg = {
     toolSuccess?: boolean;
 };
 
+/** nativeCall：這一項對應到哪一個原生呼叫（回傳結果要用它的 id） */
+export type MascotToolCall = ToolCall & { nativeCall?: LlmToolCall };
+export type MascotToolFetch = ToolFetch & { nativeCall?: LlmToolCall };
+
 export type MascotToolResponse = {
     /** 顯示給使用者的回覆（剝離工具標籤後） */
     reply: string[];
     /** 原始 assistant 文本（含工具標籤，用於下一輪歷史） */
     rawAssistant: string;
     /** 文本協議：要展開的套件名（label） */
-    toolFetches: ToolFetch[];
+    toolFetches: MascotToolFetch[];
     /** 要執行的工具呼叫 */
-    toolCalls: ToolCall[];
+    toolCalls: MascotToolCall[];
     /** 原生協議下，原始的 LlmToolCall（包含 id，用於回傳） */
     nativeToolCalls?: LlmToolCall[];
     /** LLM 返回的 reasoning 文本（Gemini 多輪工具呼叫需要把這段也存到歷史） */
@@ -89,7 +93,7 @@ const MAX_TOOL_CONTEXT_IMAGES = 4;
 
 // ── 訊息構造 ──────────────────────────────────────────
 
-type TextHistoryMessage = { role: string; content: string; images?: string[] };
+type TextHistoryMessage = { role: string; content: string; images?: string[]; toolResult?: boolean };
 
 /** 歷史裡是否含圖片 */
 function historyHasImages(history: MascotMsg[]): boolean {
@@ -117,25 +121,131 @@ function collectToolImageRefs(messages: MascotMsg[]): string[] {
 /** 將小卷的歷史訊息轉為 LLM 請求訊息（文本協議）。
  * tool 訊息以 user 形式回傳，連續的 tool 訊息會合併成一個 <action_result> 集合，
  * 末尾附加引導文本（和 chat-engine 的 formatToolResults 風格一致） */
+function formatToolResultsText(toolMessages: MascotMsg[]): string {
+    const items = toolMessages.map((m) => {
+        const name = m.toolName || "未知";
+        if (m.toolSuccess === false) {
+            return `<action_result name="${name}" error="${(m.text || "未知錯誤").replace(/"/g, "&quot;")}"></action_result>`;
+        }
+        return `<action_result name="${name}">${m.text}</action_result>`;
+    }).join("\n");
+    return `以下是系統處理結果：\n${items}\n請基於以上結果繼續回覆使用者，不要重複你之前說過的內容，不要再次執行相同的動作。`;
+}
+
+/** 最近 40 則；不能從一批原生呼叫中間切開（只剩結果、找不到呼叫，服務商會退回） */
+function recentHistory(history: MascotMsg[]): MascotMsg[] {
+    const isResult = (m: MascotMsg) => m.role === "tool" && !!m.toolCallId;
+    let start = Math.max(0, history.length - 40);
+    let next = start;
+    while (next < history.length && isResult(history[next])) next += 1;
+    // 後面整段都是同一批結果：往前連呼叫那則一起帶
+    if (next < history.length) start = next;
+    else while (start > 0 && isResult(history[start])) start -= 1;
+    return withoutHiddenWorldbook(history.slice(start));
+}
+
+const WORLDBOOK_TOOLS: Record<string, string> = {
+    mascot_list_worldbooks: "列出世界書",
+    mascot_read_worldbook_entry: "讀取詞條",
+    mascot_create_worldbook_entry: "建立詞條",
+    mascot_update_worldbook_entry: "更新詞條",
+};
+const WORLDBOOK_TOOL_NAMES = new Set(Object.values(WORLDBOOK_TOOLS));
+const ENTRY_UNSEEN = "（這個詞條現在看不到了）";
+
+/**
+ * 以前讀過、寫過的世界書留在對話裡，每次都會再送一次：後來設成「他還不知道」、或已經刪掉的詞條不再送。
+ * 只改送出去的這份（呼叫和結果的配對照舊），存著的對話不動。
+ */
+function withoutHiddenWorldbook(history: MascotMsg[]): MascotMsg[] {
+    const nameOf = (raw: string | undefined) => WORLDBOOK_TOOLS[raw || ""] ?? raw ?? "";
+    const isResult = (m: MascotMsg) => m.role === "tool" && WORLDBOOK_TOOL_NAMES.has(m.toolDisplayName || nameOf(m.toolName));
+    const hasCall = (m: MascotMsg) => m.role === "mascot" && (m.toolCalls?.some((call) => WORLDBOOK_TOOL_NAMES.has(nameOf(call.name))) || (m.text.includes("[") && /詞條|worldbook_entry/.test(m.text)));
+    if (!history.some((m) => isResult(m) || hasCall(m))) return history;
+
+    const entries = loadWorldBooks().flatMap((book) => book.entries || []);
+    const hidden = entries.filter((e) => e.hiddenFromChar);
+    const hiddenUids = new Set(hidden.map((e) => e.uid));
+    const known = new Set(entries.filter((e) => !hiddenUids.has(e.uid)).map((e) => e.uid));
+    const isHiddenText = (value: unknown) => typeof value === "string" && !!value.trim() && hidden.some((e) => e.comment === value || e.content === value || e.uid === value);
+    const createdUid = (m: MascotMsg | undefined) => m && /\(uid: ([^)]*)\)\s*$/.exec(m.text)?.[1];
+
+    /** 這次呼叫寫的是看不到的詞條：把寫了什麼換掉，其他參數留著 */
+    const cleanArgs = (name: string, args: Record<string, unknown>, result: MascotMsg | undefined): Record<string, unknown> => {
+        const failed = result?.toolSuccess === false;
+        const unseen = name === "更新詞條" ? hiddenUids.has(String(args.entryUid)) || (!failed && !known.has(String(args.entryUid)))
+            : name === "建立詞條" ? !failed && createdUid(result) !== undefined && !known.has(createdUid(result)!)
+            : false;
+        if (!unseen && !Object.values(args).some(isHiddenText)) return args;
+        const keep = new Set(["worldbook", "name", "entryUid", "field", "constant", "position"]);
+        return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, keep.has(key) ? value : ENTRY_UNSEEN]));
+    };
+
+    const cleaned = history.map((m, i) => {
+        if (isResult(m)) {
+            const name = m.toolDisplayName || nameOf(m.toolName);
+            if (m.toolSuccess === false || name === "更新詞條") return m;
+            const uid = name === "建立詞條" ? createdUid(m) : /^uid: (.*)$/m.exec(m.text)?.[1];
+            if (uid !== undefined) return known.has(uid) ? m : { ...m, text: ENTRY_UNSEEN };
+            const text = m.text.split("\n").filter((line) => { const row = /^· \[([^\]]*)\] /.exec(line); return !row || known.has(row[1]); }).join("\n");
+            return text === m.text ? m : { ...m, text };
+        }
+        if (!hasCall(m)) return m;
+        const results: MascotMsg[] = [];
+        for (let next = i + 1; history[next]?.role === "tool"; next += 1) results.push(history[next]);
+        const toolCalls = m.toolCalls?.map((call) => {
+            const name = nameOf(call.name);
+            if (!WORLDBOOK_TOOL_NAMES.has(name)) return call;
+            const args = cleanArgs(name, call.args, results.find((r) => r.toolCallId === call.id));
+            return args === call.args ? call : { ...call, args };
+        });
+        // 文字協議：動作寫在原文裡，結果照先後對
+        const loose = results.filter((r) => !r.toolCallId);
+        let text = "";
+        let cursor = 0;
+        for (let at = m.text.indexOf("["); at >= 0; at = m.text.indexOf("[", at)) {
+            const end = findToolCallEnd(m.text, at);
+            if (end == null) { at += 1; continue; }
+            const raw = m.text.slice(at, end);
+            const [call] = parseToolCalls(raw).toolCalls;
+            const name = nameOf(call?.name);
+            if (call && WORLDBOOK_TOOL_NAMES.has(name)) {
+                const paired = loose.findIndex((r) => (r.toolDisplayName || nameOf(r.toolName)) === name);
+                const args = cleanArgs(name, call.args, paired < 0 ? undefined : loose.splice(paired, 1)[0]);
+                // JSON 寫壞、讀不出參數的，原文裡有那條的字就整個不帶
+                const broken = call.argsError && hidden.some((e) => [e.comment, e.content].some((word) => word?.trim() && raw.includes(word)));
+                if (args !== call.args || broken) {
+                    text += `${m.text.slice(cursor, at)}[執行動作:${call.name}(${JSON.stringify(broken ? {} : args)})]`;
+                    cursor = end;
+                }
+            }
+            at = end;
+        }
+        text += m.text.slice(cursor);
+        if (text === m.text && !toolCalls?.some((call, index) => call !== m.toolCalls![index])) return m;
+        // 那一輪的思考多半寫著同一段內容，一起不帶
+        return { ...m, text: stripThinking(text), ...(toolCalls ? { toolCalls } : {}), ...(m.reasoning ? { reasoning: ENTRY_UNSEEN } : {}), openRouterReasoningDetails: undefined };
+    });
+    if (cleaned.every((m, i) => m === history[i])) return cleaned;
+    // 之前幾輪的思考也可能提到同一段。正在進行的這一輪不動：服務商要原樣收回
+    const current = cleaned.map((m) => m.role).lastIndexOf("user");
+    return cleaned.map((m, i) => m.role !== "mascot" || i > current ? m
+        : { ...m, text: stripThinking(m.text), ...(m.reasoning ? { reasoning: ENTRY_UNSEEN } : {}), openRouterReasoningDetails: undefined });
+}
+
 function historyToTextMessages(history: MascotMsg[]): TextHistoryMessage[] {
-    const recent = history.slice(-40);
+    const recent = recentHistory(history);
     const out: TextHistoryMessage[] = [];
     let toolBuffer: MascotMsg[] = [];
 
     const flushTools = () => {
         if (toolBuffer.length === 0) return;
         const images = collectToolImageRefs(toolBuffer);
-        const items = toolBuffer.map((m) => {
-            const name = m.toolName || "未知";
-            if (m.toolSuccess === false) {
-                return `<action_result name="${name}" error="${(m.text || "未知錯誤").replace(/"/g, "&quot;")}"></action_result>`;
-            }
-            return `<action_result name="${name}">${m.text}</action_result>`;
-        }).join("\n");
         out.push({
             role: "user",
-            content: `以下是系統處理結果：\n${items}\n請基於以上結果繼續回覆使用者，不要重複你之前說過的內容，不要再次執行相同的動作。`,
+            content: formatToolResultsText(toolBuffer),
             images: images.length > 0 ? images : undefined,
+            toolResult: true,
         });
         toolBuffer = [];
     };
@@ -146,7 +256,7 @@ function historyToTextMessages(history: MascotMsg[]): TextHistoryMessage[] {
             continue;
         }
         flushTools();
-        if (m.role === "user") out.push({ role: "user", content: m.text });
+        if (m.role === "user") out.push({ role: "user", content: m.text, images: m.images });
         else out.push({ role: "assistant", content: m.text });
     }
     flushTools();
@@ -198,36 +308,22 @@ async function resolveImageRefs(refs: string[]): Promise<string[]> {
  * 對應位置的 user 訊息如果有圖片，會把 content 升級成 multipart text+image_url 陣列 */
 async function historyToTextMessagesMultipart(history: MascotMsg[]): Promise<LlmRequestMessage[]> {
     const textMessages = historyToTextMessages(history);
-    // 找出對應的原始 user 訊息裡有圖片的 → 升級 content 為 multipart
-    // 注意：historyToTextMessages 會合並連續 tool 訊息為單條 user，所以索引不一一對應；
-    // 這裡用順序匹配 — 取最近 40 條非 tool 的 user 訊息的 images
-    const recent = history.slice(-40);
-    const userImagesQueue: string[][] = [];
-    for (const m of recent) {
-        if (m.role === "user") userImagesQueue.push(m.images && m.images.length > 0 ? m.images : []);
-    }
-    let userIdx = 0;
+    // 圖片跟著自己那一則走（不靠順序或開頭文字去猜）
     const out: LlmRequestMessage[] = [];
     for (const m of textMessages) {
         if (m.role !== "user") {
             out.push({ role: m.role as "system" | "assistant", content: m.content } as LlmRequestMessage);
             continue;
         }
-        const isToolResultSynth = m.content.startsWith("以下是系統處理結果：");
-        if (isToolResultSynth) {
-            if (m.images && m.images.length > 0) {
-                out.push(await buildImageContextMessage(
-                    `${m.content}\n\n系統記錄：上面的工具結果包含圖片預覽，請結合圖片判斷後續是否需要繼續處理。`,
-                    m.images,
-                ));
-            } else {
-                out.push({ role: "user", content: m.content });
-            }
+        if (!m.images || m.images.length === 0) { out.push({ role: "user", content: m.content }); continue; }
+        if (m.toolResult) {
+            out.push(await buildImageContextMessage(
+                `${m.content}\n\n系統記錄：上面的工具結果包含圖片預覽，請結合圖片判斷後續是否需要繼續處理。`,
+                m.images,
+            ));
             continue;
         }
-        const images = userImagesQueue[userIdx++] || [];
-        if (images.length === 0) { out.push({ role: "user", content: m.content }); continue; }
-        const dataUrls = await resolveImageRefs(images);
+        const dataUrls = await resolveImageRefs(m.images);
         const parts: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } }> = [];
         if (m.content) parts.push({ type: "text", text: m.content });
         for (const url of dataUrls) parts.push({ type: "image_url", image_url: { url, detail: "low" } });
@@ -239,8 +335,22 @@ async function historyToTextMessagesMultipart(history: MascotMsg[]): Promise<Llm
 /** 將小卷的歷史訊息轉為 LlmRequestMessage（原生協議，含 tool call/result 還原） */
 async function historyToNativeMessages(history: MascotMsg[]): Promise<LlmRequestMessage[]> {
     const out: LlmRequestMessage[] = [];
-    const recent = history.slice(-40);
-    for (const m of recent) {
+    // 一批呼叫的結果要連在一起送：圖片和沒有編號的舊結果等這批送齊再補
+    let images: LlmRequestMessage[] = [];
+    let unpaired: MascotMsg[] = [];
+    const flush = async () => {
+        out.push(...images);
+        if (unpaired.length > 0) {
+            // 文字協議留下的結果沒有呼叫編號，原生協議收不了：當成一般上下文帶入
+            const refs = collectToolImageRefs(unpaired);
+            const content = formatToolResultsText(unpaired);
+            out.push(refs.length > 0 ? await buildImageContextMessage(content, refs) : { role: "user", content });
+        }
+        images = [];
+        unpaired = [];
+    };
+    for (const m of recentHistory(history)) {
+        if (m.role !== "tool") await flush();
         if (m.role === "user") {
             // 使用者訊息：含圖片時構造多模態 content 陣列（text + image_url parts）
             if (m.images && m.images.length > 0) {
@@ -253,14 +363,15 @@ async function historyToNativeMessages(history: MascotMsg[]): Promise<LlmRequest
                 out.push({ role: "user", content: m.text });
             }
         } else if (m.role === "tool") {
+            if (!m.toolCallId) { unpaired.push(m); continue; }
             out.push({
                 role: "tool",
                 content: m.text,
                 name: m.toolName || "",
-                toolCallId: m.toolCallId || "",
+                toolCallId: m.toolCallId,
             });
             if (m.images && m.images.length > 0) {
-                out.push(await buildImageContextMessage(
+                images.push(await buildImageContextMessage(
                     `系統記錄：這是工具「${m.toolDisplayName || m.toolName || "工具"}」剛才返回的圖片。請結合圖片判斷後續是否需要繼續裁切、去底、轉換、上傳或寫 CSS。`,
                     m.images,
                 ));
@@ -273,6 +384,7 @@ async function historyToNativeMessages(history: MascotMsg[]): Promise<LlmRequest
             out.push(msg);
         }
     }
+    await flush();
     return out;
 }
 
@@ -419,6 +531,8 @@ async function streamMascotProviderRequest(
     let rawResponse = "";
     let content = "";
     let reasoning = "";
+    let sawData = false;
+    let plainBody = ""; // 有些代理不理串流、直接回一整份 JSON
 
     try {
         const response = await fetch(request.url, {
@@ -440,31 +554,40 @@ async function streamMascotProviderRequest(
                 .map((line) => line.trim())
                 .filter((line) => line.startsWith("data:"))
                 .map((line) => line.slice(5).trim());
-            for (const dataLine of dataLines) {
-                if (!dataLine || dataLine === "[DONE]") continue;
-                rawResponse += `${dataLine}\n`;
+            if (dataLines.length > 0) { sawData = true; plainBody = ""; }
+            let payloads = dataLines.filter((line) => line && line !== "[DONE]");
+            // 同一個事件的資料可以分成好幾行：接起來讀得懂就當一筆，讀不懂才逐行
+            if (payloads.length > 1) {
+                const joined = payloads.join("\n");
+                try { JSON.parse(joined); payloads = [joined]; } catch {}
+            }
+            for (const payload of payloads) {
+                rawResponse += `${payload}\n`;
                 try {
-                    const parsed = JSON.parse(dataLine) as unknown;
-                    const delta = parseProviderStreamDelta(request.providerKind, parsed);
-                    if (delta.reasoning) {
-                        reasoning += delta.reasoning;
-                        await callbacks?.onReasoningDelta?.(delta.reasoning);
-                    }
-                    if (delta.content) {
-                        content += delta.content;
-                        const visibleDelta = stripHallucinatedTimestamps(delta.content);
-                        if (visibleDelta) await callbacks?.onDelta?.(visibleDelta);
-                    }
+                    await applyDelta(parseProviderStreamDelta(request.providerKind, JSON.parse(payload) as unknown));
                 } catch {
                     // Ignore relay keepalive / non-JSON chunks.
                 }
+            }
+        };
+        const applyDelta = async (delta: { content?: string; reasoning?: string }) => {
+            if (delta.reasoning) {
+                reasoning += delta.reasoning;
+                await callbacks?.onReasoningDelta?.(delta.reasoning);
+            }
+            if (delta.content) {
+                content += delta.content;
+                const visibleDelta = stripHallucinatedTimestamps(delta.content);
+                if (visibleDelta) await callbacks?.onDelta?.(visibleDelta);
             }
         };
 
         while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            buffer += decoder.decode(value, { stream: true });
+            const chunk = decoder.decode(value, { stream: true });
+            buffer += chunk;
+            if (!sawData) plainBody += chunk;
             const parsed = parseSseEvents(buffer);
             buffer = parsed.rest;
             for (const eventText of parsed.events) {
@@ -473,6 +596,15 @@ async function streamMascotProviderRequest(
         }
         buffer += decoder.decode();
         if (buffer.trim()) await handleEvent(buffer);
+        if (!sawData && plainBody.trim()) {
+            let body: unknown;
+            try { body = JSON.parse(plainBody); } catch {}
+            if (body) {
+                rawResponse = plainBody;
+                const delta = parseProviderStreamDelta(request.providerKind, body);
+                await applyDelta(delta.content ? delta : parseProviderResponse(request.providerKind, body));
+            }
+        }
 
         return { content: stripHallucinatedTimestamps(content), reasoning, rawResponse };
     } finally {
@@ -481,12 +613,41 @@ async function streamMascotProviderRequest(
     }
 }
 
+/** 拿掉思考區。動作參數裡寫到的思考標籤（例如幫忙寫預設）原樣保留 */
+function stripThinking(text: string): string {
+    const pattern = /<\s*(think|thinking)\b[^>]*>|\[/gi;
+    let out = "";
+    let cursor = 0;
+    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+        if (!match[1]) {
+            const end = findToolCallEnd(text, match.index);
+            if (end != null) pattern.lastIndex = end;
+            continue;
+        }
+        const close = new RegExp(`</\\s*${match[1]}\\s*>`, "gi");
+        close.lastIndex = pattern.lastIndex;
+        if (!close.exec(text)) continue;
+        out += text.slice(cursor, match.index);
+        cursor = pattern.lastIndex = close.lastIndex;
+    }
+    return out + text.slice(cursor);
+}
+
+/** 清除工具紀錄用：把原文裡的動作指令一起拿掉 */
+export function stripMascotActionMarkup(text: string): string {
+    const fetchPattern = /\[[""\u201C]?[^""\u201D\]]*?[""\u201D]?\s*(?:獲取指令|獲取工具|获取指令|获取工具)[:：][^\]]+\]/g;
+    const { cleanText, toolCalls } = parseToolCalls(text);
+    const fetches = parseToolFetches(text);
+    if (toolCalls.length === 0 && fetches.length === 0) return text;
+    return cleanText.replace(fetchPattern, "").trim();
+}
+
 function buildMascotTextResponse(raw: string): Pick<MascotToolResponse, "reply" | "rawAssistant" | "toolFetches" | "toolCalls" | "protocol"> {
-    const toolFetches = parseToolFetches(raw);
-    const { cleanText, toolCalls } = parseToolCalls(raw);
+    const spoken = stripThinking(raw); // 思考區裡提到的動作不算數
+    const toolFetches = parseToolFetches(spoken);
+    const { cleanText, toolCalls } = parseToolCalls(spoken);
     let displayText = cleanText;
     displayText = displayText.replace(/\[獲取指令:[^\]]+\]/g, "").trim();
-    displayText = displayText.replace(/<(?:think|thinking)>[\s\S]*?<\/(?:think|thinking)>/gi, "").trim();
     const reply = displayText ? displayText.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean) : [];
     return {
         reply,
@@ -500,20 +661,45 @@ function buildMascotTextResponse(raw: string): Pick<MascotToolResponse, "reply" 
 function mapMascotNativeCalls(
     nativeCalls: LlmToolCall[],
     nameMap: Map<string, string>,
-): { toolFetches: ToolFetch[]; toolCalls: ToolCall[] } {
-    const toolFetches: ToolFetch[] = [];
-    const toolCalls: ToolCall[] = [];
+): { toolFetches: MascotToolFetch[]; toolCalls: MascotToolCall[] } {
+    const toolFetches: MascotToolFetch[] = [];
+    const toolCalls: MascotToolCall[] = [];
     for (const nc of nativeCalls) {
         const displayName = nameMap.get(nc.name) || nc.name;
         if (displayName.startsWith("_loader:")) {
             const pkgId = displayName.slice("_loader:".length);
             const pkg = MASCOT_TOOL_PACKAGES.find((p) => p.id === pkgId);
-            if (pkg) toolFetches.push({ name: pkg.label });
+            if (pkg) toolFetches.push({ name: pkg.label, nativeCall: nc });
         } else {
-            toolCalls.push({ name: displayName, args: nc.args });
+            toolCalls.push({ name: displayName, args: nc.args, nativeCall: nc });
         }
     }
     return { toolFetches, toolCalls };
+}
+
+/** 同一個動作原生呼叫了、文字裡又寫一遍：只算一次 */
+function withoutRepeats<T>(extra: T[], already: T[], key: (item: T) => string): T[] {
+    const left = already.map(key);
+    return extra.filter((item) => {
+        const index = left.indexOf(key(item));
+        if (index < 0) return true;
+        left.splice(index, 1);
+        return false;
+    });
+}
+
+function toolCallKey(call: ToolCall): string {
+    return JSON.stringify([call.name, call.args], (_, value) => value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a < b ? -1 : 1))
+        : value);
+}
+
+/** 目前在哪一頁；世界書帶上綁定的角色，角色編輯中講明讀到的是哪一版 */
+function pagePrompt(context: MascotPageContext): string {
+    const lines = [`當前頁面：${context.label}（${context.mode}）`];
+    if (context.mode === "editing" && context.page === "worldbook") lines.push(`這本世界書綁定的角色：${context.fields?.boundCharacters || "未綁定"}（人設用「讀取角色」查）`);
+    if (context.mode === "editing" && context.page === "character") lines.push("畫面上還沒儲存的修改你讀不到，工具讀到的是已儲存的版本。");
+    return lines.join("\n");
 }
 
 // ── 文本協議：傳送請求 ────────────────────────────────
@@ -531,7 +717,7 @@ async function callMascotText(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        `當前頁面：${context.label}（${context.mode}）`,
+        pagePrompt(context),
         buildMascotToolsListPrompt(),
     ].join("\n\n");
 
@@ -607,7 +793,7 @@ async function callMascotNative(
     const systemPrompt = [
         getMascotPersonaPrompt(),
         await loadMascotFeatureKnowledgePrompt(),
-        `當前頁面：${context.label}（${context.mode}）`,
+        pagePrompt(context),
         "你有工具可調。每個套件需要先展開才能看到詳細動作；導航工具直接可用。同時最多展開 2 個套件。",
         "重要：呼叫工具時，回覆文本里**不要複述**工具參數的內容（比如不要把 persona 完整文本再寫一遍）。回覆文本只用一兩句話簡短說明你在做什麼即可，詳細內容通過工具參數傳遞。",
     ].join("\n\n");
@@ -677,15 +863,11 @@ async function callMascotNative(
 
         const { toolFetches: nativeToolFetches, toolCalls: nativeToolCalls } = mapMascotNativeCalls(result.toolCalls, nameMap);
         const parsedText = buildMascotTextResponse(result.content || "");
-        const hasTextProtocolCalls = parsedText.toolFetches.length > 0 || parsedText.toolCalls.length > 0;
-        const reply = hasTextProtocolCalls
-            ? parsedText.reply
-            : (result.content || "").trim().split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
         return {
-            reply,
+            reply: parsedText.reply,
             rawAssistant: result.content || "",
-            toolFetches: [...nativeToolFetches, ...parsedText.toolFetches],
-            toolCalls: [...nativeToolCalls, ...parsedText.toolCalls],
+            toolFetches: [...nativeToolFetches, ...withoutRepeats(parsedText.toolFetches, nativeToolFetches, (fetch) => fetch.name)],
+            toolCalls: [...nativeToolCalls, ...withoutRepeats(parsedText.toolCalls, nativeToolCalls, toolCallKey)],
             nativeToolCalls: result.toolCalls,
             reasoning: result.reasoning,
             openRouterReasoningDetails: result.openRouterReasoningDetails,

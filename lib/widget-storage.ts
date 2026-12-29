@@ -1,5 +1,5 @@
 import type { IconId, IconPosition } from "@/lib/desktop-config";
-import { PAGE_1_DEFAULT, PAGE_2_DEFAULT } from "@/lib/desktop-config";
+import { PAGE_1_DEFAULT, PAGE_2_DEFAULT, PAGE_3_DEFAULT, PAGE_4_DEFAULT } from "@/lib/desktop-config";
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -75,14 +75,19 @@ function isValidWidget(w: unknown): w is WidgetInstance {
   if (!w || typeof w !== "object") return false;
   const o = w as Record<string, unknown>;
   const page = typeof o.page === "number" && Number.isInteger(o.page) && o.page >= 1 ? o.page : null;
-  return (
+  if (!(
     typeof o.id === "string" &&
     typeof o.type === "string" &&
     typeof o.size === "string" && Object.hasOwn(WIDGET_SIZE_CELLS, o.size) &&
     page !== null &&
     Number.isInteger(o.row) &&
     Number.isInteger(o.col)
-  );
+  )) return false;
+  // 超出格子的桌面本來就排不出來；存檔時原樣留著
+  const [rows, cols] = WIDGET_SIZE_CELLS[o.size as WidgetSize];
+  const row = o.row as number;
+  const col = o.col as number;
+  return row >= 1 && col >= 1 && row + rows - 1 <= GRID_ROWS && col + cols - 1 <= GRID_COLS;
 }
 
 /**
@@ -138,7 +143,7 @@ export function canPlaceWidget(
 ): boolean {
   const [rows, cols] = WIDGET_SIZE_CELLS[size];
   // Check bounds (row/col are 1-based)
-  if (row < 1 || col < 1 || row + rows - 1 > GRID_ROWS || col + cols - 1 > GRID_COLS) {
+  if (!Number.isInteger(row) || !Number.isInteger(col) || row < 1 || col < 1 || row + rows - 1 > GRID_ROWS || col + cols - 1 > GRID_COLS) {
     return false;
   }
   // Check all cells are free
@@ -176,5 +181,7 @@ export function removeWidget(widgets: WidgetInstance[], widgetId: string): Widge
 export function getDefaultPageIcons(page: number): IconId[] {
   if (page === 1) return [...PAGE_1_DEFAULT];
   if (page === 2) return [...PAGE_2_DEFAULT];
+  if (page === 3) return [...PAGE_3_DEFAULT];
+  if (page === 4) return [...PAGE_4_DEFAULT];
   return [];
 }

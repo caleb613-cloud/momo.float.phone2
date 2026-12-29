@@ -20,9 +20,12 @@ export function ColorSchemePicker({ onNotice }: { onNotice: (text: string) => vo
     const observer = new MutationObserver(read);
     observer.observe(root, { attributes: true, attributeFilter: ["data-float-dark"] });
     window.addEventListener(COLOR_SCHEME_EVENT, read);
+    // 別的分頁改了選項，就算深淺結果一樣，按鈕也要跟著換
+    window.addEventListener("storage", read);
     return () => {
       observer.disconnect();
       window.removeEventListener(COLOR_SCHEME_EVENT, read);
+      window.removeEventListener("storage", read);
     };
   }, []);
 

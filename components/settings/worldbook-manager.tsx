@@ -246,6 +246,8 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 fields.characterProfiles = boundCharProfiles.join("\n\n");
             }
             for (const entry of book.entries) {
+                // 「他還不知道」的不放進給小助手看的頁面內容
+                if (entry.hiddenFromChar) continue;
                 const prefix = `entry_${entry.uid}`;
                 fields[`${prefix}_comment`] = entry.comment || "";
                 fields[`${prefix}_key`] = entry.key;

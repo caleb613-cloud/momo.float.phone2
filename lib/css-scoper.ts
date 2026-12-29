@@ -11,16 +11,56 @@ import { boostCSS } from "./css-boost";
  */
 export function extractCssImports(raw: string): { imports: string[]; css: string } {
   const imports: string[] = [];
-  if (!raw || !raw.includes("@import")) return { imports, css: raw };
-  const css = raw.replace(
-    /@import\s+(?:url\(\s*(['"]?)([^'")]+)\1\s*\)|(['"])([^'"]+)\3)[^;]*;/gi,
-    (_match, _q1, urlInParens: string | undefined, _q2, bareUrl: string | undefined) => {
-      const url = (urlInParens || bareUrl || "").trim();
-      if (url) imports.push(url);
-      return "";
+  if (!raw || !/@import/i.test(raw)) return { imports, css: raw };
+  const rule = /@import\s+(?:url\(\s*(['"]?)([^'")]+)\1\s*\)|(['"])([^'"]+)\3)([^;]*);/iy;
+  let css = "";
+  let kept = 0;
+  let depth = 0;
+  // 只拆最外層的匯入規則；註解和引號裡的同樣字樣是文字，不能動
+  for (let i = 0; i < raw.length; i++) {
+    const skipped = skipInert(raw, i);
+    if (skipped !== i) { i = skipped; continue; }
+    const c = raw[i];
+    if (c === "{") depth++;
+    else if (c === "}") { if (depth) depth--; }
+    else if (c === "@" && depth === 0) {
+      rule.lastIndex = i;
+      const match = rule.exec(raw);
+      if (!match) continue;
+      const url = (match[2] || match[4] || "").trim();
+      // 只給列印、朗讀用的那份不套到畫面上
+      const offScreen = match[5].trim() !== "" && match[5].split(",").every((query) => /^\s*(?:only\s+)?(?:print|speech)(?![\w-])/i.test(query));
+      if (url && !offScreen) imports.push(url);
+      css += raw.slice(kept, i);
+      kept = rule.lastIndex;
+      i = kept - 1;
     }
-  );
-  return { imports, css };
+  }
+  return { imports, css: css + raw.slice(kept) };
+}
+
+/**
+ * i 是註解、字串、沒加引號的 url() 或反斜線的開頭時，回傳它最後一個字元的位置；否則回傳 i。
+ * 同一行內沒收尾的引號當一般字元，寫壞的 CSS 照原本的方式處理。
+ */
+function skipInert(text: string, i: number): number {
+  const c = text[i];
+  if (c === "\\") return i + 1;
+  if (c === "/" && text[i + 1] === "*") {
+    const end = text.indexOf("*/", i + 2);
+    return end < 0 ? text.length : end + 1;
+  }
+  if (c === '"' || c === "'") {
+    for (let j = i + 1; j < text.length && text[j] !== "\n"; j++) {
+      if (text[j] === "\\") j++;
+      else if (text[j] === c) return j;
+    }
+  }
+  if (c === "(" && /url$/i.test(text.slice(Math.max(0, i - 3), i)) && !/^\s*["']/.test(text.slice(i + 1, i + 40))) {
+    const end = text.indexOf(")", i + 1);
+    return end < 0 ? i : end;
+  }
+  return i;
 }
 
 export type ScopeOptions = { boost?: boolean; within?: boolean };
@@ -125,8 +165,7 @@ export function scopeSessionCSS(raw: string, scopeSelector: string, options?: Sc
     const body = raw.slice(braceStart, blockEnd + 1);
 
     // Scope each selector in comma-separated list
-    const scopedSelector = selectorText
-      .split(",")
+    const scopedSelector = splitSelectorList(selectorText)
       .map((sel) => scopeSingleSelector(sel.trim(), scopeSelector))
       .join(", ");
 
@@ -165,9 +204,31 @@ function scopeSingleSelector(sel: string, scope: string): string {
   return scope + " " + sel;
 }
 
+/** 照逗號拆選擇器，引號裡的逗號是屬性值的一部分，不拆 */
+function splitSelectorList(text: string): string[] {
+  if (!/["']/.test(text)) return text.split(",");
+  const parts: string[] = [];
+  let from = 0;
+  let comment = false;
+  for (let i = 0; i < text.length; i++) {
+    if (comment) comment = !(text[i] === "/" && text[i - 1] === "*");
+    else if (text[i] === "/" && text[i + 1] === "*") { comment = true; i++; continue; }
+    else if (text[i] === "\\" && text[i + 1] !== ",") { i++; continue; }
+    else if (text[i] === '"' || text[i] === "'") { i = skipInert(text, i); continue; }
+    if (text[i] === ",") {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
+
 function findMatchingBrace(text: string, openPos: number): number {
   let depth = 0;
   for (let i = openPos; i < text.length; i++) {
+    const skipped = skipInert(text, i);
+    if (skipped !== i) { i = skipped; continue; }
     if (text[i] === "{") depth++;
     else if (text[i] === "}") {
       depth--;

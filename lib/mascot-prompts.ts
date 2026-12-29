@@ -448,9 +448,9 @@ export const PRESET_PROMPT = `===== 劇情預設寫作規範 =====
 
 ===== 第二部分：怎麼用工具建立 =====
 
-建立劇情預設用「建立預設」工具，prompts 陣列按板塊順序排列：
+建立劇情預設用「建立劇情預設」工具，prompts 陣列按板塊順序排列：
 
-建立預設({
+建立劇情預設({
   name: "預設名",
   description: "預設描述",
   type: "story",
@@ -579,8 +579,8 @@ prompt 僅在所有 tag 都匹配當前場景時才會注入。
 ===== 工作流 =====
 
 【建立新通用預設】
-用「建立預設」工具，type 設為 "general"，prompts 留空：
-  建立預設({ name: "預設名", description: "...", type: "general", prompts: [] })
+用「克隆內建預設」工具：
+  克隆內建預設({ name: "預設名", description: "..." })
 
 系統會自動克隆內建預設作為基礎。**不要試圖一次性輸出 70 多條 prompt** —— 全量重寫既不現實也不可控。
 
@@ -701,13 +701,13 @@ export const CSS_PROMPT = `===== CSS 樣式寫作規範 =====
 
 例 1：使用者明確："把和小張的聊天室加個暗色背景"
   → 讀取CSS({location:"chat_session", sessionName:"小張"})
-  → 追加CSS({location:"chat_session", sessionName:"小張", css:"..."})
+  → 覆寫CSS({location:"chat_session", sessionName:"小張", css:"..."})
 
 例 2：使用者模糊："給某個聊天室換個皮膚"
   → 讀取CSS({location:"chat_session"})  ← 不傳 sessionName，會返回所有會話列表
   → 把列表列給使用者看：「想改哪個？我這邊能改的是：小張、林林、讀書群」
   → 使用者："小張"
-  → 繼續用 sessionName:"小張" 調讀取CSS / 追加CSS
+  → 繼續用 sessionName:"小張" 調讀取CSS / 覆寫CSS
 
 ===== 通用結構（所有頁面共用）=====
 .page-header（標題欄容器）

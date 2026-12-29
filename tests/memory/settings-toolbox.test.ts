@@ -198,3 +198,12 @@ test("資料太多：直接讀的少給幾筆並寫明從哪接著讀，組合�
     const listed = await run(storage.expandToolNameMacros(BUILTIN_PHONE_WORKFLOWS[1].name, { userName: "你" }), { limit: 1 });
     assert.equal(listed.success, true); assert.match(listed.data, /1\/100/);
 });
+
+test("SET140、141 「執行前確認」只有寫入記憶有；以前選過的照自動，存檔不改寫", () => {
+    page(); const id = caps.TIMED_WAKE_CAPABILITY_ID, media = caps.loadInternalCapabilities().find(item => item.name === "傳送檔案")!.id;
+    caps.saveInternalCapabilities(caps.loadInternalCapabilities().map(item => [id, media, caps.MEMORY_WRITE_CAPABILITY_ID].includes(item.id) ? { ...item, enabled: true, mode: "confirm" as const } : item));
+    assert.deepEqual([id, media, caps.MEMORY_WRITE_CAPABILITY_ID].map(key => caps.getInternalCapability(key)!.mode), ["auto", "auto", "confirm"]);
+    assert.equal(caps.getInternalCapability(id)!.enabled, true);
+    const choices = (name: string) => { const next = page(); next.open(name); return next.draw().filter(node => node.type === "option" && ["off", "confirm", "auto"].includes(node.props.value)).map(node => node.props.value); };
+    assert.deepEqual(choices("稍後主動聯絡"), ["off", "auto"]); assert.deepEqual(choices("傳送檔案"), ["off", "auto"]);
+});

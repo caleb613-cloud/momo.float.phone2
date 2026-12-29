@@ -5,7 +5,7 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { readDwellingLayoutCache } from "./dwelling-storage";
-import { loadLinkedThreadsPosts, loadThreadsAuth } from "./threads-client";
+import { isOwnThreadsReply, loadLinkedThreadsPosts, loadThreadsAuth } from "./threads-client";
 import { readableNewsText } from "./hot-news-text";
 
 export type CrossAppSource = "threads" | "music" | "dwelling" | "hotnews";
@@ -93,7 +93,7 @@ function parseThreadsTime(value: string | undefined): number {
     return Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 
-type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number; owner?: string };
+type RawReply = { id?: string; postId?: string; characterId?: string; characterName?: string; text?: string; createdAt?: number; owner?: string; ownerId?: string };
 
 /** 脆的摘要：剛好截在表情中間時整顆不要 */
 const clipThreads = (value: string): string => clip(value).replace(/[\uD800-\uDBFF](?=…$)/, "");
@@ -115,12 +115,12 @@ function loadThreadsItems(characterId: string, userName: string, cutoffMs: numbe
         });
     }
     const replies = readKvArray<RawReply>(THREADS_REPLIES_KEY);
-    const account = loadThreadsAuth()?.username;
+    const account = loadThreadsAuth();
     for (let i = replies.length - 1; i >= 0 && items.length < 60; i--) {
         const r = replies[i];
         if (!r || r.characterId !== characterId || typeof r.createdAt !== "number" || r.createdAt < cutoffMs) continue;
         // 回別的帳號貼文的那些，不算在現在這位身上
-        if (r.owner && account && r.owner !== account) continue;
+        if (account?.username && !isOwnThreadsReply(r, account)) continue;
         items.push({
             id: `threads_reply_${r.id ?? r.createdAt}`,
             source: "threads",
