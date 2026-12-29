@@ -6261,13 +6261,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }, [session.id, stopLoadMoreAnchorTracking]);
 
     // Shared handler: reload messages + re-trigger scroll-to-bottom after call ends
-    const returnFromCall = (hide: () => void) => {
+    const returnFromCall = (hide: () => void, declined?: boolean) => {
         hide();
         setCallMinimized(false);
         needsInitialScrollRef.current = true;
         prevMsgCountRef.current = 0;
         syncMessagesFromStorage();
-        triggerReply();
+        if (!declined) triggerReply(); // 群聊來電拒接：不回話
     };
 
     const editingMessage = editingMessageId ? messages.find(m => m.id === editingMessageId) : null;
@@ -6282,7 +6282,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 characters={groupCharacters}
                 initiator={callInitiator}
                 initiatorName={callInitiatorName}
-                onEnd={() => returnFromCall(() => setShowVoiceCall(false))}
+                onEnd={declined => returnFromCall(() => setShowVoiceCall(false), declined)}
             />
         );
     }
@@ -6295,7 +6295,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 characters={groupCharacters}
                 initiator={callInitiator}
                 initiatorName={callInitiatorName}
-                onEnd={() => returnFromCall(() => setShowVideoCall(false))}
+                onEnd={declined => returnFromCall(() => setShowVideoCall(false), declined)}
             />
         );
     }
