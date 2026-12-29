@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const SITES: Array<[string, RegExp]> = [
     ["lib/dwelling-engine.ts", /\{ events: recallEvents \}/],
     ["lib/calendar-engine.ts", /\{ events: prepared\.recallEvents \}/],
-    ["lib/game-engine.ts", /\{ events: shortTerm\.recallEvents \}/],
+    ["lib/game-engine.ts", /\{ events: recall\.recallEvents \}/],
     ["lib/dream-theatre.ts", /\{ history: recallHistory/],
     ["lib/story-engine.ts", /\{ events: historyMessages\.slice\(-6\)/],
     ["lib/vn-engine.ts", /\{ events: historyMessages\.slice\(-6\)/],

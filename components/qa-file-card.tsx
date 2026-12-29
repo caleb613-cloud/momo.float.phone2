@@ -3,7 +3,7 @@
 // 工坊檔案卡：小坊用「電腦檔案 op=send」交付檔案時，工具行下方出現的卡片。
 // 內容按需從角色電腦 Worker 拉取（不佔本地儲存），支援預覽（文本/圖片）與儲存。
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, Eye, FileText, Loader2 } from "lucide-react";
 import { agentComputerRequest } from "@/lib/agent-computer";
 import { downloadFile } from "@/lib/download-utils";
@@ -24,7 +24,10 @@ function mimeFor(name: string): string {
 }
 
 export function QaFileCard({ file }: { file: QaFileCardInfo }) {
-    const [busy, setBusy] = useState<"" | "view" | "save">("");
+    const [viewing, setViewing] = useState(false);
+    const [saving, setSaving] = useState(false);
+    // 還沒回來就不重發（用 ref：同一幀連點也擋得住）
+    const running = useRef({ view: false, save: false });
     const [error, setError] = useState("");
     // 大檔案拉取耗時可能超過 iOS 分享卡的使用者啟用視窗：失敗時攥住 blob，
     // 讓使用者再點一次（新啟用）直接彈分享——與資料匯出的兩段式同一思路
@@ -35,7 +38,9 @@ export function QaFileCard({ file }: { file: QaFileCardInfo }) {
     const previewable = IMAGE_EXT.test(file.name) || TEXT_EXT.test(file.name);
 
     const save = async () => {
-        setBusy("save");
+        if (running.current.save) return;
+        running.current.save = true;
+        setSaving(true);
         setError("");
         let blob: Blob | null = null;
         try {
@@ -52,23 +57,29 @@ export function QaFileCard({ file }: { file: QaFileCardInfo }) {
                 setError(err instanceof Error ? err.message : String(err));
             }
         } finally {
-            setBusy("");
+            running.current.save = false;
+            setSaving(false);
         }
     };
 
     const saveReady = async () => {
-        if (!ready) return;
+        if (!ready || running.current.save) return;
+        running.current.save = true;
         try {
             await downloadFile(ready.blob, ready.name);
             setReady(null);
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
+        } finally {
+            running.current.save = false;
         }
     };
 
     const view = async () => {
         if (!previewable) { void save(); return; }
-        setBusy("view");
+        if (running.current.view) return;
+        running.current.view = true;
+        setViewing(true);
         setError("");
         try {
             if (IMAGE_EXT.test(file.name)) {
@@ -87,7 +98,8 @@ export function QaFileCard({ file }: { file: QaFileCardInfo }) {
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         } finally {
-            setBusy("");
+            running.current.view = false;
+            setViewing(false);
         }
     };
 
@@ -100,11 +112,11 @@ export function QaFileCard({ file }: { file: QaFileCardInfo }) {
             <div className="qa-file-card-actions">
                 {previewable && (
                     <button type="button" className="qa-file-card-btn" aria-label="檢視" onClick={() => void view()}>
-                        {busy === "view" ? <Loader2 size={15} className="qa-spin" /> : <Eye size={15} />}
+                        {viewing ? <Loader2 size={15} className="qa-spin" /> : <Eye size={15} />}
                     </button>
                 )}
                 <button type="button" className="qa-file-card-btn" aria-label="儲存" onClick={() => void save()}>
-                    {busy === "save" ? <Loader2 size={15} className="qa-spin" /> : <Download size={15} />}
+                    {saving ? <Loader2 size={15} className="qa-spin" /> : <Download size={15} />}
                 </button>
             </div>
             {ready && (

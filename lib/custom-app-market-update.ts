@@ -3,9 +3,11 @@
 import { fetchCustomAppMarketItemByAppId, fetchCustomAppMarketItems, fetchMyCustomAppMarketItems } from "./custom-app-market-client";
 import type { CustomAppMarketItem } from "./custom-app-market-types";
 import { applyCustomAppRegistrationsAsync, type CustomAppRegistrationSummary, removeCustomAppRegistrationsAsync } from "./custom-app-registration";
+import { compareCustomAppVersions, isLaterCustomAppMarketItem } from "./custom-app-ownership";
 import { installCustomAppAsync, loadCustomAppPackage, loadSingleHtmlCustomApp } from "./custom-app-storage";
 import type { InstalledCustomApp } from "./custom-app-types";
 
+export { compareCustomAppVersions };
 export type CustomAppMarketUpdateResult = { item: CustomAppMarketItem; installed: InstalledCustomApp; registration: CustomAppRegistrationSummary; previousVersion: string };
 export function appWithCustomAppMarketMetadata(app: InstalledCustomApp, item: CustomAppMarketItem): InstalledCustomApp {
   const marketIconDataUrl = item.iconDataUrl?.startsWith("/api/app-market/icon?") ? undefined : item.iconDataUrl;
@@ -13,9 +15,7 @@ export function appWithCustomAppMarketMetadata(app: InstalledCustomApp, item: Cu
     iconDataUrl: marketIconDataUrl ?? app.iconDataUrl, marketItemId: item.id,
     manifest: { ...app.manifest, name: item.name, version: item.version, description: item.description ?? app.manifest.description, permissions: app.permissions } };
 }
-export function newestCustomAppMarketItem(items: CustomAppMarketItem[], appId: string): CustomAppMarketItem | null { let match: CustomAppMarketItem | null = null; for (const item of items) { if (item.appId !== appId) continue; if (!match || new Date(item.updatedAt).getTime() > new Date(match.updatedAt).getTime()) match = item; } return match; }
-function parseVersionParts(value: string): number[] | null { const trimmed = value.trim(); if (!trimmed) return null; const normalized = trimmed.replace(/^[vV]/, ""); if (!/^\d+(?:[._-]\d+)*$/.test(normalized)) return null; return normalized.split(/[._-]/).map(part => Number(part)); }
-export function compareCustomAppVersions(a: string, b: string): number | null { const left = parseVersionParts(a); const right = parseVersionParts(b); if (!left || !right) return null; const len = Math.max(left.length, right.length); for (let i = 0; i < len; i += 1) { const l = left[i] ?? 0; const r = right[i] ?? 0; if (l > r) return 1; if (l < r) return -1; } return 0; }
+export function newestCustomAppMarketItem(items: CustomAppMarketItem[], appId: string): CustomAppMarketItem | null { let match: CustomAppMarketItem | null = null; for (const item of items) { if (item.appId !== appId) continue; if (!match || isLaterCustomAppMarketItem(item, match)) match = item; } return match; }
 export function isCustomAppMarketItemNewerThanInstalled(app: InstalledCustomApp, item: CustomAppMarketItem): boolean { if (item.appId !== app.id) return false; const versionCompare = compareCustomAppVersions(item.version, app.version); if (versionCompare !== null) return versionCompare > 0; return item.version.trim() !== app.version.trim(); }
 export async function resolveCustomAppMarketItemForInstalled(appId: string): Promise<CustomAppMarketItem | null> { let exactError: unknown = null; try { const exact = await fetchCustomAppMarketItemByAppId(appId); if (exact) return exact; } catch (err) { exactError = err; } const [publicResult, ownResult] = await Promise.allSettled([fetchCustomAppMarketItems(), fetchMyCustomAppMarketItems()]); if (publicResult.status === "rejected" && ownResult.status === "rejected") { const reason = exactError ?? publicResult.reason; throw reason instanceof Error ? reason : new Error(String(reason)); } const publicApps = publicResult.status === "fulfilled" ? publicResult.value : []; const ownApps = ownResult.status === "fulfilled" ? ownResult.value : []; return newestCustomAppMarketItem([...publicApps, ...ownApps], appId); }
 async function requestPackageDownloadUrl(itemId: string): Promise<string> { const response = await fetch("/api/app-market/download", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: itemId }) }); const data = await response.json().catch(() => ({})) as { ok?: boolean; url?: string; error?: string }; if (!response.ok || data.ok !== true || !data.url) throw new Error(String(data.error ?? `應用包下載授權失敗（HTTP ${response.status}）`)); return data.url; }

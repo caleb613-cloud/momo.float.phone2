@@ -291,25 +291,37 @@ export async function saveMemoryBatch(
             tx.onerror = () => rej(tx.error);
             tx.onabort = () => rej(tx.error ?? new Error("記憶寫入被中止"));
         });
-        for (const entry of entries) store.put(entry);
+        // 中途任何一步丟錯（存不進去的資料、改法或補寫出錯）都要中止交易，先前排進去的才不會照樣寫入
+        let failure: unknown;
+        const guard = (step: () => void) => {
+            if (failure !== undefined) return;
+            try { step(); } catch (err) {
+                failure = err;
+                try { tx.abort(); } catch { /* 已經中止了 */ }
+            }
+        };
         let left = changes.size;
         const finish = () => { if (left === 0) for (const entry of more?.() ?? []) store.put(entry); };
-        for (const [id, steps] of changes) {
-            const request = store.get(id) as IDBRequest<MemoryEntry | undefined>;
-            request.onsuccess = () => {
-                let next: MemoryEntry | null | "delete" = null;
-                for (const change of request.result ? steps : []) {
-                    next = change(next ?? request.result!) ?? next;
-                    if (next === "delete") break;
-                }
-                if (next === "delete") store.delete(id);
-                else if (next) store.put(next);
-                left -= 1;
-                finish();
-            };
-        }
-        if (left === 0) finish();
-        await done;
+        guard(() => {
+            for (const entry of entries) store.put(entry);
+            for (const [id, steps] of changes) {
+                const request = store.get(id) as IDBRequest<MemoryEntry | undefined>;
+                request.onsuccess = () => guard(() => {
+                    let next: MemoryEntry | null | "delete" = null;
+                    for (const change of request.result ? steps : []) {
+                        next = change(next ?? request.result!) ?? next;
+                        if (next === "delete") break;
+                    }
+                    if (next === "delete") store.delete(id);
+                    else if (next) store.put(next);
+                    left -= 1;
+                    finish();
+                });
+            }
+            if (left === 0) finish();
+        });
+        await done.catch(err => { throw failure ?? err; });
+        if (failure !== undefined) throw failure;
     };
     const db = await acquireWriteDb();
     try {
@@ -419,7 +431,7 @@ export async function deleteMemoryEntries(ids: string[]): Promise<void> {
 }
 
 export async function deleteCharacterMemories(characterId: string): Promise<void> {
-    const entries = await loadMemoryEntries(characterId);
+    const entries = await loadMemoryEntries(characterId, { strict: true });
     await deleteMemoryEntries(entries.map(e => e.id));
 }
 
@@ -427,7 +439,8 @@ export async function deleteCharacterMemoriesByType(
     characterId: string,
     type: MemoryEntry["type"],
 ): Promise<void> {
-    const entries = await loadMemoryEntriesByType(characterId, type);
+    // 讀不到要丟錯：當成沒有記憶的話，畫面會以為已經清掉了
+    const entries = await loadMemoryEntriesByType(characterId, type, { strict: true });
     await deleteMemoryEntries(entries.map(e => e.id));
 }
 
@@ -468,10 +481,10 @@ function readCharacterIds(db: IDBDatabase): Promise<string[]> {
     });
 }
 
-/** 只數條數，不讀內容；索引不能用時回傳 null。 */
+/** 只數條數，不讀內容；庫打不開或索引不能用時回傳 null。 */
 async function countByIndex(indexName: string, key: IDBValidKey): Promise<number | null> {
     const db = await openDb();
-    if (!db) return 0;
+    if (!db) return hasBrowserApi() ? null : 0;
     try {
         return await runRequest(db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).index(indexName).count(key));
     } catch {
@@ -485,11 +498,12 @@ export async function getMemoryCount(characterId: string): Promise<number> {
     return await countByIndex("by_character", characterId) ?? (await loadMemoryEntries(characterId)).length;
 }
 
+/** 讀不到會丟錯，跟「0 條」分得出來。 */
 export async function getMemoryCountByType(
     characterId: string,
     type: MemoryEntry["type"],
 ): Promise<number> {
-    return await countByIndex("by_character_type", [characterId, type]) ?? (await loadMemoryEntriesByType(characterId, type)).length;
+    return await countByIndex("by_character_type", [characterId, type]) ?? (await loadMemoryEntriesByType(characterId, type, { strict: true })).length;
 }
 
 // ── Config (localStorage for fast sync access) ──

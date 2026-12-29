@@ -16,7 +16,8 @@ import {
     type ShareIndexFolder,
 } from "./resource-hub-types";
 import { createCharacter, loadCharacters, parseCharacterFromJson, parseCharacterFromPng, readCharacterJsonFromPng, saveCharacters } from "./character-storage";
-import { readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
+import { countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
+import { normalizeImportName, uniqueCopyName } from "./batch-import";
 import {
     loadPresets, savePresets, parsePresetFromJson,
     loadWorldBooks, saveWorldBooks, parseWorldBookFromJson, createWorldBook,
@@ -173,12 +174,21 @@ function normalizeIndex(raw: unknown): ShareIndex {
     for (const f of record.folders) {
         const item = (f ?? {}) as Record<string, unknown>;
         if (typeof item.name !== "string") continue;
-        folders.push({ name: item.name, count: typeof item.count === "number" ? item.count : 0 });
+        const count = typeof item.count === "number" && Number.isInteger(item.count) && item.count >= 0 ? item.count : -1;
+        folders.push({ name: item.name, count });
     }
     const entries: ShareIndexEntry[] = [];
+    const seenPaths = new Set<string>();
+    const dropped = new Map<string, number>();
     for (const e of record.entries) {
         const item = (e ?? {}) as Record<string, unknown>;
         if (typeof item.folder !== "string" || typeof item.name !== "string" || typeof item.path !== "string") continue;
+        // 空白路徑下載不了、同路徑是同一件
+        if (!item.path.trim() || seenPaths.has(item.path)) {
+            dropped.set(item.folder, (dropped.get(item.folder) ?? 0) + 1);
+            continue;
+        }
+        seenPaths.add(item.path);
         entries.push({
             folder: item.folder,
             name: item.name,
@@ -192,6 +202,12 @@ function normalizeIndex(raw: unknown): ShareIndex {
             ownerHash: typeof item.ownerHash === "string" ? item.ownerHash.toLowerCase() : "",
             updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : null,
         });
+    }
+    // 筆數不合理就照實際清單數；合理的扣掉上面略過的
+    for (const folder of folders) {
+        folder.count = folder.count < 0
+            ? entries.filter(entry => entry.folder === folder.name).length
+            : Math.max(0, folder.count - (dropped.get(folder.name) ?? 0));
     }
     return {
         schema: "ai_phone_share_index",
@@ -322,6 +338,46 @@ function fileBaseName(path: string): string {
     return name.replace(/\.[^.]+$/, "");
 }
 
+// ── 匯入件的身分 ──
+// 同一件作品＝同一個倉庫裡的同一個原始路徑（分支不算）。
+
+function importSourceRef(source: ResourceHubSource, path: string): string {
+    return `${`${source.owner}/${source.repo}`.toLowerCase()}::${path.replace(/^\/+/, "")}`;
+}
+
+/** FNV-1a 兩輪：把任意語言、任意長度的來源壓成固定長度的本地編號。 */
+function hashText(text: string): string {
+    return [0x811c9dc5, 0x01000193].map(seed => {
+        let hash = seed;
+        for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+        return hash.toString(16).padStart(8, "0");
+    }).join("");
+}
+
+/**
+ * 遊戲／劇場的本地編號。已經裝過同一來源的沿用原編號（進度掛在編號上）。
+ * 舊版匯入沒記來源、編號只取路徑裡的英數字，不同作品會撞在一起：
+ * 要 sameWork 認得出是同一件才沿用，認不出就另開一份，舊的原封不動。
+ */
+function hubImportSlug(
+    items: Array<{ localId: string; templateSnapshot: object }>,
+    localPrefix: string,
+    ref: string,
+    path: string,
+    sameWork: (snapshot: object) => boolean,
+): string {
+    const sourceOf = (snapshot: object) => (snapshot as { hubSource?: string }).hubSource;
+    const known = items.find(item => item.localId.startsWith(`${localPrefix}hub`) && sourceOf(item.templateSnapshot) === ref);
+    if (known) return known.localId.slice(localPrefix.length);
+    const legacy = `hub_${path.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(-80)}`;
+    const old = items.find(item => item.localId === `${localPrefix}${legacy}`);
+    if (old && !sourceOf(old.templateSnapshot) && sameWork(old.templateSnapshot)) return legacy;
+    return `hubsrc_${hashText(ref)}`;
+}
+
+/** 沒署名的投稿用的代稱：拿它比對認不出是誰的作品。 */
+const ANONYMOUS_HUB_AUTHOR = "集市投稿人";
+
 /** 目的地對檔案型別的基本校驗；返回錯誤文案或 null。 */
 export function checkImportFileForDestination(destination: ImportDestination, path: string): string | null {
     const lower = path.toLowerCase();
@@ -385,6 +441,9 @@ export async function applyPresetEntry(
     const presets = loadPresets();
     const target = presets.find(p => p.id === presetId);
     if (!target) throw new Error("目標預設不存在，可能已被刪除");
+    if (mode === "replace" && !target.prompts.some(p => p.identifier === anchorIdentifier)) {
+        throw new Error("要覆蓋的條目已經不在這份預設裡，請重新選擇");
+    }
     const next = mode === "replace" && anchorIdentifier
         ? replacePromptEntry(target, anchorIdentifier, prompt)
         : insertPromptAfter(target, anchorIdentifier, prompt);
@@ -402,6 +461,24 @@ function dispatch(eventName: string): void {
 
 function dispatchWith(eventName: string, detail: unknown): void {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(eventName, { detail }));
+}
+
+/** 空白的樣式檔套上去等於清掉原本的樣式。 */
+async function fetchStyleSheet(source: ResourceHubSource, path: string): Promise<string> {
+    const css = await fetchResourceHubText(source, path);
+    if (!css.trim()) throw new Error("這個 CSS 檔案是空的，未套用，原本的樣式保留");
+    return css;
+}
+
+/** 世界書也有 name，照角色卡解析會多出一個空角色。 */
+function looksLikeWorldBook(text: string): boolean {
+    try {
+        const obj = JSON.parse(text) as Record<string, unknown> | null;
+        return !!obj && !obj.schema && !obj.spec && !obj.data && !!obj.entries && typeof obj.entries === "object"
+            && ![obj.description, obj.persona, obj.personality].some(v => typeof v === "string" && v.trim());
+    } catch {
+        return false;
+    }
 }
 
 /** PNG 位元組 → data URL（角色卡的畫像就是這張圖本身）。 */
@@ -471,6 +548,7 @@ export async function importResourceHubFile(
             let statusParsed: Record<string, unknown>;
             try { statusParsed = JSON.parse(statusText) as Record<string, unknown>; }
             catch { throw new Error("狀態列解析失敗，請確認檔案是聊天資訊頁匯出的 JSON"); }
+            if (!statusParsed || typeof statusParsed !== "object") throw new Error("狀態列解析失敗，請確認檔案是聊天資訊頁匯出的 JSON");
             const statusContract = typeof statusParsed.contract === "string" ? statusParsed.contract : "";
             const statusRender = typeof statusParsed.renderHtml === "string" ? statusParsed.renderHtml : "";
             if (!statusContract.trim() || !statusRender.trim()) throw new Error("狀態列解析失敗，缺少輸出契約或渲染程式碼");
@@ -506,6 +584,7 @@ export async function importResourceHubFile(
                 avatar = bytesToPngDataUrl(buffer);
             } else {
                 const charText = await fetchResourceHubText(source, path);
+                if (looksLikeWorldBook(charText)) throw new Error("這是世界書檔案，不是角色卡，請改用「世界書」目的地匯入");
                 data = translateParseError(() => parseCharacterFromJson(charText));
                 cardJson = charText;
             }
@@ -516,15 +595,22 @@ export async function importResourceHubFile(
             // 卡裡帶的世界書一併建立並綁回（同名同內容沿用、同名不同內容另存）
             const cardBooks = readCardWorldBooks(cardJson);
             const restored = cardBooks.length > 0 ? restoreCharacterWorldBooks(character.id, cardBooks, createWorldBook) : null;
-            const bookCount = restored ? restored.created + restored.reused : 0;
-            return bookCount > 0
-                ? `角色「${character.name}」已加入角色庫，含 ${bookCount} 本世界書`
-                : `角色「${character.name}」已加入角色庫`;
+            // 重複放的同一本只算一次
+            const bookCount = new Set(restored?.bookIds).size;
+            const unread = countCardWorldBooks(cardJson) - cardBooks.length;
+            const unbound = cardBooks.filter(book => !book.bind.defaults && book.bind.apps.length === 0).length;
+            return `角色「${character.name}」已加入角色庫`
+                + (bookCount > 0 ? `，含 ${bookCount} 本世界書` : "")
+                + (unread > 0 ? `；另有 ${unread} 本世界書讀取失敗，未匯入` : "")
+                + (unbound > 0 ? `；其中 ${unbound} 本世界書未綁定到角色，請到世界書管理頁自行綁定` : "");
         }
         case "chat_session_css": {
             const contactId = options?.contactId;
             if (!contactId) throw new Error("請選擇要應用的角色");
-            const css = await fetchResourceHubText(source, path);
+            const css = await fetchStyleSheet(source, path);
+            if (!loadChatSessions().some(s => s.contactId === contactId) && !loadCharacters().some(c => c.id === contactId)) {
+                throw new Error("這個角色已經不存在，請重新選擇");
+            }
             const session = createOrGetSession(contactId);
             const sessions = loadChatSessions().map(s => s.id === session.id ? { ...s, customCSS: css } : s);
             saveChatSessions(sessions);
@@ -533,14 +619,14 @@ export async function importResourceHubFile(
             return `聊天室 CSS 已應用，並存入方案庫「${displayName}」`;
         }
         case "chat_app_css": {
-            const css = await fetchResourceHubText(source, path);
+            const css = await fetchStyleSheet(source, path);
             kvSet(CHAT_APP_CSS_KEY, css);
             window.dispatchEvent(new CustomEvent("chat-app-css-updated"));
             saveScheme("chat_app", displayName, css);
             return `聊天主頁 CSS 已應用，並存入方案庫「${displayName}」`;
         }
         case "global_css": {
-            const css = await fetchResourceHubText(source, path);
+            const css = await fetchStyleSheet(source, path);
             writeThemeProfile({ ...readThemeProfile(), globalCustomCSS: css });
             window.dispatchEvent(new CustomEvent("theme-css-updated"));
             saveScheme("global", displayName, css);
@@ -554,21 +640,30 @@ export async function importResourceHubFile(
             const { applyCustomAppRegistrationsAsync } = await import("./custom-app-registration");
             const app = lower.endsWith(".zip") ? await loadCustomAppPackage(file) : await loadSingleHtmlCustomApp(file);
             // 打來源標記：別人的作品，本機能玩，但不進本地測試、不能再發布到應用廣場
-            const tagged = { ...app, resourceHubPath: path };
+            const ref = importSourceRef(source, path);
+            // 安裝記錄的這一欄只留 400 字，超長的改用雜湊收尾
+            const sourceTag = ref.length > 400 ? `${ref.slice(0, 360)}#${hashText(ref)}` : ref;
+            const tagged = { ...app, resourceHubPath: sourceTag };
             // 重複匯入（作者更新了資源）：包每次都會拿到新的隨機執行時 id，直接裝必然
             // 撞名報錯，而報錯文案指向的「換包」入口對集市應用是關著的。這裡比照小坊
             // 的做法原地更新，保住 id 與安裝時間，應用資料不丟。
             const { loadInstalledCustomApps, saveInstalledCustomAppsAsync } = await import("./custom-app-storage");
             const apps = loadInstalledCustomApps();
-            const existing = apps.find(a =>
-                a.resourceHubPath === path
-                || (a.resourceHubPath && a.name.trim().toLowerCase() === tagged.name.trim().toLowerCase()));
+            // 舊版只記了路徑：路徑和名稱都對得上才算同一件
+            const sameName = (name: string) => normalizeImportName(name.replace(/（\d+）$/, "")) === normalizeImportName(tagged.name);
+            const existing = apps.find(a => a.resourceHubPath === sourceTag)
+                ?? apps.find(a => a.resourceHubPath === path && sameName(a.name));
             let installed;
             if (existing) {
-                installed = { ...tagged, id: existing.id, installedAt: existing.installedAt };
+                // 之前因為撞名加了編號的，更新後沿用
+                const name = sameName(existing.name) ? existing.name : tagged.name;
+                installed = { ...tagged, name, manifest: { ...tagged.manifest, name }, id: existing.id, installedAt: existing.installedAt };
                 await saveInstalledCustomAppsAsync([installed, ...apps.filter(a => a.id !== existing.id)]);
             } else {
-                installed = await installCustomAppAsync(tagged);
+                // 另一件集市作品剛好同名：新的加編號另外裝
+                const clash = apps.some(a => a.resourceHubPath && normalizeImportName(a.name) === normalizeImportName(tagged.name));
+                const name = clash ? uniqueCopyName(tagged.name, apps.map(a => a.name)) : tagged.name;
+                installed = await installCustomAppAsync({ ...tagged, name, manifest: { ...tagged.manifest, name } });
             }
             // 註冊（預設/正則等附帶宣告）失敗不阻塞安裝：應用已經裝上了，
             // 丟擲去會顯示成「匯入失敗」，還會順帶跳過下面的擺圖示。
@@ -597,15 +692,14 @@ export async function importResourceHubFile(
             // 欄位逐個安全取值：檔案是外來的，任何欄位都可能不是字串
             const gameDraft = payload.draft as Record<string, unknown>;
             const gstr = (key: string): string => (typeof gameDraft[key] === "string" ? (gameDraft[key] as string).trim() : "");
-            const { parseGameRoleSlots, upsertLocalTestGame } = await import("./game-storage");
+            const { parseGameRoleSlots, upsertLocalTestGame, loadGameState, normalizeGameTemplate, GAME_LOCAL_TEST_PREFIX } = await import("./game-storage");
             const { GAME_EMPTY_PICKER_HTML } = await import("./game-creator-guide");
             const title = (typeof payload.title === "string" && payload.title.trim()) || gstr("title") || displayName;
             const roleSlots = parseGameRoleSlots(gstr("roleSlotsText"));
             const now = new Date().toISOString();
-            // 穩定 key 來自集市路徑：作者更新資源後重復匯入，原地更新同一件
-            const hubSlug = `hub_${path.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(-80)}`;
-            const gameResult = upsertLocalTestGame(hubSlug, {
-                id: hubSlug,
+            const gameRef = importSourceRef(source, path);
+            const gameTemplate = {
+                hubSource: gameRef,
                 title,
                 codeName: gstr("codeName"),
                 subtitle: gstr("subtitle"),
@@ -614,9 +708,9 @@ export async function importResourceHubFile(
                 coverImage: gstr("coverImage"),
                 tags: gstr("tagsText").split(/[\s,，、]+/).filter(Boolean).slice(0, 8),
                 authorId: "resource_hub",
-                authorName: gstr("authorName") || options?.authorName?.trim() || "集市投稿人",
+                authorName: gstr("authorName") || options?.authorName?.trim() || ANONYMOUS_HUB_AUTHOR,
                 authorAvatar: "",
-                source: "local",
+                source: "local" as const,
                 version: 1,
                 roleSlots,
                 pickerHtml: roleSlots.length > 0 ? gstr("pickerHtml") : GAME_EMPTY_PICKER_HTML,
@@ -629,7 +723,15 @@ export async function importResourceHubFile(
                 commentCount: 0,
                 createdAt: now,
                 updatedAt: now,
+            };
+            // 穩定編號來自集市來源：作者更新資源後重複匯入，原地更新同一件
+            const incomingGame = normalizeGameTemplate({ ...gameTemplate, id: "incoming" });
+            const hubSlug = hubImportSlug(loadGameState().installedGames, GAME_LOCAL_TEST_PREFIX, gameRef, path, snapshot => {
+                const old = snapshot as typeof gameTemplate;
+                return !!incomingGame && (old.gameHtml === incomingGame.gameHtml
+                    || (old.title === incomingGame.title && old.authorName === incomingGame.authorName && old.authorName !== ANONYMOUS_HUB_AUTHOR));
             });
+            const gameResult = upsertLocalTestGame(hubSlug, { ...gameTemplate, id: hubSlug });
             if (!gameResult.ok) throw new Error(gameResult.error || "遊戲包無效");
             return `遊戲「${title}」已進我的櫃子，直接可玩（集市來的作品不能編輯，也不能發布到大廳）`;
         }
@@ -646,28 +748,27 @@ export async function importResourceHubFile(
             const aiInstruction = str("aiInstruction");
             const openingHtml = str("openingHtml");
             if (!aiInstruction || !openingHtml) throw new Error("劇場草稿缺少演出指令或開場畫面");
-            let renderRules: unknown[] = [];
-            try {
-                const parsedRules = JSON.parse(str("renderRulesText") || "[]");
-                if (Array.isArray(parsedRules)) renderRules = parsedRules;
-            } catch { renderRules = []; }
-            const { upsertLocalTestTheater } = await import("./black-market-storage");
+            let renderRules: unknown;
+            try { renderRules = JSON.parse(str("renderRulesText") || "[]"); }
+            catch { renderRules = null; }
+            if (!Array.isArray(renderRules)) throw new Error("劇場的渲染規則解析失敗（不是有效的 JSON 陣列），未匯入");
+            const { upsertLocalTestTheater, loadBlackMarketState, normalizeBlackMarketTheaterTemplate, BLACK_MARKET_LOCAL_TEST_PREFIX } = await import("./black-market-storage");
             const theaterNow = new Date().toISOString();
-            const theaterSlug = `hub_${path.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(-80)}`;
-            const theaterResult = upsertLocalTestTheater(theaterSlug, {
-                id: theaterSlug,
+            const theaterRef = importSourceRef(source, path);
+            const theaterTemplate = {
+                hubSource: theaterRef,
                 title: theaterTitle,
                 codeName: str("codeName"),
                 subtitle: str("subtitle"),
                 synopsis: str("synopsis"),
                 storyText: str("storyText"),
                 tags: str("tagsText").split(/[\s,，、]+/).filter(Boolean).slice(0, 8),
-                rarity: "common",
+                rarity: "common" as const,
                 glyph: "◆",
                 price: 0,
                 authorId: "resource_hub",
-                authorName: str("authorName") || options?.authorName?.trim() || "集市投稿人",
-                source: "local",
+                authorName: str("authorName") || options?.authorName?.trim() || ANONYMOUS_HUB_AUTHOR,
+                source: "local" as const,
                 version: 1,
                 durationTurns: 8,
                 allowExternalControl: theaterDraft.allowExternalControl === true,
@@ -681,7 +782,14 @@ export async function importResourceHubFile(
                 rating: 0,
                 createdAt: theaterNow,
                 updatedAt: theaterNow,
+            };
+            const incomingTheater = normalizeBlackMarketTheaterTemplate({ ...theaterTemplate, id: "incoming" });
+            const theaterSlug = hubImportSlug(loadBlackMarketState().ownedTheaters, BLACK_MARKET_LOCAL_TEST_PREFIX, theaterRef, path, snapshot => {
+                const old = snapshot as typeof theaterTemplate;
+                return !!incomingTheater && ((old.openingHtml === incomingTheater.openingHtml && old.aiInstruction === incomingTheater.aiInstruction)
+                    || (old.title === incomingTheater.title && old.authorName === incomingTheater.authorName && old.authorName !== ANONYMOUS_HUB_AUTHOR));
             });
+            const theaterResult = upsertLocalTestTheater(theaterSlug, { ...theaterTemplate, id: theaterSlug });
             if (!theaterResult.ok) throw new Error(theaterResult.error || "夜間檔案無效");
             return `劇場「${theaterTitle}」已進本地暗櫃，可直接開演（集市來的作品不能編輯，也不能上架）`;
         }

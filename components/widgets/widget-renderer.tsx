@@ -1,7 +1,7 @@
 "use client";
 
 import { useMinuteClock } from "@/lib/use-visible-timer";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { WidgetInstance, WidgetType } from "@/lib/widget-types";
 import { WIDGET_SIZE_CELLS, WIDGET_CATALOG } from "@/lib/widget-types";
@@ -19,6 +19,8 @@ import { isCoupleWidgetVisible, useAnyRomanticRelationship } from "@/lib/couple-
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
+
+const EMPTY_DATA_URL = "data:,";
 
 type WidgetRendererProps = {
   widget: WidgetInstance;
@@ -916,8 +918,9 @@ function useImageUpload(
         let h = img.height;
         if (w > maxDim || h > maxDim) {
           const scale = maxDim / Math.max(w, h);
-          w = Math.round(w * scale);
-          h = Math.round(h * scale);
+          // 很細長的圖縮完短邊會變 0，至少留 1 像素
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
         }
         const canvas = document.createElement("canvas");
         canvas.width = w;
@@ -926,6 +929,11 @@ function useImageUpload(
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, w, h);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        // 畫布轉不出圖時只會得到空的 "data:,"，不能拿它蓋掉原本的圖
+        if (dataUrl === EMPTY_DATA_URL) {
+          window.dispatchEvent(new CustomEvent("global-notice", { detail: "這張圖片沒辦法處理，原本的圖片沒有更動。" }));
+          return;
+        }
         onConfigChange?.(widgetId, { [configKey]: dataUrl });
       };
       img.src = reader.result as string;
@@ -1079,14 +1087,17 @@ function MusicWidget({
    3. Calendar — 日曆 (2x2)
    ══════════════════════════════════════════ */
 function CalendarWidget() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const monthNum = now.getMonth() + 1;
-  const day = now.getDate();
-  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const now = useMinuteClock();
+  return <CalendarMonth year={now.getFullYear()} month={now.getMonth()} day={now.getDate()} />;
+}
+
+// 時鐘每分鐘跳一次，整張月曆只在日期變了才重畫
+const CalendarMonth = memo(function CalendarMonth({ year, month, day }: { year: number; month: number; day: number }) {
+  const monthNum = month + 1;
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const weekdayEng = weekdays[now.getDay()];
+  const weekdayEng = weekdays[new Date(year, month, day).getDay()];
 
   return (
     <div className="wg-calendar">
@@ -1114,7 +1125,7 @@ function CalendarWidget() {
       <span className="wg-calendar-eng">{"today is "}{weekdayEng}</span>
     </div>
   );
-}
+});
 
 /* ══════════════════════════════════════════
    4. Clock + Date — 時鐘+日期 (2x2)
@@ -1188,12 +1199,23 @@ function PhotoWidget({
   onConfigChange?: (widgetId: string, config: Record<string, unknown>) => void;
   preview?: boolean;
 }) {
-  const imageDataUrl = typeof config?.imageDataUrl === "string" ? config.imageDataUrl : undefined;
+  // 以前存進去的空圖當作還沒放照片
+  const imageDataUrl = typeof config?.imageDataUrl === "string" && config.imageDataUrl !== EMPTY_DATA_URL ? config.imageDataUrl : undefined;
   const { triggerUpload, input } = useImageUpload(widgetId, "imageDataUrl", onConfigChange);
   const displayImageUrl = imageDataUrl ?? DEFAULT_WHITE_IMAGE;
 
   return (
-    <div className="wg-photo" onClick={preview ? undefined : triggerUpload} role={preview ? undefined : "button"} tabIndex={preview ? undefined : 0}>
+    <div
+      className="wg-photo"
+      onClick={preview ? undefined : triggerUpload}
+      onKeyDown={preview ? undefined : (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        triggerUpload();
+      }}
+      role={preview ? undefined : "button"}
+      tabIndex={preview ? undefined : 0}
+    >
       {input}
       {imageDataUrl ? (
         <img src={imageDataUrl} alt="" className="wg-photo-img" />
