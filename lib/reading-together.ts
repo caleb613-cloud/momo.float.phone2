@@ -255,7 +255,9 @@ export class ReadingSession {
         if (!this.started) [...this.seen.keys()].forEach((key, i, keys) => this.seen.set(key, new Date(now.getTime() - (keys.length - 1 - i)).toISOString()));
         this.started = true;
         const stayed = [...this.chapterTime].filter(([, seconds]) => seconds >= CHAPTER_SECONDS).map(([index]) => index);
-        const chapterIndex = stayed.length ? Math.max(...stayed) : this.last;
+        // 沒有一章停夠久：記停最久的那章，不記最後閃過去的
+        const longest = [...this.chapterTime].reduce((best, now) => now[1] > best[1] ? now : best, [this.last, 0])[0];
+        const chapterIndex = stayed.length ? Math.max(...stayed) : longest;
         const name = (index: number) => chapters.find(chapter => chapter.index === index)?.title?.trim() || `第 ${index + 1} 章`;
         const notes = annotations.flatMap(item => {
             const at = this.seen.get(`${item.chapterIndex}:${item.paragraphIndex}`);

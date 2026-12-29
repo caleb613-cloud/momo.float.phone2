@@ -114,6 +114,17 @@ export default function ReadingApp({ onClose }: Props) {
         nextAppearance: ReadingAppearance,
         options: { backgroundFile: File | null; clearBackground: boolean; customFontFile: File | null; clearCustomFont: boolean },
     ) => {
+        // 讀不出來的字型不存，原本的照用
+        if (options.customFontFile && !options.clearCustomFont) {
+            const url = URL.createObjectURL(options.customFontFile);
+            try {
+                await new FontFace("AIVirtualPhoneReadingFontCheck", `url("${url}")`).load();
+            } catch {
+                throw new Error("這個字型檔讀不出來，換一個 TTF、OTF 或 WOFF 檔");
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
         const normalized = saveReadingAppearance(nextAppearance);
         setAppearance(normalized);
 

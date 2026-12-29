@@ -142,6 +142,8 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
         chapterIndex: number;
         total: number;
         hasProgress: boolean;
+        /** 進度沒讀到，不是沒看過 */
+        failed?: boolean;
         lastReadAt?: string;
         fraction?: number;
         current?: number;
@@ -206,11 +208,13 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
         (async () => {
             const map: typeof progressMap = {};
             for (const b of allBooks) {
-                const p = await loadProgress(b.id).catch(() => null);
+                let failed = false;
+                const p = await loadProgress(b.id).catch(() => { failed = true; return null; });
                 map[b.id] = {
                     chapterIndex: p?.chapterIndex ?? 0,
                     total: b.totalChapters,
                     hasProgress: !!p,
+                    failed,
                     lastReadAt: p?.lastReadAt,
                     fraction: p?.progressFraction,
                     current: p?.progressCurrent,
@@ -690,13 +694,13 @@ export function ReadingShelf({ active, takenId, onOpenBook: openBook, onClose, a
                             <strong>{infoBook.title}</strong>
                             {infoBook.author && <span>{infoBook.author}</span>}
                             <span>{infoBook.format.toUpperCase()} · {infoBook.totalChapters} 章</span>
-                            <span>{infoState ? infoState.meta : "未開始閱讀"}</span>
+                            <span>{infoState ? infoState.meta : progressMap[infoBook.id]?.failed ? "進度暫時讀不到" : "未開始閱讀"}</span>
                             {infoState && progressBar(infoState.pct)}
                         </div>
                     </div>
                     <div className={styles.infoActions}>
                         <button type="button" className="ui-btn ui-btn-danger" aria-label={`刪除《${infoBook.title}》`} onClick={() => void handleDelete(infoBook.id)}><Trash2 size={16} strokeWidth={1.6} />刪除</button>
-                        <button type="button" className="ui-btn ui-btn-primary" onClick={() => onOpenBook(infoBook)}>{infoState ? "繼續閱讀" : "開始閱讀"}</button>
+                        <button type="button" className="ui-btn ui-btn-primary" onClick={() => onOpenBook(infoBook)}>{infoState || progressMap[infoBook.id]?.failed ? "繼續閱讀" : "開始閱讀"}</button>
                     </div>
                 </BottomSheet>
             )}

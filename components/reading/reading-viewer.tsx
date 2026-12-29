@@ -1417,7 +1417,10 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     /** 存好才顯示；沒存成說一聲，畫面維持原樣 */
     const putMark = async (mark: ReadingMark, replaced: string[] = []): Promise<boolean> => {
         try {
-            if (!await saveMark(mark, replaced)) return false;
+            if (!await saveMark(mark, replaced)) {
+                setMarksError("這本書已經從書架刪掉了，沒有存");
+                return false;
+            }
         } catch {
             setMarksError("沒有存進手機，再試一次");
             return false;
@@ -2470,7 +2473,14 @@ export function ReadingViewer({ book, onBack, appearance, fontFamily, previewing
     const bookmarkHere = isPdf ? bookmarks.find((mark) => mark.pdfPage === pdfCurrentPage)
         : isScrollMode ? bookmarks.find((mark) => mark.id === scrollBookmark)
             : txtPagesReadyForCurrentChapter ? bookmarks.find((mark) => mark.chapterIndex === chapterIndex && pageOfSpot(txtPages, { chapterIndex, paragraphIndex: mark.paragraphIndex, offset: mark.start }) === txtPage) : undefined;
+    const bookmarkSavingRef = useRef(false);
+    /** 存的時候又按一次不算，才不會同一頁夾兩個 */
     const toggleBookmark = async () => {
+        if (bookmarkSavingRef.current) return;
+        bookmarkSavingRef.current = true;
+        try { await flipBookmark(); } finally { bookmarkSavingRef.current = false; }
+    };
+    const flipBookmark = async () => {
         if (bookmarkHere) {
             // 這個畫面上夾了不只一個時一起拿掉，圖示才會跟著變
             const here = isPdf ? bookmarks.filter((mark) => mark.pdfPage === pdfCurrentPage) : [bookmarkHere];
