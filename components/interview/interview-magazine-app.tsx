@@ -161,11 +161,17 @@ function getIssueCharacterIds(issue: InterviewIssue): string[] {
 function findIssueOfRecording(transcript: InterviewMessage[]): InterviewIssue | undefined {
   if (!transcript[0]?.id) return undefined;
   return loadInterviewIssues().find((issue) => issue.transcript.length === transcript.length
-    && issue.transcript.every((message, index) => message?.id === transcript[index].id));
+    && issue.transcript.every((message, index) => sameMessage(message, transcript[index])));
 }
+
+/** 同一句話：編號和內容都要一樣 */
+const sameMessage = (one: InterviewMessage | undefined, other: InterviewMessage | undefined): boolean => one?.id === other?.id && one?.content === other?.content;
 
 /** 主持人已經說完結語：剩出刊，不再等誰回答 */
 const isFinishedRecording = (transcript: InterviewMessage[]): boolean => transcript[transcript.length - 1]?.kind === "outro";
+
+/** 稿子在別處不見了，之後打的字另存一份時的提醒 */
+const DRAFT_COPIED = "這份錄音在別處刪掉或出刊了。你剛打的字沒有丟，已經另存成一份未完成錄製，可以接著錄。";
 
 const countUserAnswers = (transcript: InterviewMessage[]): number => transcript.filter((message) => message.role === "user").length;
 
@@ -243,6 +249,8 @@ export function InterviewMagazineApp({ onClose }: Props) {
   const answeredRef = useRef<InterviewMessage[] | null>(null);
   /** 上次存稿時使用者說過幾句 */
   const savedAnswersRef = useRef(0);
+  /** 上次存稿時輸入框裡的字 */
+  const savedInputRef = useRef("");
   /** 受訪身分是自己選的，換嘉賓就不跟著換 */
   const identityPickedRef = useRef(false);
   const resumeActionRef = useRef<InterviewResumeAction | null>(null);
@@ -310,6 +318,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setActiveDraftId(null);
     resumeActionRef.current = null;
     savedAnswersRef.current = 0;
+    savedInputRef.current = "";
     setCharacterRounds(0);
   };
 
@@ -387,15 +396,21 @@ export function InterviewMagazineApp({ onClose }: Props) {
   };
 
   const persistCurrentDraft = (status = resolveDraftStatus()) => {
-    // 稿子在別處刪掉或出刊了：不寫回去。之後使用者又說了話才另存一份，不讓新的話不見
+    // 稿子在別處刪掉或出刊了：不寫回去。之後使用者又說了話、又打了字才另存一份，不讓新的話不見
     const gone = isDraftGone(activeDraftId);
-    if (gone && countUserAnswers(messages) <= savedAnswersRef.current) {
+    const typedSince = gone && Boolean(userInput.trim()) && userInput !== savedInputRef.current;
+    if (gone && !typedSince && countUserAnswers(messages) <= savedAnswersRef.current) {
       setDrafts(loadInterviewDrafts());
       return null;
     }
     const draft = createCurrentDraft(status, gone ? null : activeDraftId);
     if (!draft) return null;
+    if (typedSince && !draft.error) {
+      draft.error = DRAFT_COPIED;
+      setError(DRAFT_COPIED);
+    }
     savedAnswersRef.current = countUserAnswers(messages);
+    savedInputRef.current = userInput;
     setDrafts(saveInterviewDraft(draft));
     setActiveDraftId(draft.id);
     return draft;
@@ -439,6 +454,7 @@ export function InterviewMagazineApp({ onClose }: Props) {
     setError(draft.error || "");
     setComposeFailed(draft.status === "error" && isFinishedRecording(draft.transcript));
     savedAnswersRef.current = countUserAnswers(draft.transcript);
+    savedInputRef.current = draft.userInput || "";
     identityPickedRef.current = false;
     resumeActionRef.current = action;
     setResumeAction(action);
@@ -784,9 +800,9 @@ export function InterviewMagazineApp({ onClose }: Props) {
     }
     setIssues(loadInterviewIssues());
     if (activeDraftId) {
-      // 離開後又從草稿接著錄的，比這一期多出來的話要留著
+      // 離開後又從草稿接著錄的、別處改過的：草稿裡有這一期沒刊到的話就留著
       const stored = loadInterviewDrafts().find((draft) => draft.id === activeDraftId);
-      if (!stored || stored.transcript.length <= issue.transcript.length) setDrafts(deleteInterviewDraft(activeDraftId));
+      if (!stored || stored.transcript.every((message) => issue.transcript.some((printed) => sameMessage(printed, message)))) setDrafts(deleteInterviewDraft(activeDraftId));
       else setDrafts(loadInterviewDrafts());
       setActiveDraftId(null);
     }
