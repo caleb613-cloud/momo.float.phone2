@@ -15,7 +15,7 @@ import * as settings from "../../lib/settings-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
-import { CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
+import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -103,8 +103,8 @@ test("線下和劇情：開頭不重播她的動作和話，切入點也不叫�
 });
 
 test("線上聊天那一份：私聊、主動、通話、群聊、圍觀都送、只送一次；長文和其他 App 沒有；散在別處的同義規則沒有第二份", () => {
-  for (const tags of [["chat", "text"], ["chat", "text", "followup"], ["chat", "text", "proactive_wake"], ["chat", "voice"], ["chat", "video"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 1, tags.join("/"));
-  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "spectator"]]) assert.equal(times(group(tags), CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [["chat", "text"], ["chat", "text", "followup"], ["chat", "text", "proactive_wake"], ["chat", "voice"], ["chat", "video"]]) assert.equal(times(one(tags), /voice|video/.test(tags[1]) ? CALL_TALK_RULES : CHAT_TALK_RULES), 1, tags.join("/"));
+  for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "spectator"]]) assert.equal(times(group(tags), /voice|video/.test(tags[1]) ? CALL_TALK_RULES : CHAT_TALK_RULES), 1, tags.join("/"));
   for (const tags of [...LONG, ["moments", "comment"], ["checkphone"], ["calendar"]]) assert.equal(times(one(tags), CHAT_TALK_RULES), 0, tags.join("/"));
   assert.equal(times(group(["group_chat", "offline"]), CHAT_TALK_RULES), 0);
   for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) for (const rule of ["禁止習慣性用表態、承諾、宣誓收尾", "客服口吻", "這筆帳我記下了", "不是……而是……", "禁止一律說成昨天"]) assert.equal(times(text, rule), 1, rule);
@@ -172,7 +172,7 @@ test("文風書插在最新訊息附近（深度 1、2）：順序固定，每�
   const orders: number[][] = [];
   for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】", LONG_TURN_LINES[2]].map(at); })());
   assert.deepEqual(orders[0], [...orders[0]].sort((a, b) => a - b)); assert.ok(orders[0].every(at => at >= 0)); assert.deepEqual(orders[0], orders[1]);
-  assert.match(LONG_TURN_LINES[2], /世界書寫明的說法除外/, "兩邊寫法不同時照書");
+  assert.match(LONG_TURN_LINES[2], /世界書明寫了不同說法或做法時，只有那一條照它們/, "兩邊寫法不同時照書");
 });
 
 test("會開口的其他地方：朋友圈（留言、路人）、小紅書、共讀、桌遊、冒險、共創討論、脆都有短的那份，一次；不寫死個性", () => {

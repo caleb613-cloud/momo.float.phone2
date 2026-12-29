@@ -162,7 +162,7 @@ const PATTERNS: Array<{ label: string; used: (text: string) => boolean }> = [
   { label: "先停頓或沉默才開口", used: text => /頓了|停頓|沉默了|沒有(?:立刻|馬上|急著)?(?:說話|回答|開口|出聲)/.test(text) },
   { label: "壓低聲音或嗓音沙啞地說話", used: text => /低聲|啞聲|沙啞|聲音(?:很|更|壓得?很?|放得?很?)?(?:低|啞|輕)/.test(text) },
   { label: "用破折號拖出停頓", used: text => /——|—/.test(text) },
-  { label: "用單獨一句短話當段落收尾", used: text => { const end = text.trim().split(/\n+/).pop() ?? ""; return text.includes("\n") && end.length > 0 && end.length <= 14; } },
+  { label: "用單獨一句短話當段落收尾", /** 停在一句對白是照規則寫的，不算 */ used: text => { const end = text.trim().split(/\n+/).pop() ?? ""; return text.includes("\n") && end.length > 0 && end.length <= 14 && !/[「『“"]/.test(end); } },
   { label: "大半段落都用人名或他／她開頭", used: text => { const ps = text.split(/\n+/).map(p => p.trim()).filter(p => p && !/^[「『]/.test(p)); return ps.length >= 3 && ps.filter(p => /^(?:他|她|\u0001)/.test(p)).length / ps.length > 0.6; } },
 ];
 const PATTERN_WINDOW = 6;

@@ -100,6 +100,7 @@ import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
 import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule } from "./reply-count";
+import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
@@ -666,16 +667,17 @@ async function buildGroupChatPromptMessages(
     // 狀態區（自定義狀態列）：群聊與單聊同一套配置，按會話存；群聊變體的 native 原文
     // 與單聊不同，custom 擋還會補一條"每個發言角色各出一份"的群規則。
     const statusRegionCfg = getStatusRegionConfig(session.id, false);
-    const chatBilingualInstruction = buildChatBilingualInstruction(
+    const languageClues = { speakers: members.map(m => m.character), user: userIdentity, books: members.flatMap(m => m.worldBooks), history };
+    const chatBilingualInstruction = slimBilingualRule(buildChatBilingualInstruction(
         session.bilingualTranslationEnabled !== false,
         "group",
         session.bilingualTranslationPrompt,
-    );
-    const offlineBilingualInstruction = buildOfflineBilingualInstruction(
+    ), "group", languageClues);
+    const offlineBilingualInstruction = slimBilingualRule(buildOfflineBilingualInstruction(
         session.bilingualTranslationEnabled !== false,
         "group",
         session.offlineBilingualTranslationPrompt,
-    );
+    ), "groupOffline", languageClues);
     const groupRoster = buildGroupRosterMacro(
         session,
         members.map(m => ({ id: m.character.id, name: m.character.name })),
@@ -792,7 +794,7 @@ async function buildGroupChatPromptMessages(
     if (!isOfflineMode && !session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
             const user = loadRealWorldSettings().user;
-            careLines = buildCareLines(userName, user.rhythm, history);
+            careLines = buildCareLines(userName, user.rhythm, history, message => members.find(m => m.character.id === message.senderCharacterId)?.character.name ?? message.senderName);
             if (resolvePromptTimeAware(loadChatAppSettings().timeAware)) careLines.unshift(...todayLines({ now, userTimeZone: normalizeTimeZone(user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }));
         } catch { /* 讀不到就略過 */ }
     }
@@ -848,6 +850,7 @@ async function buildGroupChatPromptMessages(
 
     // 用詞和口氣放在整包最後面
     withChatTone(llmMessages);
+    slimChatPrompt(llmMessages);
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

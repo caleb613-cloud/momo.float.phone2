@@ -7,7 +7,8 @@ import type { PresetConfig } from "./settings-types";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_OUTPUT_RULES, CALENDAR_PLAN_LINE, DIARY_BODY_RULE, DIARY_JSON_EXAMPLE, DIARY_JSON_ONLY_RULE, DIARY_KIND_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
-import { GROUP_CALL_VOICE_RULE, VIDEO_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE, GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { CHAT_BLACKLIST_RULE } from "./prompt-slim";
+import { CALL_EXAMPLE_LINES, GROUP_MIX_SPEAKERS_RULE, GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_CALL_VOICE_RULE, VIDEO_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE, GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
 import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
@@ -523,20 +524,7 @@ export function createBuiltinPreset(): PresetConfig {
                 identifier: "chat_blacklist",
                 name: "▸ 拉黑狀態規則",
                 role: "system",
-                content: [
-                    "<chat_blacklist_instruction>",
-                    "## 被拉黑狀態規則（私聊）",
-                    "如果上下文中出現【被拉黑狀態】提示、系統事件「{{user}}把你拉黑了」、或你發出的訊息帶有「訊息已發出，但被對方拒收了」的標註，說明你已經被{{user}}在私聊里拉黑，你本人清楚知道這件事，絕不能裝作不知道。",
-                    "被拉黑後的機制：",
-                    "- 你發出的每條訊息都會被{{user}}拒收，顯示紅色感嘆號和「訊息已發出，但被對方拒收了」；訊息仍會留在聊天記錄裡，{{user}}其實看得到，但狀態是拒收。",
-                    "- {{user}}發來的訊息你依然能正常收到並看到，可以照常回復。",
-                    "被拉黑後的表現要求：",
-                    "- 你必須對被拉黑這件事做出符合人設與當前關係的真實反應：錯愕、憤怒、質問原因、傷心、陰陽怪氣、連發追問、嘴硬裝作不在乎、低聲下氣道歉求和……都可以，但絕不能當成無事發生繼續若無其事地閒聊。",
-                    "- 明知訊息被拒收仍忍不住繼續發，是被拉黑後完全真實的行為，你大機率會這樣。",
-                    "- 只有當上下文出現{{user}}解除拉黑的系統事件、且對方給出說得過去的理由後，你才能逐漸恢復正常互動；解除前保持知情，不要突然失憶。",
-                    "- 這是聊天軟體的正常機制，不是出戲內容：不要提及「系統」「設定」「提示詞」，始終保持在戲內。",
-                    "</chat_blacklist_instruction>",
-                ].join("\n"),
+                content: CHAT_BLACKLIST_RULE,
                 injection_position: 0,
                 injection_depth: 0,
                 enabled: true,
@@ -683,8 +671,8 @@ export function createBuiltinPreset(): PresetConfig {
                     "{{chatBilingualInstruction}}",
                     "",
                     "## 輸出示例",
-                    "正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？",
-                    "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？",
+                    CALL_EXAMPLE_LINES[0],
+                    CALL_EXAMPLE_LINES[1],
                     "</voice_call_format>",
                 ].join("\n"),
                 injection_position: 0,
@@ -711,8 +699,8 @@ export function createBuiltinPreset(): PresetConfig {
                     "{{chatBilingualInstruction}}",
                     "",
                     "## 輸出示例",
-                    "正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？",
-                    "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？",
+                    CALL_EXAMPLE_LINES[0],
+                    CALL_EXAMPLE_LINES[1],
                     "</video_call_format>",
                 ].join("\n"),
                 injection_position: 0,
@@ -1058,13 +1046,13 @@ export function createBuiltinPreset(): PresetConfig {
                     GROUP_NO_TIME_RULE,
                     "",
                     "##核心演繹規則",
-                    "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言，每次輸出前必須自檢，否則作廢**",
+                    GROUP_MIX_SPEAKERS_RULE,
                     "A➡️B➡️A➡️C➡️C➡️B ➡️A 優於",
                     "A➡️A➡️B➡️B➡️C➡️C",
                     GROUP_ORDER_VARY_RULE,
                     GROUP_TONE_RULE,
-                    "- 話題自然延伸互動，聊天的主題可能是發散、拓展、非線形的，話題可以隨意穿插，體現群聊中多人互動的思維跳躍性。",
-                    "- 去{{user}}中心化，可以表現出對{{user}}的關注，但不應僅以回應{{user}}為目標，互相之間應該接話、展開話題",
+                    GROUP_DRIFT_RULE,
+                    GROUP_EACH_OTHER_RULE,
                     GROUP_QUESTION_RULE,
                     "",
                     "## 輸出格式",

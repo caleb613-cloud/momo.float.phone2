@@ -39,14 +39,16 @@ const OFFLINE_LENGTH_TEXT = `${OFFLINE_LENGTH_MARKER}：場面有東西寫就盡
 const DIALOGUE_BY_LENGTH = "每一千字約 4–7 句";
 const DIALOGUE_PER_TURN = "每輪約 4–7 句";
 export const OFFLINE_CONTENT_RULE_NOVEL =
-  `- <content> 中寫本輪線下互動正文，像小說裡的一段章節，分成幾個段落。${OFFLINE_LENGTH_TEXT}平淡的過場也要把當下的畫面寫足，但不重複前文、不硬湊字數。`;
+  `- <content> 中寫本輪線下互動正文，像小說裡的一段章節，分成幾個段落。${OFFLINE_LENGTH_TEXT}過場一兩句帶過，把字數留給重要的地方寫細，整段篇幅不因此變短；不重複前文、不硬湊字數。`;
 /** 上一版的小說筆法：會把動作一筆一筆交代成流水帳。按過「加進去」的人存著這一行，組裝時換新 */
 export const PREVIOUS_OFFLINE_NOVEL_RULE =
   `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。先寫清楚他做了什麼、往哪裡移動、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。`;
 export const OFFLINE_NOVEL_RULES = [
   `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂就好，換了位置要看得出來，禁止一步一步交代。`,
-  "- **節奏**：動作用短句推，情緒落下時句子放長、停一拍；對白另起一段，前後用動作或環境隔開，不要整段只有對白或只有描寫。前文放下的杯子、沒關的窗、淋濕的外套會留在原處，直到有人動它。",
+  "- **節奏**：動作用短句推，情緒落下時句子放長、停一拍；對白另起一段，不必每句都配動作或環境，不要整段只有對白或只有描寫。前文放下的杯子、沒關的窗、淋濕的外套會留在原處，直到有人動它。",
 ];
+/** 上一版：每句對白前後都要隔開，會變成句句掛一個動作。按過「加進去」的人存著這一行 */
+export const PREVIOUS_OFFLINE_RHYTHM_RULE = OFFLINE_NOVEL_RULES[1].replace("不必每句都配動作或環境，", "前後用動作或環境隔開，");
 /** 線下寫法：只是描寫的側重——內心（預設，側重念頭與感受）或動作（側重動作、神情、場景，內心寫得少）；都不是禁令。存在會話的 offlineStyle。 */
 export type OfflineStyle = "inner" | "action";
 export const DEFAULT_OFFLINE_STYLE: OfflineStyle = "inner";
@@ -155,7 +157,8 @@ const OFFLINE_OPTIN_LENGTH = `- **篇幅**：<content> 分成幾個段落。${OF
 export const PREVIOUS_OFFLINE_OPTIN_LENGTH = "- **篇幅**：<content> 每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。";
 function upgradeOptin(content: string): string {
   const next = content.includes(PREVIOUS_OFFLINE_OPTIN_LENGTH) ? content.split(PREVIOUS_OFFLINE_OPTIN_LENGTH).join(OFFLINE_OPTIN_LENGTH) : content;
-  return swapWholeLines(swapWholeLines(next, PREVIOUS_OFFLINE_NOVEL_RULE, OFFLINE_NOVEL_RULES[0]), PREVIOUS_GROUP_OFFLINE_NOVEL_RULE, GROUP_OFFLINE_NOVEL_RULE);
+  return ([[PREVIOUS_OFFLINE_NOVEL_RULE, OFFLINE_NOVEL_RULES[0]], [PREVIOUS_GROUP_OFFLINE_NOVEL_RULE, GROUP_OFFLINE_NOVEL_RULE], [PREVIOUS_OFFLINE_RHYTHM_RULE, OFFLINE_NOVEL_RULES[1]]] as const)
+    .reduce((text, [old, fresh]) => swapWholeLines(text, old, fresh), next);
 }
 const OFFLINE_OPTIN_TARGETS = { chat_offline_format: "</chat_offline_format>", group_chat_offline_format: "</group_chat_offline_format>" } as const;
 export type OfflineOptinIdentifier = keyof typeof OFFLINE_OPTIN_TARGETS;
@@ -171,7 +174,7 @@ export function findOfflineOptin(identifier: string, content: string): string | 
   if (!(identifier in OFFLINE_OPTIN_TARGETS) || !content) return undefined;
   const block = offlineOptinBlock(identifier as OfflineOptinIdentifier);
   const older = block.replace(OFFLINE_NOVEL_RULES[0], () => PREVIOUS_OFFLINE_NOVEL_RULE).replace(GROUP_OFFLINE_NOVEL_RULE, () => PREVIOUS_GROUP_OFFLINE_NOVEL_RULE);
-  return [block, older].flatMap(item => [item, item.replace(OFFLINE_OPTIN_LENGTH, () => PREVIOUS_OFFLINE_OPTIN_LENGTH)]).find(item => content.includes(item));
+  return [block, older].flatMap(item => [item, item.replace(OFFLINE_NOVEL_RULES[1], () => PREVIOUS_OFFLINE_RHYTHM_RULE)]).flatMap(item => [item, item.replace(OFFLINE_OPTIN_LENGTH, () => PREVIOUS_OFFLINE_OPTIN_LENGTH)]).find(item => content.includes(item));
 }
 
 /** 這段線下格式需要按「加進去」嗎：只有兩個線下條目、自動換新換不到（改過）且還沒加過時才要 */
@@ -321,7 +324,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
         ? "- 分成幾個段落；對白另起一段、用「」。"
         : input.factoryLength === false
         ? "- 篇幅照上面的規定，分成幾個段落；對白另起一段、用「」。"
-        : `- 篇幅 ${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
+        : `- 篇幅照世界書寫明的；世界書沒寫，${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
       "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
     );
   }
