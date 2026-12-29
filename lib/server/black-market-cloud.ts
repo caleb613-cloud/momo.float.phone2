@@ -234,11 +234,18 @@ export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theat
 }
 
 export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount): Promise<BlackMarketTheaterTemplate[]> {
-  const result = await supabaseRestFetch<PurchasedTheaterRecord[]>(
-    `black_market_purchases?buyer_id=eq.${encodeSupabaseFilter(account.id)}&select=theater_id,template_snapshot,created_at&order=created_at.desc&limit=200`,
-  );
-  if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
-  return result.data
+  // 一次最多 200 筆：買過更多的接著往下讀，讀到沒有為止
+  const PAGE = 200;
+  const rows: PurchasedTheaterRecord[] = [];
+  for (;;) {
+    const result = await supabaseRestFetch<PurchasedTheaterRecord[]>(
+      `black_market_purchases?buyer_id=eq.${encodeSupabaseFilter(account.id)}&select=theater_id,template_snapshot,created_at&order=created_at.desc,theater_id.asc&limit=${PAGE}${rows.length ? `&offset=${rows.length}` : ""}`,
+    );
+    if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
+    rows.push(...result.data);
+    if (result.data.length < PAGE) break;
+  }
+  return rows
     .map(normalizePurchasedTheater)
     .filter((item): item is BlackMarketTheaterTemplate => Boolean(item));
 }

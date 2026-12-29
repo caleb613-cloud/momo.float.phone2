@@ -208,7 +208,7 @@ test("搜尋只收最後一次的結果；連不上不說找不到", async () =>
 });
 
 test("設定：換了網址就照新網址的帳號；剛登入的名字不被較早的查詢改回去；過期之後不再說已掃碼；一直連不上會說", async () => {
-    const open = (service: object) => { const a = app("MusicSettingsTab", service), draw = () => { a.ui.render({ onBack() {}, onSaved() {} }); return a.ui.render({ onBack() {}, onSaved() {} }); }; draw(); return { a, draw, name: () => text(byClass(draw(), "music-qr-nickname")[0]?.children), status: () => text(byClass(draw(), "music-qr-status")[0]?.children) }; };
+    const open = (service: Record<string, unknown>) => { const a = app("MusicSettingsTab", service), draw = () => { a.ui.render({ onBack() {}, onSaved() {} }); return a.ui.render({ onBack() {}, onSaved() {} }); }; draw(); return { a, draw, name: () => text(byClass(draw(), "music-qr-nickname")[0]?.children), status: () => text(byClass(draw(), "music-qr-status")[0]?.children) }; };
     const one = open({ checkLoginStatus: async (base: string) => ({ loggedIn: base === "https://one.test", nickname: "小禾" }) }); await tick(); assert.match(one.name(), /小禾/);
     byClass(one.draw(), "music-settings-input")[0].onChange({ target: { value: "https://two.test" } }); one.draw(); await tick(); assert.equal(one.name(), "");
     const slow = later<object>(), two = open({ checkLoginStatus: () => slow.wait, checkQrStatus: async () => ({ code: 803, nickname: "新帳號" }) });

@@ -23,6 +23,7 @@ import {
   loadBlackMarketState,
   trimBlackMarketSceneMessagesFrom,
   recordBlackMarketTheaterProjectionEvent,
+  storedSceneText,
 } from "./black-market-storage";
 import type { BlackMarketOwnedTheater, BlackMarketSceneMessage, BlackMarketSceneSession, BlackMarketTheaterTemplate } from "./black-market-types";
 import {
@@ -219,7 +220,7 @@ export async function generateBlackMarketSceneReply(sessionId: string, userText:
   if (replaceFrom && cut < 0) throw new ChatEngineError("找不到要重試的回覆。");
   let withUser = cut < 0 ? current : { ...current, messages: current.messages.slice(0, cut) };
   const lastMessage = current.messages[current.messages.length - 1];
-  if (cut < 0 && !(lastMessage?.role === "user" && lastMessage.content === userText)) {
+  if (cut < 0 && !(lastMessage?.role === "user" && lastMessage.content === storedSceneText(userText))) {
     const appended = appendBlackMarketSceneMessage(sessionId, "user", userText);
     if (!appended) throw new ChatEngineError("無法寫入玩家行動。");
     withUser = appended;

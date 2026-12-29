@@ -472,6 +472,9 @@ export function startBlackMarketSceneSession(input: {
   return { ok: true, state: next, session };
 }
 
+/** 一則訊息存進去之後的樣子（太長的會截短） */
+export const storedSceneText = (content: string): string => cleanText(content, 30000);
+
 export function appendBlackMarketSceneMessage(sessionId: string, role: BlackMarketSceneMessage["role"], content: string): BlackMarketSceneSession | undefined {
   const text = cleanText(content, 30000);
   if (!text) return getBlackMarketSceneSession(sessionId);
