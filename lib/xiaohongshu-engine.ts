@@ -1,5 +1,6 @@
 import { clipText } from "./clip-text";
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { SHORT_TALK_RULE } from "./writing-habits";
 import { toneRule } from "./tone-rule";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { nextPaint } from "./next-paint";
@@ -1265,6 +1266,7 @@ export async function generateXiaohongshuNpcFeed(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
+    SHORT_TALK_RULE,
     buildNpcNowLine(),
     formatNpcFeedUserContext(userIpLocation),
     formatFollowedAccountsForPrompt(followedAccounts),
@@ -1312,6 +1314,7 @@ export async function generateXiaohongshuNpcReactionForUserPost(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
+    SHORT_TALK_RULE,
     buildNpcNowLine(),
     "<user_xiaohongshu_post>",
     formatXiaohongshuUserPostContext(note),
@@ -1417,6 +1420,7 @@ export async function generateXiaohongshuNpcReplyToUserComment(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
+    SHORT_TALK_RULE,
     buildNpcNowLine(),
     "<xiaohongshu_comment_context>",
     commentContext,
@@ -1452,6 +1456,7 @@ export async function generateXiaohongshuNpcMoreComments(
     ),
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
+    SHORT_TALK_RULE,
     buildNpcNowLine(),
     "<xiaohongshu_note_comment_context>",
     commentContext,
@@ -1489,6 +1494,7 @@ export async function generateXiaohongshuNpcDmReply(input: {
     "",
     XIAOHONGSHU_NPC_TONE_LINE,
     PLAIN_TALK_RULE,
+    SHORT_TALK_RULE,
     buildNpcNowLine(),
     "<xiaohongshu_dm_context>",
     formatXiaohongshuDmContext({ ...input, note: findDmSourceNote(input.messages) }),

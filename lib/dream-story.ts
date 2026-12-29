@@ -5,7 +5,7 @@ import { clipText } from "./clip-text";
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
-import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
+import { houseProse, houseProseEnabled, mergeHouseProse } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { lengthLimitText } from "./length-limits";
 import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
@@ -21,6 +21,7 @@ import {
   type OfflineStyle,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dream-wake";
+import { LONG_TURN_LINES } from "./writing-habits";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
 import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
@@ -288,8 +289,8 @@ export function buildDreamStoryMessages(
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
   const { name, userName, realWorld } = ctx;
   const books = appWorldBooks(story.characterId, "dreams");
-  const house = houseProse("dream", books);
-  const merged = sendsHouseBase(books);
+  const house = houseProse("dream", books, { scenes: ["other_apps"] });
+  const merged = houseProseEnabled();
   const material = ctx.character ? dreamMaterialLines(ctx as DreamContext) : [];
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起
   const awake = isWakeTurn(story, action);
@@ -402,7 +403,7 @@ export function buildDreamStoryMessages(
   }
   // 側重提醒放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name, awake)) : dreamStyleReminder(story.style, name, awake), dreamProseReminder(names, awake, merged), toneRule()].filter(Boolean).join("\n");
+  const reminder = [awake ? "" : dreamDirectionReminder(basis, opened), merged ? mergeHouseProse(dreamStyleReminder(story.style, name, awake)) : dreamStyleReminder(story.style, name, awake), ["（每一段都照做：", ...LONG_TURN_LINES].join("\n") + "）", dreamProseReminder(names, awake, merged), toneRule()].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
   return messages;

@@ -86,5 +86,5 @@ export function todayLines(input: { now: Date; userTimeZone: string; characterTi
   };
   const sameDay = !characterTimeZone || (zonedDay(now, characterTimeZone) === zonedDay(now, userTimeZone) && hourIn(now, characterTimeZone) === hourIn(now, userTimeZone));
   const lines = onlyUser ? one(userTimeZone, `${userName}那邊`, userName) : sameDay ? one(userTimeZone, "", `你或${userName}`) : [...one(characterTimeZone!, "你那邊", "你"), ...one(userTimeZone, `${userName}那邊`, userName)];
-  return [...lines, "約好的事在哪一天、還有幾天，照那件事後面附的日期說；禁止自己推，禁止每天都說成明天。提到過去的事，日期也要對得上；不確定是哪天就說得模糊，禁止一律說昨天。"];
+  return [...lines, "約好的事在哪一天、還有幾天，照那件事後面附的日期說；禁止自己推，禁止每天都說成明天。"];
 }

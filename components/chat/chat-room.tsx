@@ -46,7 +46,7 @@ import { bypassReplyHoldOnce, holdReplyIfNeeded } from "@/lib/reply-hold";
 import { ReplyHoldBanner, useReplyHold } from "@/components/chat/reply-hold-banner";
 import { assessMood } from "@/lib/mood-tracker";
 import { groupExtrasOf, isGroupExtraId, onlyExtraWords, withExtras } from "@/lib/group-extras";
-import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, isRefundStuck, REFUND_STUCK, retractMessage, settleTransfer } from "@/lib/chat-money";
+import { claimRedPacket, declineRedPacket, findGroupMoney, findSeenMoney, isRefundStuck, REFUND_STUCK, refundDeletedMoney, retractMessage, settleTransfer } from "@/lib/chat-money";
 import { recordCharMoney, recordCharMoneyAction, settleCharWalletSchedule } from "@/lib/char-wallet";
 import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
@@ -5156,6 +5156,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
     };
 
+    /** 刪掉的裡面有她傳的、還沒人收的紅包或轉帳：退回餘額並說一聲 */
+    const returnDeletedMoney = (gone: ChatMessage[]): string => {
+        const back = refundDeletedMoney(gone);
+        const note = back > 0 ? `沒領走的 ${back.toFixed(2)} 元退回餘額` : "";
+        if (note) showChatToast(note, 4000);
+        return note;
+    };
+
     /** 「重試失敗」那行是重試哪一則 */
     const failedRetryRef = useRef<{ lineId: string; msgId: string } | null>(null);
     const handleRetry = async (msgId: string, confirmed = false) => {
@@ -5195,6 +5203,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
         const ended = finishRegenerate(session.id);
+        if (ended === "new") returnDeletedMoney(started.removed);
         if (ended !== "restored") return;
         // 只放回這次撤下的；等的時候她自己刪掉的別封不動
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = withdrawn.filter(l => !kept.has(l.id));
@@ -5681,8 +5690,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!targetMsg) return;
         const ids = listChatMessagesToDelete(msgId, false).map(m => m.id);
         void deleteWeixinCloudBeforeLocal([targetMsg], async () => {
+            const gone = loadChatMessages(session.id).filter(m => m.id === msgId);
             deleteChatMessage(msgId);
             syncMessagesFromStorage();
+            returnDeletedMoney(gone);
             if (forget) await forgetRelated(ids);
         });
     };
@@ -5711,8 +5722,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const ids = listChatMessagesToDelete(msgId, true).map(m => m.id);
         void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
             // 只刪確認時列出的那些：等雲端的時候又傳來的留著
+            const gone = loadChatMessages(session.id).filter(m => ids.includes(m.id));
             deleteChatMessagesByIds(session.id, ids);
             syncMessagesFromStorage();
+            returnDeletedMoney(gone);
             if (forget) await forgetRelated(ids);
         });
     };
@@ -6199,10 +6212,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setForgetToo(false);
         const forgetIds = [...targetIds];
         void deleteWeixinCloudBeforeLocal(targetMessages, async () => {
+            const gone = loadChatMessages(session.id).filter(m => targetIds.has(m.id));
             const deletedCount = deleteChatMessagesByIds(session.id, multiDeleteTargetIds);
             syncMessagesFromStorage();
             cancelMultiSelect();
-            if (deletedCount > 0) showChatToast(`已刪除 ${deletedCount} 則紀錄`);
+            if (deletedCount > 0 && !returnDeletedMoney(gone)) showChatToast(`已刪除 ${deletedCount} 則紀錄`);
             if (forget) await forgetRelated(forgetIds);
         });
     };

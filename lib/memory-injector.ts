@@ -12,6 +12,8 @@ import { dayNote } from "./date-anchors";
 import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
 import { sentNoteOf } from "./memory-sent-notes";
 import { quietFor } from "./rested-text";
+import { formerNamesIn } from "./former-names";
+import { resolveUserIdentity } from "./settings-storage";
 
 const DAY_MS = 86_400_000;
 
@@ -63,6 +65,14 @@ function characterTimeZone(entry: MemoryEntry | undefined): string | undefined {
     }
 }
 
+/** 記憶裡寫的是改名前的名字：註明是同一個人，不然會當成別人。沒有舊名字就不加 */
+function renamedNote(lines: readonly string[], characterId: string): string[] {
+    try {
+        const found = formerNamesIn(lines.join("\n"), loadCharacters(), resolveUserIdentity(characterId, "chat"));
+        return found.length ? [`（${found.map(({ was, now }) => `「${was}」是${now}以前的名字`).join("，")}，是同一個人，不是別人。）`] : [];
+    } catch { return []; }
+}
+
 /**
  * Format long-term memories for prompt injection.
  * The service layer already handles token-budget filtering,
@@ -96,8 +106,9 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
             if (text) lines.push(`${top ? "  " : ""}- 當時記下：${text}`);
         }
     }
+    const renamed = renamedNote(lines, memories[0].characterId);
     if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
-    return lines.join("\n");
+    return [...lines, ...renamed].join("\n");
 }
 
 /**
@@ -226,5 +237,5 @@ export function formatCoreMemories(memories: MemoryEntry[], now = Date.now()): s
         const content = quiet(entry.content);
         if (content || !entry.content) lines.push(`- ${content}${coreDayNote(entry, now)}`);
     }
-    return lines.join("\n");
+    return [...lines, ...renamedNote(lines, memories[0].characterId)].join("\n");
 }

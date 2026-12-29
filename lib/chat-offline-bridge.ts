@@ -1,6 +1,7 @@
 import { lengthLimitRule, storyLengthRule } from "./length-limits";
 import { userPronouns } from "./user-pronouns";
 import { swapWholeLines } from "./whole-line";
+import { LONG_TURN_LINES } from "./writing-habits";
 export { userPronouns };
 // lib/chat-offline-bridge.ts — 線上聊天與線下場景互通：
 // 1) 線上私聊帶上最近一次線下的正文片段（限長），切回聊天的第一輪加一句提示；
@@ -296,7 +297,7 @@ export type OfflineTurnReminderInput = {
 };
 
 /** 開頭直接寫角色的反應：線下和劇情每輪的提醒共用 */
-const noReplay = (userName: string): string => `禁止在開頭重播${userName}剛做的動作、剛說的話，內心戲也禁止再翻譯一遍`;
+const noReplay = (userName: string): string => `開頭從角色的新反應、動作或直接回話切進去，禁止重播${userName}剛做的動作、剛說的話，內心戲也禁止再翻譯一遍`;
 
 export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): string {
   const { charName, userName, novel, group } = input;
@@ -327,6 +328,8 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
   lines.push(absent
     ? `- ${userName}不在場：禁止寫${userName}出現、說話或被誰察覺；鏡頭跟著在場的成員，寫他們彼此之間的事。`
     : `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`);
+  // 最常犯的毛病和前文糾偏：不管有沒有開內建文風、有沒有改過都帶
+  lines.push(...LONG_TURN_LINES);
   if (novel) lines.push(`${FOCUS_LEAD}${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true, input.focus)}`);
   return lines.join("\n");
 }
@@ -419,6 +422,7 @@ export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
     "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
     `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`,
     USER_SPEECH_RULE.split("{{user}}").join(userName),
+    ...LONG_TURN_LINES,
     // 字數放最後一條，整個請求只講這一次；夾在前面會被「寫到他說完就收」蓋過去，寫一半就停
     storyLengthRule(input.length.minChars, input.length.maxChars, userName),
   ].join("\n");

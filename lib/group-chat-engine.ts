@@ -118,6 +118,7 @@ import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, no
 import { buildLifePromptLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines } from "./chat-alive";
+import { CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
 import { GROUP_REST_SILENCE, overusedTopics, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
@@ -800,9 +801,11 @@ async function buildGroupChatPromptMessages(
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
-    const careText = careLines.map(l => `- ${l}`).join("\n");
+    // 最常犯的毛病和前文糾偏：線上群聊每輪都帶（圍觀群也是），跟此刻、關心合成一段
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...CHAT_TURN_LINES].join("\n") : "";
+    const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
-    else if (careText) llmMessages.push({ role: "system", content: `### 對${userName}的關心\n${careText}` });
+    else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });
     if (promptProfile?.output === "plain_text") {
         llmMessages.push({
             role: "system",

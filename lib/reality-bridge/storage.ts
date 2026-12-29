@@ -594,6 +594,21 @@ async function loadBridgeOutboxQueue(config: CloudBackupConfig): Promise<BridgeO
   return parsed as BridgeOutboxEntry[];
 }
 
+const OUTBOX_LIMIT = 50;
+const OUTBOX_NEAR = 45;
+let outboxTold = 0;
+
+/** iPhone 一直沒來拿，清單快滿或已經擠掉最舊的：說一聲。同一段時間各說一次，拿走之後重新算 */
+function noticeOutboxFull(count: number, dropped: number): void {
+  const level = dropped > 0 ? 2 : count >= OUTBOX_NEAR ? 1 : 0;
+  if (level <= outboxTold) { if (level === 0) outboxTold = 0; return; }
+  outboxTold = level;
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("global-notice", { detail: level === 2
+    ? `現實橋等 iPhone 來拿的滿 ${OUTBOX_LIMIT} 件了，最舊的已經丟掉，之後每多一件就再丟一件`
+    : `現實橋等 iPhone 來拿的有 ${count} 件了，滿 ${OUTBOX_LIMIT} 件會丟掉最舊的` }));
+}
+
 export async function appendBridgeOutbox(
   config: CloudBackupConfig,
   entry: Omit<BridgeOutboxEntry, "id" | "createdAt">,
@@ -607,11 +622,15 @@ export async function appendBridgeOutbox(
   return serializeBridgeOutboxMutation(async () => {
     let queue = await loadBridgeOutboxQueue(config);
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const next = [...queue.filter(item => item.id !== full.id), full].slice(-50);
+      const all = [...queue.filter(item => item.id !== full.id), full];
+      const next = all.slice(-OUTBOX_LIMIT);
       await putObject(config, BRIDGE_OUTBOX_QUEUE_PATH, JSON.stringify(next), "application/json");
 
       const confirmed = await loadBridgeOutboxQueue(config);
-      if (confirmed.some(item => item.id === full.id)) return full;
+      if (confirmed.some(item => item.id === full.id)) {
+        noticeOutboxFull(next.length, all.length - next.length);
+        return full;
+      }
       queue = confirmed;
     }
     throw new Error("現實橋發件箱寫入後校驗失敗。");
