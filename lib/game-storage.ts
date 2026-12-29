@@ -33,6 +33,11 @@ function cleanText(value: unknown, maxLength: number): string {
   return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
 }
 
+/** 草稿欄位保留頭尾空白：分段追加時接縫的空格與換行不能在讀回時消失。 */
+function draftText(value: unknown, maxLength = Infinity): string {
+  return String(value ?? "").replace(/\u0000/g, "").slice(0, maxLength);
+}
+
 function cleanHtml(value: unknown): string {
   return String(value ?? "").replace(/\u0000/g, "").trim();
 }
@@ -194,7 +199,8 @@ function normalizeSave(value: unknown): GameSaveRecord | null {
 function normalizeDraft(value: unknown): GameTemplateDraft | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
-  const playNote = cleanText(record.playNote, 3000) || cleanText(record.synopsis, 3000);
+  const ownPlayNote = draftText(record.playNote, 3000);
+  const playNote = ownPlayNote.trim() ? ownPlayNote : cleanText(record.synopsis, 3000);
   return {
     title: cleanText(record.title, 80) || "自訂遊戲",
     codeName: "✦",
@@ -202,11 +208,11 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
     synopsis: "",
     playNote,
     coverImage: cleanText(record.coverImage, 300000),
-    tagsText: cleanText(record.tagsText, 300) || "互動",
+    tagsText: cleanText(record.tagsText, 300) ? draftText(record.tagsText, 300) : "互動",
     authorName: cleanText(record.authorName, 80),
     roleSlotsText: cleanText(record.roleSlotsText, 12000) || "[]",
-    pickerHtml: cleanHtml(record.pickerHtml),
-    gameHtml: cleanHtml(record.gameHtml),
+    pickerHtml: draftText(record.pickerHtml),
+    gameHtml: draftText(record.gameHtml),
     allowExternalControl: record.allowExternalControl !== false,
   };
 }
