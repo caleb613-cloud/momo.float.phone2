@@ -54,6 +54,8 @@ import { usePresence } from "@/components/chat/now-moment-chip";
 import { generateChatCompletion, generateOfflineChatCompletion, flattenCompletionResult, ChatEngineError, PARTIAL_REPLY_NOTICE } from "@/lib/chat-engine";
 import { explainRequestFailure, formatFailureLine, formatMetaLine, takeResponseMeta } from "@/lib/usage-log";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
+import { meetsOnlyInImagination } from "@/lib/real-world/relationship";
+import { REAL_WORLD_UPDATED_EVENT } from "@/lib/real-world/types";
 import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { recordAiSelfActualModel } from "@/lib/real-world/ai-self-model";
 import { splitProseLines } from "@/lib/prose-segments";
@@ -1133,9 +1135,16 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     );
 }));
 
+function onRealWorldChange(changed: () => void) {
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, changed);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, changed);
+}
+
 /** 還沒寫過線下的空白畫面：可以寫什麼、下面那兩顆是什麼。寫了就不在 */
-function OfflineIntro({ group, spectator, style }: { group: boolean; spectator: boolean; style: OfflineStyle | null }) {
+function OfflineIntro({ characterId, group, spectator, style }: { characterId: string; group: boolean; spectator: boolean; style: OfflineStyle | null }) {
     const who = group ? "他們" : "他";
+    // 聊天室一直掛著：在別處選好了，這一行要跟著消失
+    const imagined = useSyncExternalStore(onRealWorldChange, () => !group && meetsOnlyInImagination(characterId), () => false);
     return (
         <div className="chat-offline-intro">
             {!spectator && <p>寫你在做什麼、說了什麼，{who}會接著寫</p>}
@@ -1149,6 +1158,8 @@ function OfflineIntro({ group, spectator, style }: { group: boolean; spectator: 
                 </svg>
                 回到傳訊息
             </p>
+            {/* 放不下就在逗號後面換行 */}
+            {imagined && <p><span>還沒選能不能見面，</span><span>他會寫成想像</span></p>}
         </div>
     );
 }
@@ -6436,6 +6447,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0Z" /><circle cx="12" cy="10" r="3" /></svg>
                                 線下模式
                                 <OfflineIntro
+                                    characterId={session.contactId}
                                     group={!!session.isGroup}
                                     spectator={!!session.isGroup && !!session.isSpectator}
                                     style={!session.isGroup && isAiSelfCharacter(session.contactId) ? null : normalizeOfflineStyle(session.offlineStyle)}

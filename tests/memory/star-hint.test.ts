@@ -8,6 +8,9 @@ import * as chat from "../../lib/chat-storage";
 import { DATA_MODULES } from "../../lib/data-management/modules";
 import { kvGet, kvRemove } from "../../lib/kv-db";
 import { rememberStarLearned, starHintLearned, waitsForStar } from "../../lib/star-hint";
+import { buildRealWorldPromptBlock } from "../../lib/real-world/prompt";
+import * as relationship from "../../lib/real-world/relationship";
+import * as rw from "../../lib/real-world/types";
 import { mountFile } from "./helpers/mount-file";
 
 type Msg = chat.ChatMessage;
@@ -57,9 +60,24 @@ test("那行字：他開始回只藏起來、位置留著；他回了才整行�
 
 test("線下的空白畫面：說可以寫什麼、那兩顆是什麼；圍觀不叫她寫；本體沒有換寫法", () => {
   const words = (node: any): string => Array.isArray(node) ? node.map(words).join("") : node == null || typeof node === "boolean" ? "" : typeof node === "object" ? words(node.props?.children) : String(node);
-  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心", action: "動作" } } });
+  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心", action: "動作" } }, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
   const lines = (props: object) => (intro.render(props as never) as any[]).filter(node => node.type === "p").map(words);
   assert.deepEqual(lines({ group: false, spectator: false, style: "inner" }), ["寫你在做什麼、說了什麼，他會接著寫", "「內心」多寫他的心思，按一下換成多寫動作", "按回到傳訊息"]);
   assert.deepEqual(lines({ group: true, spectator: false, style: "action" }), ["寫你在做什麼、說了什麼，他們會接著寫", "「動作」多寫他們的動作，按一下換成多寫心思", "按回到傳訊息"]);
   assert.equal(lines({ group: true, spectator: true, style: "inner" }).length, 2); assert.equal(lines({ group: false, spectator: false, style: null }).length, 2);
+});
+
+test("還沒選能不能見面那一行：只有平行、架空沒選、又沒寫補充的私聊才有，跟真的會送出「一起想像」的一樣；選好就消失", () => {
+  const words = (node: any): string => Array.isArray(node) ? node.map(words).join("") : typeof node === "object" && node ? words(node.props?.children) : typeof node === "string" ? node : "";
+  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心" } }, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
+  const shown = (group = false) => (intro.render({ characterId: "a", group, spectator: false, style: "inner" } as never) as any[]).filter(node => node.type === "p").map(words).at(-1) === "還沒選能不能見面，他會寫成想像";
+  const set = (over: Partial<rw.RealWorldCharacter>) => { const s = rw.loadRealWorldSettings(); rw.saveRealWorldSettings({ ...s, characters: { a: { ...rw.defaultRealWorldCharacter(), ...over } } }); };
+  for (const { id: worldView } of rw.WORLD_VIEWS) for (const meetMode of ["", "yes", "sometimes", "no", "special"] as rw.MeetMode[]) for (const worldNote of ["", "抽到卡才算見面"]) {
+    set({ worldView, meetMode, worldNote });
+    const want = (worldView === "parallel" || worldView === "aware_fiction") && !meetMode && !worldNote, name = `${worldView} ${meetMode || "沒選"} ${worldNote}`;
+    assert.equal(shown(), want, name); assert.equal(shown(true), false, `群聊 ${name}`);
+    if (!worldNote && !meetMode && worldView !== "ai_self") assert.equal(/視為兩人一起想像的場景/.test(buildRealWorldPromptBlock({ characterId: "a", characterName: "周遠", userName: "小晴" })), want, `規則 ${name}`);
+  }
+  rw.saveRealWorldSettings(rw.defaultRealWorldSettings()); assert.equal(shown(), false, "沒設過現實世界");
+  assert.match(readFileSync("components/chat/chat-room.tsx", "utf8"), /addEventListener\(REAL_WORLD_UPDATED_EVENT, changed\)/);
 });
