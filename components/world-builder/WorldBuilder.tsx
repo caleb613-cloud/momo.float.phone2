@@ -12,7 +12,7 @@ import { getAllModels, type UserModel } from "./model-db";
 import SettingsModal, { useSceneSettings, isLightTheme } from "./SettingsModal";
 import SceneSaveLoadModal from "./SceneSaveLoadModal";
 import { hydrateKvDb } from "@/lib/kv-db";
-import { loadCharacters } from "@/lib/character-storage";
+import { loadCharacters, reloadCharacters } from "@/lib/character-storage";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import type { Character } from "@/lib/character-types";
 import { APP_PLAIN_DESCRIPTIONS } from "@/lib/desktop-config";
@@ -95,6 +95,11 @@ export default function WorldBuilder() {
       });
     return () => { cancelled = true; };
   }, [reloadSettings]);
+
+  // 角色可能已在 Float 那邊刪掉：先重讀再開簡介卡
+  const openAvatarCard = useCallback((id: string) => {
+    void reloadCharacters().then(setCharacters).catch(() => {}).then(() => setAvatarCardId(id));
+  }, []);
 
   const hideInitialBoot = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -305,7 +310,7 @@ export default function WorldBuilder() {
         onTransformEnd={handleTransformEnd}
         onSceneMounted={hideInitialBoot}
         characterNameById={new Map(characters.map((c) => [c.id, c.name || "未命名"]))}
-        onCharacterTap={setAvatarCardId}
+        onCharacterTap={openAvatarCard}
       />
 
       {showInitialBoot && (
