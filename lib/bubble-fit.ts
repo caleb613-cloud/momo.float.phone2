@@ -1,6 +1,6 @@
 // lib/bubble-fit.ts — 文字泡泡換行後，寬度貼著最長的那一行。
 // CSS 的 fit-content 一換行就撐在最大寬度；標點不能放行首，「產」。」會整組掉到下一行，右邊就空出兩三個字。
-// 這裡量出每一行的右緣，把泡泡縮到最長那行；其他行只差一點的，用左右對齊補滿。
+// 這裡量出每一行的右緣，把泡泡縮到最長那行（只差不到兩個字就不縮）；其他行只差一點的，用左右對齊補滿。
 // 縮的只是空白，不會多換行，高度不變，捲動位置不動。只在內容或寬度變了才量，捲動時不做事。
 
 const BUBBLES = ":is(.chat-bubble-role-user, .chat-bubble-role-assistant):is([data-msg-id], .chat-stream-bubble):not(.chat-bubble-media, [data-media])";
@@ -8,11 +8,13 @@ const BUBBLES = ":is(.chat-bubble-role-user, .chat-bubble-role-assistant):is([da
 const KEEP = "pre, table, img, picture, video, audio, canvas, iframe, textarea, input, select, details, blockquote, hr, svg";
 /** 差超過幾個字就不撐滿（長網址掉到下一行時，硬撐會把字拉得很開） */
 const MAX_STRETCH_EM = 3.4;
+/** 最長那行離最大寬度不到這麼多字：不縮，連著幾則的右緣才會齊（「你。」整組掉下去時只差一個字） */
+const KEEP_FULL_EM = 2;
 
 export type LineBox = { left: number; right: number; top: number; bottom: number; /** 後面是自動換行（不是段落結尾） */ wraps: boolean };
 
-/** 同一行的字框併起來，算最長的右緣，和自動換行的那幾行能不能補滿 */
-export function measureLines(boxes: LineBox[], em: number): { right: number; justify: boolean } | null {
+/** 同一行的字框併起來，算最長的右緣，和自動換行的那幾行能不能補滿；edge 是最大寬度時字能排到的右緣，full＝維持最大寬度 */
+export function measureLines(boxes: LineBox[], em: number, edge = Infinity): { right: number; justify: boolean; full: boolean } | null {
     const lines: LineBox[] = [];
     for (const box of boxes) {
         const middle = (box.top + box.bottom) / 2;
@@ -27,7 +29,10 @@ export function measureLines(boxes: LineBox[], em: number): { right: number; jus
     if (lines.length < 2) return null;
     const right = Math.max(...lines.map(line => line.right));
     const wrapped = lines.filter(line => line.wraps);
-    return { right, justify: wrapped.length > 0 && wrapped.every(line => right - line.right <= em * MAX_STRETCH_EM) };
+    const fills = (to: number) => wrapped.length > 0 && wrapped.every(line => to - line.right <= em * MAX_STRETCH_EM);
+    // 補得滿才維持最大寬度，不然右邊會空一塊
+    const full = edge - right < em * KEEP_FULL_EM && fills(edge);
+    return { right, justify: full || fills(right), full };
 }
 
 /** 這段字屬於哪個段落（往外找到第一個不是行內的） */
@@ -64,10 +69,11 @@ function read(bubble: HTMLElement): Fit | null {
     for (const inline of bubble.querySelectorAll("code, button")) {
         for (const rect of inline.getClientRects()) boxes.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, wraps: false });
     }
-    const lines = measureLines(boxes, parseFloat(style.fontSize) * scale);
+    const after = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+    const lines = measureLines(boxes, parseFloat(style.fontSize) * scale, outer.right - after * scale);
     if (!lines) return null;
-    const width = (lines.right - outer.left) / scale + parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
-    if (!(width > 0) || width > bubble.offsetWidth) return { bubble, width: 0, justify: lines.justify };
+    const width = (lines.right - outer.left) / scale + after;
+    if (lines.full || !(width > 0) || width > bubble.offsetWidth) return { bubble, width: 0, justify: lines.justify };
     return { bubble, width: Math.ceil(width * 2) / 2, justify: lines.justify };
 }
 
