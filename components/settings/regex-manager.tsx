@@ -21,7 +21,7 @@ import { LineListTextarea } from "./line-list-textarea";
 import { BindingUsageLine } from "./binding-usage-line";
 import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
 import { parseTrimStrings } from "@/lib/line-list";
-import { describeRegexBindings } from "@/lib/binding-usage";
+import { regexPlaces } from "@/lib/binding-usage";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
@@ -557,8 +557,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         window.addEventListener("settings-bindings-updated", onBindings);
         return () => window.removeEventListener("settings-bindings-updated", onBindings);
     }, []);
-    const usageLabels = useMemo(
-        () => (viewMode === "detail" && isActive && activeGroupId ? describeRegexBindings(activeGroupId) : []),
+    const usagePlaces = useMemo(
+        () => (viewMode === "detail" && isActive && activeGroupId ? regexPlaces(activeGroupId) : []),
         [viewMode, isActive, activeGroupId, bindingRevision],
     );
 
@@ -646,7 +646,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 </button>
                             </div>
 
-                            <BindingUsageLine labels={usageLabels} />
+                            <BindingUsageLine places={usagePlaces} />
 
                             <section className="settings-section">
                             <h2 className="settings-menu-section-title">規則資訊</h2>

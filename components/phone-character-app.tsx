@@ -17,7 +17,6 @@ import {
   saveBackgroundItems,
   type CharacterImportData,
 
-  CHAR_BLOCKED_FIELDS,
   characterFileCode,
   generateWechatID,
   charactersCleared,
@@ -77,6 +76,7 @@ import {
 import { setMascotUnsavedCard } from "@/lib/mascot-context";
 import type { MascotCardFields } from "@/lib/mascot-tools";
 import { mascotNavigate, notifyMascotPageContext } from "@/lib/mascot-events";
+import { cardSkippedNotes } from "@/lib/character-card-notes";
 import { setCharacterDeepLink } from "@/lib/character-deeplink";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
@@ -480,6 +480,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 const found = characters.find(c => c.id === view.id);
                 if (found) startChatWith(found);
               } else if (target === "worldbook") {
+                setCharacterDeepLink("worldbook", view.id);
                 mascotNavigate("settings", "worldbook");
               } else if (target === "binding") {
                 setCharacterDeepLink("binding", view.id);
@@ -877,7 +878,11 @@ function CharListView({
   const [ghostPos, setGhostPos] = useState<{ x: number; y: number }>({ x: -9999, y: -9999 });
   const [importError, setImportError] = useState<string | null>(null);
   const importingRef = useRef(false);
-  const batchUi = useBatchImportUi("角色");
+  const batchUi = useBatchImportUi("角色", {
+    skip: "這張不匯入，原本的不變",
+    copy: "兩位都留著，新的會多一個編號",
+    overwrite: "換成新卡，舊的留在歷史版本，聊天還在",
+  });
   const placementActive = !!(pendingPlacementChar || pendingBgType);
 
   useEffect(() => {
@@ -1078,12 +1083,12 @@ function CharListView({
 
   // 解析單一檔案（沿用既有的 JSON／PNG 解析）；失敗丟出帶原因的 Error。
   // 卡裡掛載的世界書另外回傳，角色寫入後再建立並綁回。
-  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld }> {
+  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld; skipped: string[] }> {
     const styleIdx = pendingStyleRef.current;
     const fileName = file.name.toLowerCase();
     const booksOf = (json: string | null) => {
       const books = readCardWorldBooks(json);
-      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json) };
+      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json), skipped: cardSkippedNotes(json) };
     };
     if (file.type === "application/json" || fileName.endsWith(".json")) {
       const text = await file.text();
@@ -1137,10 +1142,11 @@ function CharListView({
         batchUi.setProgress({ done: i + 1, total: files.length });
         await yieldToUi();
         try {
-          const { char: parsed, books: cardBooks, badBooks, realWorld } = await parseImportFile(file);
+          const { char: parsed, books: cardBooks, badBooks, realWorld, skipped } = await parseImportFile(file);
           const finish = (id: string, row: BatchResultRow) => {
             if (cardBooks.length > 0) bookRestores.push({ id, books: cardBooks, row });
             worlds.push({ id, card: realWorld, row });
+            for (const note of skipped) addNote(row, note);
             if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
             rows.push(row);
           };
@@ -1195,10 +1201,7 @@ function CharListView({
             finish(copy.id, { file: file.name, outcome: "copy", name: copy.name });
           }
         } catch (e) {
-          const blocked = e instanceof Error && e.message === CHAR_BLOCKED_FIELDS;
-          const reason = blocked
-            ? "這張卡帶有開場白或場景，這裡不收；可以按「建立」自己建"
-            : e instanceof Error && e.message ? e.message : "無法讀取檔案";
+          const reason = e instanceof Error && e.message ? e.message : "無法讀取檔案";
           rows.push({ file: file.name, outcome: "fail", reason });
         }
       }
@@ -2911,7 +2914,7 @@ function CharArchiveView({
       {restoreTarget && (
         <ConfirmDialog
           title={`切換到 V${restoreTarget.version}？`}
-          message="角色卡會換成這個版本。換之前會先存好現在的內容，不會多出新的版本號。"
+          message="角色卡會換成這個版本。世界觀和能不能見面不在版本裡，會維持現在的設定。換之前會先存好現在的內容，不會多出新的版本號。"
           icon={History}
           confirmLabel="確認切換"
           cancelLabel="取消"

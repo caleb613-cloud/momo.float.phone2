@@ -3,7 +3,8 @@ import "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPersonaAnchor } from "../../lib/persona-anchor";
-import { CHAR_BLOCKED_FIELDS, parseCharacterFromJson, parseCharacterFromPng } from "../../lib/character-storage";
+import { cardSkippedNotes } from "../../lib/character-card-notes";
+import { parseCharacterFromJson, parseCharacterFromPng, readCharacterJsonFromPng } from "../../lib/character-storage";
 
 const style = (persona: string, personality = "") => buildPersonaAnchor({ character: { id: "ps", name: "阿澈", persona, personality, briefPersona: "建築師" } as never, userName: "小滿", aiSelf: false }).split("\n").find(l => l.startsWith("說話方式："))?.slice(5) ?? "";
 
@@ -28,14 +29,17 @@ function png(json: string): ArrayBuffer {
   const all = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("tEXt", body), chunk("IEND", Buffer.alloc(0))]);
   return all.buffer.slice(all.byteOffset, all.byteOffset + all.length) as ArrayBuffer;
 }
-test("外部角色卡：空的開場白、場景不擋；真的有內容照原本擋（JSON 和 PNG）", () => {
+test("外部角色卡：空的開場白、場景不提；有內容就略過並說明，不塞進人設（JSON 和 PNG）", () => {
   for (const empty of [{ first_mes: "" }, { scenario: "  " }, { alternate_greetings: [] }, { alternate_greetings: [""] }, { mes_example: null }, { first_mes: "", scenario: "", mes_example: "", alternate_greetings: [] }]) {
+    assert.deepEqual(cardSkippedNotes(card(empty)), []);
     assert.equal(parseCharacterFromJson(card(empty))?.name, "林知夏", JSON.stringify(empty));
     assert.equal(parseCharacterFromPng(png(card(empty)))?.name, "林知夏", JSON.stringify(empty));
   }
-  for (const full of [{ first_mes: "嗨" }, { scenario: "咖啡店" }, { alternate_greetings: ["", "早"] }]) {
-    assert.throws(() => parseCharacterFromJson(card(full)), new RegExp(CHAR_BLOCKED_FIELDS));
-    assert.throws(() => parseCharacterFromPng(png(card(full))), new RegExp(CHAR_BLOCKED_FIELDS));
+  const plain = parseCharacterFromJson(card({}));
+  for (const [full, said] of [[{ first_mes: "嗨" }, "開場白"], [{ scenario: "咖啡店" }, "場景"], [{ alternate_greetings: ["", "早"] }, "開場白"], [{ first_mes: "嗨", scenario: "咖啡店" }, "開場白和場景"]] as const) {
+    assert.deepEqual(parseCharacterFromJson(card(full)), plain);
+    assert.deepEqual(parseCharacterFromPng(png(card(full))), plain);
+    assert.deepEqual(cardSkippedNotes(readCharacterJsonFromPng(png(card(full)))), [`略過了${said}，沒有加進人設`]);
   }
 });
 
@@ -45,5 +49,5 @@ test("空的開場白加上示例對話：匯得進來，示例對話也在（JS
     assert.equal(got?.name, "林知夏");
     assert.equal(got?.exampleDialogue, "{{char}}：嗯，走吧。");
   }
-  assert.throws(() => parseCharacterFromJson(card({ first_mes: "嗨", mes_example: "嗯" })), new RegExp(CHAR_BLOCKED_FIELDS));
+  assert.equal(parseCharacterFromJson(card({ first_mes: "嗨", mes_example: "嗯" }))?.exampleDialogue, "嗯");
 });

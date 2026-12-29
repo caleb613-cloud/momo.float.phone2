@@ -15,6 +15,7 @@ import {
     type ShareIndexEntry,
     type ShareIndexFolder,
 } from "./resource-hub-types";
+import { cardSkippedNotes } from "./character-card-notes";
 import { createCharacter, loadCharacters, parseCharacterFromJson, parseCharacterFromPng, readCharacterJsonFromPng, saveCharacters } from "./character-storage";
 import { countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
 import { applyCardRealWorld, readCardRealWorld } from "./real-world/card";
@@ -491,7 +492,7 @@ function bytesToPngDataUrl(buffer: ArrayBuffer): string {
 }
 
 /**
- * 解析器拋的是內部哨兵串（UNSUPPORTED_IMPORT_FORMAT / CHAR_BLOCKED_FIELDS），
+ * 解析器拋的是內部哨兵串（UNSUPPORTED_IMPORT_FORMAT 等），
  * 各管理頁都會翻譯成人話，集市原本直接甩給使用者看，會顯示成
  * 「匯入失敗：UNSUPPORTED_IMPORT_FORMAT」。
  */
@@ -501,7 +502,6 @@ function translateParseError<T>(run: () => T): T {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (message === "UNSUPPORTED_IMPORT_FORMAT") throw new Error("不支援該檔案的格式，請確認它是本應用匯出的");
-        if (message === "CHAR_BLOCKED_FIELDS") throw new Error("不支援包含開場白或場景的角色卡");
         throw err;
     }
 }
@@ -605,7 +605,7 @@ export async function importResourceHubFile(
                 + (bookCount > 0 ? `，含 ${bookCount} 本世界書` : "")
                 + (unread > 0 ? `；另有 ${unread} 本世界書讀取失敗，未匯入` : "")
                 + (unbound > 0 ? `；其中 ${unbound} 本世界書未綁定到角色，請到世界書管理頁自行綁定` : "")
-                + worldNotes.map(note => `；${note}`).join("");
+                + [...cardSkippedNotes(cardJson), ...worldNotes].map(note => `；${note}`).join("");
         }
         case "chat_session_css": {
             const contactId = options?.contactId;

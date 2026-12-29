@@ -19,7 +19,7 @@ type PendingConflict = {
 };
 
 /** 批次匯入的進度、同名詢問與結果清單，世界書與角色卡共用。 */
-export function useBatchImportUi(noun: string) {
+export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, string>) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [applyAll, setApplyAll] = useState(true);
@@ -68,6 +68,11 @@ export function useBatchImportUi(noun: string) {
                   {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               )}
+              <ul style={{ margin: "12px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, textAlign: "left" }}>
+                {([["skip", "略過"], ["copy", "另存一份"], ["overwrite", "覆蓋"]] as const).map(([choice, label]) => (
+                  <li key={choice} style={{ textWrap: "pretty" }}>{label}：{hints[choice]}</li>
+                ))}
+              </ul>
               {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "pretty" }}>{overwriteNote}</p>}
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
                 <input

@@ -8,6 +8,7 @@ import type { Character } from "../../lib/character-types";
 import * as transfer from "../../lib/character-worldbook-transfer";
 import * as versions from "../../lib/character-version-storage";
 import * as batch from "../../lib/batch-import";
+import * as cardNotes from "../../lib/character-card-notes";
 import * as view from "../../lib/character-board-view";
 import * as rw from "../../lib/real-world/types";
 import * as cards from "../../lib/real-world/card";
@@ -42,7 +43,7 @@ async function run(files: unknown[], answers: Partial<batch.ConflictAnswer>[] = 
   let rows: batch.BatchResultRow[] = []; const asked: { name: string; said?: string }[] = [], start = store.loadCharacters();
   const screen = mountFile("components/phone-character-app.tsx", "CharListView", {
     "@/lib/character-storage": { ...store, hasSavedBackgroundItems: () => true }, "@/lib/character-view": { orderCharacters: (list: unknown) => list }, "@/lib/character-board-view": view,
-    "@/lib/character-world-storage": { DEFAULT_CHARACTER_WORLD_ID: "d" }, "@/lib/batch-import": batch, "@/lib/kv-db": { kvGet: () => null }, "@/lib/character-version-storage": versions,
+    "@/lib/character-world-storage": { DEFAULT_CHARACTER_WORLD_ID: "d" }, "@/lib/batch-import": batch, "@/lib/character-card-notes": cardNotes, "@/lib/kv-db": { kvGet: () => null }, "@/lib/character-version-storage": versions,
     "@/lib/canvas-encode": {}, "@/lib/character-worldbook-transfer": transfer, "@/lib/real-world/types": rw,
     "@/lib/real-world/card": { ...cards, applyCardRealWorld: over.failWorld ? () => ["世界觀沒有存進去，角色有匯入"] : cards.applyCardRealWorld },
     "@/components/ui/batch-import-dialogs": { useBatchImportUi: () => ({ begin() { }, setProgress() { }, setResults: (got: batch.BatchResultRow[]) => { rows = got; }, askConflict: async (req: batch.ConflictRequest) => { asked.push({ name: req.itemName, said: req.overwriteNote?.() }); return { choice: "overwrite", applyAll: false, ...answers[asked.length - 1] }; } }) },

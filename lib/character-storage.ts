@@ -6,22 +6,9 @@ import { isOwnHandFontId } from "./hand-fonts";
 import { noteRenames } from "./former-names";
 import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 
-/** Thrown when a character card contains fields unsupported by the current schema */
-export const CHAR_BLOCKED_FIELDS = "CHAR_BLOCKED_FIELDS";
-
 const STORAGE_KEY = "ai_phone_characters_v1";
 const BG_ITEMS_STORAGE_KEY = "ai_phone_bg_items_v1";
 export const CHARACTERS_UPDATED_EVENT = "characters-updated";
-const UNSUPPORTED_CHARACTER_IMPORT_FIELDS = [
-  "greeting",
-  "first_mes",
-  "alternate_greetings",
-  "scenario",
-] as const;
-const hasImportContent = (value: unknown): boolean => Array.isArray(value) ? value.some(hasImportContent)
-  : typeof value === "string" ? value.trim() !== ""
-  : value && typeof value === "object" ? Object.values(value).some(hasImportContent)
-  : value !== null && value !== undefined;
 registerKvMigration(STORAGE_KEY);
 registerKvMigration(BG_ITEMS_STORAGE_KEY);
 
@@ -248,10 +235,7 @@ export function parseCharacterFromJson(
       ? obj.data as Record<string, unknown>
       : obj;
 
-    // 很多工具匯出時會帶上空的開場白、場景：沒有內容就不用擋
-    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => hasImportContent(src[field]) || hasImportContent(obj[field]))) {
-      throw new Error(CHAR_BLOCKED_FIELDS);
-    }
+    // 開場白、場景不收，也不塞進人設；結果裡由 cardSkippedNotes 說明
     // 只認文字和數字，空白的跳過
     const firstText = (...values: unknown[]) =>
       values.map(v => typeof v === "string" || typeof v === "number" ? String(v) : "").find(v => v.trim()) ?? "";
@@ -292,8 +276,7 @@ export function parseCharacterFromJson(
       ...handwritingField(src),
       ...exampleDialogueField(src),
     };
-  } catch (e) {
-    if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
+  } catch {
     return null;
   }
 }
@@ -361,7 +344,9 @@ function readPngTextChunk(u8: Uint8Array, keyword: string): string | null {
 
 /** PNG 角色卡內嵌的原始 JSON 字串；沒有就回傳 null。 */
 export function readCharacterJsonFromPng(buffer: ArrayBuffer): string | null {
-  const charaBase64 = readPngTextChunk(new Uint8Array(buffer), "ai_phone_character");
+  const u8 = new Uint8Array(buffer);
+  // chara 是外部角色卡的欄位：跟外部 .json 走同一套
+  const charaBase64 = readPngTextChunk(u8, "ai_phone_character") ?? readPngTextChunk(u8, "chara");
   if (!charaBase64) return null;
   try {
     return decodeURIComponent(escape(atob(charaBase64)));
@@ -373,18 +358,8 @@ export function readCharacterJsonFromPng(buffer: ArrayBuffer): string | null {
 export function parseCharacterFromPng(
   buffer: ArrayBuffer
 ): CharacterImportData | null {
-  const u8 = new Uint8Array(buffer);
-  // chara 是外部角色卡的欄位：跟外部 .json 走同一套檢查，才說得出為什麼不收
-  const charaBase64 = readPngTextChunk(u8, "ai_phone_character") ?? readPngTextChunk(u8, "chara");
-  if (!charaBase64) return null;
-
-  try {
-    const jsonStr = decodeURIComponent(escape(atob(charaBase64)));
-    return parseCharacterFromJson(jsonStr);
-  } catch (e) {
-    if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
-    return null;
-  }
+  const json = readCharacterJsonFromPng(buffer);
+  return json === null ? null : parseCharacterFromJson(json);
 }
 
 // ── CRC32 ────────────────────────────────────────────

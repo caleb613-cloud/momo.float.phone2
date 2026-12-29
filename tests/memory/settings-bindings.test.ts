@@ -17,18 +17,18 @@ const api = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id,
 const person = (name: string) => ({ id: name, name, bio: "", gender: "", age: "", occupation: "", customSettings: "" }) as any;
 const settle = () => new Promise<void>(done => setTimeout(done, 5));
 
-async function rules(config: any, over: { api?: any[]; character?: string } = {}) {
+async function rules(config: any, over: { api?: any[]; character?: string; place?: { characterId?: string; appId?: string } } = {}) {
     store.saveApiConfigs(over.api ?? [api("a"), api("b")]); store.saveBindingConfig(config); let back: any;
     const page = mountFile("components/settings/binding-manager.tsx", "BindingManager", {
         "@/lib/settings-storage": { ...store, ensureSettingsStorageHydrated: async () => undefined, loadWorldBooks: () => ["甲", "乙"].map(id => ({ id, name: id })), loadPresets: () => [], loadRegexes: () => [], loadVoiceConfigs: () => [], loadUserIdentities: () => [] }, "@/lib/settings-types": types, "../phone-settings-app": { SettingsContext: { val: { setOverrideBack: (fn: any) => { back = fn?.() ?? null; }, setSubpageTitle() {}, setSubpageRightAction() {} } } },
         "@/lib/character-storage": { loadCharacters: () => [{ id: "c", name: "😀小晴", tags: [] }], hydrateCharacterStorage: async () => undefined }, "@/lib/character-view": { orderCharacters: (list: unknown) => list },
         "@/lib/custom-app-storage": { loadInstalledCustomApps: () => [] }, "@/lib/kv-db": { hydrateKvDb: async () => undefined },
-        "@/lib/ui-accent-colors": { BINDING_ACCENTS: {}, CONTENT_APP_ACCENTS: {} }, "@/lib/image-generation-binding": images, "@/lib/desktop-config": { ICONS: { chat: 1 } }, "@/lib/character-deeplink": { consumeCharacterDeepLink: () => over.character },
+        "@/lib/ui-accent-colors": { BINDING_ACCENTS: {}, CONTENT_APP_ACCENTS: {} }, "@/lib/image-generation-binding": images, "@/lib/desktop-config": { ICONS: { chat: 1 } }, "@/lib/character-deeplink": { consumeCharacterDeepLink: () => over.character, consumeBindingPlaceLink: () => over.place ?? null },
     }, { window: Object.assign(new EventTarget(), {}), document: { addEventListener() {}, removeEventListener() {} } });
     const draw = (): Node[] => { page.render(); return page.render(); };
     draw(); await settle(); draw();
     const said = (node: Node): string => [node.props.children].flat(9).map((kid: any) => typeof kid === "string" ? kid : kid?.props ? said(kid) : "").join("");
-    return { draw, back: () => back?.(), read: () => store.loadBindingConfig(), named: (label: string) => draw().find(node => node.props["aria-label"] === label), press: (text: string, at = 0) => draw().filter(node => node.type === "button" && said(node).includes(text))[at].props.onClick(), text: () => draw().map(said).join("\n") };
+    return { draw, back: () => back?.(), leaves: () => back === null, read: () => store.loadBindingConfig(), named: (label: string) => draw().find(node => node.props["aria-label"] === label), press: (text: string, at = 0) => draw().filter(node => node.type === "button" && said(node).includes(text))[at].props.onClick(), text: () => draw().map(said).join("\n") };
 }
 
 test("打開套用規則：全域 API 補實際會用的那組，沒有能聊天的就空著；失效的翻譯 API 也清掉", async () => {
@@ -137,4 +137,23 @@ test("身份頭像：選了圖還在讀時貼上網址，慢的那張不蓋回�
     const page = identities([person("甲")]); page.press("編輯 甲"); const slow = page.pick();
     page.draw().find(node => node.props.placeholder === "或貼上圖片網址...")!.props.onChange({ target: { value: "https://new.invalid/a.png" } });
     page.readers[0].onload(); await slow; page.press("儲存"); assert.equal(store.loadUserIdentities()[0].avatarUrl, "https://new.invalid/a.png");
+});
+
+test("從世界書、正則開進來：直接到掛著的那一層，按返回就離開；移除的 App 和不在的角色停在對的上一層", async () => {
+    const config = { globalDefaults: { apiConfigId: "a" }, appDefaults: { chat: { worldBookIds: ["甲"] } }, characterBindings: [{ characterId: "c", defaults: { worldBookIds: ["乙"] }, appOverrides: { chat: { worldBookIds: ["甲"] } } }] };
+    const at = async (place?: { characterId?: string; appId?: string }) => { const page = await rules(config, { place }); return { page, text: page.text(), leaves: page.leaves() }; };
+    const person = await at({ characterId: "c" });
+    assert.match(person.text, /這個角色的預設/); assert.match(person.text, /乙/); assert.ok(person.leaves);
+    // 再往裡走一層，返回先回他的設定，再返回才離開
+    person.page.named(`${types.CONTENT_APP_LABELS.chat} App 設定`)!.props.onClick(); person.page.draw(); assert.equal(person.page.leaves(), false);
+    person.page.back(); person.page.draw(); assert.match(person.page.text(), /這個角色的預設/); assert.ok(person.page.leaves());
+    const app = await at({ characterId: "c", appId: "chat" });
+    assert.match(app.text, /清除這個角色在此 App 的專屬設定/); assert.ok(app.leaves);
+    const everyone = await at({ appId: "chat" });
+    assert.match(everyone.text, /清除這個 App 的專屬設定/); assert.ok(everyone.leaves);
+    assert.match((await at({})).text, /全域預設/);
+    assert.match((await at({ characterId: "c", appId: "custom_app:gone" })).text, /這個角色的預設/);
+    assert.match((await at({ characterId: "gone", appId: "chat" })).text, /為角色單獨設定/);
+    // 平常打開照舊停在全域
+    assert.match((await at()).text, /為角色單獨設定/);
 });

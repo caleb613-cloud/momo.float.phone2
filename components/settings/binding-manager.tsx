@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useContext, type CSSProperties } from "react";
-import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
+import { useState, useEffect, useContext, useRef, type CSSProperties } from "react";
+import { consumeBindingPlaceLink, consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
     Asterisk,
     BookOpen,
@@ -147,6 +147,8 @@ export function BindingManager() {
     const [showCharacterPicker, setShowCharacterPicker] = useState(false);
     const [confirmResetApp, setConfirmResetApp] = useState(false);
     const [isLoaded, setIsLoaded] = useState(false);
+    /** 從世界書、正則直接開到這一層的：在這層按返回就回去原本那頁，不繞到全域 */
+    const entryLevel = useRef<Level | null>(null);
 
     const reloadData = () => {
         setApiConfigs(loadApiConfigs());
@@ -173,6 +175,19 @@ export function BindingManager() {
                 setSelectedCharId(linked);
                 setSelectedAppId(null);
                 setLevel("character");
+            }
+            const place = consumeBindingPlaceLink();
+            if (place) {
+                const characterId = loadedCharacters.some(c => c.id === place.characterId) ? place.characterId : undefined;
+                // App 移除了就停在上一層；角色不在了不能把他的 App 當成所有角色的
+                const appId = place.appId && Boolean(characterId) === Boolean(place.characterId)
+                    && (place.appId in CONTENT_APP_LABELS || loadInstalledCustomApps().some(app => `${CUSTOM_APP_BINDING_PREFIX}${app.id}` === place.appId)) ? place.appId : null;
+                const target: Level = appId ? "app" : characterId ? "character" : "global";
+                setSelectedCharId(characterId ?? "");
+                setSelectedAppId(appId);
+                setAppBindingScope(characterId ? "character" : "global");
+                setLevel(target);
+                entryLevel.current = target;
             }
             setIsLoaded(true);
         })();
@@ -325,6 +340,7 @@ export function BindingManager() {
                 setSelectedAppId(null);
             });
         }
+        if (level === entryLevel.current) setOverrideBack(null);
     }, [level, appBindingScope, selectedCharId, selectedAppId, characters, customApps, setSubpageTitle, setOverrideBack]);
 
     const persist = (newConfig: BindingConfig) => {
