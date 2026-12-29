@@ -1,6 +1,7 @@
 // 棲所：刪對人、刪乾淨、新的沒存成舊的還在、慢回來的不蓋掉新的、各間各人的東西不混。
 import "./helpers/env";
 import { mountFile } from "./helpers/mount-file";
+import { localFn } from "./helpers/local-fn";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -374,4 +375,16 @@ test("DH57、DH69、DH71、DH72 房間畫面：重畫失敗說一聲、藏得起
     const twin = room(); twin.furniture[0].id = ""; twin.furniture[0].items[1].id = "d1";
     const t = stage({ room: twin }); nodesOf(t.draw(), "dw2-pt")[0].onClick(); nodesOf(t.draw(), "dw2-srow")[0].onClick();
     assert.equal(nodesOf(t.draw(), "dw2-cta").length, 1);
+});
+
+test("SH29、SH30 生成到一半回桌面再打開：之前送出的那次好了，重開後的畫面會跟著更新", () => {
+    const file = "components/dwelling/dwelling-app.tsx", redraws = new Set<() => void>(), drawn: string[] = [];
+    const open = (name: string) => localFn(file, { has: "redraws.add(redraw)", inner: true }, { redraws, forceUpdate: () => drawn.push(name) })();
+    const oldRerender = localFn(file, "rerender", { redraws });
+    open("第一次")();
+    const leave = open("重開後");
+    oldRerender();
+    assert.deepEqual(drawn, ["重開後"]);
+    leave(); oldRerender();
+    assert.deepEqual(drawn, ["重開後"]);
 });

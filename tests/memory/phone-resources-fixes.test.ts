@@ -245,3 +245,34 @@ test("RS17–20 長名字可斷行；一位讀不到，其他照常列並提示"
     assert.deepEqual(failed.notes(), ["暫時讀不到記憶，請稍後再試。"]);
     failed.leave();
 });
+
+test("RS21/22 返回角色清單後，設定不再指定前一個角色", () => {
+    const [a] = people("甲");
+    const Bank = () => null, Shell = () => null;
+    const screen = mountFile("components/phone-resources-app.tsx", "PhoneResourcesApp", {
+        "./memory/memory-bank-page": { MemoryBankPage: Bank },
+        "./ui/page-shell": { PageShell: Shell },
+        "@/lib/character-storage": { loadCharacters },
+    });
+    const render = () => screen.render({ initialPage: "memory", onClose: () => {} });
+    const shell = () => render().find(el => el.type === Shell)!.props;
+    const bank = () => render().find(el => el.type === Bank)!.props;
+    const more = () => {
+        const find = (node: any): any => Array.isArray(node) ? node.map(find).find(Boolean)
+            : node?.props ? (node.props["aria-label"] === "更多" ? node : find(node.props.children)) : undefined;
+        find(shell().rightAction).props.onClick();
+    };
+    bank().onSelectChar(a.id);
+    assert.equal(bank().selectedCharId, a.id);
+    assert.equal(shell().title, "甲");
+    // 進設定再返回：還是同一位
+    more();
+    assert.equal(bank().selectedCharId, a.id);
+    shell().onBack();
+    assert.deepEqual([bank().view, bank().selectedCharId], ["detail", a.id]);
+    shell().onBack();
+    assert.deepEqual([bank().view, bank().selectedCharId, shell().title], ["list", "", "記憶庫"]);
+    more();
+    assert.deepEqual([bank().view, bank().selectedCharId], ["settings", ""]);
+    screen.leave();
+});

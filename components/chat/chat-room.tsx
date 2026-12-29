@@ -2464,6 +2464,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 // Only handle call if this ChatRoom is currently visible
                 if (!isChatRoomElementVisible(wrapperRef.current)) return;
                 setCallInitiator("character");
+                setCallInitiatorName(detail.characterName || ""); // 桌面橫幅接聽的群來電，帶著誰打的
                 if (detail.type === "voice") setShowVoiceCall(true);
                 else if (detail.type === "video") setShowVideoCall(true);
                 // Dismiss the global incoming-call bar (if showing)
@@ -2754,7 +2755,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const isHidden = !mountedRef.current || !isChatRoomElementVisible(wrapperRef.current);
                     if (isHidden) {
                         window.dispatchEvent(new CustomEvent("ai-call-trigger", {
-                            detail: { sessionId: session.id, type: callType, characterName: r.characterName },
+                            detail: { sessionId: session.id, type: callType, characterName: r.characterName, characterId: r.characterId },
                         }));
                     } else {
                         setCallInitiator("character");

@@ -183,6 +183,9 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onBackFromVn
                 setMemoryView(prevMemoryView);
             } else if (memoryView === "detail" && !memoryFromMain) {
                 setMemoryView("list");
+                // 回到清單就不再指定是誰的（清單上的「更多」開的是共用設定）
+                setMemoryCharId("");
+                setMemoryCharName("");
             } else {
                 setCurrentPage("main");
                 setMemoryFromMain(false);

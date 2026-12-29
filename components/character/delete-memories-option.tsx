@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { describeVnDelete } from "@/lib/vn-character-delete";
 import { hasCharacterPhoneData } from "@/lib/character-phone-data";
 import { getMemoryCount } from "@/lib/memory-storage";
+import { describeGameDelete } from "@/lib/game-character-delete";
 
 export function DeleteMemoriesOption({ characterId, checked, disabled, onChange }: {
   characterId: string;
@@ -24,6 +25,7 @@ export function DeleteMemoriesOption({ characterId, checked, disabled, onChange 
     );
     return () => { cancelled = true; };
   }, [characterId]);
+  extras.push(...describeGameDelete(characterId));
   // 換人之後數到之前，不拿上一位的數字頂著
   const { count, phone } = found?.id === characterId ? found : { count: 0, phone: false };
   if (!count && !phone && !extras.length) return null;
