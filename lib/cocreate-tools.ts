@@ -1,4 +1,4 @@
-import { reindexCoCreateChapters } from "./cocreate-storage";
+import { capCoCreateRevisions, deleteCoCreateChapter, restoreCoCreateChapter } from "./cocreate-chapters";
 import type { LlmToolCall, LlmToolDefinition } from "./llm-provider-adapter";
 import type {
   CoCreateCastMember,
@@ -218,7 +218,7 @@ function optionalStringArg(args: Record<string, unknown>, keys: string[], maxLen
 }
 
 function countTextWords(text: string): number {
-  return text.replace(/\s+/g, "").length;
+  return [...text.replace(/\s+/g, "")].length;
 }
 
 function findUnique(source: string, needle: string): { ok: true; index: number } | { ok: false; count: number } {
@@ -231,7 +231,7 @@ function findUnique(source: string, needle: string): { ok: true; index: number }
     if (found < 0) break;
     count += 1;
     index = found;
-    cursor = found + Math.max(needle.length, 1);
+    cursor = found + 1;
     if (count > 1) break;
   }
   return count === 1 ? { ok: true, index } : { ok: false, count };
@@ -242,10 +242,9 @@ function makePreview(text: string, maxLength = 360): string {
 }
 
 function normalizeChapterNum(value: unknown): string {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  const digits = raw.replace(/[^\d]/g, "");
-  return digits ? digits.padStart(2, "0") : raw;
+  // 只認整數（全形、「第 1 章」也算）；「-1」「1.2」不去掉符號硬湊成別章
+  const raw = String(value ?? "").normalize("NFKC").trim().replace(/^第\s*/, "").replace(/\s*章$/, "");
+  return /^\d+$/.test(raw) && Number(raw) > 0 ? String(Number(raw)).padStart(2, "0") : raw;
 }
 
 function normalizeCastColor(value: string, fallback = "#d4c5a0"): string {
@@ -297,20 +296,26 @@ function splitPath(raw: string): string[] {
     .filter(Boolean);
 }
 
-function findChapterByNum(session: CoCreateSession, num: string): CoCreateChapter | null {
+const isChapterNum = (num: string) => /^\d*[1-9]\d*$/.test(num);
+
+/** basis：這次回覆開始動手前的章節。中途刪章重排後，「第 02 章」仍指原本那一章 */
+function findChapterByNum(session: CoCreateSession, num: string, basis?: CoCreateChapter[]): CoCreateChapter | null {
   const normalized = normalizeChapterNum(num);
-  return session.chapters.find((chapter) => normalizeChapterNum(chapter.num) === normalized) || null;
+  const match = (chapter: CoCreateChapter) => normalizeChapterNum(chapter.num) === normalized;
+  const before = basis?.find(match);
+  if (before) return session.chapters.find((chapter) => chapter.id === before.id) || null;
+  // 回覆中途才新建的章節
+  return session.chapters.find((chapter) => match(chapter) && !basis?.some((item) => item.id === chapter.id)) || null;
 }
 
-function findCastByName(session: CoCreateSession, name: string): CoCreateCastMember | null {
+/** 姓名優先於英文代號；對到兩個以上就不挑 */
+function findCastByName(session: CoCreateSession, name: string): CoCreateCastMember[] {
   const lower = name.trim().toLocaleLowerCase();
-  return session.cast.find((member) => (
-    member.name === name
-    || member.nameEn.toLocaleLowerCase() === lower
-  )) || null;
+  const byName = session.cast.filter((member) => member.name === name);
+  return byName.length > 0 ? byName : session.cast.filter((member) => member.nameEn.toLocaleLowerCase() === lower);
 }
 
-function resolvePath(session: CoCreateSession, raw: string): ResolvedPath {
+function resolvePath(session: CoCreateSession, raw: string, basis?: CoCreateChapter[]): ResolvedPath {
   const segments = splitPath(raw);
   if (segments.length === 0) return { kind: "invalid", raw, reason: "path 不能為空。" };
   const head = segments[0];
@@ -322,7 +327,9 @@ function resolvePath(session: CoCreateSession, raw: string): ResolvedPath {
     if (segments.length === 1) return { kind: "chapter-index" };
     const numRaw = segments[1];
     const num = normalizeChapterNum(numRaw);
-    const chapter = findChapterByNum(session, numRaw);
+    const chapter = findChapterByNum(session, numRaw, basis);
+    if (!chapter && !isChapterNum(num)) return { kind: "invalid", raw, reason: `章節編號要寫正整數，例如「章節/01」，得到「${numRaw}」。` };
+    if (segments.length > 3) return { kind: "invalid", raw, reason: "章節路徑最多到 章節/<編號>/<欄位>。" };
     if (segments.length === 2) return { kind: "chapter", chapter, raw, num };
     const sub = segments[2];
     if (BODY_SEG.has(sub)) return { kind: "chapter-body", chapter, raw, num };
@@ -334,7 +341,9 @@ function resolvePath(session: CoCreateSession, raw: string): ResolvedPath {
   if (CAST_ROOT.has(head)) {
     if (segments.length === 1) return { kind: "cast-index" };
     const name = segments.slice(1).join("/");
-    const member = findCastByName(session, name);
+    const found = findCastByName(session, name);
+    if (found.length > 1) return { kind: "invalid", raw, reason: `叫「${name}」的角色不只一個，請改用沒有重複的姓名或英文代號。` };
+    const member = found[0] || null;
     return { kind: "cast", member, raw, name };
   }
 
@@ -413,20 +422,21 @@ function parseCastDoc(text: string, existing?: CoCreateCastMember): CoCreateCast
     return (nextLabel ? rest.slice(0, nextLabel.index) : rest).trim();
   };
 
-  const inlineName = get(/(?:^|\n)姓名\s*[:：]\s*([^\n]+)/);
+  const inlineName = get(/(?:^|\n)姓名\s*[:：][ \t\u3000]*([^\n]+)/);
   const fallbackName = existing?.name ?? "";
   const name = inlineName || fallbackName;
-  const nameEn = get(/(?:^|\n)英文代號\s*[:：]\s*([^\n]+)/) || existing?.nameEn || createAutoCastCode(name, existing);
-  const role = get(/(?:^|\n)身份\s*[:：]\s*([^\n]+)/) || existing?.role || "未設定身份";
-  const major = get(/(?:^|\n)位置\/背景\s*[:：]\s*([^\n]+)/) || existing?.major || "—";
-  const label = get(/(?:^|\n)人物標籤\s*[:：]\s*([^\n]+)/) || existing?.label || "未命名標籤";
-  const color = normalizeCastColor(get(/(?:^|\n)顏色\s*[:：]\s*([^\n]+)/), existing?.color ?? "#d4c5a0");
+  const nameEn = get(/(?:^|\n)英文代號\s*[:：][ \t\u3000]*([^\n]+)/) || existing?.nameEn || createAutoCastCode(name, existing);
+  const role = get(/(?:^|\n)身份\s*[:：][ \t\u3000]*([^\n]+)/) || existing?.role || "未設定身份";
+  const major = get(/(?:^|\n)位置\/背景\s*[:：][ \t\u3000]*([^\n]+)/) || existing?.major || "—";
+  const label = get(/(?:^|\n)人物標籤\s*[:：][ \t\u3000]*([^\n]+)/) || existing?.label || "未命名標籤";
+  const color = normalizeCastColor(get(/(?:^|\n)顏色\s*[:：][ \t\u3000]*([^\n]+)/), existing?.color ?? "#d4c5a0");
   const desc = block(/(?:^|\n)公開設定\s*[:：]/) || existing?.desc || "暫無公開設定。";
   const secretRaw = block(/(?:^|\n)暗線設定\s*[:：]/);
-  const secret = secretRaw && !/^\(?隱藏/.test(secretRaw) ? secretRaw : existing?.secret ?? null;
-  const hiddenRaw = get(/(?:^|\n)暗線隱藏\s*[:：]\s*([^\n]+)/).toLocaleLowerCase();
+  const secret = secretRaw && !/^[(（]隱藏[^()（）]*[)）]$/.test(secretRaw) ? secretRaw : existing?.secret ?? null;
+  // 只有明講「否」才公開；原本沒有暗線的，新寫的先藏著
+  const hiddenRaw = get(/(?:^|\n)暗線隱藏\s*[:：][ \t\u3000]*([^\n]+)/).normalize("NFKC").toLocaleLowerCase();
   const secretHidden = secret
-    ? (hiddenRaw ? ["是", "true", "1", "yes", "隱藏"].includes(hiddenRaw) : existing?.secretHidden ?? true)
+    ? (hiddenRaw ? !["否", "false", "0", "no", "公開"].includes(hiddenRaw) : existing?.secret ? existing.secretHidden ?? true : true)
     : false;
 
   return {
@@ -513,7 +523,8 @@ function createChapterRevision(
     beforeTitleEn: before.titleEn,
     afterTitle: patch?.afterTitle,
     afterTitleEn: patch?.afterTitleEn,
-    beforeContent: before.content,
+    // 第一次寫進空章節也要退得回「空的」
+    beforeContent: before.content ?? (patch?.afterContent === undefined ? undefined : ""),
     afterContent: patch?.afterContent,
     summary,
     createdAt: nowIso(),
@@ -529,7 +540,7 @@ function updateChapterInSession(
   return {
     ...session,
     chapters: session.chapters.map((chapter) => (chapter.id === chapterId ? updater(chapter) : chapter)),
-    revisions: revision ? [...session.revisions, revision].slice(-80) : session.revisions,
+    revisions: revision ? capCoCreateRevisions([...session.revisions, revision]) : session.revisions,
   };
 }
 
@@ -560,7 +571,7 @@ function makePendingMutation(
 function queuePendingMutation(session: CoCreateSession, mutation: CoCreatePendingMutation): CoCreateSession {
   return {
     ...session,
-    pendingMutations: [...session.pendingMutations, mutation].slice(-12),
+    pendingMutations: [...session.pendingMutations, mutation],
   };
 }
 
@@ -575,7 +586,11 @@ function pushArtifact(session: CoCreateSession, artifact: CoCreateToolArtifact):
 // Verb handlers
 // ─────────────────────────────────────────────────────────────────────────────
 
+const MAX_PENDING_MUTATIONS = 12;
+const MAX_WRITE_LENGTH = 60000;
+
 type HandlerCtx = {
+  basis?: CoCreateChapter[];
   session: CoCreateSession;
   createdTurn: number;
   autoAccept: boolean;
@@ -590,7 +605,7 @@ function fail(name: string, message: string): CoCreateToolResult {
 function handle檢視(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("檢視", "缺少 path。") };
-  const resolved = resolvePath(ctx.session, path);
+  const resolved = resolvePath(ctx.session, path, ctx.basis);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("檢視", resolved.reason) };
 
   const keyword = optionalStringArg(args, ["keyword", "query", "關鍵詞"], 80);
@@ -701,6 +716,8 @@ function makeSnippet(source: string, index: number, keyword: string): string {
 }
 
 function runSearch(ctx: HandlerCtx, resolved: ResolvedPath, keyword: string, args: Record<string, unknown>): HandlerOutput {
+  if ((resolved.kind === "chapter" || resolved.kind === "chapter-body") && !resolved.chapter) return { session: ctx.session, result: fail("檢視", `第 ${resolved.num} 章不存在。`) };
+  if (resolved.kind === "cast" && !resolved.member) return { session: ctx.session, result: fail("檢視", `角色「${resolved.name}」不存在。`) };
   const limit = numericArg(args, "limit", 8, 1, 20);
   const lowerKeyword = keyword.toLocaleLowerCase();
   const hits: string[] = [];
@@ -735,7 +752,7 @@ function runSearch(ctx: HandlerCtx, resolved: ResolvedPath, keyword: string, arg
     const members = resolved.kind === "cast-index" ? ctx.session.cast : resolved.member ? [resolved.member] : [];
     for (const member of members) {
       if (hits.length >= limit) break;
-      pushHits(`角色「${member.name}」`, formatCastDoc(member, { revealSecret: false }));
+      pushHits(`角色「${member.name}」`, formatCastDoc(member));
     }
   } else {
     return { session: ctx.session, result: fail("檢視", `路徑「${describePath(resolved)}」不支援檢索。`) };
@@ -754,26 +771,28 @@ function runSearch(ctx: HandlerCtx, resolved: ResolvedPath, keyword: string, arg
 function handle追加(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("追加", "缺少 path。") };
-  const content = stringArg(args, ["content", "text", "正文", "內容"], 60000);
+  const content = stringArg(args, ["content", "text", "正文", "內容"], Infinity);
   if (!content) return { session: ctx.session, result: fail("追加", "缺少 content。") };
-  const resolved = resolvePath(ctx.session, path);
+  // 太長就退回，不存切掉一半的稿
+  if (content.length > MAX_WRITE_LENGTH) return { session: ctx.session, result: fail("追加", "content 太長，請分幾次追加。") };
+  const resolved = resolvePath(ctx.session, path, ctx.basis);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("追加", resolved.reason) };
 
   if (resolved.kind === "chapter-body") {
     if (!resolved.chapter) return { session: ctx.session, result: fail("追加", `第 ${resolved.num} 章不存在。`) };
     const current = getChapterBody(resolved.chapter);
     const next = current ? `${current}\n\n${content}` : content;
-    return applyChapterContentChange(ctx, resolved.chapter, next, `追加：第 ${resolved.chapter.num} 章新增約 ${countTextWords(content)} 字正文。`, content);
+    return applyChapterContentChange(ctx, resolved.chapter, next, `追加：第 ${resolved.chapter.num} 章新增約 ${countTextWords(content)} 字正文。`, content, undefined, content);
   }
   if (resolved.kind === "notebook") {
     const current = ctx.session.writerNotebook?.trim() || "";
     const next = current ? `${current}\n\n${content}` : content;
-    return applyNotebookChange(ctx, next, `追加：作品筆記本新增約 ${countTextWords(content)} 字。`, content);
+    return applyNotebookChange(ctx, next, `追加：作品筆記本新增約 ${countTextWords(content)} 字。`, content, undefined, content);
   }
   if (resolved.kind === "relationship") {
     const current = ctx.session.relationshipDossier?.trim() || "";
     const next = current ? `${current}\n\n${content}` : content;
-    return applyDossierChange(ctx, next, `追加：人物關係檔案新增約 ${countTextWords(content)} 字。`, content);
+    return applyDossierChange(ctx, next, `追加：人物關係檔案新增約 ${countTextWords(content)} 字。`, content, undefined, content);
   }
   return { session: ctx.session, result: fail("追加", `「${describePath(resolved)}」不支援追加；只能追加到 章節/<編號>/正文、筆記本 或 人物關係。`) };
 }
@@ -783,13 +802,24 @@ function handle追加(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
 function handle編輯(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("編輯", "缺少 path。") };
-  const resolved = resolvePath(ctx.session, path);
+  const resolved = resolvePath(ctx.session, path, ctx.basis);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("編輯", resolved.reason) };
 
-  const newValue = stringArg(args, ["new", "newText", "content", "value", "新文", "新內容"], 60000);
-  const oldValue = optionalStringArg(args, ["old", "oldText", "findText", "原文"], 6000);
+  const newKeys = ["new", "newText", "content", "value", "新文", "新內容"];
+  // 沒給新內容不能當成「改成空的」
+  const given = newKeys.filter((key) => Object.prototype.hasOwnProperty.call(args, key));
+  if (given.length === 0 || given.some((key) => !["string", "number"].includes(typeof args[key]))) {
+    return { session: ctx.session, result: fail("編輯", "缺少 new，或 new 不是文字。") };
+  }
+  if (given.some((key) => String(args[key]).length > MAX_WRITE_LENGTH)) return { session: ctx.session, result: fail("編輯", "new 太長，請分段改。") };
+  const newValue = stringArg(args, newKeys, MAX_WRITE_LENGTH);
+  // old 照原字比對（空白、換行都算），new 在定位替換時也不修邊
+  const oldKey = ["old", "oldText", "findText", "原文"].find((key) => Object.prototype.hasOwnProperty.call(args, key));
+  const oldValue = oldKey ? String(args[oldKey] ?? "").replace(/\r\n?/g, "\n") : undefined;
+  const rawNew = String(args[given.find((key) => String(args[key])) ?? given[0]]).replace(/\r\n?/g, "\n");
   const explicitTitle = cleanInline(args["title"] ?? args["標題"], 80) || undefined;
 
+  const replacement = oldValue ? rawNew : newValue;
   switch (resolved.kind) {
     case "chapter-index":
     case "cast-index":
@@ -797,22 +827,27 @@ function handle編輯(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
     case "chapter":
       return editChapterDoc(ctx, resolved, oldValue, newValue, explicitTitle);
     case "chapter-body":
-      return editChapterBody(ctx, resolved, oldValue, newValue);
+      return editChapterBody(ctx, resolved, oldValue, replacement);
     case "chapter-title":
-      return editChapterTitle(ctx, resolved, "zh", oldValue, newValue);
+      return editChapterTitle(ctx, resolved, "zh", oldValue, replacement);
     case "chapter-title-en":
-      return editChapterTitle(ctx, resolved, "en", oldValue, newValue);
+      return editChapterTitle(ctx, resolved, "en", oldValue, replacement);
     case "cast":
-      return editCast(ctx, resolved, oldValue, newValue);
+      return editCast(ctx, resolved, oldValue, replacement);
     case "relationship":
-      return editRelationship(ctx, oldValue, newValue);
+      return editRelationship(ctx, oldValue, replacement);
     case "notebook":
-      return editNotebook(ctx, oldValue, newValue);
+      return editNotebook(ctx, oldValue, replacement);
   }
 }
 
 function surgicalReplace(source: string, oldText: string, newText: string): { ok: true; next: string } | { ok: false; reason: string } {
-  const found = findUnique(source, oldText);
+  let found = findUnique(source, oldText);
+  // 只差頭尾空白（例如多帶一個換行）時退一步比對
+  if (!found.ok && found.count === 0 && oldText.trim()) {
+    oldText = oldText.trim(); newText = newText.trim();
+    found = findUnique(source, oldText);
+  }
   if (!found.ok) return { ok: false, reason: `old 在目標中命中 ${found.count} 次，必須唯一命中。` };
   const next = `${source.slice(0, found.index)}${newText}${source.slice(found.index + oldText.length)}`;
   return { ok: true, next };
@@ -924,9 +959,10 @@ function applyChapterContentChange(
   summary: string,
   preview?: string,
   before?: string,
+  append?: string,
 ): HandlerOutput {
   return commitMutation(ctx, ctxToolName(ctx, summary), summary,
-    { type: "set_chapter", chapterId: chapter.id, nextContent },
+    { type: "set_chapter", chapterId: chapter.id, nextContent, append },
     {
       chapter,
       immediateApply: (session) => {
@@ -947,7 +983,7 @@ function applyChapterContentChange(
 function ctxToolName(ctx: HandlerCtx, summary: string): string {
   void ctx;
   if (summary.startsWith("追加")) return "追加";
-  if (summary.startsWith("刪除")) return "刪除";
+  if (summary.startsWith("刪除") || summary.startsWith("清空")) return "刪除";
   return "編輯";
 }
 
@@ -1003,19 +1039,27 @@ function editCast(
     if (oldValue == null || oldValue === "") {
       nextDoc = newValue;
     } else {
-      const currentDoc = formatCastDoc(resolved.member, { revealSecret: true });
+      // 暗線要看得到才改得到，但開關照原本的
+      const currentDoc = formatCastDoc(resolved.member, { revealSecret: true })
+        .replace(/暗線隱藏：否$/, resolved.member.secretHidden ? "暗線隱藏：是" : "暗線隱藏：否");
       const replaced = surgicalReplace(currentDoc, oldValue, newValue);
       if (!replaced.ok) return { session: ctx.session, result: fail("編輯", replaced.reason) };
       nextDoc = replaced.next;
     }
     const nextMember = parseCastDoc(nextDoc, resolved.member);
+    // 定位替換把欄位清掉了：真的清掉，不沿用舊的
+    if (oldValue) {
+      const emptied = (label: string) => new RegExp(`(?:^|\\n)${label}[:：]\\s*(?=$|\\n(?:暗線設定|暗線隱藏)[:：])`).test(nextDoc);
+      if (emptied("公開設定")) nextMember.desc = "暫無公開設定。";
+      if (emptied("暗線設定")) { nextMember.secret = null; nextMember.secretHidden = false; }
+    }
     if (!nextMember.name) return { session: ctx.session, result: fail("編輯", "更新后角色姓名為空。") };
     if (nextMember.name !== resolved.member.name && ctx.session.cast.some((item) => item.id !== resolved.member!.id && item.name === nextMember.name)) {
       return { session: ctx.session, result: fail("編輯", `已存在同名角色「${nextMember.name}」。`) };
     }
     const summary = `編輯：角色「${resolved.member.name}」檔案。`;
     return commitMutation(ctx, "編輯", summary,
-      { type: "set_cast", memberId: resolved.member.id, nextMember },
+      { type: "set_cast", memberId: resolved.member.id, nextMember, baseMember: resolved.member },
       {
         immediateApply: (session) => ({
           ...session,
@@ -1039,7 +1083,7 @@ function editCast(
     label: "未命名標籤",
     desc: "暫無公開設定。",
     secret: null,
-    secretHidden: false,
+    secretHidden: true,
     tags: [],
   };
   const member = parseCastDoc(newValue, seed);
@@ -1094,9 +1138,10 @@ function applyDossierChange(
   summary: string,
   preview?: string,
   before?: string,
+  append?: string,
 ): HandlerOutput {
   return commitMutation(ctx, ctxToolName(ctx, summary), summary,
-    { type: "set_dossier", content: next },
+    { type: "set_dossier", content: next, append },
     {
       immediateApply: (session) => ({ ...session, relationshipDossier: next }),
       previewBefore: before ?? makePreview(ctx.session.relationshipDossier || "(空)"),
@@ -1111,9 +1156,10 @@ function applyNotebookChange(
   summary: string,
   preview?: string,
   before?: string,
+  append?: string,
 ): HandlerOutput {
   return commitMutation(ctx, ctxToolName(ctx, summary), summary,
-    { type: "set_notebook", content: next },
+    { type: "set_notebook", content: next, append },
     {
       immediateApply: (session) => ({ ...session, writerNotebook: next }),
       previewBefore: before ?? makePreview(ctx.session.writerNotebook || "(空)"),
@@ -1127,7 +1173,7 @@ function applyNotebookChange(
 function handle刪除(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("刪除", "缺少 path。") };
-  const resolved = resolvePath(ctx.session, path);
+  const resolved = resolvePath(ctx.session, path, ctx.basis);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("刪除", resolved.reason) };
 
   switch (resolved.kind) {
@@ -1142,18 +1188,7 @@ function handle刪除(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
         { type: "delete_chapter", chapterId: chapter.id },
         {
           chapter,
-          immediateApply: (session) => {
-            const remaining = reindexCoCreateChapters(session.chapters.filter((item) => item.id !== chapter.id));
-            return {
-              ...session,
-              chapters: remaining,
-              revisions: session.revisions.filter((rev) => rev.chapterId !== chapter.id),
-              toolArtifacts: session.toolArtifacts.filter((artifact) => artifact.chapterId !== chapter.id),
-              activeChapterId: session.activeChapterId === chapter.id
-                ? remaining[0]?.id || ""
-                : session.activeChapterId,
-            };
-          },
+          immediateApply: (session) => deleteCoCreateChapter(session, chapter.id, { toolName: "刪除", summary }),
           previewBefore: makePreview(formatChapterDoc(chapter), 600),
           previewAfter: "(刪除)",
           artifactType: "mutation",
@@ -1188,7 +1223,7 @@ function handle刪除(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOu
 function handle切換(ctx: HandlerCtx, args: Record<string, unknown>): HandlerOutput {
   const path = stringArg(args, ["path", "目標", "位置"], 200);
   if (!path) return { session: ctx.session, result: fail("切換", "缺少 path。") };
-  const resolved = resolvePath(ctx.session, path);
+  const resolved = resolvePath(ctx.session, path, ctx.basis);
   if (resolved.kind === "invalid") return { session: ctx.session, result: fail("切換", resolved.reason) };
   if (resolved.kind !== "chapter"
     && resolved.kind !== "chapter-body"
@@ -1249,6 +1284,10 @@ function commitMutation(
     };
   }
 
+  // 滿了就明講，不把最早那條悄悄擠掉
+  if (ctx.session.pendingMutations.length >= MAX_PENDING_MUTATIONS) {
+    return { session: ctx.session, result: fail(toolName, "待確認的修改已經滿了，請使用者先確認或取消幾條。") };
+  }
   const mutation = makePendingMutation(toolName, summary, operation, {
     chapter: options.chapter ?? null,
     beforePreview: options.previewBefore,
@@ -1278,7 +1317,7 @@ export function executeCoCreateToolCalls(
   toolCalls: CoCreateToolCall[],
   createdTurn: number,
   disabledToolNames: string[] = [],
-  options?: { autoAccept?: boolean },
+  options?: { autoAccept?: boolean; basis?: CoCreateChapter[]; readOnly?: boolean; alreadyAppended?: ReadonlySet<string> },
 ): { session: CoCreateSession; results: CoCreateToolResult[]; resultContent: string; notices: string[] } {
   let working = session;
   const autoAccept = options?.autoAccept ?? session.settings?.autoAccept ?? true;
@@ -1290,11 +1329,21 @@ export function executeCoCreateToolCalls(
       results.push({ name: call.name, success: false, error: `未知動作「${call.name}」，只支援：檢視 / 追加 / 編輯 / 刪除 / 切換。`, notice: `動作執行失敗：${call.name} 不存在。` });
       continue;
     }
+    // 討論模式只能看：模型硬寫指令也不執行
+    if (options?.readOnly && verb !== "檢視") {
+      results.push({ name: verb, success: false, error: "討論模式只能讀取，不能改稿。", notice: `討論模式不改稿，沒有執行${verb}。` });
+      continue;
+    }
+    if (verb === "追加" && options?.alreadyAppended?.has(JSON.stringify(call.args))) {
+      const notice = "這段剛剛已經追加過，沒有再寫一次。";
+      results.push({ name: verb, success: true, data: notice, notice });
+      continue;
+    }
     if (!isCoCreateToolEnabled(verb, disabledToolNames)) {
       results.push({ name: verb, success: false, error: "該動作已在設定中關閉。", notice: `動作執行失敗：${verb} 已關閉。` });
       continue;
     }
-    const ctx: HandlerCtx = { session: working, createdTurn, autoAccept };
+    const ctx: HandlerCtx = { session: working, createdTurn, autoAccept, basis: options?.basis ?? session.chapters };
     let output: HandlerOutput;
     switch (verb) {
       case "檢視": case "查看": output = handle檢視(ctx, call.args); break;
@@ -1313,7 +1362,8 @@ export function executeCoCreateToolCalls(
     "<cocreate_action_results>",
     ...results.map((result) => [
       `<action_result name="${result.name}" success="${result.success ? "true" : "false"}">`,
-      result.success ? result.data || result.notice : result.error || result.notice,
+      // 只截這一條的內文，外面的結尾和「下一步」指示留著
+      cleanText(result.success ? result.data || result.notice : result.error || result.notice, MAX_TOOL_RESULT_LENGTH * 9),
       "</action_result>",
     ].join("\n")),
     "</cocreate_action_results>",
@@ -1330,8 +1380,7 @@ export function executeCoCreateToolCalls(
   return {
     session: working,
     results,
-    // 讀長章節時不切掉結尾和最後的「下一步」指示
-    resultContent: cleanText(resultContent, MAX_TOOL_RESULT_LENGTH * 10),
+    resultContent,
     notices: results.map((result) => result.notice),
   };
 }
@@ -1346,6 +1395,8 @@ function removePendingMutation(session: CoCreateSession, mutationId: string): Co
     pendingMutations: session.pendingMutations.filter((mutation) => mutation.id !== mutationId),
   };
 }
+
+const joinAppend = (current: string | undefined, added: string) => (current ? `${current}\n\n${added}` : added);
 
 export function discardCoCreatePendingMutation(session: CoCreateSession, mutationId: string): CoCreateSession {
   return removePendingMutation(session, mutationId);
@@ -1363,7 +1414,8 @@ export function applyCoCreatePendingMutation(
 
   if (op.type === "create_chapter") {
     if (baseSession.chapters.some((item) => item.id === op.chapter.id || normalizeChapterNum(item.num) === normalizeChapterNum(op.chapter.num))) {
-      return { session: baseSession, success: false, notice: `新建失敗：第 ${op.chapter.num} 章已存在。`, error: "目標章節已存在。" };
+      // 套不上的稿留在待確認裡，要不要丟由使用者決定
+      return { session, success: false, notice: `新建失敗：第 ${op.chapter.num} 章已存在。`, error: "目標章節已存在。" };
     }
     return {
       session: { ...baseSession, chapters: [...baseSession.chapters, op.chapter], activeChapterId: baseSession.activeChapterId || op.chapter.id },
@@ -1374,17 +1426,8 @@ export function applyCoCreatePendingMutation(
   if (op.type === "delete_chapter") {
     const chapter = baseSession.chapters.find((item) => item.id === op.chapterId);
     if (!chapter) return { session: baseSession, success: false, notice: "刪除失敗：目標章節不存在。", error: "目標章節不存在。" };
-    const remaining = reindexCoCreateChapters(baseSession.chapters.filter((item) => item.id !== chapter.id));
     return {
-      session: {
-        ...baseSession,
-        chapters: remaining,
-        revisions: baseSession.revisions.filter((rev) => rev.chapterId !== chapter.id),
-        toolArtifacts: baseSession.toolArtifacts.filter((artifact) => artifact.chapterId !== chapter.id),
-        activeChapterId: baseSession.activeChapterId === chapter.id
-          ? remaining[0]?.id || ""
-          : baseSession.activeChapterId,
-      },
+      session: deleteCoCreateChapter(baseSession, chapter.id, { toolName: "刪除", summary: `刪除：第 ${chapter.num} 章《${chapter.title}》。` }),
       success: true,
       notice: `已刪除第 ${chapter.num} 章。`,
     };
@@ -1394,11 +1437,12 @@ export function applyCoCreatePendingMutation(
     if (!chapter) return { session: baseSession, success: false, notice: "應用失敗：目標章節不存在。", error: "目標章節不存在。" };
     const nextTitle = op.nextTitle ?? chapter.title;
     const nextTitleEn = op.nextTitleEn ?? chapter.titleEn;
-    const nextContent = op.nextContent ?? chapter.content;
-    const revision = createChapterRevision(chapter, "編輯", mutation.summary, {
+    const appended = op.append === undefined ? op.nextContent : joinAppend(getChapterBody(chapter), op.append);
+    const nextContent = appended ?? chapter.content;
+    const revision = createChapterRevision(chapter, mutation.toolName, mutation.summary, {
       afterTitle: op.nextTitle,
       afterTitleEn: op.nextTitleEn,
-      afterContent: op.nextContent,
+      afterContent: appended,
     });
     return {
       session: updateChapterInSession(baseSession, chapter.id, (item) => ({
@@ -1415,7 +1459,7 @@ export function applyCoCreatePendingMutation(
   }
   if (op.type === "create_cast") {
     if (baseSession.cast.some((item) => item.name === op.member.name)) {
-      return { session: baseSession, success: false, notice: `新建失敗：已存在角色「${op.member.name}」。`, error: "同名角色已存在。" };
+      return { session, success: false, notice: `新建失敗：已存在角色「${op.member.name}」。`, error: "同名角色已存在。" };
     }
     return {
       session: { ...baseSession, cast: [...baseSession.cast, op.member] },
@@ -1436,19 +1480,21 @@ export function applyCoCreatePendingMutation(
     const member = baseSession.cast.find((item) => item.id === op.memberId);
     if (!member) return { session: baseSession, success: false, notice: "應用失敗：目標角色不存在。", error: "目標角色不存在。" };
     if (op.nextMember.name !== member.name && baseSession.cast.some((item) => item.id !== member.id && item.name === op.nextMember.name)) {
-      return { session: baseSession, success: false, notice: `應用失敗：已存在同名角色「${op.nextMember.name}」。`, error: "同名角色已存在。" };
+      return { session, success: false, notice: `應用失敗：已存在同名角色「${op.nextMember.name}」。`, error: "同名角色已存在。" };
     }
+    // 只套這次改到的欄位，之後別處改的留著
+    const next = op.baseMember ? { ...member, ...Object.fromEntries(Object.entries(op.nextMember).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(op.baseMember![key as keyof CoCreateCastMember]))) } : op.nextMember;
     return {
-      session: { ...baseSession, cast: baseSession.cast.map((item) => (item.id === member.id ? op.nextMember : item)) },
+      session: { ...baseSession, cast: baseSession.cast.map((item) => (item.id === member.id ? next : item)) },
       success: true,
       notice: `已更新角色檔案：${op.nextMember.name}。`,
     };
   }
   if (op.type === "set_dossier") {
-    return { session: { ...baseSession, relationshipDossier: op.content }, success: true, notice: "人物關係檔案已更新。" };
+    return { session: { ...baseSession, relationshipDossier: op.append === undefined ? op.content : joinAppend(baseSession.relationshipDossier?.trim(), op.append) }, success: true, notice: "人物關係檔案已更新。" };
   }
   if (op.type === "set_notebook") {
-    return { session: { ...baseSession, writerNotebook: op.content }, success: true, notice: "作品筆記本已更新。" };
+    return { session: { ...baseSession, writerNotebook: op.append === undefined ? op.content : joinAppend(baseSession.writerNotebook?.trim(), op.append) }, success: true, notice: "作品筆記本已更新。" };
   }
 
   return { session: baseSession, success: false, notice: "未知的待確認操作型別。", error: "未知的待確認操作型別。" };
@@ -1464,9 +1510,17 @@ export function rollbackCoCreateRevision(
 ): { session: CoCreateSession; success: boolean; notice: string; error?: string } {
   const revision = session.revisions.find((item) => item.id === revisionId);
   if (!revision) return { session, success: false, notice: "修訂記錄不存在。", error: "修訂記錄不存在。" };
+  if (revision.deletedChapter) {
+    const restored = restoreCoCreateChapter(session, revision);
+    if (!restored) return { session, success: false, notice: "這一章已經在章節目錄裡。", error: "這一章已經在章節目錄裡。" };
+    const back = restored.chapters.find((item) => item.id === revision.chapterId)!;
+    return { session: restored, success: true, notice: `已復原第 ${back.num} 章《${back.title}》，章節序號已重排。` };
+  }
   const chapter = session.chapters.find((item) => item.id === revision.chapterId);
   if (!chapter) return { session, success: false, notice: "目標章節不存在，無法回滾。", error: "目標章節不存在。" };
 
+  // 舊紀錄：寫進空章節的那次沒記下「原本是空的」
+  const before = revision.beforeContent ?? (revision.afterContent === undefined ? undefined : "");
   const nextSession = updateChapterInSession({
     ...session,
     revisions: session.revisions.filter((item) => item.id !== revisionId),
@@ -1474,8 +1528,9 @@ export function rollbackCoCreateRevision(
     ...item,
     title: revision.beforeTitle || item.title,
     titleEn: revision.beforeTitleEn || item.titleEn,
-    content: revision.beforeContent ?? item.content,
-    words: revision.beforeContent == null ? item.words : countTextWords(revision.beforeContent),
+    content: before ?? item.content,
+    words: before == null ? item.words : countTextWords(before),
+    summary: revision.afterSummary === undefined ? item.summary : revision.beforeSummary || undefined,
     updatedAt: nowIso(),
   }));
   return { session: nextSession, success: true, notice: `已回滾：${revision.summary}` };
@@ -1540,6 +1595,12 @@ export function parseCoCreateToolFlow(text: string): {
   return { cleanText, toolCalls, segments };
 }
 
+/** 從 start 起的完整動作區塊到哪裡結束（正文裡的中括號不算）；還沒寫完是 null */
+export function findCoCreateActionEnd(text: string, start: number): number | null {
+  const token = findActionToken(text, start);
+  return token?.start === start ? token.end : null;
+}
+
 function findActionToken(text: string, from: number): { start: number; end: number } | null {
   const pattern = /\[[^\[\]]{0,40}?(?:執行動作|工具呼叫)\s*[:：]/g;
   pattern.lastIndex = from;
@@ -1579,7 +1640,8 @@ function findActionToken(text: string, from: number): { start: number; end: numb
 function parseInlineActionBlock(block: string): CoCreateToolCall | null {
   if (!block.startsWith("[") || !block.endsWith("]")) return null;
   const inner = block.slice(1, -1).trim();
-  const actionIdx = Math.max(inner.indexOf("執行動作"), inner.indexOf("工具呼叫"));
+  // 取最前面那個：正文裡也可能寫到「工具呼叫」
+  const actionIdx = inner.search(/(?:執行動作|工具呼叫)\s*[:：]/);
   if (actionIdx < 0) return null;
   const actor = inner.slice(0, actionIdx).trim().replace(/^["'“”]+|["'“”]+$/g, "") || undefined;
   const afterAction = inner.slice(actionIdx).replace(/^(?:執行動作|工具呼叫)\s*[:：]\s*/, "").trim();

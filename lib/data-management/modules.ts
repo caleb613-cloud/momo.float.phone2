@@ -508,6 +508,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_interview_magazine_memory_prompt_v1",
           "ai_phone_cocreate_session_v1",
           "ai_phone_cocreate_library_v1",
+          "ai_phone_cocreate_unreadable_v1",
           "wb-settings",
           "wb-tripo-api-key",
           "checkphone-settings",
