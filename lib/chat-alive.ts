@@ -7,7 +7,7 @@ import { hasTimeZoneDifference, getZonedWeekday } from "./character-time";
 import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
 import { todayLines } from "./date-anchors";
-import { KNOWN_PLANS_RULE, isPlainChar } from "./rested-topics";
+import { KNOWN_PLANS_RULE, isPlainChar, speechOf, spokenText } from "./rested-topics";
 import { swapWholeLines } from "./whole-line";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
@@ -359,6 +359,29 @@ export function detectRecentCareNag(history: ChatMessage[] | undefined): { sleep
   return { sleep, meal };
 }
 
+/** 「我要騎車了」「先去忙了」：說自己馬上要走、要去做事。說對方的、問句、否定的不算 */
+const LEAVING_RE = /(?:^|[^不沒別])(?:我|先|這就|馬上|該|得|要|準備)[^你妳您他她它不沒別]{0,5}(?:出門|出發|上路|騎車|騎走|開車|開走|發動|上車|上班|上工|開工|上課|開會|進場|去忙|忙|走|掛|下線|洗澡|睡)(?:人|電話)?(?:去)?(?:了|啦|囉|嘍|喔|咯)[^\u4e00-\u9fff]*$/;
+const SAME_TALK_GAP_MS = 2 * HOUR_MS;
+
+/** 這次聊天裡（中間沒隔兩小時以上），他說過自己要走、要去忙的那幾則 */
+export function saidLeaving(history: ChatMessage[] | undefined): ChatMessage[] {
+  const found: ChatMessage[] = [];
+  let after = NaN;
+  for (let i = (history?.length ?? 0) - 1, seen = 0; i >= 0 && seen < 20; i -= 1) {
+    const m = history![i], at = Date.parse(m.createdAt);
+    if (after - at > SAME_TALK_GAP_MS) break;
+    if (Number.isFinite(at)) after = at;
+    if (!speechOf(m, "assistant")) continue;
+    seen += 1;
+    // 標點也留著：問句是在問對方，不是在說自己
+    if ((spokenText(m.content).match(/[^，,。.！!？?\n；;～~、]+[？?]?/g) ?? []).some(part => !/[？?嗎]$/.test(part.trim()) && !/[你妳您他她]們?(?:是不是|真的|也|就|都)?[要該先得]/.test(part) && LEAVING_RE.test(part.trim()))) found.push(m);
+  }
+  return found;
+}
+
+/** 手上正在做、馬上要做的事：KNOWN_PLANS_RULE 只管約好和期待的 */
+export const SAID_ONCE_RULE = "要出門、要去忙、手上正在做的事，說過一次就當對方知道了：要嘛真的去忙，晚點再回；要嘛接著聊眼前的話題，禁止每輪再報一次，換個動作或說法也算。安排真的變了才說新的。";
+
 /** 線上聊天用的短版；長文的在內建文風【合常理】 */
 export const CHAT_SENSE_RULE = "說的話和理由要符合現實邏輯，禁止編不成立的因果，逗人時也一樣；說錯了被指出來就順著改口，禁止硬拗。對方照做、配合或吐槽，多半是在鬧著玩，禁止當成對方認同，也禁止把自己說過的話算到對方頭上。對方只傳文字時，禁止在話裡或內心寫成看見對方的動作、表情；對方答應的只有剛問的那件，禁止自己擴大。";
 
@@ -374,7 +397,7 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
     lines.push(`${userName}作息不固定，從對方的話判斷（例如說剛起床就是剛起床），不要用時鐘猜：半夜還醒著也很正常，不要說「這麼晚了」「早點睡」「別熬夜」「黑眼圈」這類話，除非對方自己說累或想睡。`);
   }
   lines.push("關心要有理由：對方說累、說沒吃、說很久沒睡時才提；不要照時鐘催睡或照三餐催吃。禁止連續叮嚀同一類事（出門、搭車、帶東西、注意安全、報平安都算），換個說法也不行；禁止一輪列好幾項提醒。整段聊天同一件事最多叮嚀一次、一句，說完就聊別的：對方是大人，會自己處理。只有對方真的不舒服、害怕或遇到麻煩時不受這條限制。");
-  lines.push(KNOWN_PLANS_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
+  lines.push(KNOWN_PLANS_RULE, SAID_ONCE_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
   const what = (nag: { sleep: boolean; meal: boolean }) => nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : nag.meal ? "吃飯" : "";
   const nag = detectRecentCareNag(history);
   if (what(nag) && speakerOf) {
@@ -385,6 +408,11 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
     lines.push(`${names.length ? names.join("、") : "群裡的成員"}最近已經提過${what(nag)}了，這次每位成員都不要再提。`);
   } else if (what(nag)) {
     lines.push(`你最近已經提過${what(nag)}了，這次不要再提。`);
+  }
+  const leaving = saidLeaving(history);
+  if (leaving.length) {
+    const who = speakerOf ? [...new Set(leaving.map(speakerOf).filter((name): name is string => Boolean(name)))].reverse().join("、") || "群裡的成員" : "你";
+    lines.push(`${who}已經說過要走或要去忙了，這次禁止再報一次；${userName}問起才答。`);
   }
   return lines;
 }
