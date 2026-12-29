@@ -62,6 +62,34 @@ const PLACES: Record<string, () => Promise<string>> = {
   整理記憶: async () => { setModel(() => "[]"); for (let i = 0; i < 30; i++) pushChatMessage({ sessionId: sid, role: i % 2 ? "assistant" : "user", content: `今天去碼頭${i}` } as never); await runSummarizationPipeline(id, "阿澈"); return calls.join(""); },
 };
 
+test("常駐條目勾了觸發機率：每個入口都跟私聊一樣抽；沒勾的照舊一律帶；整理記憶照舊不抽", async t => {
+  let roll = 0; t.mock.method(Math, "random", () => roll);
+  const has = async (place: string, over: Partial<WorldBookEntry>) => { book([{ constant: true, content: "常駐內容：碼頭邊有燈塔" }, { constant: true, content: "偶爾才有的鐘聲", ...over }]); const text = await PLACES[place](); assert.ok(text.includes("常駐內容"), place); return text.includes("偶爾才有的鐘聲"); };
+  for (const place of Object.keys(PLACES)) {
+    const always = place === "整理記憶" || place === "小應用全部放進來";
+    roll = 0; assert.equal(await has(place, { useProbability: true, probability: 0 }), always, `${place}：0%`);
+    roll = 0.4; assert.ok(await has(place, { useProbability: true, probability: 50 }), `${place}：抽中`);
+    roll = 0.6; assert.equal(await has(place, { useProbability: true, probability: 50 }), always, `${place}：沒抽中`);
+    roll = 0.99; for (const over of [{ probability: 0 }, { useProbability: false, probability: 0 }, { useProbability: true, probability: 100 }]) assert.ok(await has(place, over), `${place}：${JSON.stringify(over)}`);
+  }
+});
+
+test("同一份請求裡同一條只抽一次：一起排日程、訪談的幾個人都有或都沒有", async t => {
+  const first = loadCharacters().find(c => c.id === id)!, ids = [id, `${id}b`, `${id}c`];
+  saveCharacters(ids.map((one, i) => ({ ...first, id: one, name: ["阿澈", "小北", "許和"][i] })));
+  const week = getWeekStartIso(new Date(Date.now() + 7 * 86_400_000));
+  for (const start of [0, 1]) {
+    let n = start; const mock = t.mock.method(Math, "random", () => (n++ % 2 ? 0.9 : 0.1));
+    const odds = { constant: true, useProbability: true, probability: 50 };
+    book([{ ...odds, content: "{{char}}聽得到鐘聲" }]);
+    const plan = planScheduleBatches(ids, week)[0]; n = start;
+    const batch = JSON.stringify(buildBatchMessages(plan, week)).split("聽得到鐘聲").length - 1;
+    const host = JSON.stringify((await previewInterviewMagazinePromptPayload({ characterIds: ids, theme: "碼頭", question: "碼頭", mode: "host" })).messages).split("聽得到鐘聲").length - 1;
+    mock.mock.restore();
+    assert.ok(batch === 0 || batch === 3, `日程 ${batch}`); assert.ok(host === 0 || host === 3, `訪談 ${host}`);
+  }
+});
+
 test("他還不知道：每個入口都不送，常駐、關鍵字、連鎖帶出來的都一樣；取消就照一般條目", async () => {
   const secret = { hiddenFromChar: true, chainEverywhere: true, key: "碼頭", content: "其實碼頭下面埋著沉船", comment: "沉船祕密" };
   for (const constant of [false, true]) for (const [place, build] of Object.entries(PLACES)) {

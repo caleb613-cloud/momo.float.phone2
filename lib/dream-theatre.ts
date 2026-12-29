@@ -284,7 +284,7 @@ export function dropQuotedSentences(text: string, recent: string): string {
 
 /**
  * 夢境劇場讀的世界書：夢境劇場自己的 App 綁定；沒另外設定就沿用棲所（棲所沒另綁就是角色預設，再沒有就是全域），
- * 停用的不讀、只在「其他 App」場合用的才算；常駐條目一律帶，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
+ * 停用的不讀、只在「其他 App」場合用的才算；常駐條目照勾選的觸發機率，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
  */
 export function buildDreamWorldSetting(characterId: string, scanText: string, names: { char: string; user: string }, segments: readonly string[] = []): string {
   // 條目自己設了「看最近幾則」：在夢裡一段算一則；偷看沒有段落，照原本比對全部

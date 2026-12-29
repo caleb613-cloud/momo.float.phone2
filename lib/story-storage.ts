@@ -518,7 +518,11 @@ export type StoryMessage = {
   worldOps?: StoryWorldOp[];
   /** 失敗訊息：那次原本在做什麼，重新生成照同樣的方式再做（舊的沒有） */
   retry?: StoryRetry;
+  /** 小手機聊完接回來的逐字稿：每一句是聊天室的哪一則（舊的沒有） */
+  phone?: StoryPhoneSource;
 };
+/** content：接回來當時那則的原文；text：逐字稿裡的那一句 */
+export type StoryPhoneSource = { sessionId: string; lines: { id: string; content: string; text: string }[] };
 /** auto：自動開場；其他是哪一段、保留它接著寫還是重寫、是不是從斷點接 */
 export type StoryRetry = { auto: true } | { msgId: string; keepSelf: boolean; resumeCut: boolean };
 

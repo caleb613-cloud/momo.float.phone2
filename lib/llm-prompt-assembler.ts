@@ -1593,6 +1593,7 @@ export function isWorldBookEntryActivated(
     entry: WorldBookEntry,
     contextText: string,
     scopedContext?: (depth: number) => string,
+    passes: (entry: WorldBookEntry) => boolean = passesProbability,
 ): boolean {
     if (entry.constant) return true;
 
@@ -1620,7 +1621,7 @@ export function isWorldBookEntryActivated(
         if (!pass) return false;
     }
 
-    return passesProbability(entry);
+    return passes(entry);
 }
 
 /** Probability gate: if useProbability is enabled, roll a random check */
@@ -1632,9 +1633,28 @@ function passesProbability(entry: WorldBookEntry): boolean {
     return true;
 }
 
-/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理等其他地方仍走 isWorldBookEntryActivated，常駐一律帶 */
+/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理仍走 isWorldBookEntryActivated，常駐一律帶 */
 function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
     return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
+}
+
+/** 一份請求用一個：同一條只抽一次，這一段帶了、另一段就不會又沒帶 */
+export function worldBookRoll(): (entry: WorldBookEntry) => boolean {
+    const rolled = new Map<string, boolean>();
+    return entry => {
+        const id = `${entry.uid}\u0000${entry.content}`;
+        const known = rolled.get(id);
+        if (known !== undefined) return known;
+        const passed = passesProbability(entry);
+        rolled.set(id, passed);
+        return passed;
+    };
+}
+
+/** 不走組裝器、自己掃世界書的地方用：跟聊天一樣，常駐條目也照勾選的觸發機率 */
+export function worldBookMatcher(passes = worldBookRoll()) {
+    return (entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean =>
+        entry.constant ? passes(entry) : isWorldBookEntryActivated(entry, contextText, scopedContext, passes);
 }
 
 // ── Regex Processing ─────────────────

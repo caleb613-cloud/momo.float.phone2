@@ -27,7 +27,8 @@ import { STORY_PARSER_VERSION } from "./story-parser";
 import { STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
-import type { ChatMessage } from "./chat-storage";
+import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
+import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
@@ -337,7 +338,7 @@ type StoryFileContext = { script?: StoryScriptState; edits?: StoryFileEdit[]; sh
 
 async function buildStoryPromptMessages(
   characterId: string,
-  history: StoryMessage[],
+  storedHistory: StoryMessage[],
   preset: PresetConfig | null,
   regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
@@ -349,6 +350,9 @@ async function buildStoryPromptMessages(
   file: StoryFileContext = { shown: [], canEnd: false },
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
+  // 小手機接回來的那幾段要對照聊天室現在的樣子；下面每個送出前文的地方都用這一份
+  if (settings?.floatingPhoneInContext && storedHistory.some(isPhoneTranscript)) await hydrateChatStorage();
+  const history = storyHistoryForSend(storedHistory, { phoneInContext: Boolean(settings?.floatingPhoneInContext), characterIds: participantIds?.length ? participantIds : [characterId] });
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
     throw new ChatEngineError(`Character not found: ${characterId}`);
