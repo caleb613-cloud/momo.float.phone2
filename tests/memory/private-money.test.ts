@@ -10,6 +10,7 @@ import { seenByCloud } from "../../lib/push-outbox-client";
 import { parseAIResponse } from "../../lib/rich-message-parser";
 import * as shopping from "../../lib/shopping-payment-request";
 import { createDefaultWalletState, loadWalletState, saveWalletState } from "../../lib/wallet-storage";
+import { senderNameNow } from "../../lib/group-sender-name";
 import { localFn } from "./helpers/local-fn";
 import { localUi } from "./helpers/local-ui";
 
@@ -102,7 +103,7 @@ function bill(raw = "[代付請求:25:茶]") {
     const msg = pushChatMessage({ ...parseAIResponse(raw, []).parts[0], sessionId: sid, role: "assistant" });
     let told = 0;
     const amountText = localFn(BUBBLE, "amountText", { formatShoppingPaymentAmountForHistory: shopping.formatShoppingPaymentAmountForHistory });
-    const open = () => localUi(BUBBLE, "MediaDetailModal", { ...money, ...shopping, amountText, useMoneySymbol: () => "$", Gift: "i", ArrowLeftRight: "i", ReceiptText: "i" });
+    const open = () => localUi(BUBBLE, "MediaDetailModal", { ...money, ...shopping, senderNameNow, amountText, useMoneySymbol: () => "$", Gift: "i", ArrowLeftRight: "i", ReceiptText: "i" });
     const props = { msg, userName: "小晴", onClose() {}, onAccept: () => { told += 1; } };
     return { msg, props, open, state: () => { const w = loadWalletState(); return [w.balance, w.transactions.length, status(msg), told]; } };
 }
