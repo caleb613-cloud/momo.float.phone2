@@ -3,7 +3,7 @@
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
 import { houseProse, mergeHouseProse, sendsHouseBase } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { lengthLimitText } from "./length-limits";
@@ -313,7 +313,7 @@ export function buildDreamStoryMessages(
     ...(direction.length ? ["", ...direction] : []),
     ...(recentDreams.length ? ["", ...recentDreams] : []),
     "",
-    PLAIN_TALK_RULE,
+    plainTalkAndRested(story.characterId, userName, [story.seed ?? "", ...story.turns.filter(t => t.role === "user").slice(-3).map(t => t.text), action.kind === "user" ? action.text : ""]),
     ...(house ? ["", house] : []),
     "",
     "寫法：",

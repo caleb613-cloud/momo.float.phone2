@@ -10,7 +10,8 @@ import { compareTime } from "./time-order";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { toneAfter } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
 import { lengthLimitText, lengthTokenCap } from "./length-limits";
@@ -412,9 +413,9 @@ export function parseQuizDraft(text: string): { question: string; options: strin
 /** 沒設定使用者名字時的代稱 */
 const NO_NAME = "對方";
 
-type Brief = { character: Character; apiConfig: ApiConfig; userName: string; userGender?: string; background: string };
+type Brief = { character: Character; apiConfig: ApiConfig; userName: string; userGender?: string; background: string; /** 感情不是買賣、先不要提的事 */ rules: string };
 
-function briefBase(characterId: string): Omit<Brief, "background"> & { bio: string } {
+function briefBase(characterId: string): Omit<Brief, "background" | "rules"> & { bio: string } {
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) throw new Error("找不到這個角色");
     const slot = resolveAppBinding(loadBindingConfig(), character.id, "strategy");
@@ -437,7 +438,7 @@ function inPersonRule(charName: string, userName: string, hasPast: boolean): str
 }
 
 /** 從零開始的局：只帶他是什麼樣的人。私聊、記憶、她的資料、現實世界那段都不帶，免得寫成早就認識 */
-function buildZeroBrief(characterId: string): Brief {
+function buildZeroBrief(characterId: string, hers: readonly string[] = []): Brief {
     const { character, apiConfig, userName, userGender } = briefBase(characterId);
     const background = [
         `你是執筆的作者，這次寫的人是「${character.name}」。下面的設定只用來決定他是什麼樣的人、怎麼說話、怎麼做事。`,
@@ -445,14 +446,17 @@ function buildZeroBrief(characterId: string): Brief {
         character.personality?.trim() ? `【性格】\n${fillCardNames(character.personality, character.name, userName).trim()}` : "",
         inPersonRule(character.name, userName, false),
     ].filter(Boolean).join("\n\n");
-    return { character, apiConfig, userName, userGender, background };
+    // 從零開始的局裡還不認識：不寫她以前說過什麼，只寫禁止提什麼
+    return { character, apiConfig, userName, userGender, background, rules: plainTalkAndRested([character], userName, hers) };
 }
 
-async function briefFor(game: StrategyGame, query: string): Promise<Brief> {
-    return game.fromZero ? buildZeroBrief(game.characterId) : buildBrief(game.characterId, query);
+/** hers：她這次寫的回應；前面選過、寫過的和她設的世界也算 */
+async function briefFor(game: StrategyGame, query: string, said = ""): Promise<Brief> {
+    const hers = [said, game.world ?? "", ...game.rounds.slice(-2).map(round => round.choice ?? "")];
+    return game.fromZero ? buildZeroBrief(game.characterId, hers) : buildBrief(game.characterId, query, hers);
 }
 
-async function buildBrief(characterId: string, query: string): Promise<Brief> {
+async function buildBrief(characterId: string, query: string, hers: readonly string[] = []): Promise<Brief> {
     const { bio, ...base } = briefBase(characterId);
     const { character, apiConfig, userName } = base;
 
@@ -470,7 +474,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
         longTermText = formatLongTermMemories(longTerm);
     } catch { /* 記憶讀不到不擋遊戲 */ }
     // 找記憶的時候她可能收回了訊息、關掉私聊分享：送出前再讀一次現在的
-    const recentNow = recentPrivateChatLines(character.id, { char: character.name, user: userName }, 16, 160);
+    const recentNow = quietFor(character.id)(recentPrivateChatLines(character.id, { char: character.name, user: userName }, 16, 160));
 
     const lines = [
         `你是「${character.name}」。`,
@@ -492,7 +496,7 @@ async function buildBrief(characterId: string, query: string): Promise<Brief> {
         recentNow ? `【你們最近的私聊】\n${recentNow}` : "",
         inPersonRule(character.name, userName, true),
     ];
-    return { ...base, background: lines.filter(Boolean).join("\n\n") };
+    return { ...base, background: lines.filter(Boolean).join("\n\n"), rules: plainTalkAndRested(character.id, userName, hers) };
 }
 
 // 一段約 500～800 字加三個選項約 2000；思考型模型的思考也算在裡面，3500 可能在正文寫完、選項之前就用完。
@@ -507,7 +511,7 @@ async function call(brief: Brief, system: string, user: string, maxTokens = STOR
     const result = await simpleLLMCall(
         brief.apiConfig,
         [
-            { role: "system", content: `${brief.background}\n\n${PLAIN_TALK_RULE}\n\n${house ? `${house}\n\n` : ""}${system}` },
+            { role: "system", content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
             { role: "user", content: toneAfter(user) },
         ],
         { temperature: 0.9, max_tokens: prose === "none" ? maxTokens : lengthTokenCap("strategy", maxTokens), label: `攻略本:${brief.character.name}` },
@@ -891,7 +895,7 @@ export async function answerStrategyScene(game: StrategyGame, choice: string): P
     const answered: StrategyGame = { ...game, rounds: [...game.rounds.slice(0, -1), { ...cur, choice: text }] };
     if (game.afterFrom === undefined && answeredRounds(answered) >= game.totalRounds) return finishStrategyGame(answered);
 
-    const brief = await briefFor(game, `${cur.scene ?? ""}\n${text}`);
+    const brief = await briefFor(game, `${cur.scene ?? ""}\n${text}`, text);
     return updateGame(appendScene(answered, await writeScene(brief, answered, nextPrompt(brief, answered))));
 }
 
@@ -991,7 +995,7 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
     const question = input.question.trim();
     const options = input.options.map(o => ({ text: o.text.trim(), delta: Math.max(-20, Math.min(20, Math.round(Number(o.delta) || 0))) }));
     if (!question || options.length !== 3 || options.some(o => !o.text)) throw new Error("題目和三個選項都要寫");
-    const brief = await buildBrief(game.characterId, `${question}\n${options.map(o => o.text).join("\n")}`);
+    const brief = await buildBrief(game.characterId, `${question}\n${options.map(o => o.text).join("\n")}`, [question, ...options.map(o => o.text)]);
     const { content: raw } = await call(
         brief,
         [

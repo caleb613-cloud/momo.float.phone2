@@ -2,7 +2,7 @@
 import { idbFaults } from "./helpers/fake-idb";
 import { newChar } from "./helpers/memory-kit";
 import { mountFile } from "./helpers/mount-file";
-import { fakePage, realLibs, settle, words } from "./helpers/real-libs";
+import { againOf, fakePage, realLibs, RETRY_PARTS, settle, words } from "./helpers/real-libs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as store from "../../lib/cocreate-storage";
@@ -26,7 +26,7 @@ async function open(rows: [string, string][] = START, id = newChar().id) {
     });
     const mount = () => {
         const page = fakePage();
-        const ui = mountFile(APP, "CoCreateApp", { ...libs, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() } }, { window: page, document: page, requestAnimationFrame: () => 0 });
+        const ui = mountFile(APP, "CoCreateApp", { ...libs, ...RETRY_PARTS, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() } }, { window: page, document: page, requestAnimationFrame: () => 0 });
         const draw = () => ui.render({ onClose() {} });
         const button = (match: RegExp) => draw().find(n => n.type === "button" && match.test(`${n.props["aria-label"] ?? ""}${words(n)}`))?.props;
         const work = (title: string) => draw().find(n => n.type === "button" && n.props.className === "cocreate-work-main" && words(n).includes(title))!.props;
@@ -42,7 +42,7 @@ async function open(rows: [string, string][] = START, id = newChar().id) {
                 return items.find((n: any) => label.test(words(n))).props.onClick();
             },
             send: async (text: string) => { box().onChange({ target: { value: text, style: {} } }); draw().find(n => n.type === "button" && /送出|傳送/.test(n.props["aria-label"] ?? ""))!.props.onClick(); await settle(); draw(); },
-            shown: () => draw().filter(n => n.props["data-cc-msg"]).length, wrong: () => words(draw().find(n => n.props.className === "cocreate-error")),
+            shown: () => draw().filter(n => n.props["data-cc-msg"]).length, wrong: () => words(draw().find(n => String(n.props.className).includes("cocreate-unwritten"))), again: () => againOf(draw()),
         };
     };
     const app = mount(); await app.enter();
@@ -125,6 +125,32 @@ test("平常寫：她的那段先存好，失敗也在；寫成接在後面；�
     assert.deepEqual(y.rows(), OLD, "這時存的章節不會帶走訊息");
     const chapters = y.stored().chapters.length; w.finish(); await settle();
     assert.deepEqual(y.rows(), OLD); assert.equal(y.stored().chapters.length, chapters, "新增的章節也在");
+});
+
+test("沒寫成時最後寫著原因，按「重新生成」照那次的做法再送一次：自己那段、重寫、改字重送都一樣，不會多一段", async () => {
+    const x = await open([]); x.env.reply = async on => { await on.onAssistantDelta("寫到一半"); throw Error("429 太多次"); };
+    await x.send("他推開門。"); x.draw();
+    assert.match(x.wrong(), /沒寫成：429 太多次/); assert.equal(x.again().length, 1);
+    const w = wait(); x.env.reply = async () => { await w.pending; return "門後是海。"; };
+    const press = x.again()[0].onClick; press(); await settle();
+    assert.equal(x.again().length, 0, "寫的時候沒有這顆，不能連按"); w.finish(); await settle(); x.draw();
+    assert.deepEqual(x.rows(), ["user:他推開門。", "assistant:門後是海。"]); assert.equal(x.wrong(), ""); assert.equal(x.env.sent.length, 2);
+    // 重寫失敗：再按還是重寫同一段
+    x.env.reply = async () => { throw Error("斷線"); }; await x.pick(1, /重試以下/); await settle();
+    assert.match(x.wrong(), /斷線/); assert.deepEqual(x.rows(), ["user:他推開門。", "assistant:門後是海。"]);
+    x.env.reply = async () => "門後是牆。"; x.again()[0].onClick(); await settle();
+    assert.deepEqual(x.rows(), ["user:他推開門。", "assistant:門後是牆。"]); assert.deepEqual(x.env.sent.at(-1), ["他推開門。"]);
+    // 改字重送失敗
+    x.env.reply = async () => { throw Error("斷線"); }; x.pick(0, /編輯並重回/); await x.send("他踹開門。"); x.draw();
+    x.env.reply = async () => "門板倒了。"; x.again()[0].onClick(); await settle();
+    assert.deepEqual(x.rows(), ["user:他踹開門。", "assistant:門板倒了。"]);
+});
+
+test("停在自己那段還沒有回應：重開也按得到；寫好的作品沒有這一行", async () => {
+    const x = await open([["user", "他推開門。"]]);
+    assert.match(x.wrong(), /這段還沒有回應/); assert.equal(x.env.sent.length, 0, "不會自己送");
+    x.again()[0].onClick(); await settle(); assert.deepEqual(x.rows(), ["user:他推開門。", "assistant:門後是一條街。"]);
+    assert.equal((await open()).again().length, 0);
 });
 
 test("離開後才寫完：這次改到的章節寫進去，她另外改的留著", async () => {

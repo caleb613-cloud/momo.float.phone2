@@ -483,9 +483,11 @@ export function describeBlocks(state: CognitionState): string {
 
 /** 講的是同一件事：字詞重疊夠多，或有一段三個字以上一樣 */
 const related = (a: string, b: string) => Math.max(coverage(a, b), coverage(b, a)) >= FALLBACK_COVERAGE || sharedLength(a, b) >= 3;
+/** 有「取消」「過」這些字，講的卻是還在：「沒有取消」「不要取消」「再過兩天」 */
+const NOT_SETTLED = /(?:沒有?|不要|不會|不用|不能|不可以|(?<!得)不|(?<!特)別|未)取消|再過|(?<![去來玩待住做看吃])過(?:[幾一二兩三四五六七八九十]+|\d+)個?(?:天|日|週|周|星期|禮拜|小時|月|年)/;
 /** 這條新記憶講的是那個約定已經做了或取消了（看提到它的那一小句；只是又約、又提到的不算） */
 const settled = (promise: string, line: string) => line.split(/[，。；！？,;!?\n]/)
-    .some(part => related(promise, part) && /了|過|完|取消|沒去/.test(part) && !/約|說好|答應|決定|想|期待|打算|還沒/.test(part));
+    .some(part => related(promise, part) && /了|過|完|取消|沒去/.test(part) && !/約|說好|答應|決定|想|期待|打算|還沒/.test(part) && !NOT_SETTLED.test(part));
 
 /** 模型這次的清單裡，哪幾句是要更新她改過的條目；其他的照一般規則 */
 function settleEdits(

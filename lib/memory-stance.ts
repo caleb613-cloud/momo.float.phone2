@@ -102,6 +102,8 @@ export function answerBeforeQuestion(text: string): string {
   const head = /[?？]|嗎/.test(text) ? ANSWERED.exec(text) ?? ANSWERED_THEN.exec(text) : null;
   return head && text.slice(head[0].length).replace(/[^\p{L}\p{N}]/gu, "").length <= 6 ? head[1] : "";
 }
+/** 應了一聲之後才說的拒絕：「嗯，我不要」「好啊才怪」 */
+const REFUSED_AFTER = new RegExp(`^(?:才怪|我(?:才|真的)?不(?:要|想|行|用|去|可以)${PARTICLE}$)`);
 /** 她的短答是答應、拒絕，還是看不出來 */
 export function answerOf(text: string): "yes" | "no" | "" {
   if (/[?？]|嗎|(.)[不沒]\1/.test(text)) {
@@ -115,8 +117,8 @@ export function answerOf(text: string): "yes" | "no" | "" {
   if (NO.test(said)) return "no";
   if (!YES.test(said)) return "";
   // 「嗯不要」「可以不要」「好吧算了」：前面只是應一聲，意思在後面
-  const rest = said.replace(/^(?:嗯|恩|喔|哦|啊|好[吧啊喔的]+|好(?=算了)|對(?!不起)|可以|ok|行|是)+/i, "");
-  return rest !== said && NO.test(rest) ? "no" : "yes";
+  const rest = said.replace(/^(?:嗯|恩|喔|哦|啊|好[吧啊喔的]+|好(?=算了)|對(?!不起)|可以|ok|行|是|當然(?!不介意))+/i, "");
+  return rest !== said && (NO.test(rest) || REFUSED_AFTER.test(rest)) ? "no" : "yes";
 }
 
 /** 寫成答應、約好 */

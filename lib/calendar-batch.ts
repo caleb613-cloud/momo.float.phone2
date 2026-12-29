@@ -6,6 +6,7 @@ import type { ApiConfig, PresetConfig, RegexConfig, WorldBookEntry } from "./set
 import type { CalendarScheduleItem } from "./calendar-types";
 import type { Character } from "./character-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
+import { GROUP_REST_SILENCE, restedTopicLines, restedTopicsOf } from "./rested-topics";
 import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
 import { loadCharacters } from "./character-storage";
 import { getCharacterWorldGroup } from "./character-world-storage";
@@ -231,6 +232,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
       `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: user.names, hideIf: text => namesUser(text, user) })}`,
       kept.length ? `這些時段已經有安排，繞開它們、不要輸出：${kept.map(item => `${item.date} ${item.startTime}-${item.endTime}`).join("、")}` : "",
       hasRelated ? related.join("\n") : "",
+      restedTopicLines(restedTopicsOf(character.id), [], userNameOf(member), character.name).join("\n"),
     ].filter(Boolean).join("\n");
   });
 
@@ -242,6 +244,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     sharedBook ? `世界設定：\n${sharedBook}` : "",
     relations.length ? `彼此的關係：${relations.join("；")}` : "",
     ...people,
+    members.some(member => restedTopicsOf(member.character.id).length) ? GROUP_REST_SILENCE : "",
   ].filter(Boolean).join("\n\n");
   const user = [
     `請替這 ${members.length} 個人排日程，每個人把自己「要排的日子」全部排完再換下一個人。`,

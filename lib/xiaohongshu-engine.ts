@@ -1170,6 +1170,11 @@ export function formatXiaohongshuDmContext(input: {
 
 const withPasserbyTone = (text?: string): string => (text ? `${XIAOHONGSHU_PASSERBY_TONE_LINE}\n\n${text}` : "");
 
+const herWords = (note?: XiaohongshuNote, ...comments: (XiaohongshuComment | undefined)[]): string[] => [
+  ...(note?.source === "user" ? [note.title, note.body] : []),
+  ...comments.filter(comment => comment?.authorType === "user").map(comment => comment!.text),
+].filter((text): text is string => Boolean(text));
+
 async function resolveCharacterAssemblerInput(
   characterId: string,
   appTags: string[],
@@ -1178,6 +1183,8 @@ async function resolveCharacterAssemblerInput(
     userPostContext?: string;
     commentContext?: string;
     mentionContext?: string;
+    /** 這次要回的筆記、留言裡她自己寫的 */
+    hers?: readonly string[];
   },
   settings?: XiaohongshuSettings,
 ): Promise<AssemblerResult | null> {
@@ -1228,6 +1235,7 @@ async function resolveCharacterAssemblerInput(
     scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(characterId) || apiConfig?.defaultModel,
+    hers: context.hers ?? [],
     xiaohongshuBilingualInstruction: buildXiaohongshuBilingualInstruction(settings),
     xiaohongshuFeedContext: withPasserbyTone(context.feedContext),
     xiaohongshuUserPostContext: withPasserbyTone(context.userPostContext),
@@ -1348,6 +1356,7 @@ export async function generateXiaohongshuCharacterReactionToUserPost(
   );
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "reaction"], {
     userPostContext: context,
+    hers: herWords(note),
   }, settings);
   if (!resolved?.apiConfig) return null;
   const messages = assemblePromptPayload(resolved.input);
@@ -1495,6 +1504,7 @@ export async function generateXiaohongshuCharacterReplyToUserComment(
   );
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "comment"], {
     commentContext,
+    hers: herWords(note, userComment, targetComment),
   }, settings);
   if (!resolved?.apiConfig) return null;
   const messages = assemblePromptPayload(resolved.input);
@@ -1533,6 +1543,7 @@ export async function generateXiaohongshuCharacterMentionReply(
   );
   const resolved = await resolveCharacterAssemblerInput(characterId, ["xiaohongshu", "mention"], {
     mentionContext,
+    hers: herWords(note, userComment, targetComment),
   }, settings);
   if (!resolved?.apiConfig) return null;
   const messages = assemblePromptPayload(resolved.input);
@@ -1592,7 +1603,7 @@ export async function previewXiaohongshuPromptPayload(
   const resolved = await resolveCharacterAssemblerInput(
     characterId,
     ["xiaohongshu", mode],
-    context,
+    { ...context, hers: mode === "activity" ? [] : herWords(firstNote, mode === "reaction" ? undefined : latestComment) },
     settings,
   );
   if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");

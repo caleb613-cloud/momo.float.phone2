@@ -496,7 +496,8 @@
 .freq-list-item:last-child {
   border-bottom: none;
 }
-.freq-list-item:active {
+.freq-list-failed { cursor: default; }
+.freq-list-item:not(.freq-list-failed):active {
   background: var(--c-input);
 }
 .freq-avatar {

@@ -385,6 +385,10 @@ export function addMomentLike(postId: string, characterId: string): boolean {
     return toggleMomentLike(postId, "character", characterId);
 }
 
+export function updatePendingReaction(taskId: string, patch: Partial<PendingReaction>): void {
+    savePendingReactions(loadPendingReactions().map(task => task.id === taskId ? { ...task, ...patch } : task));
+}
+
 export function removePendingReaction(taskId: string): void {
     const tasks = loadPendingReactions().filter(t => t.id !== taskId);
     savePendingReactions(tasks);

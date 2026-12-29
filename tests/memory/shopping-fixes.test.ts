@@ -183,6 +183,17 @@ test("暫存去演別的角色：晚到的回覆只寫進原本那場，不切�
   assert.deepEqual(lines(a.id), ["給周遠的", "遲到"]); assert.equal(lines(b.id)![0], "給林澄的");
 });
 
+test("小劇場沒寫成：最後那句下面有原因和重新生成，按了只再要一次，她那句不多一則", async () => {
+  const owned = bm.copyBlackMarketTheaterToVault(play()).ownedTheater!, s = scene(id, owned); say(s.id, "你好");
+  let asked = 0, down = true;
+  const ui = await market({}, { auto: owned.localId, ai: { reply: () => { asked++; if (down) throw new Error("斷線"); return "在"; } } });
+  ui.all().find(n => n.type === "button" && text(n).includes("周遠"))?.props.onClick(ev); ui.press("繼續小劇場");
+  const row = () => ui.all().find(n => n.props.className === "cp-black-market-scene-empty" && n.props.role === "status"), again = () => row()!.props.children.at(-1).props.onClick;
+  assert.match(text(row()), /這句還沒有回應/); again()(); assert.equal(row(), undefined, "生成中收起來"); await settle();
+  assert.match(text(row()), /沒寫成/); down = false; const press = again(); press(); ui.all(); await settle();
+  assert.equal(asked, 2); assert.deepEqual(lines(s.id), ["你好", "在"]); assert.equal(row(), undefined);
+});
+
 test("匿名和定價：點一下欄位不會變成帳號名、免費；自己改的照改", async () => {
   const ui = await market(); ui.pressAll("發布", "建立發布", "匿名賣家"); ui.field("發布暱稱").onFocus?.(); ui.field("價格").onFocus?.(); ui.press("發布共享"); await settle();
   assert.equal(ui.sent.publish[0].authorName, "匿名賣家"); assert.equal(ui.sent.publish[0].price, 120);

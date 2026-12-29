@@ -15,6 +15,8 @@ type CheckPhoneDebugErrorCardProps = {
   debugNormalizeError?: string | null;
   debugRawOutput?: string | null;
   debugSanitizedOutput?: string | null;
+  /** 有給才放「重新生成」：關掉視窗，照剛剛那次再要一次 */
+  onRetry?: () => void;
 };
 
 export function CheckPhoneDebugErrorCard({
@@ -24,6 +26,7 @@ export function CheckPhoneDebugErrorCard({
   debugNormalizeError,
   debugRawOutput,
   debugSanitizedOutput,
+  onRetry,
 }: CheckPhoneDebugErrorCardProps) {
   const [open, setOpen] = useState(true);
   const [showReason, setShowReason] = useState(false);
@@ -111,8 +114,13 @@ export function CheckPhoneDebugErrorCard({
 
         <div className="modal-body cp-sync-error-body" data-ui="modal-body">
           {!showReason ? <p className="mb-3"><ErrorText text={explained.text} comeBack /></p> : null}
+          {onRetry ? (
+            <button type="button" className="ui-btn ui-btn-primary" onClick={() => { setOpen(false); onRetry(); }}>
+              重新生成
+            </button>
+          ) : null}
           {!reasonText ? null : !showReason ? (
-            <button type="button" className="ui-btn ui-btn-primary" onClick={() => setShowReason(true)}>
+            <button type="button" className={onRetry ? "ui-btn ui-btn-outline" : "ui-btn ui-btn-primary"} onClick={() => setShowReason(true)}>
               檢視原因
             </button>
           ) : (
