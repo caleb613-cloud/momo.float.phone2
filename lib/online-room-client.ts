@@ -36,7 +36,7 @@ export type OnlineRoomEvents = {
 
 type OnlineConfig = { supabaseUrl: string; anonKey: string };
 
-const HOST_LEAVE_GRACE_MS = 30_000;
+const HOST_LEAVE_GRACE_MS = 50_000;
 // 玩家瞬斷寬限：iOS Safari 鎖屏/切後臺會掛起 WebSocket，presence 短暫消失後又回來。
 // 寬限期內不把"離開"上報給應用——否則應用會把重連的原局玩家當新人處理（狼人殺踢人事故）。
 const PEER_LEAVE_GRACE_MS = 20_000;
@@ -376,7 +376,7 @@ export class OnlineRoomConnection {
 
   private watchHostPresence(): void {
     if (this.info.isHost) return;
-    // 看實際名單而不是含寬限的名單：房主一消失就起算 30 秒
+    // 看實際名單而不是含寬限的名單：房主一消失就起算 50 秒
     const hostPresent = this.rawPresentIds.has(this.info.hostUserId);
     if (hostPresent) {
       if (this.hostLeaveTimer !== null) {

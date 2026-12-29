@@ -267,11 +267,21 @@ test("離開後才連上的房間馬上退掉，下一款看不到，事件也�
 test("選角：次數只算一次、不收已隱藏或超量的人選", async () => {
   const r = await hub();
   r.open({ roleSlots: [slot({ min: 0 })] });
-  for (const chosen of [[], ["乙"], ["甲", "乙"]]) await assert.rejects(r.bridge("submitRoleAssignments", { 位: chosen }));
+  for (const chosen of [["乙"], ["甲", "乙"]]) await assert.rejects(r.bridge("submitRoleAssignments", { 位: chosen }));
   await r.bridge("submitRoleAssignments", { 位: ["甲"] });
   await r.bridge("submitRoleAssignments", { 位: ["甲"] });
   r.render().confirmAdvancedPermission();
   assert.equal(db.loadGameState().installedGames[0].playCount, 1);
+});
+
+test("以前裝好、存成必選＋下限 0 的位置可以不選；下限 1 以上照樣擋", async () => {
+  const r = await hub();
+  r.open({ roleSlots: [slot({ required: true, min: 0 })] });
+  await r.bridge("submitRoleAssignments", { 位: [] });
+  assert.deepEqual(db.loadGameState().installedGames[0].roleAssignments.map(item => item.characterIds), [[]]);
+  const b = await hub();
+  b.open({ roleSlots: [slot({ required: true, min: 1 })] }, "b");
+  await assert.rejects(b.bridge("submitRoleAssignments", { 位: [] }), /至少需要選擇 1/);
 });
 
 test("記憶事件：長編號不重記也不誤判，表情不切半，上限按局算", async () => {
