@@ -18,7 +18,8 @@ export type StoryWorldValue = {
   text: string;
 };
 export type StoryWorldOp =
-  | ({ t: "set"; id: string } & StoryWorldValue)
+  /** stale：她改過正文，這一項已經不在裡面；留著不刪，讀的時候跳過 */
+  | ({ t: "set"; id: string; stale?: true } & StoryWorldValue)
   | { t: "end"; id: string }
   /** 沒寫完或讀不懂：照原文留著等使用者看，不動原本那一項 */
   | { t: "check"; id: string; raw: string; guess?: StoryWorldValue };
@@ -98,9 +99,10 @@ export function buildStoryWorld(turns: readonly WorldTurn[], edits: readonly Sto
     if (message.role !== "assistant" || !message.worldOps?.length) return;
     editsUntil(message.createdAt ?? "", turn);
     for (const op of message.worldOps) {
+      if (op.t === "set" && op.stale) continue;
       if (op.t === "end") { if (!items.get(op.id)?.locked) items.delete(op.id); continue; }
       if (op.t === "check") { checks.push({ id: op.id, raw: op.raw, from: message.id ?? "", ...(op.guess ? { guess: op.guess } : {}) }); continue; }
-      const { t: _t, id, ...value } = op;
+      const { t: _t, id, stale: _stale, ...value } = op;
       let old = items.get(id);
       // 等的時候她刪掉了那一項：不讓更新把它放回來，留著給她核對
       if (!old && gone.some(edit => edit.id === id)) { checks.push({ id: `${id}-${turn}`, raw: storyWorldLine(value), from: message.id ?? "", guess: value }); continue; }

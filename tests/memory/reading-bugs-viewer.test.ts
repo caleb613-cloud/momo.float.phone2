@@ -50,11 +50,11 @@ function reader(opts: Any = {}) {
             saveAnnotation: async (row: Any) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes = [...log.notes.filter(n => n.id !== row.id), row]; },
             saveAnnotations: async (rows: Any[]) => { if (opts.noteFails) throw new Error("寫不進去"); log.notes.push(...rows); },
             deleteAnnotation: async (id: string) => { log.notes = log.notes.filter(n => n.id !== id); }, loadRawFileBlob: async () => opts.raw ?? null,
-            removeAnnotationsForGood: async (id: string, ids: string[]) => { const gone = log.notes.filter(n => ids.includes(n.id)); log.notes = log.notes.filter(n => !ids.includes(n.id)); for (const n of gone) log.skips.add(`${n.chapterIndex}:${n.paragraphIndex}`); return gone; },
+            removeAnnotationsForGood: async (id: string, ids: string[]) => { if (opts.noteStays) throw new Error("滿了"); const gone = log.notes.filter(n => ids.includes(n.id)); log.notes = log.notes.filter(n => !ids.includes(n.id)); for (const n of gone) log.skips.add(`${n.chapterIndex}:${n.paragraphIndex}`); return gone; },
             loadNoteSkips: async () => log.skips, clearNoteSkips: async (id: string, places: Any[]) => { for (const p of places) log.skips.delete(`${p.chapterIndex}:${p.paragraphIndex}`); },
             loadBookAnnotations: async () => log.notes, loadMarks: async () => log.marks,
-            saveMark: async (row: Any, gone: string[] = []) => { if (opts.noteFails) throw new Error("寫不進去"); log.marks = [...log.marks.filter(n => n.id !== row.id && !gone.includes(n.id)), row]; return true; },
-            deleteMarks: async (ids: string[]) => { log.marks = log.marks.filter(n => !ids.includes(n.id)); },
+            saveMark: async (row: Any, gone: string[] = []) => { if (opts.saving && !log.marks.length && await opts.saving() === false) return false; if (opts.noteFails) throw new Error("寫不進去"); log.marks = [...log.marks.filter(n => n.id !== row.id && !gone.includes(n.id)), row]; return true; },
+            deleteMarks: async (ids: string[]) => { if (opts.markStays) throw new Error("滿了"); log.marks = log.marks.filter(n => !ids.includes(n.id)); },
         },
         "@/lib/reading-engine": {
             ...engine, generateReadingChat: async (...args: Any[]) => { log.chats.push(args); return opts.reply ? opts.reply(...args) : "知道了。"; },
@@ -292,4 +292,52 @@ test("劃線、寫批註都存得進去；聊天和批註都帶上她寫的；�
     bad.view().find(x => x.props.onColor && x.props.paragraphOf)!.props.onNote({ ...range, end: 4 }); await bad.settle();
     bad.aria("批註").onChange({ target: { value: "別弄丟" } }); bad.view().find(x => x.props.title === "寫批註").props.onConfirm(); await bad.settle();
     assert.equal(bad.aria("批註").value, "別弄丟"); assert.equal(bad.log.marks.length, 0);
+});
+
+const range = { chapterIndex: 0, paragraphIndex: 0, start: 0, end: 2 };
+const compose = async (app: Any, text: string) => { app.view().find((x: Any) => x.props.onColor && x.props.paragraphOf).props.onNote({ ...range }); await app.settle(); app.aria("批註").onChange({ target: { value: text } }); };
+const save = (app: Any) => app.view().find((x: Any) => /^(寫|改)批註$/.test(x.props.title) && x.props.onConfirm).props.onConfirm();
+
+test("QZ16、QZ17 存批註的時候又打了字：存成或沒存成，後來的字都還在；再存是改同一則", async () => {
+    for (const ok of [true, false]) {
+        const wait = gate(), app = await open({ closed: true, saving: () => wait.shut });
+        await compose(app, "前文"); save(app); save(app);
+        app.aria("批註").onChange({ target: { value: "前文後文" } });
+        wait.open(ok); await app.settle(); assert.equal(app.aria("批註")?.value, "前文後文");
+        assert.equal(app.log.marks.length, ok ? 1 : 0); assert.equal(app.view().some((x: Any) => String(x.props.children).includes("沒有存進手機，字還在")), !ok);
+        save(app); await app.settle();
+        if (ok) { assert.deepEqual(app.log.marks.map((m: Any) => m.content), ["前文後文"]); assert.equal(app.aria("批註"), undefined); }
+    }
+    const plain = await open({ closed: true }); await compose(plain, "一則"); save(plain); await plain.settle(); assert.equal(plain.aria("批註"), undefined, "沒再打字照舊收起來");
+});
+
+const mine = { id: "my", bookId: "b1", kind: "text", chapterIndex: 0, paragraphIndex: 0, start: 0, end: 2, quote: "河邊", color: "sky", content: "私人的話", createdAt: "2026-01-01T00:00:00Z" };
+const removeNotes = async (app: Any, items: Any[]) => {
+    app.aria("目錄").onClick(); app.button("筆記").onClick(); await app.settle();
+    app.view().find((x: Any) => x.props.onJump && x.props.marks).props.onDelete(items); await app.settle(2);
+    app.view().find((x: Any) => /^刪除/.test(x.props.title) && x.props.onConfirm).props.onConfirm(); await app.settle();
+};
+
+test("QZ21 沒回成之後刪掉自己的批註和他的批註，再試一次不送刪掉的；沒刪的照送，還是同一段", async () => {
+    const app = await open({ marks: [mine, { ...mine, id: "my2", content: "留著的話" }], notes: [note("n1"), note("n2")], reply: () => { throw new Error("離線"); } });
+    await app.ask(); await removeNotes(app, [{ id: "my", from: "mine" }, { id: "n1", from: "his" }]);
+    app.aria("關閉")?.onClick(); await app.settle(); app.button("再試一次").onClick(); await app.settle();
+    const [first, again] = app.log.chats.map((args: Any) => args[2]);
+    assert.deepEqual([first.marks.length, first.annotations.length], [2, 2]);
+    assert.deepEqual([again.marks.map((m: Any) => m.id), again.annotations.map((n: Any) => n.id), again.chapterContent], [["my2"], ["n2"], first.chapterContent]);
+});
+
+test("QZ22 一起刪，只刪成一邊：說清楚哪一邊刪了、哪一邊沒有", async () => {
+    const both = [{ id: "my", from: "mine" }, { id: "n1", from: "his" }];
+    const told = (app: Any) => app.view().map((x: Any) => x.props.children).find((text: unknown) => typeof text === "string" && text.includes("沒有刪掉"));
+    const one = await open({ marks: [mine], notes: [note("n1")], markStays: true }); await removeNotes(one, both);
+    assert.deepEqual([one.log.marks.length, one.log.notes.length, told(one)], [1, 0, "角色寫的 1 則刪掉了，自己的 1 則沒有刪掉，再試一次"]);
+    const two = await open({ marks: [mine], notes: [note("n1")], noteStays: true }); await removeNotes(two, both);
+    assert.deepEqual([two.log.marks.length, two.log.notes.length, told(two)], [0, 1, "自己的 1 則刪掉了，角色寫的 1 則沒有刪掉，再試一次"]);
+    const all = await open({ marks: [mine], notes: [note("n1")] }); await removeNotes(all, both); assert.deepEqual([all.log.marks.length, all.log.notes.length, told(all)], [0, 0, undefined]);
+});
+
+test("陪讀的訊息記下是哪一本，同名的書分得開", async () => {
+    const app = await open(); await app.ask(); await app.settle();
+    assert.deepEqual(app.log.messages.map((m: Any) => m.mediaData.readingBookId), ["b1", "b1"]);
 });
