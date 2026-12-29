@@ -86,24 +86,60 @@ function looksLikeJson(template: string): boolean {
  * jsonMode 下字串值按 JSON 字串內容轉義（不帶外層引號，模板裡的引號是作者寫的）；
  * 數字與布林原樣放，方便寫在引號外面。
  */
-export function renderMixConnectorTemplate(template: string, params: MixConnectorParams, jsonMode: boolean, encode?: (value: string) => string): string {
-    return template.replace(PLACEHOLDER_RE, (_all, key: string, fallback: string | undefined) => {
+export function renderMixConnectorTemplate(template: string, params: MixConnectorParams, jsonMode: boolean, encode?: (value: string, at: number, placeholder: string) => string): string {
+    return template.replace(PLACEHOLDER_RE, (all, key: string, fallback: string | undefined, at: number) => {
         const raw = Object.prototype.hasOwnProperty.call(params, key) ? params[key] : undefined;
         if (raw === undefined || raw === null) return fallback ?? "";
         const value = typeof raw === "string" && jsonMode ? JSON.stringify(raw).slice(1, -1) : String(raw);
-        return encode ? encode(value) : value;
+        return encode ? encode(value, at, all) : value;
+    });
+}
+
+/** 機括自己編好的值：只剩編碼後會出現的字，而且真的有 %XX */
+const ENCODED_VALUE_RE = /^(?:[A-Za-z0-9\-_.!~*'()+]|%[0-9A-Fa-f]{2})*$/;
+
+const encodeText = (value: string) => encodeURIComponent(value.replace(/\p{Surrogate}/gu, "\uFFFD"));
+
+/** 「?」之後的一個值怎麼放；wholeSegment 是佔位自己佔一整段（?{{query}}、&{{query}}） */
+function encodeQueryValue(value: string, wholeSegment: boolean): string {
+    // 整串參數照原樣送，只編會把地址切壞的字（空白、換行、#、落單的 %）
+    if (wholeSegment && value.includes("=")) {
+        return value.replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-_.!~*'()+=&%;,:@/?$[\]]+/g, encodeText);
+    }
+    return /%[0-9A-Fa-f]{2}/.test(value) && ENCODED_VALUE_RE.test(value) ? value : encodeText(value);
+}
+
+/** 佔位寫在主機那一段時，值不能把主機換掉 */
+function assertHostUnchanged(template: string, params: MixConnectorParams): void {
+    const scheme = /^\s*https?:\/\//i.exec(template);
+    if (!scheme) return;
+    // 佔位換成等長的字再找主機結尾，預設值裡的斜線才不算數
+    const rest = template.slice(scheme[0].length);
+    const end = rest.replace(PLACEHOLDER_RE, (all) => "x".repeat(all.length)).search(/[/\\?#]/);
+    const authority = end < 0 ? rest : rest.slice(0, end);
+    renderMixConnectorTemplate(authority, params, false, (value, at, placeholder) => {
+        // 緊接在完整主機後面的佔位，只能是路徑、查詢或埠號
+        const afterHost = at > 0 && at + placeholder.length === authority.length && !/[.\-@:}]$/.test(authority.slice(0, at));
+        if (afterHost ? !/^(?:$|[/?#]|:\d+(?:$|[/?#]))/.test(value) : /[/\\?#@\s]/.test(value)) {
+            throw new Error("參數不能改到主機名稱。");
+        }
+        return value;
     });
 }
 
 /**
  * 地址裡「?」之後的佔位按查詢參數編碼，否則值裡的 & + # 換行會把地址切壞；
- * 「?」之前的（主機、路徑）照原樣放，參數本身可能就帶斜線。
+ * 「?」之前的（主機、路徑）照原樣放，參數本身可能就帶斜線，只編換行這類控制字元。
  */
 function renderUrlTemplate(template: string, params: MixConnectorParams): string {
+    assertHostUnchanged(template, params);
     const query = template.replace(PLACEHOLDER_RE, (all) => "x".repeat(all.length)).indexOf("?");
-    if (query < 0) return renderMixConnectorTemplate(template, params, false);
-    return renderMixConnectorTemplate(template.slice(0, query), params, false)
-        + renderMixConnectorTemplate(template.slice(query), params, false, (value) => encodeURIComponent(value.replace(/\p{Surrogate}/gu, "\uFFFD")));
+    const head = renderMixConnectorTemplate(query < 0 ? template : template.slice(0, query), params, false,
+        (value) => value.replace(/[\u0000-\u001F\u007F]/g, encodeURIComponent));
+    if (query < 0) return head;
+    const tail = template.slice(query);
+    return head + renderMixConnectorTemplate(tail, params, false, (value, at, placeholder) =>
+        encodeQueryValue(value, /[?&]$/.test(tail.slice(0, at)) && /^(?:$|[&#])/.test(tail.slice(at + placeholder.length))));
 }
 
 const SECRET_QUERY_RE = /([?&#][^=&#?]*(?:key|token|secret|auth|sig|passw|pwd)[^=&#?]*=)([^&#]*)/gi;

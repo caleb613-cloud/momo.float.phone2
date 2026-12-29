@@ -198,7 +198,7 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                     {!draft ? (
                         <>
                             <div className="mix-struct-note" style={{ marginTop: 4 }}>
-                                聯結器是你自己的外部介面（地址、金鑰、請求內容範本都只存在本機）。機括材料只宣告要用的名字，
+                                聯結器是你自己的外部介面（地址、金鑰、請求內容範本都只存在本機，雲端備份不帶，你自己匯出的備份檔才有）。機括材料只宣告要用的名字，
                                 介面點選時由應用代為發請求，材料自己碰不到金鑰，資料也只會發往你填的地址。
                             </div>
                             {list.length ? (
@@ -326,7 +326,7 @@ export function MixConnectorSheet({ onClose, onToast }: { onClose: () => void; o
                             {testResult ? <div className="mix-form-note" style={{ wordBreak: "break-all" }}>{testResult}</div> : null}
                             {error ? <div className="mix-form-error">{error}</div> : null}
                             <div className="mix-struct-note" style={{ marginTop: 10 }}>
-                                介面需要允許瀏覽器跨網域存取（CORS），否則請求發不出去。金鑰只存本機，不隨材料匯出，也不會上大廳。
+                                介面需要允許瀏覽器跨網域存取（CORS），否則請求發不出去。金鑰只存本機，不隨材料匯出，也不會上大廳；雲端備份不帶，你自己匯出的備份檔才有。
                             </div>
                         </>
                     )}
