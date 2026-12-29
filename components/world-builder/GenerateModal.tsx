@@ -26,6 +26,15 @@ type GenerateMode = "text" | "image" | "avatar";
 type Job = { id: number; mode: GenerateMode; name: string; characterId?: string };
 /** 已經花了額度、自動下載沒成功的成品 */
 type Retrieval = { url: string; job: Job };
+/** 已經建立、還沒查到結果的任務：run 只接著往下查，不重新建立 */
+type Pending = { taskId: string; job: Job; run: () => Promise<void> };
+/** 任務可能還在（暫時查不到、超時、金鑰不對）：任務編號要留著 */
+class KeepTaskError extends Error {}
+
+/** 正常查詢間隔；遇到暫時的錯誤每次加倍到上限，連續這麼久都查不到才放棄 */
+const POLL_MS = 8000;
+const POLL_MAX_MS = 60_000;
+const BUSY_GIVE_UP_MS = 10 * 60_000;
 
 const MODE_LABEL: Record<GenerateMode, string> = { text: "文字生成", image: "圖片生成", avatar: "角色化身" };
 
@@ -48,6 +57,7 @@ export default function GenerateModal({ open, categories, characters = [], onSho
   const [progress, setProgress] = useState("");
   const [retrievals, setRetrievals] = useState<Retrieval[]>([]);
   const [job, setJob] = useState<Job | null>(null);
+  const [pendings, setPendings] = useState<Pending[]>([]);
   const jobIdRef = useRef(0);
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -113,17 +123,36 @@ export default function GenerateModal({ open, categories, characters = [], onSho
   /** 輪詢任務狀態（8s 間隔省函式呼叫；頁面切後臺時暫停）。成功返回結果（含 Tripo 模型直鏈），失敗拋錯。 */
   async function pollTaskStatus(taskId: string, stageLabel: string): Promise<{ modelUrl?: string }> {
     let consecutiveErrors = 0;
+    let delay = POLL_MS;
+    let busyMs = 0;
     const head = stageLabel ? `${stageLabel}·` : "";
     const stage = stageLabel || "生成";
     for (let i = 0; i < 90; i++) {
-      await new Promise((r) => setTimeout(r, 8000));
+      await new Promise((r) => setTimeout(r, delay));
       if (typeof document !== "undefined" && document.hidden) { i--; continue; }
-      const res = await fetch(`/api/tripo/status/${taskId}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey }),
-      });
-      const data = await res.json();
+      let res: Response | undefined;
+      let data: any;
+      try {
+        res = await fetch(`/api/tripo/status/${taskId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apiKey: keyRef.current }),
+        });
+        data = await res.json();
+      } catch {
+        data = null; // 連不上，或回的不是 JSON
+      }
+      // 暫時的錯誤：拉長間隔多等，不算進 90 次
+      if (!res || !data || res.status === 429 || res.status >= 500) {
+        busyMs += delay;
+        if (busyMs >= BUSY_GIVE_UP_MS) throw new KeepTaskError(`${stage}狀態查詢失敗：Tripo 一直沒有回應`);
+        delay = Math.min(delay * 2, POLL_MAX_MS);
+        setProgress(`${head}Tripo 暫時沒有回應，稍後再查…`);
+        i--;
+        continue;
+      }
+      delay = POLL_MS;
+      busyMs = 0;
       if (data.status === "success") return data;
       if (data.status === "failed" || data.status === "cancelled" || data.status === "banned" || data.status === "expired") {
         throw new Error(`${stage}${END_TEXT[data.status]}`);
@@ -132,9 +161,9 @@ export default function GenerateModal({ open, categories, characters = [], onSho
       //（剛建立的任務可能有幾秒查詢延遲，給一點寬限）
       if (!data.status) {
         consecutiveErrors++;
-        // 服務端暫時故障多等一下（約 2 分鐘）：這件已經扣過額度，太早放棄就拿不回來
-        if (consecutiveErrors >= (res.status >= 500 ? 15 : 3)) {
-          throw new Error(`${stage}狀態查詢失敗：${data.error || `HTTP ${res.status}`}`);
+        if (consecutiveErrors >= 3) {
+          const message = `${stage}狀態查詢失敗：${data.error || `HTTP ${res.status}`}`;
+          throw res.status === 404 ? new Error(message) : new KeepTaskError(message);
         }
         setProgress(`${head}狀態查詢重試中…`);
         continue;
@@ -144,7 +173,28 @@ export default function GenerateModal({ open, categories, characters = [], onSho
       const elapsed = Math.round(((i + 1) * 8) / 60 * 10) / 10;
       setProgress(data.progress > 0 ? `${head}${label} ${data.progress}%` : `${head}${label}（已等待 ${elapsed} 分鐘）`);
     }
-    throw new Error(`${stage}超時`);
+    throw new KeepTaskError(`${stage}超時`);
+  }
+
+  /** 查到完成就往下走；任務可能還在就留下編號。wrap 是「接著查」時要套回去的錯誤處理 */
+  async function followTask(
+    taskId: string,
+    stageLabel: string,
+    from: Job,
+    next: (data: { modelUrl?: string }) => Promise<void>,
+    wrap: (work: () => Promise<void>) => Promise<void> = (work) => work(),
+  ): Promise<void> {
+    let data: { modelUrl?: string };
+    try {
+      data = await pollTaskStatus(taskId, stageLabel);
+    } catch (e) {
+      if (e instanceof KeepTaskError) {
+        const run = () => wrap(() => followTask(taskId, stageLabel, from, next, wrap));
+        setPendings((prev) => [...prev, { taskId, job: from, run }]);
+      }
+      throw e;
+    }
+    await next(data);
   }
 
   /** 瀏覽器直連 Tripo 下載模型 + 客戶端減面/縮貼圖（不經過伺服器，不耗 Netlify 額度）。 */
@@ -162,7 +212,7 @@ export default function GenerateModal({ open, categories, characters = [], onSho
   }
 
   function keepLink(url: string, from: Job) {
-    setRetrievals((prev) => [...prev, { url, job: from }]);
+    setRetrievals((prev) => (prev.some((r) => r.url === url) ? prev : [...prev, { url, job: from }]));
   }
 
   /** 瀏覽器直連 Tripo 下載 + 客戶端最佳化；下載失敗（例如跨域被拒）時留手動下載連結 */
@@ -179,9 +229,30 @@ export default function GenerateModal({ open, categories, characters = [], onSho
   }
 
   async function pollAndDownload(taskId: string, from: Job) {
-    const data = await pollTaskStatus(taskId, "");
-    if (!data.modelUrl) throw new Error("生成完成，但沒有拿到下載位址。請到 Tripo 後台下載後用「匯入模型」新增");
-    await takeResult(data.modelUrl, false, from);
+    await followTask(taskId, "", from, async (data) => {
+      if (!data.modelUrl) throw new Error("生成完成，但沒有拿到下載位址。請到 Tripo 後台下載後用「匯入模型」新增");
+      await takeResult(data.modelUrl, false, from);
+    });
+  }
+
+  /** 接著查已經建立的任務 */
+  async function handleResume(item: Pending) {
+    if (startingRef.current || !canStartGenerate(status)) return;
+    startingRef.current = true;
+    setPendings((prev) => prev.filter((p) => p !== item));
+    setMode(item.job.mode);
+    setJob(item.job);
+    setModelName(item.job.name);
+    setStatus("generating");
+    setProgress("查詢中…");
+    try {
+      await item.run();
+    } catch (e: any) {
+      setStatus("failed");
+      setProgress(e.message);
+    } finally {
+      startingRef.current = false;
+    }
   }
 
   // 每次提交都會花額度：連點只算一次
@@ -228,37 +299,43 @@ export default function GenerateModal({ open, categories, characters = [], onSho
         if (!data.taskId) throw new Error(data.error || "提交失敗");
         if (animateAvatar) {
           // 動畫鏈：基礎模型（不落盤）→ 自動綁骨 → 套走路動畫（跳過減面，保護骨骼）
-          const base = await pollTaskStatus(data.taskId, "基礎模型");
-          let walkUrl: string;
-          try {
-            setProgress("提交自動綁骨…");
-            const rigRes = await fetch("/api/tripo/animate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ mode: "rig", taskId: data.taskId, apiKey }),
-            });
-            const rigData = await rigRes.json();
-            if (!rigData.taskId) throw new Error(rigData.error || "綁骨提交失敗");
-            await pollTaskStatus(rigData.taskId, "自動綁骨");
-            setProgress("提交走路動畫…");
-            const retRes = await fetch("/api/tripo/animate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ mode: "retarget", taskId: rigData.taskId, apiKey, animation: "preset:walk" }),
-            });
-            const retData = await retRes.json();
-            if (!retData.taskId) throw new Error(retData.error || "動畫提交失敗");
-            const finalData = await pollTaskStatus(retData.taskId, "走路動畫");
-            if (!finalData.modelUrl) throw new Error("動畫模型下載失敗");
-            walkUrl = finalData.modelUrl;
-          } catch (e: any) {
+          await followTask(data.taskId, "基礎模型", current, async (base) => {
             // 基礎模型已經做好也扣過額度了，後面步驟失敗仍要拿得回來
-            if (!base.modelUrl) throw e;
-            keepLink(base.modelUrl, { ...current, name: `${current.name}（沒有動畫）` });
-            throw new Error(`${e.message}。沒有動畫的基礎模型可以手動下載`);
-          }
-          // 動畫模型跳過幾何操作（保護骨骼蒙皮），只縮貼圖
-          await takeResult(walkUrl, true, current);
+            const keepBase = async (work: () => Promise<void>) => {
+              try {
+                await work();
+              } catch (e: any) {
+                if (!base.modelUrl) throw e;
+                keepLink(base.modelUrl, { ...current, name: `${current.name}（沒有動畫）` });
+                throw new Error(`${e.message}。沒有動畫的基礎模型可以手動下載`);
+              }
+            };
+            await keepBase(async () => {
+              setProgress("提交自動綁骨…");
+              const rigRes = await fetch("/api/tripo/animate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ mode: "rig", taskId: data.taskId, apiKey: keyRef.current }),
+              });
+              const rigData = await rigRes.json();
+              if (!rigData.taskId) throw new Error(rigData.error || "綁骨提交失敗");
+              await followTask(rigData.taskId, "自動綁骨", current, async () => {
+                setProgress("提交走路動畫…");
+                const retRes = await fetch("/api/tripo/animate", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ mode: "retarget", taskId: rigData.taskId, apiKey: keyRef.current, animation: "preset:walk" }),
+                });
+                const retData = await retRes.json();
+                if (!retData.taskId) throw new Error(retData.error || "動畫提交失敗");
+                await followTask(retData.taskId, "走路動畫", current, async (finalData) => {
+                  if (!finalData.modelUrl) throw new Error("動畫模型下載失敗");
+                  // 動畫模型跳過幾何操作（保護骨骼蒙皮），只縮貼圖
+                  await takeResult(finalData.modelUrl, true, current);
+                }, keepBase);
+              }, keepBase);
+            });
+          });
         } else {
           setProgress("生成中...");
           await pollAndDownload(data.taskId, current);
@@ -363,7 +440,7 @@ export default function GenerateModal({ open, categories, characters = [], onSho
 
   if (!open) return null;
 
-  const isCurrent = (r: Retrieval) => r.job.id === job?.id && r.job.mode === mode;
+  const isCurrent = (r: { job: Job }) => r.job.id === job?.id && r.job.mode === mode;
 
   return (
     <>
@@ -588,12 +665,20 @@ export default function GenerateModal({ open, categories, characters = [], onSho
         {/* 生成按鈕 */}
         {canStartGenerate(status) && (
           <button className="wb-modal-btn wb-modal-primary" onClick={handleGenerate}>
-            {status !== "failed" ? "開始生成" : retrievals.some(isCurrent) ? "重新生成" : "再試一次"}
+            {status !== "failed" ? "開始生成" : retrievals.some(isCurrent) || pendings.some(isCurrent) ? "重新生成" : "再試一次"}
           </button>
         )}
 
         {/* 進度 */}
         {progress && <div className="wb-modal-progress">{progress}</div>}
+
+        {/* 還沒查到結果的任務 */}
+        {canStartGenerate(status) && pendings.map((p) => (
+          <div key={p.taskId} className="wb-modal-section">
+            <span className="wb-modal-hint">「{p.job.name}」的任務還留著（任務編號 {p.taskId}）。接著查不會重新建立、不再扣額度；重新整理或離開築境後這裡就不會再列出。</span>
+            <button type="button" className="wb-modal-btn" onClick={() => handleResume(p)}>接著查「{p.job.name}」</button>
+          </div>
+        ))}
 
         {/* 下載失敗提示 */}
         {status !== "generating" && retrievals.map((r) => (

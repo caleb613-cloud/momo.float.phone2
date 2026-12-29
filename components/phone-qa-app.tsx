@@ -666,8 +666,10 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
 
   return (
     <div className="qa-devnotice-backdrop" onClick={onClose}>
-      <div className="qa-devnotice" role="dialog" aria-label="工坊設定" onClick={(e) => e.stopPropagation()}>
+      {/* 矮螢幕時只捲中間的欄位，儲存那一列一直看得到 */}
+      <div className="qa-devnotice" role="dialog" aria-label="工坊設定" style={{ maxHeight: "100%", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
         <div className="qa-devnotice-title">工坊設定</div>
+        <div style={{ minHeight: 0, overflowY: "auto" }}>
         <label className="qa-settings-field">
           <span>上下文預算（字元）</span>
           <input
@@ -737,6 +739,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
         </label>
         <div className="qa-settings-hint">
           可填 {QA_MAX_OUTPUT_TOKENS_MIN} 到 {QA_MAX_OUTPUT_TOKENS_MAX.toLocaleString()}。輸出長度護欄：每次請求帶 max_tokens，小坊會按該預算分段寫大檔案，寫超被安全截斷後自動續接，不再整輪報廢。預設 {QA_DEFAULT_MAX_OUTPUT_TOKENS.toLocaleString()}；留空 = 不傳該參數（部分模型/中轉不支援 max_tokens 時請留空）。
+        </div>
         </div>
         <div className="qa-devnotice-actions is-row">
           <button type="button" className="qa-devnotice-btn" onClick={reset}>恢復預設</button>
@@ -1229,7 +1232,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
         </div>
         <button type="button" className="qa-header-center" aria-label="連線倉庫" onClick={() => setRepoSheetOpen(true)}>
           <span className="qa-header-title">工坊</span>
-          {repoConnected && <span className="qa-header-sub">已連線倉庫</span>}
+          {repoConnected && <span className="qa-header-sub">已設定倉庫</span>}
         </button>
         <div className="qa-header-right">
           <button
