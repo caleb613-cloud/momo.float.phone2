@@ -72,6 +72,8 @@ export function StoryShelf(props: Props) {
     return () => observer.disconnect();
   }, [placeArt]);
 
+  /** 「第一章・」；沒寫過的主線不算章，就不寫 */
+  const chapterOf = (book: StoryShelfBook, dot = onMain(book)) => (book.chapter ? `第${props.chapterName(book.chapter)}章${dot ? "・" : ""}` : "");
   const writing = (book: StoryShelfBook) => book.sessions.some((session) => props.generating.has(session.id));
   const membersOf = (item: StoryCast) => item.characterIds.map((id) => props.characters.find((character) => character.id === id)).filter((member): member is Character => Boolean(member));
 
@@ -144,7 +146,7 @@ export function StoryShelf(props: Props) {
                 </span>
                 <span>
                   <strong>{onMain(last) ? last.cast.name : branchOf(last)}</strong>
-                  <small>{onMain(last) ? "" : `${last.cast.name}・`}第{props.chapterName(last.chapter)}章{onMain(last) ? "・主線劇情" : ""}</small>
+                  <small>{onMain(last) ? "" : `${last.cast.name}・`}{chapterOf(last)}{onMain(last) ? "主線劇情" : ""}</small>
                   {props.generating.has(last.current.id) ? <em role="status">撰寫中…</em> : line ? <q>{line}</q> : <small>還沒寫</small>}
                 </span>
               </button>
@@ -164,7 +166,7 @@ export function StoryShelf(props: Props) {
                     <span>
                       <strong>{book.cast.name}</strong>
                       {book.cast.ownerType === "group" ? <small>{membersOf(book.cast).map((member) => member.name).join("、")}</small> : null}
-                      <small>第{props.chapterName(book.chapter)}章・{branchOf(book)}{book.sessions.length > 1 ? `・共 ${book.sessions.length} 章` : ""}</small>
+                      <small>{chapterOf(book, true)}{branchOf(book)}{book.sessions.length > 1 ? `・共 ${book.sessions.length} 章` : ""}</small>
                       {writing(book) ? <em role="status">撰寫中…</em> : <small>{book.lastAt ? props.formatTime(book.lastAt) : "還沒寫"}</small>}
                     </span>
                     <ChevronRightIcon width={16} aria-hidden="true" />

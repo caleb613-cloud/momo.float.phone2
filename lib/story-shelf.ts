@@ -14,11 +14,11 @@ export type StoryCast = {
 export type StoryShelfBook = {
   key: string;
   cast: StoryCast;
-  /** 照章節先後 */
+  /** 照章節先後；沒寫過的主線不算一章 */
   sessions: StorySession[];
   /** 上次停在哪一章 */
   current: StorySession;
-  /** 第幾章，從 1 起 */
+  /** 第幾章，從 1 起；停在沒寫過的主線是 0 */
   chapter: number;
   lastAt: string;
   cover?: string;
@@ -42,6 +42,17 @@ export function storyCasts(people: readonly Person[], everyone: readonly Person[
 const isMain = (session: StorySession) => (session.branchId || "main") === "main";
 /** 只是打開過、什麼都沒寫的主線不算一本 */
 const started = (session: StorySession) => Boolean(!isMain(session) || session.lastMessageId || session.lastMessageAt || session.autoStartPrompt);
+/**
+ * 算章數的那幾章。自己開故事時會先放一條主線，還沒寫就不算，不然第一個故事會變成第二章；只有它一條時它就是第一章。
+ * 標題、目錄、書架、匯出都用這一份。
+ */
+export function storyChapters(sessions: readonly StorySession[]): StorySession[] {
+  const written = sessions.filter(started);
+  return written.length ? written : [...sessions];
+}
+/** 第幾章，從 1 起；不算一章的是 0 */
+export const storyChapterOf = (sessions: readonly StorySession[], id: string) => storyChapters(sessions).findIndex((session) => session.id === id) + 1;
+
 const timeOf = (session: StorySession) => session.lastMessageAt || (session.lastMessageId ? session.updatedAt : "") || "";
 
 export function storyShelfBooks(casts: readonly StoryCast[], sessionsOf: (cast: StoryCast) => StorySession[], pages: Record<string, string>): StoryShelfBook[] {
@@ -52,7 +63,7 @@ export function storyShelfBooks(casts: readonly StoryCast[], sessionsOf: (cast: 
     const main = sessions.find(isMain) ?? sessions[0];
     const current = sessions.find((session) => session.id === pages[key]) ?? main;
     const lastAt = sessions.map(timeOf).reduce((latest, at) => (at > latest ? at : latest), "");
-    return [{ key, cast, sessions, current, chapter: sessions.indexOf(current) + 1, lastAt, cover: main.storyAvatar }];
+    return [{ key, cast, sessions: storyChapters(sessions), current, chapter: storyChapterOf(sessions, current.id), lastAt, cover: main.storyAvatar }];
   }).sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
