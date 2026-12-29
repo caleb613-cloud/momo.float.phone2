@@ -6,6 +6,7 @@
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { quoteHead, speakerRole, userSpeaker, withActorName, withDeliveryNote } from "./chat-line-notes";
+import { clipTail, clipText } from "./clip-text";
 import { isReadingDiscussMessage, loadChatMessages, loadChatSessions } from "./chat-storage";
 import { directMessageBody, getReadingBookTitle, isPromptHiddenChatMessage } from "./short-term-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -35,12 +36,19 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
 /** 「哪些內容會記住」的私聊開關：關掉時，別的 App 都不自己去讀私聊（正在聊的那個聊天室不受影響） */
 export const privateChatShared = (): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "chat");
 
+/** 太長的留開頭和結尾，中間標明省略（只留開頭的話，最後的「才怪」會被切掉、意思反過來） */
+function shorten(text: string, max: number): string {
+    const mark = "…（略）…", tail = Math.floor(max / 3);
+    return text.length <= max ? text : `${clipText(text, max - tail - mark.length)}${mark}${clipTail(text, tail)}`;
+}
+
 /**
  * 最近的私聊給別的 App 讀的樣子（時光信、脆、夢境、攻略本共用一份，不各寫各的）：
  * 語音帶文字稿、共讀標書名、通話寫清楚誰打給誰、被拒收的標明沒送到；撤回的、工具呼叫不帶。
  * before：先照時間篩，再取最近幾則，補寫以前的信才讀得到當時的聊天。
+ * keepEnd：太長的連結尾一起留（脆用；夢境的影子刻意只要開頭）。
  */
-export function recentPrivateChat(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string | number): Array<{ role: "user" | "assistant"; text: string }> {
+export function recentPrivateChat(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string | number, keepEnd = false): Array<{ role: "user" | "assistant"; text: string }> {
     if (!privateChatShared()) return [];
     try {
         const until = before === undefined ? Infinity : typeof before === "number" ? before : Date.parse(before);
@@ -57,7 +65,7 @@ export function recentPrivateChat(characterId: string, names: { char: string; us
             const body = withActorName(directMessageBody(msg), nameOf(role)).replace(/\s+/g, " ").trim();
             if (!body) continue;
             const place = isReadingDiscussMessage(msg) ? `（一起讀《${getReadingBookTitle(msg)}》時）` : "";
-            out.push({ role, text: withDeliveryNote(msg, `${nameOf(role)}${place}：${quoteHead(msg, nameOf)}${body.slice(0, maxChars)}`).replace(/\n/g, "") });
+            out.push({ role, text: withDeliveryNote(msg, `${nameOf(role)}${place}：${quoteHead(msg, nameOf)}${keepEnd ? shorten(body, maxChars) : body.slice(0, maxChars)}`).replace(/\n/g, "") });
         }
         return out.reverse();
     } catch {

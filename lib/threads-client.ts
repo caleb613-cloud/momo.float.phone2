@@ -44,6 +44,8 @@ const AUTH_KEY = "float_threads_auth_v1";
 const POSTS_KEY = "float_threads_posts_v1";
 /** 快取的貼文是哪個帳號的："id:編號"；舊資料只有名稱（名稱裡不會有冒號） */
 const POSTS_OWNER_KEY = "float_threads_posts_owner_v1";
+/** 更早就解除連結、沒寫是誰的快取：連上後先不給，等重抓 */
+const UNKNOWN_OWNER = "id:";
 const REPLIES_KEY = "float_threads_replies_v1";
 /** 每篇貼文最多保留幾則角色回覆 */
 const MAX_REPLIES_PER_POST = 20;
@@ -175,7 +177,9 @@ export async function connectThreads(token: string): Promise<ThreadsAuth> {
   // 換了帳號：前一個人的貼文快取不留（連上後會重抓）
   const previous = loadThreadsAuth();
   const owner = kvGet(POSTS_OWNER_KEY) || (previous && ownerTag(previous));
-  if (owner && !isOwnTag(owner, auth)) {
+  if (owner === UNKNOWN_OWNER || (!owner && kvGet(POSTS_KEY))) {
+    kvSet(POSTS_OWNER_KEY, UNKNOWN_OWNER);
+  } else if (owner && !isOwnTag(owner, auth)) {
     kvRemove(POSTS_KEY);
     kvRemove(POSTS_OWNER_KEY);
   } else if (owner) {
