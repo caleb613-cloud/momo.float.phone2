@@ -124,14 +124,13 @@ export function createDefaultDesktopIconLayout(_widgets: WidgetInstance[] = []):
   } as DesktopIconLayout;
 }
 
-function normalizePage(raw: unknown, folderIds?: Set<string>): IconPosition[] {
+function normalizePage(raw: unknown, folderIds: Set<string> | undefined, seenIds: Set<DesktopIconId>): IconPosition[] {
   if (!Array.isArray(raw)) {
     return [];
   }
 
   const knownIcons = new Set<string>(Object.keys(ICONS));
   const customIconIds = getInstalledCustomIconIds();
-  const seenIds = new Set<DesktopIconId>();
   const seenCells = new Set<string>();
   const result: IconPosition[] = [];
 
@@ -150,6 +149,8 @@ function normalizePage(raw: unknown, folderIds?: Set<string>): IconPosition[] {
     if (
       !migratedId
       || (!knownIcons.has(migratedId) && !customIconIds.has(migratedId) && !folderIds?.has(migratedId))
+      || !Number.isInteger(row)
+      || !Number.isInteger(col)
       || row < 1
       || row > GRID_ROWS
       || col < 1
@@ -179,8 +180,10 @@ export function normalizeDesktopIconLayout(raw: unknown, folderIds?: Set<string>
 
   const candidate = raw as Record<string, unknown>;
   const normalized = {} as DesktopIconLayout;
+  // 同一個圖示只留一個，跨頁也算（留前面那頁）
+  const seenIds = new Set<DesktopIconId>();
   for (const pageKey of getDesktopPageKeys(candidate)) {
-    normalized[pageKey] = normalizePage(candidate[pageKey], folderIds);
+    normalized[pageKey] = normalizePage(candidate[pageKey], folderIds, seenIds);
   }
   return normalized;
 }

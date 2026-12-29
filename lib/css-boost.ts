@@ -67,7 +67,8 @@ function closing(text: string, open: number): number {
   return text.length;
 }
 
-const stripComments = (text: string) => {
+// selector＝true：兩段之間只有註解（沒有空格）時是同一個節點，拿掉註解後不能多出代表後代的空格
+const stripComments = (text: string, selector = false) => {
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -75,7 +76,7 @@ const stripComments = (text: string) => {
       const end = text.indexOf("*/", i + 2);
       if (end < 0) return out;
       i = end + 1;
-      out += " ";
+      if (!(selector && /[^\s>+~,]$/.test(out) && /[.#[:]/.test(text[i + 1] ?? ""))) out += " ";
     } else if (c === '"' || c === "'") {
       const from = i;
       for (i++; i < text.length && text[i] !== c; i++) if (text[i] === "\\") i++;
@@ -109,7 +110,7 @@ function readBody(body: string): Item[] {
     // --變數: { ... } 的值可以有大括號，那是值不是巢狀規則
     if (body[end] === "{" && !/^\s*--[\w-]+\s*:/.test(stripComments(head))) {
       const close = closing(body, end);
-      items.push({ selector: stripComments(head).trim(), body: body.slice(end + 1, close) });
+      items.push({ selector: stripComments(head, true).trim(), body: body.slice(end + 1, close) });
       at = close + 1;
       continue;
     }
@@ -236,7 +237,8 @@ export function boostCSS(raw: string, scope: string, insideOnly: boolean): strin
     let out = "";
     for (let at = 0; at < css.length;) {
       const head = seek(css, at, "{;}");
-      const prelude = stripComments(css.slice(at, head)).trim();
+      const source = css.slice(at, head);
+      const prelude = stripComments(source, !/^\s*(?:\/\*[\s\S]*?\*\/\s*)*@/.test(source)).trim();
       if (css[head] !== "{") {
         // @import、@charset、@layer a, b; 這種一行的；多出來的 } 丟掉
         if (prelude.startsWith("@") && css[head] === ";" && !insideOnly) out += `${prelude};`;

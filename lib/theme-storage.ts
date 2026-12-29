@@ -62,7 +62,12 @@ function hasBrowserApi(): boolean {
 }
 
 function hasLocalStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  try {
+    return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  } catch {
+    // 瀏覽器不讓碰 localStorage：照樣讀寫 kv 快取
+    return true;
+  }
 }
 
 function runRequest<T>(request: IDBRequest<T>): Promise<T> {
@@ -213,7 +218,6 @@ function createThemeAssetId(type: ThemeAssetType): string {
 }
 
 async function saveAssetRecord(record: ThemeAssetRecord): Promise<void> {
-  if (!hasBrowserApi()) return;
   const database = await openThemeDb();
   if (!database) {
     // 以前直接當成功，拿到編號卻沒有圖

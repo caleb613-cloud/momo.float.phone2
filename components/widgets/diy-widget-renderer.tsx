@@ -496,11 +496,18 @@ function DIYImageWidgetFrame({ widget, preview, template, onConfigChange }: Prop
   const [bgUrl, setBgUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (template.bgAssetId) {
-      getThemeAssetMap([template.bgAssetId]).then(m => {
-        if (m[template.bgAssetId!]) setBgUrl(m[template.bgAssetId!]);
-      });
+    const id = template.bgAssetId;
+    if (!id) {
+      setBgUrl(null);
+      return;
     }
+    // 換圖後才讀完的舊圖不能蓋回來
+    let current = true;
+    getThemeAssetMap([id]).then(
+      m => { if (current) setBgUrl(m[id] ?? null); },
+      () => { if (current) setBgUrl(null); },
+    );
+    return () => { current = false; };
   }, [template.bgAssetId]);
 
   return (

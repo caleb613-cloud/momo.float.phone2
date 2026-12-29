@@ -1,5 +1,6 @@
 import type { DesktopIconId } from "@/lib/desktop-config";
 import {
+  getDesktopIconLayoutItems,
   loadDesktopFolders,
   loadDockLayout,
   normalizeDesktopFolders,
@@ -45,7 +46,8 @@ function createPresetId(): string {
 }
 
 function normalizePresetName(value: unknown): string {
-  return typeof value === "string" ? value.trim().slice(0, 24) : "";
+  // 截在表情中間會留下半個字，一併拿掉
+  return typeof value === "string" ? value.trim().slice(0, 24).replace(/[\ud800-\udbff]$/, "") : "";
 }
 
 function normalizePresetWidgets(raw: unknown): WidgetInstance[] {
@@ -64,7 +66,9 @@ function normalizePresetWidgets(raw: unknown): WidgetInstance[] {
       || !Number.isInteger(candidate.page)
       || candidate.page < 1
       || typeof candidate.row !== "number"
+      || !Number.isInteger(candidate.row)
       || typeof candidate.col !== "number"
+      || !Number.isInteger(candidate.col)
     ) {
       return [];
     }
@@ -112,11 +116,20 @@ function normalizePreset(raw: unknown): ThemePreset | null {
     themeProfile: normalizeThemeProfile(source.themeProfile),
     iconLayout,
     widgets: normalizePresetWidgets(source.widgets),
-    dock: normalizeDock(source.dock),
+    dock: source.dock === undefined ? fallbackDock(iconLayout, folders) : normalizeDock(source.dock),
     folders,
     createdAt,
     updatedAt,
   };
+}
+
+/** 舊預設沒存 dock：沿用目前的，已經排在頁面或資料夾裡的不重複放 */
+function fallbackDock(iconLayout: DesktopIconLayout, folders: DesktopFolderMap): DesktopIconId[] {
+  const placed = new Set<string>([
+    ...getDesktopIconLayoutItems(iconLayout).map((item) => item.id),
+    ...Object.values(folders).flatMap((folder) => folder.icons),
+  ]);
+  return loadDockLayout().filter((id) => !placed.has(id));
 }
 
 function writeThemePresets(presets: ThemePreset[]): void {
@@ -141,7 +154,8 @@ export function readThemePresets(): ThemePreset[] {
         seen.add(preset.id);
         return true;
       })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      // 照實際時間排，不同時區寫法的字串不能直接比
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
       .slice(0, THEME_PRESET_LIMIT);
   } catch {
     return [];
