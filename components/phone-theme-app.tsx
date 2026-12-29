@@ -57,6 +57,7 @@ import {
   deleteThemeAsset,
   getThemeAssetMap,
   describeAssetSaveError,
+  readThemeProfile,
 } from "@/lib/theme-storage";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
@@ -206,6 +207,28 @@ function isThemeSection(value: string): value is ThemeSection {
   return THEME_SECTIONS.has(value);
 }
 
+/** 這張素材還有沒有別的地方在用（共用同一張時不能刪掉檔案） */
+function themeStillUses(theme: ThemeProfile, assetId: string): boolean {
+  return [
+    theme.wallpaperAssetId,
+    theme.fontAssetId,
+    theme.dockSkinAssetId,
+    ...theme.wallpaperLibrary,
+    ...Object.values(theme.iconSkins),
+    ...theme.iconSchemes.flatMap(scheme => Object.values(scheme.iconSkins)),
+  ].includes(assetId);
+}
+
+async function releaseThemeAsset(assetId: string, theme: ThemeProfile): Promise<void> {
+  if (/^https?:\/\//i.test(assetId) || themeStillUses(theme, assetId)
+    || loadDIYTemplates().some(template => template.bgAssetId === assetId)) return;
+  await deleteThemeAsset(assetId);
+}
+
+// 桌布的選擇次序：上傳期間使用者又選了別張，晚回來的圖只收進桌布庫
+let wallpaperChoice = 0;
+let fontChoice = 0;
+
 type ApplyAppearance = (next: ThemeProfile, source?: "slider") => Promise<void> | void;
 
 // Keep direct actions synchronous. Range inputs render from the draft and
@@ -250,7 +273,7 @@ export function PhoneThemeApp({
   pageCount,
   onPageChange,
   draft,
-  onDraftChange,
+  onDraftChange: publishDraft,
   onApply: persist,
   onClose,
   onNotice,
@@ -261,6 +284,20 @@ export function PhoneThemeApp({
   iconSkins,
   wallpaperStyle,
 }: PhoneThemeAppProps) {
+  // 上傳這類要等的工作回來時，要以「當下」的設定為底，不能用開始時那份
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const onDraftChange = useCallback((next: ThemeProfile) => {
+    draftRef.current = next;
+    publishDraft(next);
+  }, [publishDraft]);
+  // 外觀整個關掉之後，以存下來的那份為準
+  const getDraft = useCallback(() => mounted.current ? draftRef.current : readThemeProfile(), []);
   const { apply: onApply, flush } = useAppearanceUpdates(onDraftChange, persist);
   const [section, setSection] = useState<ThemeSection>(() => {
     if (startEditing) return "studio";
@@ -356,7 +393,8 @@ export function PhoneThemeApp({
       const { downloadFile } = await import("@/lib/download-utils");
       await downloadFile(result.blob, result.fileName);
       setShowThemeTransfer(false);
-      onNotice(`已匯出主題包：${result.summary.assetCount} 個資源，${result.summary.widgetCount} 個桌面元件。`);
+      const missing = result.missingAssetCount > 0 ? `有 ${result.missingAssetCount} 個素材找不到，沒有打包。` : "";
+      onNotice(`已匯出主題包：${result.summary.assetCount} 個資源，${result.summary.widgetCount} 個桌面元件。${missing}`);
     } catch (error) {
       console.error(error);
       onNotice(error instanceof Error ? error.message : "主題匯出失敗");
@@ -422,7 +460,7 @@ export function PhoneThemeApp({
   }, [editing, onPreviewChange]);
 
   if (editing) {
-    const controls = { draft, onDraftChange, onApply, onNotice };
+    const controls = { draft, getDraft, onDraftChange, onApply, onNotice };
     return (
       <DesktopCustomizer tab={section} onTab={next => { flush(); setSection(next); }} draft={draft} onApply={onApply}
         pageIndex={pageIndex} pageCount={pageCount} onPageChange={onPageChange}
@@ -699,7 +737,8 @@ export function PhoneThemeApp({
                 placeholder="輸入預設名稱"
                 onChange={(event) => setPresetName(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") handleSaveThemePreset();
+                  // 注音等輸入法選字的 Enter 不算送出
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) handleSaveThemePreset();
                 }}
               />
               <button
@@ -799,7 +838,13 @@ export function PhoneThemeApp({
           confirmLabel={"確定"}
           cancelLabel={"重置"}
           onConfirm={() => setShowStatusBarAdjust(false)}
-          onCancel={() => {
+          onCancel={(event?: React.MouseEvent) => {
+            // 點視窗外面也會走到這裡：只關閉，按「重置」才清掉偏移
+            if (event?.currentTarget.classList.contains("modal-overlay")) {
+              flush();
+              setShowStatusBarAdjust(false);
+              return;
+            }
             const next = { ...draft, cssOverrides: { ...draft.cssOverrides } };
             delete next.cssOverrides["--status-bar-top"];
             onDraftChange(next);
@@ -940,6 +985,26 @@ function parseColorAlpha(val: string): { hex: string; alpha: number } {
   return { hex: "#000000", alpha: 1 };
 }
 
+/** 色盤看不懂的寫法（hsl、顏色名稱、oklch…）先讓瀏覽器畫出來再讀 */
+function toPlainColor(value: string): string {
+  if (/^(#[\da-f]{3,8}|rgba?\(\s*\d+[\s,]+\d+[\s,]+\d+\s*([,/]\s*[\d.]+%?\s*)?\))$/i.test(value.trim())) return value.trim();
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!context) return value;
+  const shell = document.querySelector(".phone-shell") ?? document.documentElement;
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  probe.style.color = value;
+  if (!probe.style.color) return value;
+  shell.appendChild(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  if (/^rgba?\(/.test(computed)) return computed;
+  context.fillStyle = computed;
+  context.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+}
+
 /** 讀出外殼目前真正用的顏色（主題或美化包給的），沒自訂過的色塊顯示這個 */
 function readCurrentColors(): Record<string, string> {
   const shell = document.querySelector(".phone-shell") ?? document.documentElement;
@@ -986,6 +1051,27 @@ function PalettePresetPage({
   onApply: (next: ThemeProfile) => Promise<void> | void;
   onNotice: (text: string) => void;
 }) {
+  // 這一頁改過、還沒套用的顏色
+  const pendingColors = useRef(new Map<string, { before?: string; after?: string }>());
+  const latest = useRef({ draft, onDraftChange, onNotice });
+  latest.current = { draft, onDraftChange, onNotice };
+  // 用 layout effect：離開的當下就改回去，緊接著的下一個操作拿不到沒套用的顏色
+  useLayoutEffect(() => () => {
+    const { draft, onDraftChange, onNotice } = latest.current;
+    const cssOverrides = { ...draft.cssOverrides };
+    let restored = false;
+    for (const [key, { before, after }] of pendingColors.current) {
+      if (cssOverrides[key] !== after || before === after) continue;
+      if (before === undefined) delete cssOverrides[key];
+      else cssOverrides[key] = before;
+      restored = true;
+    }
+    pendingColors.current.clear();
+    if (!restored) return;
+    onDraftChange(normalizeThemeProfile({ ...draft, cssOverrides }));
+    onNotice("顏色沒有按「套用」，已改回原本的");
+  }, []);
+
   function handleColorChange(key: string, value: string) {
     const newOverrides = { ...draft.cssOverrides };
     if (!value.trim()) {
@@ -994,22 +1080,38 @@ function PalettePresetPage({
       newOverrides[key] = value.trim();
     }
     const next = normalizeThemeProfile({ ...draft, cssOverrides: newOverrides });
+    const pending = pendingColors.current.get(key);
+    pendingColors.current.set(key, { before: pending ? pending.before : draft.cssOverrides[key], after: next.cssOverrides[key] });
     onDraftChange(next);
   }
 
-  function handleApplyAll() {
-    onApply(draft);
+  async function handleApplyAll() {
+    try {
+      await onApply(draft);
+    } catch (error) {
+      console.error(error);
+      onNotice("主題色沒有套用成功，請再試一次");
+      return;
+    }
+    pendingColors.current.clear();
     onNotice("主題色已套用");
   }
 
-  function handleReset() {
+  async function handleReset() {
     const newOverrides = { ...draft.cssOverrides };
     for (const item of COLOR_ITEMS) {
       delete newOverrides[item.key];
     }
     const next = normalizeThemeProfile({ ...draft, cssOverrides: newOverrides });
+    pendingColors.current.clear();
     onDraftChange(next);
-    onApply(next);
+    try {
+      await onApply(next);
+    } catch (error) {
+      console.error(error);
+      onNotice("預設顏色沒有存成功，請再試一次");
+      return;
+    }
     onNotice("已恢復預設顏色");
   }
 
@@ -1052,7 +1154,7 @@ function PalettePresetPage({
             const seed = COLOR_ITEMS.find(s => s.key === activeKey);
             if (!seed) return null;
             const currentValue = draft.cssOverrides[seed.key] || currentColors[seed.key] || seed.defaultValue;
-            const { hex, alpha } = parseColorAlpha(currentValue);
+            const { hex, alpha } = parseColorAlpha(toPlainColor(currentValue));
             return (
               <div className="mt-3 rounded-xl bg-[var(--c-card)] border border-[var(--c-card-border)] overflow-hidden">
                 <label className="relative block w-full h-[120px] cursor-pointer"
@@ -1129,12 +1231,14 @@ const SURFACE_CONTROLS = [
 function TextScalePage({
   onIconStyle,
   draft,
+  getDraft,
   onDraftChange,
   onApply,
   onNotice,
 }: {
   onIconStyle: () => void;
   draft: ThemeProfile;
+  getDraft: () => ThemeProfile;
   onDraftChange: (next: ThemeProfile) => void;
   onApply: ApplyAppearance;
   onNotice: (text: string) => void;
@@ -1154,21 +1258,22 @@ function TextScalePage({
   };
   const handleFontClear = useCallback(async () => {
     setConfirmFontClear(false);
+    fontChoice += 1;
     const assetId = draft.fontAssetId;
     const { "--app-font-family": _fontOverride, ...cssOverrides } = draft.cssOverrides;
     const next = normalizeThemeProfile({ ...draft, fontAssetId: null, cssOverrides });
     let cleanupFailed = false;
     try {
+      onDraftChange(next);
+      await onApply(next);
       if (assetId) {
         try {
-          await deleteThemeAsset(assetId);
+          await releaseThemeAsset(assetId, next);
         } catch (err) {
           cleanupFailed = true;
           console.warn("[Font] asset cleanup failed:", err);
         }
       }
-      onDraftChange(next);
-      await onApply(next);
       onNotice(cleanupFailed ? "已清除上傳字型，資源稍後可再清理" : "已清除上傳字型");
     } catch (err) {
       console.error("[Font] clear failed:", err);
@@ -1179,12 +1284,19 @@ function TextScalePage({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
+    const choice = ++fontChoice;
     try {
       console.log("[Font] uploading:", file.name, file.size, file.type);
       const assetId = await saveThemeAssetFromBlob(file, "font");
       console.log("[Font] saved assetId:", assetId);
-      const { "--app-font-family": _fontOverride, ...cssOverrides } = draft.cssOverrides;
-      const next = normalizeThemeProfile({ ...draft, fontAssetId: assetId, fontFamily: draft.fontFamily, cssOverrides });
+      const current = getDraft();
+      // 上傳期間又清掉或換了字型，這個晚回來的就不套
+      if (choice !== fontChoice) {
+        await releaseThemeAsset(assetId, current);
+        return;
+      }
+      const { "--app-font-family": _fontOverride, ...cssOverrides } = current.cssOverrides;
+      const next = normalizeThemeProfile({ ...current, fontAssetId: assetId, cssOverrides });
       console.log("[Font] applying theme, fontAssetId:", next.fontAssetId, "fontFamily:", next.fontFamily);
       onDraftChange(next);
       await onApply(next);
@@ -1193,7 +1305,7 @@ function TextScalePage({
       console.error("[Font] upload failed:", err);
       onNotice("上傳失敗：" + String(err));
     }
-  }, [draft, onDraftChange, onApply, onNotice]);
+  }, [getDraft, onDraftChange, onApply, onNotice]);
   return (
     <div className="theme-section-page theme-interface" data-bottom-reserve>
       <section className="ac-type-test">
@@ -1320,15 +1432,21 @@ function GlobalCSSPage({
   const [localCSS, setLocalCSS] = useState(() => {
     // Read latest from storage in case 小卷 updated it
     try {
-      const { readThemeProfile } = require("@/lib/theme-storage");
-      return readThemeProfile().globalCustomCSS || draft.globalCustomCSS;
+      // 存的是空字串代表清掉了，不能拿草稿裡的舊內容補回來
+      return readThemeProfile().globalCustomCSS ?? draft.globalCustomCSS;
     } catch { return draft.globalCustomCSS; }
   });
 
-  function handleApply() {
+  async function handleApply() {
     const next = normalizeThemeProfile({ ...draft, globalCustomCSS: localCSS });
+    try {
+      await onApply(next);
+    } catch (error) {
+      console.error(error);
+      onNotice("自訂 CSS 沒有套用成功，內容還在，請再試一次");
+      return;
+    }
     onDraftChange(next);
-    onApply(next);
     console.log("[GlobalCSS] Applied CSS length:", localCSS.length, "| preview:", localCSS.slice(0, 80));
     onNotice("自訂 CSS 已套用");
   }
@@ -1387,11 +1505,13 @@ function updateIconSkin(draft: ThemeProfile, iconId: DesktopIconId, assetId: str
 
 function IconSkinPage({
   draft,
+  getDraft,
   onDraftChange,
   onApply,
   onNotice,
 }: {
   draft: ThemeProfile;
+  getDraft: () => ThemeProfile;
   onDraftChange: (next: ThemeProfile) => void;
   onApply: (next: ThemeProfile) => Promise<void> | void;
   onNotice: (text: string) => void;
@@ -1464,9 +1584,16 @@ function IconSkinPage({
     if (!file || !uploadTarget) return;
     e.target.value = "";
 
+    const before = resolveActiveIconSkins(getDraft())[uploadTarget];
     try {
       const assetId = await saveThemeAssetFromBlob(file, "icon_skin");
-      const next = updateIconSkin(draft, uploadTarget, assetId);
+      const current = getDraft();
+      // 上傳期間這個圖示又被改過，保留後來那次
+      if (resolveActiveIconSkins(current)[uploadTarget] !== before) {
+        await releaseThemeAsset(assetId, current);
+        return;
+      }
+      const next = updateIconSkin(current, uploadTarget, assetId);
       setIconUrlDrafts(current => ({ ...current, [uploadTarget]: "" }));
       onDraftChange(next);
       await onApply(next);
@@ -1478,7 +1605,7 @@ function IconSkinPage({
       onNotice(describeAssetSaveError(error));
     }
     setUploadTarget(null);
-  }, [draft, uploadTarget, onDraftChange, onApply, onNotice]);
+  }, [getDraft, uploadTarget, onDraftChange, onApply, onNotice]);
 
   const handleDeleteClick = useCallback((iconId: DesktopIconId, assetId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -1489,19 +1616,34 @@ function IconSkinPage({
     if (!confirmDeleteId) return;
     const { iconId, assetId } = confirmDeleteId;
     setConfirmDeleteId(null);
-    if (!/^https?:\/\//i.test(assetId)) await deleteThemeAsset(assetId);
-    const next = updateIconSkin(draft, iconId, null);
+    const next = updateIconSkin(getDraft(), iconId, null);
     setIconUrlDrafts(current => ({ ...current, [iconId]: "" }));
     onDraftChange(next);
     await onApply(next);
+    await releaseThemeAsset(assetId, next);
     onNotice("已還原預設圖示");
-  }, [confirmDeleteId, draft, onDraftChange, onApply, onNotice]);
+  }, [confirmDeleteId, getDraft, onDraftChange, onApply, onNotice]);
 
   const handleApplyIconUrl = useCallback(async (iconId: DesktopIconId) => {
     const value = (iconUrlDrafts[iconId] || "").trim();
     if (value && !/^https?:\/\//i.test(value)) {
       onNotice("圖示 URL 必須以 http:// 或 https:// 開頭");
       return;
+    }
+    if (value) {
+      try {
+        new URL(value);
+      } catch {
+        onNotice("圖示 URL 不完整，請貼上完整的圖片網址");
+        return;
+      }
+    } else {
+      // 空白不能順手刪掉上傳的圖，那要走「還原」並確認
+      const current = resolveActiveIconSkins(draft)[iconId];
+      if (!current || !/^https?:\/\//i.test(current)) {
+        onNotice(current ? "請先貼上網址；要換回預設圖示請按「還原」" : "請先貼上圖片網址");
+        return;
+      }
     }
     const next = updateIconSkin(draft, iconId, value || null);
     onDraftChange(next);
@@ -1518,9 +1660,15 @@ function IconSkinPage({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
+    const before = getDraft().dockSkinAssetId;
     try {
       const assetId = await saveThemeAssetFromBlob(file, "dock_skin");
-      const next = normalizeThemeProfile({ ...draft, dockSkinAssetId: assetId });
+      const current = getDraft();
+      if (current.dockSkinAssetId !== before) {
+        await releaseThemeAsset(assetId, current);
+        return;
+      }
+      const next = normalizeThemeProfile({ ...current, dockSkinAssetId: assetId });
       onDraftChange(next);
       await onApply(next);
       const map = await getThemeAssetMap([assetId]);
@@ -1528,7 +1676,7 @@ function IconSkinPage({
     } catch (error) {
       onNotice(describeAssetSaveError(error));
     }
-  }, [draft, onDraftChange, onApply, onNotice]);
+  }, [getDraft, onDraftChange, onApply, onNotice]);
 
   const handleDockDeleteClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -1537,21 +1685,19 @@ function IconSkinPage({
 
   const handleDockDeleteConfirm = useCallback(async () => {
     setConfirmDeleteDock(false);
-    if (draft.dockSkinAssetId) {
-      await deleteThemeAsset(draft.dockSkinAssetId);
-    }
-    const next = normalizeThemeProfile({ ...draft, dockSkinAssetId: null });
+    const current = getDraft();
+    const next = normalizeThemeProfile({ ...current, dockSkinAssetId: null });
     onDraftChange(next);
     await onApply(next);
+    if (current.dockSkinAssetId) await releaseThemeAsset(current.dockSkinAssetId, next);
     setDockThumbUrl(null);
     onNotice("已還原 DOCK 欄背景");
-  }, [draft, onDraftChange, onApply, onNotice]);
+  }, [getDraft, onDraftChange, onApply, onNotice]);
 
   const handleResetAll = useCallback(async () => {
     setConfirmResetAll(false);
     const ids = Object.values(activeSkins).filter(Boolean) as string[];
     if (draft.dockSkinAssetId) ids.push(draft.dockSkinAssetId);
-    await Promise.all(ids.filter(id => !/^https?:\/\//i.test(id)).map(id => deleteThemeAsset(id)));
     const cleared: ThemeProfile = {
       ...draft,
       iconSkins: {},
@@ -1565,6 +1711,7 @@ function IconSkinPage({
     const next = normalizeThemeProfile(cleared);
     onDraftChange(next);
     await onApply(next);
+    await Promise.all([...new Set(ids)].map(id => releaseThemeAsset(id, next)));
     setThumbs({});
     setIconUrlDrafts({});
     setDockThumbUrl(null);
@@ -1710,11 +1857,13 @@ function IconSkinPage({
 
 function WallpaperPage({
   draft,
+  getDraft,
   onDraftChange,
   onApply,
   onNotice,
 }: {
   draft: ThemeProfile;
+  getDraft: () => ThemeProfile;
   onDraftChange: (next: ThemeProfile) => void;
   onApply: ApplyAppearance;
   onNotice: (text: string) => void;
@@ -1752,14 +1901,17 @@ function WallpaperPage({
     if (!file) return;
     // Reset input so same file can be re-selected
     e.target.value = "";
+    const choice = ++wallpaperChoice;
+    const before = getDraft().wallpaperAssetId;
 
     try {
       const assetId = await saveThemeAssetFromBlob(file, "wallpaper");
-      const updatedLibrary = [...draft.wallpaperLibrary, assetId];
+      const current = getDraft();
+      const stillWanted = choice === wallpaperChoice && current.wallpaperAssetId === before;
       const next = normalizeThemeProfile({
-        ...draft,
-        wallpaperAssetId: assetId,
-        wallpaperLibrary: updatedLibrary,
+        ...current,
+        wallpaperAssetId: stillWanted ? assetId : current.wallpaperAssetId,
+        wallpaperLibrary: [...current.wallpaperLibrary, assetId],
       });
       onDraftChange(next);
       await onApply(next);
@@ -1769,9 +1921,10 @@ function WallpaperPage({
     } catch (error) {
       onNotice(describeAssetSaveError(error));
     }
-  }, [draft, onDraftChange, onApply, onNotice]);
+  }, [getDraft, onDraftChange, onApply, onNotice]);
 
   const handleSelect = useCallback(async (assetId: string) => {
+    wallpaperChoice += 1;
     if (draft.wallpaperAssetId === assetId) {
       const next = normalizeThemeProfile({ ...draft, wallpaperAssetId: null });
       onDraftChange(next);
@@ -1795,17 +1948,17 @@ function WallpaperPage({
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!confirmDeleteId) return;
-    await deleteThemeAsset(confirmDeleteId);
-    const updatedLibrary = draft.wallpaperLibrary.filter((id) => id !== confirmDeleteId);
+    const current = getDraft();
     const next = normalizeThemeProfile({
-      ...draft,
-      wallpaperAssetId: draft.wallpaperAssetId === confirmDeleteId ? null : draft.wallpaperAssetId,
-      wallpaperLibrary: updatedLibrary,
+      ...current,
+      wallpaperAssetId: current.wallpaperAssetId === confirmDeleteId ? null : current.wallpaperAssetId,
+      wallpaperLibrary: current.wallpaperLibrary.filter((id) => id !== confirmDeleteId),
     });
     setConfirmDeleteId(null);
     onDraftChange(next);
     await onApply(next);
-  }, [confirmDeleteId, draft, onDraftChange, onApply]);
+    await releaseThemeAsset(confirmDeleteId, next);
+  }, [confirmDeleteId, getDraft, onDraftChange, onApply]);
 
   const handleDeleteCancel = useCallback(() => {
     setConfirmDeleteId(null);
@@ -1859,6 +2012,12 @@ function WallpaperPage({
                 key={assetId}
                 className={`wp-card${isActive ? " wp-card-active" : ""}`}
                 onClick={() => handleSelect(assetId)}
+                onKeyDown={(event) => {
+                  // 只接卡片本身的按鍵，裡面的刪除鈕照原本的走
+                  if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                  event.preventDefault();
+                  void handleSelect(assetId);
+                }}
                 role="button"
                 tabIndex={0}
               >
