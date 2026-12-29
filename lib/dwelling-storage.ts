@@ -90,8 +90,8 @@ const touchedAt = (key: string) => _touched.get(key) ?? 0;
 /** 存過的清單裡混進空的物品（null）時跳過，畫面和提示詞才不會壞；存檔不動 */
 function usableLayout(layout: DwellingLayout): DwellingLayout {
     const real = (row: unknown) => Boolean(row) && typeof row === "object";
-    if (layout.rooms.every(room => (room.furniture ?? []).every(f => (f.items ?? []).every(real)))) return layout;
-    return { ...layout, rooms: layout.rooms.map(room => ({ ...room, furniture: room.furniture.map(f => ({ ...f, items: f.items.filter(real) })) })) };
+    if (layout.rooms.every(room => real(room) && Array.isArray(room.furniture) && room.furniture.every(f => real(f) && Array.isArray(f.items) && f.items.every(real)))) return layout;
+    return { ...layout, rooms: layout.rooms.filter(real).map(room => ({ ...room, furniture: (room.furniture ?? []).filter(real).map(f => ({ ...f, items: (f.items ?? []).filter(real) })) })) };
 }
 
 // ── Hydrate on app start ──────────────────────

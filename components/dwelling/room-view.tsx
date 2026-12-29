@@ -63,6 +63,11 @@ export function RoomView({
         return () => clearTimeout(t);
     }, [tip]);
 
+    // 已經有圖時重畫失敗：圖照舊，說一聲
+    useEffect(() => {
+        if (imageStatus === "ready" && imageError) setTip(imageError === DWELLING_IMAGE_CANCELED_ERROR ? imageError : "沒有畫成新的圖，原本的還在");
+    }, [imageStatus, imageError]);
+
     const stageRef = useRef<HTMLDivElement | null>(null);
     const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -209,7 +214,7 @@ export function RoomView({
         setSheetFurnitureId(furnitureId);
     }
 
-    const sheetFurniture = sheetFurnitureId
+    const sheetFurniture = sheetFurnitureId !== null
         ? (room.furniture || []).find(f => f.id === sheetFurnitureId) ?? null
         : null;
 
@@ -217,7 +222,8 @@ export function RoomView({
     const [confirmAction, setConfirmAction] = useState<"regen" | "toggle" | null>(null);
 
     function handleToggleImage() {
-        if (!imageConfigured) {
+        // 這間已經有圖時，沒設定生圖也能把圖藏起來、再打開
+        if (!imageConfigured && !room.imageAssetId) {
             setTip("請先到設定裡設好並開啟影像生成");
             return;
         }
@@ -389,13 +395,14 @@ export function RoomView({
                             const key = ikey(room.id, item.id);
                             const html = itemHtmlCache[key];
                             const isLoading = loadingItemKeys.has(key);
-                            const isOpen = expandedItemId === item.id;
+                            const rowId = `${idx} ${item.id}`;
+                            const isOpen = expandedItemId === rowId;
                             return (
-                                <div key={item.id}>
+                                <div key={rowId}>
                                     <button className="dw2-srow"
                                         onClick={() => {
                                             if (html) { onOpenItem(sheetFurniture, item, html); return; }
-                                            setExpandedItemId(isOpen ? null : item.id);
+                                            setExpandedItemId(isOpen ? null : rowId);
                                         }}>
                                         <span className="dw2-sno">{String(idx + 1).padStart(2, "0")}</span>
                                         <span className="dw2-stx">
@@ -457,16 +464,17 @@ function ListFurnitureCard({ room, furniture, itemHtmlCache, loadingItemKeys, la
             </button>
             {isExpanded && (
                 <div className="dw-fur-items">
-                    {furniture.items.map(item => {
+                    {furniture.items.map((item, idx) => {
                         const key = ikey(room.id, item.id);
                         const html = itemHtmlCache[key];
                         const isLoading = loadingItemKeys.has(key);
-                        const isOpen = expandedItemId === item.id;
+                        const rowId = `${idx} ${item.id}`;
+                        const isOpen = expandedItemId === rowId;
                         return (
-                            <div key={item.id}>
+                            <div key={rowId}>
                                 <button className="dw-item-row" onClick={() => {
                                     if (html) { onOpenItem(furniture, item, html); return; }
-                                    setExpandedItemId(isOpen ? null : item.id);
+                                    setExpandedItemId(isOpen ? null : rowId);
                                 }}>
                                     <span className="dw-item-dot" />
                                     <div className="dw-item-text">
