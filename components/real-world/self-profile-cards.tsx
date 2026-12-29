@@ -31,9 +31,11 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
     return ok;
   };
 
-  const adopt = (next: string) => {
+  const adopt = (written: string) => {
+    const next = clipAiSelfProfile(written);
     edit(next);
-    setMsg(commit(next) ? "已更新" : "寫好了但沒存成功，請再試一次");
+    const done = next === written ? "已更新" : `已更新，寫太長只留前 ${AI_SELF_PROFILE_MAX} 字`;
+    setMsg(commit(next) ? done : "寫好了但沒存成功，請再試一次");
   };
 
   const generate = async () => {
@@ -76,13 +78,12 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         setMsg("這次沒收完整，原本的檔案沒有動，可以再試一次");
         return;
       }
-      const next = clipAiSelfProfile(out);
       if (stored() !== before.stored || draft.current !== before.draft) {
-        setOffer(next);
+        setOffer(out);
         setMsg("你剛改過檔案，先保留你的版本");
         return;
       }
-      adopt(next);
+      adopt(out);
     } catch {
       setMsg("沒寫成功，請稍後再試");
     } finally {
@@ -110,7 +111,7 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
       {offer !== null && (
         <ConfirmDialog
           title="要換成他剛寫的版本嗎？"
-          message={offer}
+          message={clipAiSelfProfile(offer)}
           icon={AlertCircle}
           variant="danger"
           confirmLabel="換成新寫的"
