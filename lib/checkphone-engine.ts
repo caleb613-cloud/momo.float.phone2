@@ -87,8 +87,8 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { loadPhoneManifest, loadPhoneSnapshot } from "./checkphone-storage";
 import { splitCheckPhoneBatchOutput } from "./checkphone-batch-split";
 import { applyTaggedFieldKeyAliases, buildCheckPhoneChatUserLine, checkPhoneHeadingPattern, dropCutTrailingLabel, isCheckPhoneFieldKey, parseReplyTargetNumber, normalizeCheckPhoneHeadings, upgradeLegacyCheckPhoneGuard } from "./checkphone-text-compat";
-import { adaptCheckPhoneFactoryText, applyCheckPhoneTimeOffset, collectCheckPhoneFactoryLines, zoneOffsetLabel } from "./checkphone-factory-compat";
-import { createBuiltinPreset } from "./builtin-preset";
+import { applyCheckPhoneTimeOffset, zoneOffsetLabel } from "./checkphone-factory-compat";
+import { currentPresetText } from "./preset-current";
 import { buildCharacterTimeContext, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { formatCharMoney, loadCharWallet } from "./char-wallet";
 import { loadXiaohongshuState } from "./xiaohongshu-storage";
@@ -110,13 +110,10 @@ function buildCheckPhoneBilingualInstruction(enabled: boolean, customPrompt?: st
   ].join("\n");
 }
 
-let checkPhoneFactoryLines: ReturnType<typeof collectCheckPhoneFactoryLines> | null = null;
-
 /** 存著的預設裡，跟舊出廠相同的查手機段落換成現在的寫法；自己改過的行不動，也不寫回儲存。 */
 function upgradeCheckPhonePreset(preset: PresetConfig | null): PresetConfig | null {
   if (!preset?.prompts?.some((prompt) => prompt.content?.includes("<checkphone_"))) return preset;
-  const factoryLines = checkPhoneFactoryLines ??= collectCheckPhoneFactoryLines(createBuiltinPreset().prompts.map((prompt) => prompt.content));
-  return { ...preset, prompts: preset.prompts.map((prompt) => ({ ...prompt, content: adaptCheckPhoneFactoryText(prompt.content, factoryLines) })) };
+  return { ...preset, prompts: preset.prompts.map((prompt) => ({ ...prompt, content: currentPresetText(prompt.identifier, prompt.content) })) };
 }
 
 const missingApiMessage = () => loadApiConfigs().length ? BOUND_API_GONE_MESSAGE : NO_API_MESSAGE;

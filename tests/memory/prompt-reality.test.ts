@@ -7,7 +7,7 @@ import { composeRealWorldMessage, insertRealWorldMessage, REAL_WORLD_HEADING } f
 import { buildRealWorldGroupBlock } from "../../lib/real-world/prompt";
 import type { RealWorldSettings } from "../../lib/real-world/types";
 import type { WeatherEntry } from "../../lib/real-world/weather";
-import { adaptFactoryTone } from "../../lib/chat-alive";
+import { currentPresetText } from "../../lib/preset-current";
 
 type Msg = { role: string; content: string };
 const sys = (content: string): Msg => ({ role: "system", content });
@@ -146,11 +146,11 @@ test("群聊現實世界：天氣過期、關閉或替未來組裝時不帶天�
 });
 
 test("朋友圈範例：出廠原文的寫死地名組裝時拿掉，改過的不動", () => {
-    const factory = "【示例】\n[朋友圈]\n今天在北海道跑了趟山路，彎道和風都是自由的味道。  下次有人要一起嗎？";
-    assert.ok(!adaptFactoryTone(factory).includes("北海道"));
-    assert.ok(adaptFactoryTone(factory).includes("今天跑了趟山路"));
+    const factory = "【示例】\n[朋友圈]\n今天在北海道跑了趟山路，彎道和風都是自由的味道。  下次有人要一起嗎？副駕位置長期招募勇敢乘客 😎";
+    assert.ok(!currentPresetText("moments_post", factory).includes("北海道"));
+    assert.ok(currentPresetText("moments_post", factory).includes("今天跑了趟山路"));
     const custom = "今天在北海道看雪";
-    assert.equal(adaptFactoryTone(custom), custom);
+    assert.equal(currentPresetText("moments_post", custom), custom);
 });
 
 test("其他 App 的現實世界段：預設只帶本體說明；明確要才帶所在地；想像類不帶所在地；不另講現在幾點", async () => {
