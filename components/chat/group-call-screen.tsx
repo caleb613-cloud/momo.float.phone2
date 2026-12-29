@@ -53,7 +53,7 @@ type GroupCallScreenProps = {
     type: "voice" | "video";
     session: ChatSession;
     characters: Character[];
-    onEnd: () => void;
+    onEnd: (declined?: boolean) => void;
     initiator?: "user" | "character";
     initiatorName?: string; // 發起通話的角色名（initiator="character" 時使用）
 };
@@ -643,7 +643,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                 sessionId: session.id, role: "user",
                                 content: `[我拒絕了群${callTypeLabel}]`,
                             });
-                            onEnd();
+                            onEnd(true);
                         }}
                         className="ui-call-btn ui-call-btn-danger"
                     >
