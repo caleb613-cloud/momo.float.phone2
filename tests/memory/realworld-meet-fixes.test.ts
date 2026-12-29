@@ -22,6 +22,7 @@ const PHONE_ONLY = /只靠手機/;
 /** 設定頁：打開那個角色，回傳「能不能見面」的提示字和按下去的選項 */
 function settingsPage(): { hint: string; pressed: string[] } {
     const file = fileURLToPath(new URL("../../components/real-world/real-world-app.tsx", import.meta.url));
+    const fields = mountFile("components/real-world/world-view-fields.tsx", "MeetFields", { "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": types });
     const page = mountFile(file, "RealWorldApp", {
         "@/lib/real-world/relationship": relationship,
         "@/lib/real-world/types": types,
@@ -30,12 +31,13 @@ function settingsPage(): { hint: string; pressed: string[] } {
         "@/lib/chat-storage": { loadChatAppSettings: () => ({}) },
         "@/lib/character-deeplink": { consumeCharacterDeepLink: () => "a" },
         "@/lib/chat-info-return": { takeChatInfoOrigin: () => null, returnToChatInfo: () => {} },
+        "./world-view-fields": fields.out,
         "./weather-page": { myWeather: () => ({ short: "", line: "", problem: "" }), WeatherPage: () => null },
         "./where-pages": { useHereText: () => "" },
         "@/lib/ui-accent-colors": { BINDING_ACCENTS: { memory: "" } },
     }, { window: { addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {} }, document: { addEventListener: () => {}, removeEventListener: () => {} } });
     page.render({ onClose: () => {} });
-    const nodes = page.render({ onClose: () => {} });
+    const nodes = page.render({ onClose: () => {} }).flatMap(node => node.type === fields.out.MeetFields ? fields.render(node.props) : [node]);
     const text = (node: any): string => Array.isArray(node) ? node.map(text).join("") : typeof node === "string" ? node : node?.props ? text(node.props.children) : "";
     const labels = relationship.MEET_OPTIONS.map(o => o.label);
     page.leave();

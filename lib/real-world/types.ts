@@ -35,6 +35,8 @@ export type RealWorldCharacter = {
 };
 /** 世界觀補充最多幾個字 */
 export const WORLD_NOTE_MAX = 2000;
+/** 特殊見面方式的描述最多幾個字 */
+export const MEET_NOTE_MAX = 100;
 
 export type MeetMode = "" | "yes" | "sometimes" | "no" | "special";
 
@@ -195,7 +197,7 @@ export function normalizeRealWorldSettings(input: unknown): RealWorldSettings {
           relations: Array.isArray(c.relations) ? Array.from(new Set(c.relations.filter((l): l is string => typeof l === "string" && RELATION_LABELS.has(l)))) : [],
           relationNote: str(c.relationNote, 200),
           meetMode: typeof c.meetMode === "string" && MEET_MODES.has(c.meetMode) ? (c.meetMode as MeetMode) : "",
-          meetNote: str(c.meetNote, 100),
+          meetNote: str(c.meetNote, MEET_NOTE_MAX),
         };
         const worldNote = str(c.worldNote, WORLD_NOTE_MAX);
         if (worldNote) entry.worldNote = worldNote;
@@ -223,15 +225,15 @@ export function saveRealWorldSettings(settings: RealWorldSettings): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(REAL_WORLD_UPDATED_EVENT));
 }
 
-/** 一個角色的世界觀選項和補充：「現實世界」、角色編輯、角色卡匯入都用這一份 */
-export type WorldViewValue = { worldView: WorldView; worldNote: string };
+/** 一個角色的世界觀、補充和能不能見面：「現實世界」、角色編輯、角色卡匯入都用這一份 */
+export type WorldViewValue = { worldView: WorldView; worldNote: string; meetMode: MeetMode; meetNote: string };
 
 export function worldViewValueOf(id: string, settings = loadRealWorldSettings()): WorldViewValue {
   const c = settings.characters[id];
-  return { worldView: c?.worldView ?? "default", worldNote: c?.worldNote ?? "" };
+  return { worldView: c?.worldView ?? "default", worldNote: c?.worldNote ?? "", meetMode: c?.meetMode ?? "", meetNote: c?.meetNote ?? "" };
 }
 
-/** 只換有給的那幾項，套在當下最新的設定上；見面、關係、所在地和其他角色都不動 */
+/** 只換有給的那幾項，套在當下最新的設定上；關係、所在地和其他角色都不動 */
 export function saveWorldViewValue(id: string, patch: Partial<WorldViewValue>): void {
   const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
   if (Object.keys(given).length === 0) return;
@@ -244,10 +246,8 @@ export type WorldViewDraft = { base: WorldViewValue; now: WorldViewValue };
 
 /** 改過的那幾項 */
 export function worldViewChanges({ base, now }: WorldViewDraft): Partial<WorldViewValue> {
-  return {
-    ...(now.worldView !== base.worldView ? { worldView: now.worldView } : {}),
-    ...(now.worldNote !== base.worldNote ? { worldNote: now.worldNote } : {}),
-  };
+  const changed = (Object.keys(now) as (keyof WorldViewValue)[]).filter(key => now[key] !== base[key]);
+  return Object.fromEntries(changed.map(key => [key, now[key]]));
 }
 
 /** 編輯到一半別處存了新的：沒改過的那項跟著換，改過的留著 */

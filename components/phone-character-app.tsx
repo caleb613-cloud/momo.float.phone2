@@ -87,7 +87,7 @@ import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat-storage";
 import { ErrorText } from "@/components/ui/error-text";
 import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
-import { WorldViewFields } from "@/components/real-world/world-view-fields";
+import { MeetFields, WorldViewFields } from "@/components/real-world/world-view-fields";
 import { applyCardRealWorld, describeCardOverwrite, readCardRealWorld, type CardRealWorld } from "@/lib/real-world/card";
 import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
@@ -2175,6 +2175,7 @@ function CharArchiveView({
     window.addEventListener(REAL_WORLD_UPDATED_EVENT, sync);
     return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, sync);
   }, [char.id]);
+  const editWorld = (patch: Partial<WorldViewValue>) => setWorld((draft) => ({ ...draft, now: { ...draft.now, ...patch } }));
   const signature = useSignatureDraft(char, isEditing);
   const heroPhotoRef = usePortraitFly(char.id, isEditing);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2722,7 +2723,8 @@ function CharArchiveView({
 
       {isEditing && (
         <section className="cs-panel cs-prose">
-          <WorldViewFields look="card" value={world.now} onChange={(patch) => setWorld((draft) => ({ ...draft, now: { ...draft.now, ...patch } }))} />
+          <WorldViewFields look="card" value={world.now} onChange={editWorld} />
+          <MeetFields look="card" value={world.now} onChange={editWorld} />
         </section>
       )}
 

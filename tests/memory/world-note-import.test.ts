@@ -33,6 +33,8 @@ const table = Object.getPrototypeOf((new Dexie("stub") as unknown as { Table: { 
 table.toArray = async () => [];
 for (const name of ["put", "bulkPut", "delete", "bulkDelete", "clear"]) table[name] = async () => undefined;
 (Dexie.prototype as unknown as Record<string, unknown>).transaction = async (...args: unknown[]) => (args.at(-1) as () => unknown)();
+/** 最後定案的完整格式 */
+const FULL = { worldView: "parallel", worldNote: "抽到卡才算見面", meetMode: "special", meetNote: "打開遊戲時才見得到" } as const;
 beforeEach(() => { store.saveCharacters([]); rw.saveRealWorldSettings(rw.defaultRealWorldSettings()); });
 
 /** 角色 App 的匯入：真的解析、真的存檔，只有對話框的回答是給的 */
@@ -53,14 +55,14 @@ async function run(files: unknown[], answers: Partial<batch.ConflictAnswer>[] = 
 
 test("新角色：JSON、PNG、放在 data 裡的都寫進現實世界；一次好幾張各歸各的，沒帶的沒有設定；不進角色卡", async () => {
   const { rows } = await run([
-    jsonFile(cardOf("周遠", { worldView: "parallel", worldNote: "抽到卡才算見面" })),
+    jsonFile(cardOf("周遠", FULL)),
     pngFile(cardOf("林澄", { worldView: "same_far", worldNote: "住在海邊" })),
     jsonFile({ schema: "ai_phone_character", data: cardOf("許和", { worldView: "ai_self" }) }),
     jsonFile(cardOf("小滿")),
   ]);
   assert.deepEqual(rows.map(row => [row.outcome, row.reason]), Array(4).fill(["success", undefined]));
   assert.deepEqual(rw.loadRealWorldSettings().characters, {
-    [idOf("周遠")]: { ...rw.defaultRealWorldCharacter(), worldView: "parallel", worldNote: "抽到卡才算見面" },
+    [idOf("周遠")]: { ...rw.defaultRealWorldCharacter(), ...FULL },
     [idOf("林澄")]: { ...rw.defaultRealWorldCharacter(), worldView: "same_far", worldNote: "住在海邊" },
     [idOf("許和")]: { ...rw.defaultRealWorldCharacter(), worldView: "ai_self" },
   });
@@ -79,7 +81,7 @@ test("覆蓋：帶哪一項換哪一項，見面、關係、所在地不動；�
   assert.deepEqual(rw.loadRealWorldSettings().characters[one.id], { ...kept, worldView: "parallel", worldNote: "卡上的" });
   await run([jsonFile(cardOf("周遠", { worldView: "ai_self", worldNote: "另一份" }))], [{ choice: "copy" }]);
   assert.equal(rw.loadRealWorldSettings().characters[one.id].worldNote, "卡上的");
-  assert.deepEqual(rw.worldViewValueOf(idOf("周遠（2）")), { worldView: "ai_self", worldNote: "另一份" });
+  assert.deepEqual(rw.worldViewValueOf(idOf("周遠（2）")), { worldView: "ai_self", worldNote: "另一份", meetMode: "", meetNote: "" });
 });
 
 test("覆蓋前說清楚會換掉什麼；會弄丟自己寫的，選過「套用到全部」也再問；一樣的不說", async () => {
@@ -111,12 +113,15 @@ test("讀不懂的那一項略過、說一聲，其他照常匯入；太長留�
     [{ worldView: "same", worldNote: 5 }, { worldView: "same" }, /補充讀不懂/],
     [{ worldView: "toString", worldNote: ["字"] }, {}, /認不得.*補充讀不懂/],
     [{ worldView: "same", worldNote: long }, { worldView: "same", worldNote: "字".repeat(rw.WORLD_NOTE_MAX) }, /超過 2000 字，只留前 2000 字/],
-    [{ worldNote: "  \n" }, {}, undefined],
+    [{ worldNote: "  \n", meetMode: "", meetNote: " " }, {}, undefined],
+    [{ meetMode: "maybe", meetNote: "燈會" }, { meetNote: "燈會" }, /見面方式選項認不得/],
+    [{ meetMode: "special", meetNote: { a: 1 } }, { meetMode: "special" }, /見面描述讀不懂/],
+    [{ meetMode: "special", meetNote: long }, { meetMode: "special", meetNote: "字".repeat(rw.MEET_NOTE_MAX) }, /見面描述超過 100 字，只留前 100 字/],
   ];
   for (const [i, [realWorld, want, said]] of cases.entries()) {
     const { rows: [row] } = await run([jsonFile(cardOf(`甲${i}`, realWorld))]);
     assert.equal(row.outcome, "success"); if (said) assert.match(row.reason!, said); else assert.equal(row.reason, undefined);
-    assert.deepEqual(rw.worldViewValueOf(idOf(`甲${i}`)), { worldView: "default", worldNote: "", ...want }, String(i));
+    assert.deepEqual(rw.worldViewValueOf(idOf(`甲${i}`)), { worldView: "default", worldNote: "", meetMode: "", meetNote: "", ...want }, String(i));
   }
   const one = make("周遠"); store.saveCharacters([one]); put(one.id, { worldNote: "我自己寫的" });
   await run([jsonFile(cardOf("周遠", { worldNote: "" }))]);
@@ -139,8 +144,19 @@ test("資源集市：JSON 和 PNG 都帶得進來，讀不懂的寫在訊息裡"
     let body: File; globalThis.fetch = async () => new Response(await body.arrayBuffer());
     body = jsonFile(cardOf("周遠", { worldView: "parallel", worldNote: "抽到卡才算見面" })); await hub.importResourceHubFile(source, "a/周遠.json", "character");
     body = pngFile(cardOf("林澄", { worldView: "mars", worldNote: "住在海邊" })); const said = await hub.importResourceHubFile(source, "a/林澄.png", "character");
-    assert.deepEqual(rw.worldViewValueOf(idOf("周遠")), { worldView: "parallel", worldNote: "抽到卡才算見面" });
-    assert.deepEqual(rw.worldViewValueOf(idOf("林澄")), { worldView: "default", worldNote: "住在海邊" });
+    assert.deepEqual(rw.worldViewValueOf(idOf("周遠")), { worldView: "parallel", worldNote: "抽到卡才算見面", meetMode: "", meetNote: "" });
+    assert.deepEqual(rw.worldViewValueOf(idOf("林澄")), { worldView: "default", worldNote: "住在海邊", meetMode: "", meetNote: "" });
     assert.match(said, /已加入角色庫；卡上的世界觀選項認不得/);
   } finally { globalThis.fetch = real; }
+});
+
+test("能不能見面：換了方式沒寫描述，原本寫的描述留著；會換掉描述的，覆蓋前說清楚", async () => {
+  const one = make("周遠"); store.saveCharacters([one]); put(one.id, { ...REST, meetMode: "yes" });
+  const first = await run([jsonFile(cardOf("周遠", { meetMode: "special" }))]);
+  assert.equal(first.asked[0].said, "覆蓋會一起換掉能不能見面（可以見面換成特殊方式）");
+  assert.deepEqual(rw.loadRealWorldSettings().characters[one.id], { ...rw.defaultRealWorldCharacter(), ...REST });
+  const all = { choice: "overwrite" as const, applyAll: true };
+  const second = await run([jsonFile(cardOf("周遠")), jsonFile(cardOf("周遠", { meetNote: "打開遊戲時" }))], [all, all]);
+  assert.deepEqual(second.asked.map(item => item.said), ["", "覆蓋會一起換掉見面描述。原本寫的見面描述不會留備份"]);
+  assert.equal(rw.loadRealWorldSettings().characters[one.id].meetNote, "打開遊戲時");
 });

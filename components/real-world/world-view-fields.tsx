@@ -1,15 +1,18 @@
-// components/real-world/world-view-fields.tsx — 一個角色的世界觀選項和世界觀補充。資料只有「現實世界」那一份。
+// components/real-world/world-view-fields.tsx — 一個角色的世界觀選項、世界觀補充和能不能見面。資料只有「現實世界」那一份。
 "use client";
 
 import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
-import { WORLD_NOTE_MAX, WORLD_VIEWS, type WorldViewValue } from "@/lib/real-world/types";
+import { MEET_OPTIONS, defaultMeetModeForView } from "@/lib/real-world/relationship";
+import { MEET_NOTE_MAX, WORLD_NOTE_MAX, WORLD_VIEWS, type WorldViewValue } from "@/lib/real-world/types";
 
 const noteHint = (length: number) => length >= WORLD_NOTE_MAX ? `已經到上限 ${WORLD_NOTE_MAX} 字，再多放不進去`
   : length > 0 ? `跟其他規則寫的不同時，照這裡。${length}/${WORLD_NOTE_MAX} 字`
   : `沒填就照上面選的，最多 ${WORLD_NOTE_MAX} 字`;
 
 /** look：照所在頁面自己的樣式。card＝角色編輯那頁 */
-export function WorldViewFields({ value, onChange, look = "world" }: { value: WorldViewValue; onChange: (patch: Partial<WorldViewValue>) => void; look?: "world" | "card" }) {
+type FieldsProps = { value: WorldViewValue; onChange: (patch: Partial<WorldViewValue>) => void; look?: "world" | "card" };
+
+export function WorldViewFields({ value, onChange, look = "world" }: FieldsProps) {
   const note = { maxLength: WORLD_NOTE_MAX, value: value.worldNote, onChange: (worldNote: string) => onChange({ worldNote }), placeholder: "例：抽到卡才算見面", label: "世界觀補充" };
   if (look === "card") return (
     <>
@@ -40,6 +43,48 @@ export function WorldViewFields({ value, onChange, look = "world" }: { value: Wo
         <AutoResizingTextarea {...note} className="rw-input" minHeight={44} />
         <p className="rw-hint">{noteHint(value.worldNote.length)}</p>
       </div>
+    </>
+  );
+}
+
+export function MeetFields({ value, onChange, look = "world" }: FieldsProps) {
+  const apart = value.worldView === "parallel" || value.worldView === "aware_fiction";
+  const unchosen = !value.meetMode && apart;
+  const hint = value.worldView === "ai_self" ? "本體只能透過手機相處，不能見面" : unchosen ? "還沒選：目前當作不能見面，請選一個" : "";
+  const current = unchosen ? "" : value.meetMode || defaultMeetModeForView(value.worldView);
+  const note = { value: value.meetNote, maxLength: MEET_NOTE_MAX, placeholder: "例：只能在夢裡見面", onChange: (e: { target: { value: string } }) => onChange({ meetNote: e.target.value }) };
+  if (look === "card") return (
+    <>
+      <h4>能不能見面</h4>
+      <small>{hint || (current === "special" ? `自己描述怎麼見，最多 ${MEET_NOTE_MAX} 字` : MEET_OPTIONS.find(o => o.id === current)?.desc)}</small>
+      {value.worldView !== "ai_self" && (
+        <div className="cs-choices">
+          {MEET_OPTIONS.map(o => (
+            <button key={o.id} type="button" aria-pressed={current === o.id} onClick={() => onChange({ meetMode: o.id })}>{o.label}</button>
+          ))}
+        </div>
+      )}
+      {value.worldView !== "ai_self" && value.meetMode === "special" && <input className="cs-input" aria-label="怎麼見面" {...note} />}
+    </>
+  );
+  return (
+    <>
+      {hint && <p className="rw-hint">{hint}</p>}
+      {value.worldView !== "ai_self" && (
+        <div className="rw-views">
+          {MEET_OPTIONS.map(o => (
+            <button key={o.id} type="button" className="rw-view" aria-pressed={current === o.id} onClick={() => onChange({ meetMode: o.id })}>
+              <span className="rw-view-name">{o.label}</span>
+              <span className="rw-view-desc">{o.desc}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {value.worldView !== "ai_self" && value.meetMode === "special" && (
+        <div className="rw-field">
+          <input className="rw-input" aria-label="怎麼見面" {...note} />
+        </div>
+      )}
     </>
   );
 }
