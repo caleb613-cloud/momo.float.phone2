@@ -136,7 +136,9 @@ export type StorySchemeRepository = {
 // 內心／動作只是描寫的側重，不是禁令（Amber 2026-12）
 const STORY_INNER_EMPHASIS = "側重內心：貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
 const STORY_ACTION_EMPHASIS = "側重看得見的：以動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫（可以用 *心聲*），只是比重少一些、點到為止，不大段剖白。";
-const STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。";
+const STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂就好，禁止一步一步交代。";
+/** 上一版出廠的開頭：會把動作一筆一筆交代 */
+const PREV_STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。";
 export const STORY_NOVEL_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
   { id: "style-novel-inner", name: "小說・內心", prompt: `${STORY_NOVEL_BASE}${STORY_INNER_EMPHASIS}` },
   { id: "style-novel-action", name: "小說・動作", prompt: `${STORY_NOVEL_BASE}${STORY_ACTION_EMPHASIS}` },
@@ -158,6 +160,10 @@ export function upgradeStoryProsePrompt(prompt: string): string {
   if (factory) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === factory)?.prompt ?? prompt;
   // 舊出廠的那段一定在最後；她在自己的提示詞中間引用（例如當反例）的不動
   const text = prompt.trimEnd();
+  // 整段都是出廠的小說筆法：開頭和後面那段一起換
+  const novel = text.startsWith(PREV_STORY_NOVEL_BASE) ? text.slice(PREV_STORY_NOVEL_BASE.length) : "";
+  if ([STORY_INNER_EMPHASIS, LEGACY_STORY_INNER].includes(novel)) return STORY_NOVEL_BASE + STORY_INNER_EMPHASIS;
+  if ([STORY_ACTION_EMPHASIS, LEGACY_STORY_ACTION].includes(novel)) return STORY_NOVEL_BASE + STORY_ACTION_EMPHASIS;
   for (const [old, now] of [[LEGACY_STORY_ACTION, STORY_ACTION_EMPHASIS], [LEGACY_STORY_INNER, STORY_INNER_EMPHASIS]]) if (text.endsWith(old)) return text.slice(0, -old.length) + now;
   return prompt;
 }

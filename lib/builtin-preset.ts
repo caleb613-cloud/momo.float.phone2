@@ -7,7 +7,7 @@ import type { PresetConfig } from "./settings-types";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 import { OFFLINE_CONTENT_RULE, OFFLINE_EXAMPLE_SUMMARY, OFFLINE_WRITING_RULES, STORY_TAIL_PLACEMENT_RULE, STORY_XML_FIELDS_RULE } from "./chat-offline-bridge";
 import { CALENDAR_OUTPUT_RULES, CALENDAR_PLAN_LINE, DIARY_BODY_RULE, DIARY_JSON_EXAMPLE, DIARY_JSON_ONLY_RULE, DIARY_KIND_RULE, GROUP_OFFLINE_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE, MOMENTS_DM_EXAMPLE } from "./preset-factory-compat";
-import { GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
+import { GROUP_CALL_VOICE_RULE, VIDEO_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE, GROUP_FORMAT_STRICT_RULE, GROUP_FULL_EXAMPLE, GROUP_LENGTH_RULE, GROUP_NO_ACTION_MARKS_RULE, GROUP_ORDER_VARY_RULE, GROUP_NO_TIME_RULE, GROUP_PAYMENT_REPLY_RULE, GROUP_PERSONA_RULE, GROUP_PHOTO_EXAMPLE, GROUP_REALISTIC_RULE, GROUP_SPECTATOR_ADVANCE_RULE, GROUP_TENSION_RULE, GROUP_TONE_RULE, GROUP_QUESTION_RULE, GROUP_WHO_SPEAKS_RULE, MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_TONE_RULE } from "./preset-factory-compat";
 import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
@@ -680,7 +680,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- **嚴禁**輸出紅包、轉賬、表情包、定位、富媒體動作（通話中用不了）",
                     "- 嚴禁輸出時間戳或時間標籤（系統會自動附加）",
                     "- 措辭符合通話節奏：短句、口頭禪、必要時穿插「嗯」「對啊」「然後呢」等口語詞",
-                    "- 必須符合 {{char}} 當下的心情、所處時段和情境",
+                    VOICE_CALL_MOOD_RULE,
                     "",
                     "{{chatBilingualInstruction}}",
                     "",
@@ -708,7 +708,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- **嚴禁**輸出紅包、轉賬、表情包、定位、富媒體動作（通話中用不了）",
                     "- 嚴禁輸出時間戳或時間標籤（系統會自動附加）",
                     "- 措辭符合通話節奏：短句、口頭禪、必要時穿插「嗯」「對啊」等口語詞",
-                    "- 必須符合 {{char}} 當下的心情、所處場景和視訊通話情境",
+                    VIDEO_CALL_MOOD_RULE,
                     "",
                     "{{chatBilingualInstruction}}",
                     "",
@@ -1175,7 +1175,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 每輪根據語境自然決定誰接話：可以 A 說一句、B 說一句、A 又接一句、C 插一句，D 完全不發言。",
                     "- 嚴禁機械按成員順序發言；不需要每個成員都說話，也不需要每個成員只說一次。",
                     "- 同一個角色可以在本輪多次出現，用新的 [角色名]: 塊繼續接話即可。",
-                    "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。",
+                    GROUP_CALL_VOICE_RULE,
                     "",
                     "## 輸出格式",
                     "- 每個發言塊必須以 [角色名]: 開頭，角色名必須是當前群聊成員。",
@@ -1209,7 +1209,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "- 每輪根據語境自然決定誰接話：可以 A 說一句、B 說一句、A 又接一句、C 插一句，D 完全不發言。",
                     "- 嚴禁機械按成員順序發言；不需要每個成員都說話，也不需要每個成員只說一次。",
                     "- 同一個角色可以在本輪多次出現，用新的 [角色名]: 塊繼續接話即可。",
-                    "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。",
+                    GROUP_CALL_VOICE_RULE,
                     "",
                     "## 輸出格式",
                     "- 每個發言塊必須以 [角色名]: 開頭，角色名必須是當前群聊成員。",

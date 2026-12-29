@@ -3,7 +3,7 @@
 // 發文提示詞要「從最近真實生活、日程、心情取材」，以前只給了日程表，沒給他此刻的狀態與目標，
 // 半夜照樣精神飽滿地發文、留言也和私聊裡的他對不上。只讀本機設定，不增加請求。
 
-import { getRoutineState, loadCharRoutine, loadScheduleHints, type CharRoutine, type ScheduleHints } from "./char-routine";
+import { getRoutineState, loadCharRoutine, loadScheduleHints, ongoingPlanText, type CharRoutine, type ScheduleHints } from "./char-routine";
 import { buildGoalsPromptLine } from "./char-goals";
 import { buildLifePromptLine } from "./char-life";
 import { describeScheduleNow } from "./schedule-now";
@@ -25,7 +25,8 @@ export function describeMomentsRoutineNow(routine: CharRoutine | null, now: Date
     if (state.kind === "sleep") return `照作息你這時本來在睡覺${until ? `（平常睡到約 ${until}）` : ""}；這時還在滑手機就是睡不著、剛醒或熬夜，照人設決定`;
     if (state.kind === "busy") return `你正在忙（${state.label}${until ? `，到約 ${until}` : ""}），抽空滑手機`;
     if (state.rest) return `你在休息（${state.label}${until ? `，到約 ${until}` : ""}）`;
-    return "你現在空閒";
+    const doing = ongoingPlanText(hints, now, timeZone);
+    return doing ? `你${doing}` : "你現在空閒";
 }
 
 /** 「### 此刻」段（朋友圈）；什麼都沒有回空字串。 */

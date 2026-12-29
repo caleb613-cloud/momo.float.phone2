@@ -54,10 +54,15 @@ export const LEGACY_CHAT_TIMING_RULE =
   "- **Timing**: Your reply must strictly match the social logic and daily rhythm from the current time context above. For example, late at night you should not ask \"Have you had lunch yet?\".";
 export const PREV_CHAT_RESPOND_RULE =
   "- **接話**: 先接住對方實際說的事，用你自己的看法、反應，或只有你們之間才有的細節回應；安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_RESPOND_RULE =
+export const PREV2_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，第一句就說你自己的反應。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_NO_REPEAT_RULE =
+export const CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，也禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，第一句就說你自己的感受、喜好或意見；真心欣賞照個性說。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
+export const CHAT_NO_REPEAT_RULE =
+  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。禁止習慣性用表態、承諾、宣誓收尾。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
 export const CHAT_TIMING_RULE =
   "- **時間**: 說的話要合乎上面的時間與作息，例如深夜不問「吃午餐了沒」。";
 export const LEGACY_CHAT_FULL_EXAMPLE = [
@@ -88,9 +93,11 @@ export const LEGACY_PROACTIVE_OPEN_RULE =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。可以關心、撒嬌、分享近況、輕輕試探、邀請繼續聊天，或任何符合你性格的主動開場。";
 export const PREV_PROACTIVE_OPEN_RULE =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。";
-// 主動訊息要有個具體由頭，不然容易變成每次都一樣的「在幹嘛」「想你了」
-export const PROACTIVE_OPEN_RULE =
+// 主動訊息要有個具體由頭，不然容易變成每次都一樣的「在幹嘛」「想你了」；但由頭不必大、不必解釋，不然每次都先報近況再繞到她
+export const PREV_PROACTIVE_OPEN_RULE_2 =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。開口要有個具體的由頭：你這段時間遇到的事、TA最近要記得的事、上次沒聊完的話題，或此刻想到的一件小事；不要只丟一句空泛的「在幹嘛」「想你了」，想念也要說得出為什麼想起TA。";
+export const PROACTIVE_OPEN_RULE =
+  "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。開口要有個具體的由頭，可以很小，也可以不解釋：你這段時間遇到的事、TA最近要記得的事、上次沒聊完的話題，或此刻想到的一件小事；不要只丟一句空泛的「在幹嘛」「想你了」。";
 
 // 主動找她的四種（固定時間、冷場重連、稍後聯絡、追發）：隔多久寫成背景；內容那行後面接同一段限制。舊原文整行比對才換，她改過的不動
 export const PREV_PROACTIVE_GAP_LINE =
@@ -125,8 +132,8 @@ export function adaptFactoryTone(content: string): string {
   if (!content) return content;
   let next = content;
   if (next.includes(LEGACY_PROACTIVE_OPEN_RULE)) next = next.split(LEGACY_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
-  // 上一版出廠原文（還沒有「具體由頭」那句）：整句逐字比對才換；新版是它的延長，已換過的不會再套
-  if (next.includes(PREV_PROACTIVE_OPEN_RULE) && !next.includes(PROACTIVE_OPEN_RULE)) next = next.split(PREV_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
+  // 前兩版出廠原文：整行一樣才換，後面自己加過字的不動
+  for (const old of [PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2]) next = swapWholeLines(next, old, PROACTIVE_OPEN_RULE);
   if (/<(?:proactive_wake|idle_reconnect|timed_wake|follow_up)_instruction>/.test(next)) {
     next = swapWholeLines(next, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE);
     next = swapWholeLines(next, PREV_FOLLOW_UP_GAP_LINE, FOLLOW_UP_GAP_LINE);
@@ -154,6 +161,8 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   }
   next = swapWholeLines(next, PREV_CHAT_STYLE_RULE, CHAT_STYLE_RULE);
   next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV_CHAT_NO_REPEAT_RULE, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_TIMING_RULE, CHAT_TIMING_RULE);
