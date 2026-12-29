@@ -30,6 +30,8 @@ export type ReadingNote = { id: string; chapter: string; text: string; at: strin
 export type ReadingTogetherRecord = {
     id: string; characterId: string; bookId: string; title: string; day: string;
     chapterIndex: number; chapter: string;
+    /** 看到這一章的時間；舊紀錄沒有 */
+    chapterAt?: string;
     /** 這天開始記的時間 */
     startedAt: string;
     /** 最後看的時間 */
@@ -75,6 +77,13 @@ function capNotes(notes: ReadingNote[]): ReadingNote[] {
     return kept.reverse();
 }
 
+/** 到 until 為止看到哪一章。那之後才看到的不說，退回那時讀過的批註在哪一章；都不知道就空著 */
+function chapterBy(item: ReadingTogetherRecord, until: string): string {
+    if (compareTime(item.chapterAt ?? item.at, until) <= 0) return item.chapter;
+    const read = [...(item.notes ?? []), ...(item.mine ?? [])].filter(note => compareTime(note.at, until) <= 0);
+    return read.sort((a, b) => compareTime(a.at, b.at)).at(-1)?.chapter ?? "";
+}
+
 /**
  * 這位角色在這段時間裡的共讀紀錄，舊到新；時間在未來的（手機調過時間）不給。
  * 邊看邊聊時整理只到 untilTimestamp：那時已經讀到的批註先給，之後的留給下次，不漏也不重複。
@@ -89,6 +98,7 @@ export function loadReadingTogether(characterId: string, afterTimestamp?: string
         // 整理過的批註不再送，只留之後才讀到的
         .map(item => ({
             ...item,
+            chapter: chapterBy(item, until),
             at: compareTime(item.at, until) > 0 ? until : item.at,
             notes: (item.notes ?? []).filter(fresh),
             ...(item.mine ? { mine: item.mine.filter(fresh) } : {}),
@@ -111,7 +121,8 @@ export function recordReadingTogether(update: ReadingUpdate, now = new Date()): 
             return capNotes([...kept.values()]);
         };
         const notes = merge("notes"), mine = merge("mine");
-        const place = old && old.chapterIndex > update.chapterIndex ? { chapterIndex: old.chapterIndex, chapter: old.chapter } : { chapterIndex: update.chapterIndex, chapter: oneLine(update.chapter, 40) };
+        const chapterAt = old && old.chapterIndex >= update.chapterIndex ? old.chapterAt : at;
+        const place = { ...(old && old.chapterIndex > update.chapterIndex ? { chapterIndex: old.chapterIndex, chapter: old.chapter } : { chapterIndex: update.chapterIndex, chapter: oneLine(update.chapter, 40) }), ...(chapterAt ? { chapterAt } : {}) };
         const next: ReadingTogetherRecord = { id, characterId: update.characterId, bookId: update.bookId, title: oneLine(update.title, 60), day, ...place, startedAt: old?.startedAt ?? at, at, notes, ...(mine.length ? { mine } : {}) };
         if (!old) return [...list, next].slice(-MAX_RECORDS);
         const same = JSON.stringify({ ...next, at: "" }) === JSON.stringify({ ...old, at: "" });
@@ -270,7 +281,7 @@ export const isReadingTogetherEntry = (entry: { id: string }): boolean => entry.
 
 /** 第一行只寫事實（看了哪本、看到哪）；他的批註另起，不會被當成她說的話 */
 export function readingTogetherText(record: ReadingTogetherRecord, names: { user: string; character: string }): string {
-    const head = `${names.user}和${names.character}一起看書《${record.title}》，看到「${record.chapter}」`;
+    const head = `${names.user}和${names.character}一起看書《${record.title}》${record.chapter ? `，看到「${record.chapter}」` : ""}`;
     const lines = (notes: readonly ReadingNote[]) => notes.map(note => `・（${note.chapter}）${note.text}`).join("\n");
     return [
         head,

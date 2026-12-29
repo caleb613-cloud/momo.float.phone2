@@ -1133,6 +1133,31 @@ function dropsWordsOf(summary: string, before: string, after: string): boolean {
     return [...pairs(summary)].some(pair => old.has(pair) && !now.has(pair));
 }
 
+/** 前面被「不、沒、未、別」擋掉的字詞（「沒有正式答應」的「答應」） */
+function deniedPairs(text: string): Set<string> {
+    const plain = text.replace(/有沒有|是不是|會不會|能不能|要不要|不得不|忍不住|不過|不但|不只|不久|不小心|差別|特別|個別|分別|別人/g, "");
+    return new Set([...plain.matchAll(/[不沒未別](?:有|能|肯|想|要|會|再|辦法|打算|正式|真的|馬上|當場|完全|直接)*(?=([\p{L}\p{N}]{2}))/gu)].map(hit => hit[1]));
+}
+/** 同一個字詞，一邊有「沒」一邊沒有：意思反過來了（只看 words 裡寫到、兩邊都還在的） */
+function flipsWordsOf(words: string, before: string, after: string): boolean {
+    const a = deniedPairs(before), b = deniedPairs(after), old = pairs(before), now = pairs(after);
+    return [...pairs(words)].some(pair => old.has(pair) && now.has(pair) && a.has(pair) !== b.has(pair));
+}
+/**
+ * 她改了正文：故事檔案、世界狀態裡這一段記下的事，有一半以上的字詞被改掉、或意思反過來，就標成不算數（不刪）；
+ * 改回來就照常。只改幾個字、或本來就不是照正文字面寫的，照舊。
+ */
+function recheckOp<T extends { stale?: true }>(op: T, text: string, before: string, after: string): T {
+    const words = [...pairs(text)], old = pairs(before), now = pairs(after);
+    if (!words.length) return op;
+    const stale = op.stale
+        ? words.filter(pair => !now.has(pair)).length * 2 >= words.length || flipsWordsOf(text, text, after)
+        : words.filter(pair => old.has(pair) && !now.has(pair)).length * 2 >= words.length || flipsWordsOf(text, before, after);
+    if (stale === Boolean(op.stale)) return op;
+    const { stale: _was, ...rest } = op;
+    return (stale ? { ...rest, stale: true } : rest) as T;
+}
+
 /** Edit a story message's rawContent (renderedContent will be rebuilt by cache invalidation) */
 export function editStoryMessage(messageId: string, newRawContent: string): void {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
@@ -1141,10 +1166,13 @@ export function editStoryMessage(messageId: string, newRawContent: string): void
     // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響。
     // 標過的一直標著，重新摘要才拿掉：再改一次不會讓舊摘要又算數
     const summary = before.storySummary?.trim() ?? "";
+    const was = storyProseOf(before.rawContent), next = storyProseOf(newRawContent);
     const stale = before.role === "assistant" && Boolean(summary) && (before.summaryStale || (newRawContent !== before.rawContent
-        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent))));
+        && (dropsWordsOf(summary, was, next) || flipsWordsOf(summary, was, next))));
     _messagesCache[idx] = {
         ...before,
+        ...(before.fileOps ? { fileOps: before.fileOps.map(op => op.t === "done" ? op : recheckOp(op, op.text, was, next)) } : {}),
+        ...(before.worldOps ? { worldOps: before.worldOps.map(op => op.t !== "set" ? op : recheckOp(op, op.kind === "secret" || op.kind === "open" ? op.who : op.text, was, next)) } : {}),
         summaryStale: stale || undefined,
         rawContent: newRawContent,
         renderedContent: undefined,

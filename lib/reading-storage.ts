@@ -155,7 +155,14 @@ export async function updateBook(book: Book): Promise<void> {
     _booksCache = await readBooks();
 }
 
+/** 書刪掉了，可是 PDF 原始檔案沒刪成 */
+export class RawFileLeftError extends Error {
+    constructor() { super("書刪掉了，但 PDF 原始檔案還留在手機裡"); this.name = "RawFileLeftError"; }
+}
+
+/** 書沒刪成就丟錯、整本不動；書刪了只剩 PDF 原始檔案沒刪成，丟 RawFileLeftError */
 export async function deleteBook(bookId: string): Promise<void> {
+    const isPdf = (await db.books.get(bookId))?.format === "pdf";
     // 一起成功或一起不動：中途出錯不會只剩一半
     await db.transaction("rw", [db.books, db.chapters, db.progress, db.annotations, db.marks, db.noteSkips], async () => {
         await db.books.delete(bookId);
@@ -166,7 +173,8 @@ export async function deleteBook(bookId: string): Promise<void> {
         await db.noteSkips.where("bookId").equals(bookId).delete();
     });
     forgetReadingBook(bookId);
-    await deleteRawFile(bookId).catch(() => {});
+    // 只有 PDF 會留原始檔案；別的書開不了那個庫也沒東西留下
+    const rawLeft = await deleteRawFile(bookId).then(() => false, () => isPdf);
     _booksCache = await readBooks();
     _chaptersCache.delete(bookId);
     _progressCache.delete(bookId);
@@ -174,6 +182,7 @@ export async function deleteBook(bookId: string): Promise<void> {
     for (const key of _annotationsCache.keys()) {
         if (key.startsWith(bookId + ":")) _annotationsCache.delete(key);
     }
+    if (rawLeft) throw new RawFileLeftError();
 }
 
 // ── Chapters ──

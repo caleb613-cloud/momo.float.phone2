@@ -511,6 +511,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     } catch { /* 補不到不擋 */ }
   }
 
+  assertCharacterHere(character.id); // 補寫醒來的時候他被刪了：這場夢不存
   const dream: Dream = {
     id: `dream_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     characterId: character.id,

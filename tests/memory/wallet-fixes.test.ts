@@ -10,6 +10,7 @@ import * as own from "../../lib/char-wallet";
 import { currencyForPlace } from "../../lib/currency";
 import { UNREADABLE_SAVES_KEY } from "../../lib/keep-unreadable";
 import { loadChatMessages, pushChatMessage, type ChatMessage } from "../../lib/chat-storage";
+import { createChatRecordExport, importChatRecordFile } from "../../lib/chat-record-transfer";
 import { parseAndSaveResponse } from "../../lib/follow-up-service";
 import { loadCalendarWeekPlan, saveCalendarWeekPlan } from "../../lib/calendar-storage";
 import { getWeekStartIso } from "../../lib/calendar-utils";
@@ -175,4 +176,44 @@ test("聊天室：群裡同名的別人說收下，不會收走指名給另一�
   says("b", "小滿", "小滿"); says("c", "小禾", "小滿"); says("c", "小禾", "小禾"); assert.deepEqual([now(t).mediaData!.status, notices], ["pending", []]);
   const extra = send(sid, "transfer"); says("npc_1", "路人", "路人"); says("c", "小禾", "不在群裡的人"); assert.equal(now(extra).mediaData!.status, "pending", "路人和不在群裡的名字不能收");
   says("a", "改了名", "改了名"); assert.deepEqual([now(t).mediaData!.status, notices], ["received", ["改了名"]]);
+});
+
+// ── 查錯高項 WY01、02、06 ──
+/** 把聊天紀錄匯出，再匯入到另一間：真的會多出帶著同一筆扣款的複本 */
+async function copyInto(from: string) {
+  const { id, sid } = newChar(), room = (key: string) => ({ id: key, contactId: id, updatedAt: "", isPinned: false, unreadCount: 0 }) as never;
+  const file = await createChatRecordExport(room(from), "周遠"); await importChatRecordFile(new File([file], "a.json"), room(sid));
+  return loadChatMessages(sid);
+}
+
+test("匯入的複本：退款之後又過了三百多筆交易，也不會再退一次；另一筆扣款照退", async () => {
+  const { sid } = newChar(); wallet.saveWalletState({ ...load(), balance: 100 });
+  const first = send(sid, "transfer", { walletTransactionId: "same" }); const [copy] = await copyInto(sid); assert.equal(copy.mediaData!.walletTransactionId, "same");
+  money.settleTransfer(first, false); assert.equal(load().balance, 105);
+  for (let i = 0; i < 320; i += 1) wallet.creditWalletBalance(1, "收款", "測試");
+  assert.equal(load().transactions.length, 300); assert.ok(!load().transactions.some(item => item.relatedOrderId === "refund:same")); assert.equal(load().balance, 425);
+  money.settleTransfer(copy, false); assert.equal(load().balance, 425); assert.equal(now(copy).mediaData!.status, "declined"); assert.ok(now(copy).mediaData!.walletRefundTransactionId);
+  money.settleTransfer(send(sid, "transfer"), false); assert.equal(load().balance, 430);
+});
+
+test("代付：同一次請求的複本、同一張訂單的另一則只扣一次；不同的請求各扣各的", async () => {
+  const { sid } = newChar(); wallet.saveWalletState({ ...load(), balance: 100 });
+  await parseAndSaveResponse("[代付請求:5:奶茶/去冰/5/1]", sid, 0, undefined, loadChatMessages(sid), { silent: true });
+  const asked = loadChatMessages(sid).find(m => m.mediaType === "payment_request")!; assert.ok(asked);
+  const copy = (await copyInto(sid)).find(m => m.mediaType === "payment_request")!;
+  const pay = (m: ChatMessage) => { const change = money.settlePaymentRequest(m, true, "小滿"); assert.ok(change && "data" in change); return now(m).mediaData!; };
+  const paid = pay(asked); assert.equal(load().balance, 95); const again = pay(copy); assert.equal(load().balance, 95); assert.deepEqual([again.status, again.paymentWalletTransactionId], ["paid", paid.paymentWalletTransactionId]);
+  const ask = (data: object) => pushChatMessage({ sessionId: sid, role: "assistant", content: "", mediaType: "payment_request", mediaData: { status: "pending", amount: 5, ...data } } as never);
+  pay(ask({ shoppingOrderId: "o1" })); pay(ask({ shoppingOrderId: "o1" })); assert.equal(load().balance, 90); pay(ask({ shoppingOrderId: "o2" })); assert.equal(load().balance, 85);
+  const at = "2026-01-01T00:00:00.000Z"; pay(ask({ paymentRequestedAt: at, paymentRequestItemsText: "奶茶" })); pay(ask({ paymentRequestedAt: at, paymentRequestItemsText: "蛋糕" })); assert.equal(load().balance, 75);
+  pay(ask({})); pay(ask({})); assert.equal(load().balance, 65, "沒有記號的分不出來，照舊各扣一次");
+});
+
+test("他的錢包：等的時候改了地點或細節，舊估價不扣，下次照新的估；沒改的照扣", async () => {
+  for (const change of [{ location: "家裡" }, { detail: "改領免費贈品" }]) {
+    const id = open(), shop = { location: "百貨", detail: "購物" }; plan(id, [shop]);
+    setModel(() => { plan(id, [{ ...shop, ...change }]); return "1|-10|採買"; }); await own.settleCharWalletSchedule(id, AT); assert.equal(has(id), 100); assert.deepEqual(own.loadCharWallet(id).settledItemIds, []);
+    setModel(() => "1|0|沒花錢"); await own.settleCharWalletSchedule(id, new Date(AT.getTime() + 1_800_000)); assert.equal(own.loadCharWallet(id).settledItemIds.length, 1);
+  }
+  const same = open(); plan(same, [{ location: "百貨", detail: "購物" }]); setModel(() => "1|-10|採買"); await own.settleCharWalletSchedule(same, AT); assert.equal(has(same), 90);
 });

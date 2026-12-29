@@ -125,10 +125,26 @@ function normalizeTransaction(value: unknown): WalletTransaction | null {
   };
 }
 
+const TRANSACTIONS_MAX = 300;
+/** 退款、代付：同一個編號只能動一次錢 */
+const isOnceOnly = (item: WalletTransaction) => Boolean(item.relatedOrderId) && (item.relatedOrderId!.startsWith("refund:") || (item.kind === "payment" && item.category === "代付"));
+
+/** 這個編號退過、付過的那筆交易；明細只留最近的，擠掉的也查得到 */
+export function findSettledOrder(relatedOrderId: string): string | undefined {
+  const id = cleanText(relatedOrderId, 120), state = loadWalletState();
+  if (!id) return undefined;
+  return state.transactions.find(item => item.relatedOrderId === id && isOnceOnly(item))?.id
+    ?? (Object.hasOwn(state.settledOrders ?? {}, id) ? state.settledOrders![id] : undefined);
+}
+
 function normalizeWalletState(state: WalletState): WalletState {
   const now = new Date().toISOString();
   const cards = state.cards.length > 0 ? state.cards : [createDefaultWalletCard(now)];
   const defaultCardId = cards.some(card => card.id === state.defaultCardId) ? state.defaultCardId : cards[0].id;
+  const settled = [
+    ...Object.entries(state.settledOrders ?? {}),
+    ...state.transactions.slice(TRANSACTIONS_MAX).filter(isOnceOnly).map(item => [item.relatedOrderId!, item.id]),
+  ];
   return {
     balance: normalizeMoney(state.balance),
     cards: cards.map(card => ({
@@ -136,9 +152,10 @@ function normalizeWalletState(state: WalletState): WalletState {
       isDefault: card.id === defaultCardId,
       balance: normalizeMoney(card.balance),
     })),
-    transactions: state.transactions.slice(0, 300),
+    transactions: state.transactions.slice(0, TRANSACTIONS_MAX),
     defaultCardId,
     updatedAt: state.updatedAt || now,
+    ...(settled.length > 0 ? { settledOrders: Object.fromEntries(settled) } : {}),
   };
 }
 
@@ -195,12 +212,14 @@ function migrateLegacyParsedState(parsed: Record<string, unknown>): WalletState 
     ? parsed.transactions.map(normalizeTransaction).filter((transaction): transaction is WalletTransaction => Boolean(transaction))
     : [];
   const defaultCardId = cleanText(parsed.defaultCardId, 120);
+  const settled = parsed.settledOrders && typeof parsed.settledOrders === "object" ? Object.entries(parsed.settledOrders).filter((row): row is [string, string] => typeof row[1] === "string") : [];
   return normalizeWalletState({
     balance,
     cards: normalizedCards,
     transactions,
     defaultCardId: normalizedCards.some(card => card.id === defaultCardId) ? defaultCardId : normalizedCards[0].id,
     updatedAt: cleanText(parsed.updatedAt, 80) || now,
+    settledOrders: Object.fromEntries(settled),
   });
 }
 
