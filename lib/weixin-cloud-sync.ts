@@ -44,6 +44,7 @@ import type {
 import { loadMemoryConfig, loadMemoryEntries } from "./memory-storage";
 import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { quietFor } from "./rested-text";
 import { MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext, type RecentBlock, type UnifiedRecentItem } from "./short-term-assembler";
 import { retractedSeen } from "./retracted-messages";
@@ -814,7 +815,7 @@ export function buildWeixinCloudPromptMessages(
     ...(context.timeContext ? { timeContext: { ...context.timeContext } } : {}),
     ...(typeof context.promptNow === "number" ? { now: context.promptNow } : {}),
     // 現實世界段由私聊後段自己放（同小手機私聊），組裝器不另放本體段
-    ...(context.privateChatTail ? { skipAiSelfBlock: true } : {}),
+    ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true } : {}),
   });
   appendWeixinCloudPrivateChatTail(messages, context, options?.tailMode ?? "inline");
   if (!options?.skipEmptyGenerateGuard) {
@@ -1407,7 +1408,7 @@ export async function buildWeixinCloudPromptContext(params: {
     unifiedRecentItems,
     worldBookActivationContext: wbActivationContext,
     initialStateValues: getLatestCharacterStateValues(params.character.id),
-    longTermMemories: [memResults ? formatLongTermMemories(memResults) : "", buildCharacterGroupTopicText(params.character.id, params.messages, now.getTime()), memResults?.length ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n"),
+    longTermMemories: [memResults ? formatLongTermMemories(memResults) : "", quietFor(params.character.id)(buildCharacterGroupTopicText(params.character.id, params.messages, now.getTime())), memResults?.length ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n"),
     coreMemories: coreResults ? formatCoreMemories(pinsEntry ? coreResults.filter(entry => entry !== pinsEntry) : coreResults) : "",
     scheduleSummary: aiSelf ? "" : buildCalendarScheduleMarker("character", params.character.id, characterWeekStart(params.character.id, now)),
     currentSchedule,
@@ -1509,7 +1510,7 @@ export async function buildWeixinCloudPromptContext(params: {
         promptTimeContext: privateTimeContext,
         isOfflineMode: false,
         resolvedAppId: "chat",
-        pins: pinsEntry ? pinsEntry.content : null,
+        pins: pinsEntry ? quietFor(params.character.id)(pinsEntry.content) || null : null,
         realWorldLines: realWorld.realWorldLines,
         realWorldBlocks: realWorld.realWorldBlocks,
         nowRealityLines: [],

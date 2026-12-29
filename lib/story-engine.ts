@@ -12,7 +12,8 @@ import {
   resolveUserIdentity,
 } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, latestOwnWords, type LLMMessage } from "./llm-prompt-assembler";
+import { restedBlock } from "./rested-topics";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { embedContextQuery, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -442,6 +443,8 @@ async function buildStoryPromptMessages(
     worldBookActivationContext: wbActivationContext,
     recentBlocks,
     unifiedRecentItems,
+    // 多人同場時下面另外寫明是誰
+    skipRestedTopics: participantCharacters.length > 1,
   });
   const settingsPrompt = buildStorySettingsPrompt(settings);
   if (participantCharacters.length > 1) {
@@ -458,6 +461,8 @@ async function buildStoryPromptMessages(
     });
     const otherText = formatOtherCharacterMemories(otherMemories);
     if (otherText) messages.push({ role: "system", content: otherText });
+    const rested = restedBlock(participantCharacters, userIdentity?.name ?? "使用者", latestOwnWords(historyMessages));
+    if (rested) messages.push({ role: "system", content: rested });
   }
   if (independent) {
     messages.push({ role: "system", content: "# 獨立劇情\n本分線不參考角色既有短期、核心或長期記憶，只根據角色設定和本分線已經發生的內容繼續。" });

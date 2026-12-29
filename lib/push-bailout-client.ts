@@ -349,6 +349,8 @@ export async function armFollowUpBailout(
                     merge: {
                         sessionId,
                         followUpIndex: count,
+                        // 收件時用它分辨是哪一輪的第幾次追問
+                        roundUserMessageId: [...latestMessages].reverse().find(m => m.role === "user")?.id,
                         prevCount,
                         regexes,
                         characterName: character.name,

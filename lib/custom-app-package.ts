@@ -24,6 +24,32 @@ function bytesFromDataUrl(dataUrl: string): Uint8Array {
     return new TextEncoder().encode(decodeURIComponent(payload));
 }
 
+const ICON_EXTENSIONS: Record<string, string> = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/svg+xml": "svg",
+};
+
+/** 獨立上傳的圖示不在資源清單裡：回傳要寫進包裡的路徑，不需要另寫就回 null。不覆蓋既有資源。 */
+function iconToPack(app: InstalledCustomApp, iconPath: string, entryPath: string): { path: string; bytes: Uint8Array } | null {
+    const icon = app.iconDataUrl ?? "";
+    const extension = ICON_EXTENSIONS[icon.slice(5, icon.search(/[;,]/)).toLowerCase()];
+    if (!icon.startsWith("data:") || !extension) return null;
+    const assets = Object.values(app.assets);
+    const taken = new Set([entryPath, "manifest.json", ...assets.map(asset => normalizePackagePath(asset.path, asset.path))]);
+    const current = assets.find(asset => normalizePackagePath(asset.path, asset.path) === iconPath);
+    if (current?.dataUrl === icon) return null;
+    let path = iconPath;
+    const fits = extension === "jpg" ? /\.jpe?g$/i.test(path) : path.toLowerCase().endsWith(`.${extension}`);
+    if (!fits || taken.has(path)) {
+        path = `app-icon.${extension}`;
+        for (let index = 2; taken.has(path); index += 1) path = `app-icon-${index}.${extension}`;
+    }
+    return { path, bytes: bytesFromDataUrl(icon) };
+}
+
 /** 把本機安裝的 APP 打成 zip 包檔案（與市場釋出包同構，可直接匯入）。 */
 export async function createCustomAppPackageFile(app: InstalledCustomApp): Promise<File> {
     const JSZip = (await import("jszip")).default;
@@ -42,6 +68,11 @@ export async function createCustomAppPackageFile(app: InstalledCustomApp): Promi
         const path = normalizePackagePath(asset.path, asset.path);
         if (!path || path === "manifest.json" || path === entryPath) continue;
         zip.file(path, bytesFromDataUrl(asset.dataUrl));
+    }
+    const icon = iconToPack(app, normalizePackagePath(manifest.icon || "icon.png", "icon.png"), entryPath);
+    if (icon) {
+        zip.file(icon.path, icon.bytes);
+        manifest.icon = icon.path;
     }
     zip.file("manifest.json", JSON.stringify({ ...manifest, entry: entryPath }, null, 2));
     const blob = await zip.generateAsync({ type: "blob", mimeType: "application/zip" });

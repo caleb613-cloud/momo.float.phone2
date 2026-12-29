@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { clipText } from "@/lib/clip-text";
 import { getCurrentAccount } from "@/lib/server/account-auth";
 import type { GameComment } from "@/lib/game-types";
 
@@ -49,7 +50,7 @@ function isMissingTableError(message: string): boolean {
 async function supabaseFetch<T>(
   path: string,
   init?: RequestInit,
-): Promise<{ ok: true; data: T; status: number } | { ok: false; error: string; status: number }> {
+): Promise<{ ok: true; data: T; status: number; total?: number } | { ok: false; error: string; status: number }> {
   const config = getSupabaseConfig();
   if (!config) return { ok: false, error: "missing_supabase_env", status: 503 };
   const response = await fetch(`${config.url}/rest/v1/${path}`, {
@@ -82,7 +83,32 @@ async function supabaseFetch<T>(
     }
     return { ok: false, error: message, status: response.status };
   }
-  return { ok: true, data: data as T, status: response.status };
+  const total = Number(response.headers.get("content-range")?.split("/")[1] ?? NaN);
+  return { ok: true, data: data as T, status: response.status, total: Number.isFinite(total) ? total : undefined };
+}
+
+/**
+ * 重新數這款遊戲的留言並寫回總數。留言本身已經寫好（或刪好）了，
+ * 所以這裡失敗不能回錯誤（她重試會多一則）；數不到就用 fallback。
+ */
+async function syncCommentCount(gameId: string, fallback: number): Promise<number> {
+  let commentCount = fallback;
+  try {
+    const rows = await supabaseFetch<unknown[]>(
+      `game_hall_comments?game_id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=id`,
+      { headers: { Prefer: "count=exact" } },
+    );
+    if (rows.ok && Array.isArray(rows.data)) commentCount = rows.total ?? rows.data.length;
+    await supabaseFetch<unknown[]>(
+      `game_hall_games?id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=id`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ comment_count: commentCount, updated_at: new Date().toISOString() }),
+      },
+    );
+  } catch { /* 下次有人留言或刪除會重新數 */ }
+  return commentCount;
 }
 
 function normalizeComment(value: unknown): GameComment | null {
@@ -93,7 +119,7 @@ function normalizeComment(value: unknown): GameComment | null {
   const parentId = cleanText(record.parent_id ?? record.parentId, 160);
   const authorId = cleanText(record.author_id ?? record.authorId, 160);
   const authorName = cleanText(record.author_name ?? record.authorName, 80);
-  const content = cleanText(record.content, 600);
+  const content = clipText(cleanText(record.content, Infinity), 600);
   if (!id || !gameId || !authorId || !authorName || !content) return null;
   return {
     id,
@@ -132,7 +158,7 @@ export async function POST(request: Request) {
     const record = body && typeof body === "object" ? body as Record<string, unknown> : {};
     const gameId = cleanText(record.gameId ?? record.game_id, 160);
     const parentId = cleanText(record.parentId ?? record.parent_id, 160);
-    const content = cleanText(record.content, 600);
+    const content = clipText(cleanText(record.content, Infinity), 600);
     if (!gameId || !content) {
       return NextResponse.json({ ok: false, error: "missing_required_comment_fields" }, { status: 400 });
     }
@@ -143,6 +169,13 @@ export async function POST(request: Request) {
       if (!parentResult.ok) return NextResponse.json({ ok: false, error: parentResult.error }, { status: parentResult.status });
       if (!parentResult.data[0]) return NextResponse.json({ ok: false, error: "回覆的評論不存在或已被刪除。" }, { status: 404 });
     }
+    // 寫入前先讀：讀不到就整個不做，重試才不會重複留言
+    const gameResult = await supabaseFetch<Array<{ comment_count?: unknown }>>(
+      `game_hall_games?id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=comment_count`,
+    );
+    if (!gameResult.ok) return NextResponse.json({ ok: false, error: gameResult.error }, { status: gameResult.status });
+    if (!gameResult.data[0]) return NextResponse.json({ ok: false, error: "遊戲不存在或已刪除。" }, { status: 404 });
+    const before = Math.max(0, Math.round(Number(gameResult.data[0].comment_count) || 0));
     const insertResult = await supabaseFetch<unknown[]>(
       `game_hall_comments?select=${COMMENT_COLUMNS}`,
       {
@@ -163,20 +196,7 @@ export async function POST(request: Request) {
     const comment = normalizeComment(insertResult.data[0]);
     if (!comment) return NextResponse.json({ ok: false, error: "評論寫入失敗。" }, { status: 500 });
 
-    const gameResult = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=comment_count`,
-    );
-    const current = gameResult.ok ? Number((gameResult.data[0] as Record<string, unknown> | undefined)?.comment_count ?? 0) : 0;
-    const commentCount = Math.max(0, Math.round(current)) + 1;
-    const updateResult = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=id`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ comment_count: commentCount, updated_at: new Date().toISOString() }),
-      },
-    );
-    if (!updateResult.ok) return NextResponse.json({ ok: false, error: updateResult.error }, { status: updateResult.status });
+    const commentCount = await syncCommentCount(gameId, before + 1);
     return NextResponse.json({ ok: true, comment, commentCount });
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseError(err) }, { status: getSupabaseConfig() ? 400 : 503 });
@@ -267,17 +287,8 @@ export async function DELETE(request: Request) {
     );
     if (!deleteResult.ok) return NextResponse.json({ ok: false, error: deleteResult.error }, { status: deleteResult.status });
     const deletedIds = deleteResult.data.map(item => cleanText(item.id, 160)).filter(Boolean);
-    const current = Number(game.comment_count ?? 0);
-    const commentCount = Math.max(0, Math.round(Number.isFinite(current) ? current : 0) - deletedIds.length);
-    const updateResult = await supabaseFetch<unknown[]>(
-      `game_hall_games?id=eq.${encodeFilter(gameId)}&deleted_at=is.null&select=id`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ comment_count: commentCount, updated_at: new Date().toISOString() }),
-      },
-    );
-    if (!updateResult.ok) return NextResponse.json({ ok: false, error: updateResult.error }, { status: updateResult.status });
+    const current = Math.round(Number(game.comment_count) || 0);
+    const commentCount = await syncCommentCount(gameId, Math.max(0, current - deletedIds.length));
     return NextResponse.json({ ok: true, gameId, deletedIds, commentCount });
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseError(err) }, { status: getSupabaseConfig() ? 400 : 503 });

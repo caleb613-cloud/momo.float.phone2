@@ -38,6 +38,7 @@ import { renderUserNameMacro } from "./user-macro";
 import { limitLiveByHistoryCount, resolveContextHistoryLimit } from "./context-range";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
 import { clipAtSentence, withoutPrivateSummaries } from "./round-summary";
+import { quietEvents, quietFor, quietList } from "./rested-text";
 import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
@@ -1688,7 +1689,12 @@ export function prepareShortTermContext(
         if (reading.length) recentBlocks.unshift({ tag: "recent_cross_app", content: reading.map(entry => entry.content).join("\n\n") });
     }
 
-    return { recentBlocks, truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems, recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
+    // 只在講「她叫我別提那件事」的句子不送出去；查記憶、觸發世界書用的那幾份照原樣
+    const quiet = quietFor(characterId);
+    return { recentBlocks: recentBlocks.flatMap(block => {
+        const content = quiet(block.content);
+        return content || !block.content ? [content === block.content ? block : { ...block, content }] : [];
+    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
 }
 
 function buildNativeTimelineKey(entry: NativeTimelineEntry): string {
@@ -2029,7 +2035,12 @@ export function prepareGroupShortTermContext(
         });
     }
 
-    return { truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems, memberPrivate };
+    // 只在講「她叫我別提那件事」的句子不送出去：各人的照各人的清單
+    for (const id of Object.keys(memberPrivate)) {
+        const own = memberPrivate[id], quiet = quietFor(id);
+        memberPrivate[id] = { ...own, entries: quietList(own.entries, quiet), ...(own.facts ? { facts: quietList(own.facts, quiet) } : {}) };
+    }
+    return { truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quietFor(uniqueCharacterIds)), memberPrivate };
 }
 
 /**

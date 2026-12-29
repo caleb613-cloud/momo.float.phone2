@@ -223,7 +223,8 @@ function hasContinueMarker(content: string): boolean {
 
 type QaVisibleSink = (text: string) => void | Promise<void>;
 
-const QA_DIRECTIVE_START = /\[[^\[\]\n]{0,60}?(?:執行動作|工具呼叫|獲取指令)/;
+// 要接冒號、而且「(」出現在「]」之前（或還沒流到）才算指令；一般方括號、Markdown 連結照原樣顯示
+const QA_DIRECTIVE_START = /\[[^\[\]\n]{0,60}?(?:執行動作|工具呼叫|獲取指令)(?=\s*(?:$|[:：][^\]\n(（]*(?:[(（]|$)))/;
 const QA_THINK_START = /<\s*(?:think|thinking)\b/i;
 const QA_THINK_END = /<\/\s*(?:think|thinking)\s*>/i;
 
@@ -520,6 +521,23 @@ export function hasTruncatedDirective(content: string): boolean {
     }
 }
 
+/** 沒有要接著做的事、但模型沒寫完就停了：在訊息裡講明，不自動重送 */
+function qaCutNotice(finishReason: string | undefined): string {
+    const cut = llmCutReason(finishReason);
+    if (!cut) return "";
+    return cut === "length"
+        ? "\n\n（回覆寫到長度上限，在這裡停了。回覆「繼續」我會接著寫。）"
+        : "\n\n（模型沒寫完就停了，內容可能不完整。）";
+}
+
+/** 工具名＋參數（鍵排序後）相同就是同一個要求 */
+function qaCallKey(name: string, args: unknown): string {
+    const sorted = JSON.stringify(args ?? {}, (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value);
+    return `${name} ${sorted}`;
+}
+
 // ── 持久化上下文 ──────────────────────────────────
 // 與 Claude Code / Codex 一致：工具呼叫與結果作為普通訊息跨輪保留，
 // 由 store 持久化並在接近預算時壓縮。協議無關的儲存形態，兩種協議互相可回放。
@@ -601,22 +619,33 @@ function contextToNativeMessages(entries: QaContextEntry[]): LlmRequestMessage[]
 /** 把整段上下文壓縮成延續工作的備忘錄（供 store 在預算觸頂時呼叫） */
 export async function compactQaContext(entries: QaContextEntry[], options?: { signal?: AbortSignal }): Promise<string> {
     const apiConfig = requireQaApiConfig();
+    // 切的位置不留半個表情
+    const head = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+    const tail = (text: string, max: number) => text.slice(-max).replace(/^[\uDC00-\uDFFF]/, "");
+    // 長內容留頭也留尾：「不要送出」這類限制常寫在最後
+    const shorten = (text: string) => text.length > 4000 ? `${head(text, 3000)}…（中段截斷）…${tail(text, 1000)}` : text;
     const lines = entries.map((entry) => {
         const head = entry.role === "user" ? "使用者" : entry.role === "assistant" ? "助手" : `工具結果(${entry.name ?? "工具"})`;
-        const body = entry.content.length > 4000 ? `${entry.content.slice(0, 4000)}…（截斷）` : entry.content;
+        const body = shorten(entry.content);
         const files = entry.files?.length
-            ? `\n${entry.files.map((file) => {
-                const content = file.content.length > 4000 ? `${file.content.slice(0, 4000)}…（截斷）` : file.content;
-                return `[附件：${file.name}]\n${content}`;
-            }).join("\n")}`
+            ? `\n${entry.files.map((file) => `[附件：${file.name}]\n${shorten(file.content)}`).join("\n")}`
             : "";
         const calls = entry.toolCalls?.length
             ? `\n[呼叫工具] ${entry.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.args ?? {}).slice(0, 400)})`).join("；")}`
             : "";
         return `【${head}】${body}${files}${calls}`;
     });
-    let transcript = lines.join("\n\n");
-    if (transcript.length > 150_000) transcript = transcript.slice(-150_000);
+    // 超過上限時先丟最舊的工具結果、再丟最舊的回覆，使用者自己講的話留著
+    let size = lines.reduce((sum, line) => sum + line.length + 2, 0);
+    for (const role of ["tool", "assistant"]) {
+        for (let i = 0; size > 150_000 && i < entries.length - 1; i++) {
+            if (entries[i].role !== role) continue;
+            size -= lines[i].length + 2;
+            lines[i] = "";
+        }
+    }
+    let transcript = lines.filter(Boolean).join("\n\n");
+    if (transcript.length > 150_000) transcript = `${head(transcript, 20_000)}\n…（中段省略）…\n${tail(transcript, 129_000)}`;
     const result = await requestQaCompletion(apiConfig, [
         {
             role: "system",
@@ -702,7 +731,9 @@ async function callQaAgentText(apiConfig: ApiConfig, history: QaEngineMessage[],
         const truncated = hasTruncatedDirective(result.content);
         const wantsContinue = hasContinueMarker(result.content);
         if (!truncated && !wantsContinue && toolCalls.length === 0) {
-            options?.onContext?.({ role: "assistant", content: result.content });
+            const notice = qaCutNotice(result.finishReason);
+            if (notice) await callbacks?.onDelta?.(notice);
+            options?.onContext?.({ role: "assistant", content: result.content + notice });
             return;
         }
         if (round === maxRounds - 1) {
@@ -769,7 +800,7 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
         }, (holding) => callbacks?.onToolDrafting?.(holding));
 
         const messages: LlmRequestMessage[] = [{ role: "system", content: systemPrompt }, ...working];
-        let result: LLMToolRequestResult;
+        let result: LLMToolRequestResult & { finishReason?: string };
         try {
             result = await sendLLMToolStreamRequest(
                 apiConfig,
@@ -795,7 +826,8 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
             const fallbackRequest = buildProviderRequest(apiConfig, null, messages, { tools, maxTokens: getQaMaxOutputTokens() ?? undefined });
             const response = await fetchLlmPayload(fallbackRequest, { signal: options?.signal });
             if (!response.ok) throw new Error(`API ${response.status}: ${withoutSecrets(await response.text(), apiConfig.apiKey)}`);
-            const parsed = parseProviderResponse(fallbackRequest.providerKind, await response.json());
+            const data = await response.json();
+            const parsed = parseProviderResponse(fallbackRequest.providerKind, data);
             if (parsed.content) await filter.push(parsed.content);
             result = {
                 content: parsed.content || "",
@@ -804,6 +836,7 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
                 toolCalls: parsed.toolCalls || [],
                 rawResponse: "",
                 providerKind: fallbackRequest.providerKind,
+                finishReason: extractFinishReason(data),
             };
             // 流式失敗轉非流式成功的這一跳也要進工坊「呼叫記錄」：主路徑（sendLLMToolStreamRequest）
             // 由聊天引擎按 appId 分流落日誌，這條 fallback 是本檔案自己發的請求，不補就漏一條，
@@ -826,13 +859,18 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
 
         // 原生呼叫為主；同時兜底解析正文裡的文本協議指令（弱模型混寫時也能執行）
         const nativeCalls = result.toolCalls || [];
-        const textParsed = parseToolCalls(stripThinkBlocks(result.content || ""));
+        // 同一個要求同時走原生呼叫又寫在內文：只做原生那一次
+        const nativeKeys = new Set(nativeCalls.map((c) => qaCallKey(nameMap.get(c.name) || c.name, c.args)));
+        const textCalls = parseToolCalls(stripThinkBlocks(result.content || "")).toolCalls
+            .filter((c) => !nativeKeys.has(qaCallKey(nameMap.get(c.name) || c.name, c.args)));
         // 截斷（原生引數殘缺已在下層丟棄 / 文本指令未閉合）與 CONTINUE 尾標都不再終止
         // 本輪：已完整的呼叫照常執行，然後喂系統提示自動接力
         const truncated = Boolean(result.truncatedToolCalls?.length) || hasTruncatedDirective(result.content || "");
         const wantsContinue = hasContinueMarker(result.content || "");
-        if (nativeCalls.length === 0 && textParsed.toolCalls.length === 0 && !truncated && !wantsContinue) {
-            options?.onContext?.({ role: "assistant", content: result.content || "" });
+        if (nativeCalls.length === 0 && textCalls.length === 0 && !truncated && !wantsContinue) {
+            const notice = qaCutNotice(result.finishReason);
+            if (notice) await callbacks?.onDelta?.(notice);
+            options?.onContext?.({ role: "assistant", content: (result.content || "") + notice });
             return;
         }
         if (round === maxRounds - 1) {
@@ -870,9 +908,9 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
         // 文本協議兜底呼叫：結果以 user 訊息塊回傳；截斷/CONTINUE 時把接力提示併入同一條
         if (truncated || wantsContinue) await callbacks?.onAutoContinue?.(truncated ? "truncated" : "marked");
         const followUp = truncated ? QA_AUTO_CONTINUE_TRUNCATED : wantsContinue ? QA_AUTO_CONTINUE_MARKED : QA_CONTINUE_FALLBACK_PROMPT;
-        if (textParsed.toolCalls.length > 0) {
+        if (textCalls.length > 0) {
             const resultBlocks: string[] = [];
-            for (const call of textParsed.toolCalls) {
+            for (const call of textCalls) {
                 if (options?.signal?.aborted) throw new DOMException("aborted", "AbortError");
                 await callbacks?.onToolStart?.(call.name, call.args);
                 const toolResult = await runQaToolCall(call, buildQaToolContext(options));

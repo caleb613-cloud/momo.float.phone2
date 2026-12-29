@@ -1,7 +1,7 @@
 "use client";
 
 import { contentForApps } from "@/lib/retracted-messages";
-import { settleSessionMemory } from "@/lib/chat-memory-settle";
+import { replyToDeclinedCall } from "@/lib/declined-call-reply";
 import { useMinuteClock, useVisibleInterval } from "@/lib/use-visible-timer";
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
@@ -161,9 +161,7 @@ import { createAppReplyChainGuard } from "@/lib/custom-app-reply-chain";
 import { ensureGlobalBindingDefaults, resolveUserIdentity } from "@/lib/settings-storage";
 import { migrateEmbeddingFallbackOnce } from "@/lib/embedding-setup";
 import { loadCharacters } from "@/lib/character-storage";
-import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engine";
-import { parseAIResponse } from "@/lib/rich-message-parser";
-import { requestBackgroundChatReply, scheduleFollowUp } from "@/lib/follow-up-service";
+import { requestBackgroundChatReply } from "@/lib/follow-up-service";
 import { CHAT_MESSAGE_NOTICE_EVENT, CHAT_OPEN_SESSION_EVENT, type ChatMessageNoticeDetail } from "@/lib/chat-notification-events";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { installChatSoundListener, playChatSoundOnce, setMiniChatSoundSessionId, startChatSoundLoop } from "@/lib/chat-sound";
@@ -4579,25 +4577,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         setIncomingCall(null);
                         // Trigger AI reply after declining — fire event for chat-room, plus background fallback
                         window.dispatchEvent(new CustomEvent("call-declined", { detail: { sessionId: call.sessionId } }));
-                        const sessions = loadChatSessions();
-                        const sess = sessions.find(s => s.id === call.sessionId);
-                        if (sess) {
-                          const sid = call.sessionId;
-                          kvSet("chat-generating:" + sid, JSON.stringify({ startedAt: Date.now() }));
-                          const msgs = loadChatMessages(sid);
-                          generateChatCompletion(sess, msgs, { appTags: ["chat", "text"] }).then(cr => { const text = flattenCompletionResult(cr);
-                            const { parts, stateValues } = parseAIResponse(text, [], { splitLines: true });
-                            for (const p of parts) {
-                              if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
-                              pushChatMessage({ sessionId: sid, role: "assistant", content: p.content, mediaType: p.mediaType, mediaData: p.mediaData });
-                            }
-                            settleSessionMemory(sid);
-                            scheduleFollowUp(sid, 0, stateValues);
-                          }).catch(() => {}).finally(() => {
-                            kvRemove("chat-generating:" + sid);
-                            window.dispatchEvent(new CustomEvent("chat-bg-complete", { detail: { sessionId: sid } }));
-                          });
-                        }
+                        void replyToDeclinedCall(call.sessionId);
                       }}
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

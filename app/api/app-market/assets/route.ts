@@ -45,6 +45,9 @@ export async function POST(request: Request) {
     if (!kind) {
       return NextResponse.json({ ok: false, error: "只支援 .zip、.html 應用包；舊 .floatapp 包仍可相容匯入。" }, { status: 400 });
     }
+    if (file.size === 0) {
+      return NextResponse.json({ ok: false, error: "應用包是空的，請重新打包後再上傳。" }, { status: 400 });
+    }
     if (file.size > MAX_PACKAGE_BYTES) {
       return NextResponse.json({ ok: false, error: "應用包過大，請控制在 5MB 以內。" }, { status: 400 });
     }

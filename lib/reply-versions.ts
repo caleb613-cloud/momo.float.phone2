@@ -12,6 +12,7 @@ import { loadFutureLetters } from "./future-letters";
 import { parseAIResponse } from "./rich-message-parser";
 import { loadWeixinBots } from "./weixin-storage";
 import { kvKeysWithPrefix } from "./kv-db";
+import { compareTime } from "./time-order";
 import { REPLY_VERSIONS_PREFIX, ownsMessage, readReplyVersions, replyActionTimes, writeReplyVersions, type ReplyVersion, type ReplyVersions, type VersionLock } from "./reply-versions-store";
 
 /** 一輪最多留幾版；再多就丟最舊的 */
@@ -52,7 +53,7 @@ const memoryOwners = (sessionId: string): string[] => {
 /** 記憶已經讀過這則（或正在讀） */
 const inMemory = (owners: readonly string[], message: ChatMessage): boolean => owners.some(id => {
     const mark = getLastSummarizedTimestamp(id);
-    return (Boolean(mark && message.createdAt <= mark) && !lateMessageIds(id).has(message.id)) || isBeingSummarized(id, message.createdAt);
+    return (Boolean(mark && compareTime(message.createdAt, mark) <= 0) && !lateMessageIds(id).has(message.id)) || isBeingSummarized(id, message.createdAt);
 });
 
 function lockOf(sessionId: string, messages: readonly ChatMessage[], before: readonly ChatMessage[], from: string, until = "\uffff"): VersionLock | undefined {

@@ -129,13 +129,14 @@ function addPrimaryTag(target: Set<string>, tags: unknown): void {
 function getManifestPrimaryTags(manifest: unknown): string[] {
   const tags = new Set<string>();
   const record = asRecord(manifest);
-  addPrimaryTag(tags, record.primaryTags);
+  // 清單裡宣告的主標籤每一個都要查重，不只第一個
+  for (const tag of stringArray(record.primaryTags, 80, 30)) addPrimaryTag(tags, tag);
   const extensions = asRecord(record.extensions);
   const chat = { ...asRecord(record.chatExtensions), ...asRecord(extensions.chat) };
   const prompt = asRecord(extensions.prompt);
   for (const scene of Array.isArray(chat.scenes) ? chat.scenes : []) {
     const item = asRecord(scene);
-    addPrimaryTag(tags, item.tags ?? item.appTags ?? item.tag);
+    addPrimaryTag(tags, [item.tags, item.appTags, item.tag].map(value => stringArray(value, 80, 30)).find(list => list.length > 0));
   }
   const directives = [
     ...(Array.isArray(record.chatDirectives) ? record.chatDirectives : []),
@@ -359,21 +360,42 @@ function buildConflictCheckPayload(
   };
 }
 
-async function validateMarketConflicts(payload: Record<string, unknown>, excludeId?: string): Promise<string | null> {
+// 一次最多拿一頁；整個市集都要查完，直到某一頁不滿或沒有新的列為止
+const CONFLICT_PAGE_SIZE = 1000;
+
+async function validateMarketConflicts(
+  payload: Record<string, unknown>,
+  excludeId?: string,
+  ownedTags?: ReadonlySet<string>,
+): Promise<string | null> {
   const name = normalizeConflictName(payload.name);
   const packageHash = cleanText(payload.package_hash, 80);
   const primaryTags = new Set(getManifestPrimaryTags(payload.manifest));
-  let result = await supabaseRestFetch<Array<{ id?: unknown; app_id?: unknown; name?: unknown; manifest?: unknown; package_hash?: unknown }>>(
-    "custom_app_market_apps?deleted_at=is.null&select=id,app_id,name,manifest,package_hash&limit=500",
-  );
-  if (!result.ok && /package_hash/i.test(result.error)) {
-    /* 存量庫還沒跑新版 SQL 加 package_hash 列:降級為不查重雜湊,別把釋出擋死 */
-    result = await supabaseRestFetch(
-      "custom_app_market_apps?deleted_at=is.null&select=id,app_id,name,manifest&limit=500",
+  type ConflictRow = { id?: unknown; app_id?: unknown; name?: unknown; manifest?: unknown; package_hash?: unknown };
+  const seen = new Set<string>();
+  const rows: ConflictRow[] = [];
+  let columns = "id,app_id,name,manifest,package_hash";
+  for (let offset = 0; ;) {
+    const result = await supabaseRestFetch<ConflictRow[]>(
+      `custom_app_market_apps?deleted_at=is.null&select=${columns}&order=id.asc&limit=${CONFLICT_PAGE_SIZE}&offset=${offset}`,
     );
+    if (!result.ok) {
+      /* 存量庫還沒跑新版 SQL 加 package_hash 列:降級為不查重雜湊,別把釋出擋死 */
+      if (columns.includes("package_hash") && /package_hash/i.test(result.error)) {
+        columns = "id,app_id,name,manifest";
+        continue;
+      }
+      return mapSupabaseError(result.error);
+    }
+    const fresh = result.data.filter(item => !seen.has(String(item.id)));
+    for (const item of fresh) {
+      seen.add(String(item.id));
+      rows.push(item);
+    }
+    if (fresh.length === 0 || result.data.length < CONFLICT_PAGE_SIZE) break;
+    offset += result.data.length;
   }
-  if (!result.ok) return mapSupabaseError(result.error);
-  for (const item of result.data) {
+  for (const item of rows) {
     const itemId = cleanId(item.id);
     if (excludeId && itemId === excludeId) continue;
     if (itemId && itemId === cleanId(payload.id)) {
@@ -390,7 +412,7 @@ async function validateMarketConflicts(payload: Record<string, unknown>, exclude
     }
     if (primaryTags.size > 0) {
       const existingTags = getManifestPrimaryTags(item.manifest);
-      const overlap = existingTags.find(tag => primaryTags.has(tag));
+      const overlap = existingTags.find(tag => primaryTags.has(tag) && !ownedTags?.has(tag));
       if (overlap) {
         return `主標籤「${overlap}」已被 APP「${cleanText(item.name, 60) || "未命名 APP"}」使用，請更換新的英文主標籤。`;
       }
@@ -533,15 +555,16 @@ export async function PUT(request: Request) {
     if (!existingResult.ok) return NextResponse.json({ ok: false, error: mapSupabaseError(existingResult.error) }, { status: existingResult.status });
     const existing = normalizeMarketItem(existingResult.data[0]);
     if (!existing) return NextResponse.json({ ok: false, error: "沒有找到可修改的已發布應用。" }, { status: 404 });
+    const ownedTags = new Set(getManifestPrimaryTags(existing.manifest));
     if (record.validateOnly === true || record.action === "validate") {
       const payload = buildConflictCheckPayload(record, existing);
-      const conflict = await validateMarketConflicts(payload, existing.id);
+      const conflict = await validateMarketConflicts(payload, existing.id, ownedTags);
       if (conflict) return NextResponse.json({ ok: false, error: conflict }, { status: 409 });
       return NextResponse.json({ ok: true });
     }
     const payload = await buildPayload(record, account, existing);
     payload.package_hash = await computePackageHash(String(payload.package_path ?? ""));
-    const conflict = await validateMarketConflicts(payload, existing.id);
+    const conflict = await validateMarketConflicts(payload, existing.id, ownedTags);
     if (conflict) return NextResponse.json({ ok: false, error: conflict }, { status: 409 });
     let result = await supabaseRestFetch<unknown[]>(
       `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&author_id=eq.${encodeSupabaseFilter(account.id)}&deleted_at=is.null&select=${REST_APP_COLUMNS}`,
@@ -571,6 +594,40 @@ export async function PUT(request: Request) {
   }
 }
 
+// 同一個實例裡對同一條目的計數排隊；跨實例靠「原值沒變才寫」重試。不需要新欄位或 SQL 函式。
+const installCountQueue = new Map<string, Promise<unknown>>();
+
+function serializeInstallCount<T>(id: string, task: () => Promise<T>): Promise<T> {
+  const next = (installCountQueue.get(id) ?? Promise.resolve()).then(task, task);
+  installCountQueue.set(id, next);
+  const release = () => { if (installCountQueue.get(id) === next) installCountQueue.delete(id); };
+  next.then(release, release);
+  return next;
+}
+
+async function incrementInstallCount(id: string): Promise<NextResponse> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const current = await supabaseRestFetch<Array<{ install_count?: unknown }>>(
+      `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&select=install_count&limit=1`,
+    );
+    if (!current.ok) return NextResponse.json({ ok: false, error: mapSupabaseError(current.error) }, { status: current.status });
+    if (!current.data[0]) return NextResponse.json({ ok: false, error: "沒有找到應用。" }, { status: 404 });
+    const previous = clampCount(current.data[0].install_count);
+    const result = await supabaseRestFetch<unknown[]>(
+      `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&install_count=eq.${previous}&select=${REST_APP_COLUMNS}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ install_count: previous + 1, updated_at: new Date().toISOString() }),
+      },
+    );
+    if (!result.ok) return NextResponse.json({ ok: false, error: mapSupabaseError(result.error) }, { status: result.status });
+    const app = normalizeMarketItem(result.data[0]);
+    if (result.data[0]) return NextResponse.json({ ok: true, app: withIconRef(app) });
+  }
+  return NextResponse.json({ ok: false, error: "安裝次數更新忙碌中，請稍後再試。" }, { status: 409 });
+}
+
 export async function PATCH(request: Request) {
   try {
     const body = await request.json();
@@ -598,21 +655,7 @@ export async function PATCH(request: Request) {
     if (record.action !== "increment_install") {
       return NextResponse.json({ ok: false, error: "unknown_action" }, { status: 400 });
     }
-    const current = await supabaseRestFetch<Array<{ install_count?: unknown }>>(
-      `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&select=install_count&limit=1`,
-    );
-    if (!current.ok) return NextResponse.json({ ok: false, error: mapSupabaseError(current.error) }, { status: current.status });
-    const installCount = clampCount(current.data[0]?.install_count) + 1;
-    const result = await supabaseRestFetch<unknown[]>(
-      `custom_app_market_apps?id=eq.${encodeSupabaseFilter(id)}&select=${REST_APP_COLUMNS}`,
-      {
-        method: "PATCH",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ install_count: installCount, updated_at: new Date().toISOString() }),
-      },
-    );
-    if (!result.ok) return NextResponse.json({ ok: false, error: mapSupabaseError(result.error) }, { status: result.status });
-    return NextResponse.json({ ok: true, app: withIconRef(normalizeMarketItem(result.data[0])) });
+    return await serializeInstallCount(id, () => incrementInstallCount(id));
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseRestError(err) }, { status: getSupabaseServerConfig() ? 400 : 503 });
   }

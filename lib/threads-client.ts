@@ -32,6 +32,8 @@ export type ThreadsReply = {
   characterName: string;
   text: string;
   createdAt: number;
+  /** 回的是哪個帳號的貼文；以前存的回覆沒有這欄 */
+  owner?: string;
 };
 
 const AUTH_KEY = "float_threads_auth_v1";
@@ -70,14 +72,17 @@ function saveThreadsAuth(auth: ThreadsAuth): void {
   kvSet(AUTH_KEY, JSON.stringify(auth));
 }
 
-/** 貼文逐欄檢查：缺欄位、型別錯的補空，沒有編號的略過 */
+/** 貼文逐欄檢查：缺欄位、型別錯的補空，沒有編號的略過，重號的只留第一篇 */
 export function normalizeThreadsPosts(raw: unknown): ThreadsPost[] {
   if (!Array.isArray(raw)) return [];
   const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  const seen = new Set<string>();
   return raw.flatMap((entry): ThreadsPost[] => {
     const post = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-    const id = typeof post.id === "number" ? String(post.id) : text(post.id);
-    if (!id) return [];
+    // 超過安全範圍的數字尾數已經失真，不能當編號
+    const id = typeof post.id === "number" ? (Number.isSafeInteger(post.id) ? String(post.id) : undefined) : text(post.id)?.trim();
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
     return [{
       id,
       text: text(post.text),
@@ -90,7 +95,12 @@ export function normalizeThreadsPosts(raw: unknown): ThreadsPost[] {
   });
 }
 
+/** 解除連結、開始連結的次數：等回應的期間有變，舊的那次就作廢 */
+let unlinkSeq = 0;
+let connectSeq = 0;
+
 export function clearThreadsAuth(): void {
+  unlinkSeq += 1;
   // 以前存的快取沒寫是誰的：趁還知道帳號先記下
   const username = loadThreadsAuth()?.username;
   if (username && kvGet(POSTS_KEY) && !kvGet(POSTS_OWNER_KEY)) kvSet(POSTS_OWNER_KEY, username);
@@ -123,17 +133,27 @@ async function callProxy<T>(payload: Record<string, unknown>): Promise<T> {
 export async function connectThreads(token: string): Promise<ThreadsAuth> {
   const clean = token.trim();
   if (!clean) throw new Error("請貼上權杖。");
+  const attempt = ++connectSeq;
+  const unlinks = unlinkSeq;
+  const superseded = "已經改用後來貼上的權杖，這次沒有連結。";
+  const unlinked = "連結中斷了，需要的話請再貼一次權杖。";
   const { profile } = await callProxy<{ profile: { username?: string } }>({ action: "profile", token: clean });
+  if (attempt !== connectSeq) throw new Error(superseded);
   const auth: ThreadsAuth = { token: clean, username: profile?.username || "", savedAt: Date.now() };
+  // 等的時候按了中斷連結：什麼都不存
+  if (unlinks !== unlinkSeq) return auth;
+  if (!auth.username) throw new Error("讀不到脆的帳號資料，請稍後再試。");
   // 換了帳號：前一個人的貼文快取不留（連上後會重抓）
   const owner = kvGet(POSTS_OWNER_KEY) || loadThreadsAuth()?.username;
-  if (owner && auth.username && owner !== auth.username) {
+  if (owner && owner !== auth.username) {
     kvRemove(POSTS_KEY);
     kvRemove(POSTS_OWNER_KEY);
   }
   saveThreadsAuth(auth);
   // 試著立刻延長；剛核發不到 24 小時的權杖官方不給延長，失敗不影響使用
   await refreshThreadsTokenIfDue(auth, true);
+  if (attempt !== connectSeq) throw new Error(superseded);
+  if (unlinks !== unlinkSeq) throw new Error(unlinked);
   return loadThreadsAuth() ?? auth;
 }
 
@@ -160,7 +180,11 @@ export async function refreshThreadsTokenIfDue(auth: ThreadsAuth, force = false)
   }
 }
 
+/** 快取的貼文：確定是別的帳號的（例如還原了備份）就不給；沒記帳號的舊快取照給 */
 export function loadCachedThreadsPosts(): ThreadsPost[] {
+  const owner = kvGet(POSTS_OWNER_KEY);
+  const username = loadThreadsAuth()?.username;
+  if (owner && username && owner !== username) return [];
   const posts = readJson<ThreadsPost[]>(POSTS_KEY, []);
   return normalizeThreadsPosts(posts);
 }
@@ -170,19 +194,29 @@ export function loadLinkedThreadsPosts(): ThreadsPost[] {
   return loadThreadsAuth() ? loadCachedThreadsPosts() : [];
 }
 
+/** 抓貼文的順序：晚回來的舊請求不能蓋掉已經存好的新清單 */
+let fetchSeq = 0;
+let savedFetchSeq = 0;
+
 export async function fetchThreadsPosts(): Promise<ThreadsPost[]> {
   const auth = loadThreadsAuth();
   if (!auth) throw new Error("還沒連結脆帳號。");
+  const seq = ++fetchSeq;
   await refreshThreadsTokenIfDue(auth);
-  const current = loadThreadsAuth() ?? auth;
+  const current = loadThreadsAuth();
+  // 延長權杖的時候中斷或換了帳號：不再拿舊權杖去抓
+  if (!current || current.username !== auth.username || current.savedAt !== auth.savedAt) return loadLinkedThreadsPosts();
   const { posts } = await callProxy<{ posts: ThreadsPost[] }>({ action: "posts", token: current.token, limit: 25 });
   // 沒有貼文清單不等於沒有貼文：留住上次抓到的
   if (!Array.isArray(posts)) throw new Error("回來的貼文不完整，請稍後再試。");
   const clean = normalizeThreadsPosts(posts);
+  // 整批都沒有編號：是資料壞了，不是沒有貼文
+  if (posts.length > 0 && clean.length === 0) throw new Error("回來的貼文不完整，請稍後再試。");
   const now = loadThreadsAuth();
-  if (!now) return clean;
-  // 等的時候換了帳號：這份是前一個人的，不存
-  if (now.username !== current.username || now.savedAt !== current.savedAt) return loadCachedThreadsPosts();
+  // 等的時候中斷或換了帳號：這份是前一個人的，不存也不交出去
+  if (!now || now.username !== current.username || now.savedAt !== current.savedAt) return loadLinkedThreadsPosts();
+  if (seq < savedFetchSeq) return loadCachedThreadsPosts();
+  savedFetchSeq = seq;
   kvSet(POSTS_OWNER_KEY, current.username);
   kvSet(POSTS_KEY, JSON.stringify(clean));
   return clean;
@@ -190,21 +224,27 @@ export async function fetchThreadsPosts(): Promise<ThreadsPost[]> {
 
 export function loadThreadsReplies(): ThreadsReply[] {
   const replies = readJson<ThreadsReply[]>(REPLIES_KEY, []);
-  return Array.isArray(replies) ? replies : [];
+  // 壞掉的項目略過，免得畫面讀欄位時出錯
+  return Array.isArray(replies) ? replies.filter(r => r && typeof r.postId === "string" && typeof r.text === "string") : [];
 }
 
 /** 同一位在這篇底下最近一次說的，跟這次一模一樣 */
 export function isRepeatedReply(replies: readonly ThreadsReply[], next: Pick<ThreadsReply, "postId" | "characterId" | "text">): boolean {
   const last = replies.filter(r => r.postId === next.postId && r.characterId === next.characterId).at(-1);
-  const plain = (text: string) => text.replace(/[\s\p{P}\p{S}]/gu, "") || text.trim();
+  // 空白、標點、波浪號不算差別；負號、小數點、數字間的冒號斜線、百分比、運算符號和表情會改變意思，要留
+  const plain = (text: string) => text.replace(/(?!-\d|(?<=\d)[.:/]\d|%)[\s\p{P}~～]/gu, "") || text.trim();
   return !!last && plain(last.text) === plain(next.text);
 }
 
 export function addThreadsReply(reply: ThreadsReply): ThreadsReply[] {
-  const all = [...loadThreadsReplies(), reply];
+  const stored = loadThreadsReplies();
+  // 空白的不存；同一則重送只留一份
+  if (!reply.text.trim() || stored.some(r => r.id === reply.id && r.postId === reply.postId && r.characterId === reply.characterId && r.text === reply.text)) return stored;
+  const all = [...stored, { ...reply, owner: reply.owner ?? (loadThreadsAuth()?.username || undefined) }];
   const samePost = all.filter(r => r.postId === reply.postId);
-  const overflow = new Set(samePost.slice(0, Math.max(0, samePost.length - MAX_REPLIES_PER_POST)).map(r => r.id));
-  const next = all.filter(r => !overflow.has(r.id));
+  const overflow = new Set(samePost.slice(0, Math.max(0, samePost.length - MAX_REPLIES_PER_POST)));
+  // 照項目本身淘汰：新留言撞到舊編號時不會兩則一起不見
+  const next = all.filter(r => !overflow.has(r));
   kvSet(REPLIES_KEY, JSON.stringify(next));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(THREADS_REPLIES_CHANGED_EVENT));
   return next;
@@ -213,6 +253,7 @@ export function addThreadsReply(reply: ThreadsReply): ThreadsReply[] {
 export function deleteThreadsReply(id: string): ThreadsReply[] {
   const next = loadThreadsReplies().filter(r => r.id !== id);
   kvSet(REPLIES_KEY, JSON.stringify(next));
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(THREADS_REPLIES_CHANGED_EVENT));
   return next;
 }
 

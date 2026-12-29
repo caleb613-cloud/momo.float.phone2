@@ -106,6 +106,11 @@ function clip(text: string): string {
     return text.length > RESULT_CHAR_LIMIT ? `${text.slice(0, RESULT_CHAR_LIMIT)}\n…（已截斷）` : text;
 }
 
+/** 沒做成：丟出去讓 runQaToolCall 標 success:false，訊息原樣給模型看 */
+function fail(message: string): never {
+    throw Object.assign(new Error(message), { name: "QaToolFailure" });
+}
+
 function formatBytes(bytes: number): string {
     if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
     if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -162,10 +167,10 @@ const apiCheckTool: QaTool = {
     ],
     async run(args, options) {
         const all = loadApiConfigs();
-        if (all.length === 0) return "使用者還沒有配置任何 API。請引導使用者到「設定 → API 設定」新增。";
+        if (all.length === 0) return fail("使用者還沒有配置任何 API。請引導使用者到「設定 → API 設定」新增。");
         const filter = typeof args.name === "string" ? args.name.trim() : "";
         const targets = filter ? all.filter((c) => (c.name || "").includes(filter)) : all;
-        if (targets.length === 0) return `找不到名稱包含「${filter}」的 API 配置。現有配置：${all.map((c) => c.name || c.provider).join("、")}`;
+        if (targets.length === 0) return fail(`找不到名稱包含「${filter}」的 API 配置。現有配置：${all.map((c) => c.name || c.provider).join("、")}`);
         const results: string[] = [];
         for (const config of targets) {
             results.push(await pingApiConfig(config, options?.signal));
@@ -322,7 +327,7 @@ const githubTreeTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。請引導使用者在工坊右上角「倉庫」裡配置。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。請引導使用者在工坊右上角「倉庫」裡配置。");
         const { entries, truncated } = await getQaGithubTree(config, options?.signal);
         const filter = typeof args.filter === "string" ? args.filter.trim().toLowerCase() : "";
         let files = entries.filter((e) => e.type === "blob");
@@ -354,9 +359,9 @@ const githubReadTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
         const path = typeof args.path === "string" ? args.path.trim() : "";
-        if (!path) return "缺少 path 參數。";
+        if (!path) return fail("缺少 path 參數。");
         const file = await readQaGithubFile(config, path, options?.signal);
         const lines = file.text.split("\n");
         const start = typeof args.start === "number" ? Math.max(1, args.start) : 1;
@@ -388,9 +393,9 @@ const githubSearchTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
         const query = typeof args.query === "string" ? args.query.trim() : "";
-        if (!query) return "缺少 query 參數。";
+        if (!query) return fail("缺少 query 參數。");
         const { hits, mode } = await searchQaGithubCode(config, query, options?.signal);
         if (hits.length === 0) return `沒搜到「${query}」（${mode === "path-fallback" ? "按路徑匹配，未配 PAT 無法搜檔案內容" : "程式碼搜尋"}）。`;
         const modeNote = mode === "path-fallback" ? "（按檔案路徑匹配，如需搜檔案內容請配置 PAT）" : "（GitHub 程式碼搜尋）";
@@ -420,7 +425,7 @@ const githubHistoryTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
         const sha = typeof args.sha === "string" ? args.sha.trim() : "";
         if (sha) {
             const detail = await getQaGithubCommit(config, sha, options?.signal);
@@ -453,10 +458,10 @@ const githubBranchListTool: QaTool = {
     schemaLines: ["  參數：無", "  呼叫：[執行動作:分支列表({})]"],
     async run(_args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
-        const { branches, defaultBranch } = await listQaGithubBranches(config, options?.signal);
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
+        const { branches, defaultBranch, more } = await listQaGithubBranches(config, options?.signal);
         return clip(
-            `共 ${branches.length} 個分支：\n` +
+            `${more ? `僅顯示前 ${branches.length} 個分支，GitHub 上還有更多` : `共 ${branches.length} 個分支`}：\n` +
             branches
                 .map((b) => {
                     const marks = [b.name === defaultBranch ? "預設" : "", b.name === config.branch ? "工坊工作分支" : ""].filter(Boolean);
@@ -486,7 +491,7 @@ const githubPullReadTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
         const number = typeof args.number === "number" ? args.number : 0;
         if (number > 0) {
             const p = await getQaGithubPull(config, number, options?.signal);
@@ -494,17 +499,19 @@ const githubPullReadTool: QaTool = {
                 `PR #${p.number}「${p.title}」（${p.merged ? "已合併" : p.state}）`,
                 `${p.head} → ${p.base}${p.mergeable === false ? "（有衝突，不可自動合併）" : ""}`,
                 p.body ? `說明：${p.body.slice(0, 300)}` : "",
-                `改動 ${p.files.length} 個檔案：`,
+                p.filesError
+                    ? `改動 ${p.changedFiles || "?"} 個檔案（清單讀取失敗，不代表沒有改動）`
+                    : `改動 ${p.changedFiles} 個檔案${p.changedFiles > Math.min(20, p.files.length) ? `（僅顯示前 ${Math.min(20, p.files.length)} 個）` : ""}：`,
                 ...p.files.slice(0, 20).map((f) => `  ${f.filename}（${f.status}，+${f.additions}/-${f.deletions}）`),
                 p.htmlUrl,
             ].filter(Boolean);
             return clip(lines.join("\n"));
         }
         const state = args.state === "closed" || args.state === "all" ? args.state : "open";
-        const pulls = await listQaGithubPulls(config, state, options?.signal);
+        const { items: pulls, more } = await listQaGithubPulls(config, state, options?.signal);
         if (pulls.length === 0) return `沒有 ${state} 狀態的 PR。`;
         return clip(
-            `${state} PR 共 ${pulls.length} 個：\n` +
+            `${more ? `${state} PR（僅顯示前 ${pulls.length} 個，GitHub 上還有更多）` : `${state} PR 共 ${pulls.length} 個`}：\n` +
             pulls.map((p) => `#${p.number}  ${p.title}（${p.head} → ${p.base}）`).join("\n"),
         );
     },
@@ -529,23 +536,26 @@ const githubIssueReadTool: QaTool = {
     ],
     async run(args, options) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
         const number = typeof args.number === "number" ? args.number : 0;
         if (number > 0) {
             const issue = await getQaGithubIssue(config, number, options?.signal);
             const lines = [
                 `Issue #${issue.number}「${issue.title}」（${issue.state}）`,
                 issue.body ? `正文：${issue.body.slice(0, 400)}` : "（無正文）",
-                issue.comments.length ? `評論 ${issue.comments.length} 條：` : "（無評論）",
+                issue.commentsError
+                    ? "（評論讀取失敗，不代表沒有評論）"
+                    : issue.comments.length ? `評論 ${issue.commentCount} 條${issue.commentCount > 5 ? "（僅顯示最新 5 條）" : ""}：` : "（無評論）",
                 ...issue.comments.slice(-5).map((c) => `  @${c.author}：${c.body.slice(0, 150)}`),
                 issue.htmlUrl,
             ].filter(Boolean);
             return clip(lines.join("\n"));
         }
         const state = args.state === "closed" || args.state === "all" ? args.state : "open";
-        const issues = await listQaGithubIssues(config, state, options?.signal);
-        if (issues.length === 0) return `沒有 ${state} 狀態的 issue。`;
-        return clip(`${state} issue 共 ${issues.length} 個：\n` + issues.map((i) => `#${i.number}  ${i.title}`).join("\n"));
+        const { items: issues, more } = await listQaGithubIssues(config, state, options?.signal);
+        if (issues.length === 0) return more ? `查過的部分沒有 ${state} 狀態的 issue，GitHub 上還有更多沒查到。` : `沒有 ${state} 狀態的 issue。`;
+        const head = more ? `${state} issue（僅顯示 ${issues.length} 個，GitHub 上還有更多）` : `${state} issue 共 ${issues.length} 個`;
+        return clip(`${head}：\n` + issues.map((i) => `#${i.number}  ${i.title}`).join("\n"));
     },
 };
 
@@ -570,10 +580,10 @@ const githubBranchTool: QaTool = {
     ],
     async run(args, context) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
-        if (!config.token) return "寫操作需要 PAT。請引導使用者在工坊「倉庫」裡填入有寫權限的 fine-grained PAT。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
+        if (!config.token) return fail("寫操作需要 PAT。請引導使用者在工坊「倉庫」裡填入有寫權限的 fine-grained PAT。");
         const name = typeof args.name === "string" ? args.name.trim() : "";
-        if (!name) return "缺少 name（分支名）。";
+        if (!name) return fail("缺少 name（分支名）。");
         const from = typeof args.from === "string" && args.from.trim() ? args.from.trim() : undefined;
         const result = await createQaBranch(config, { name, from }, context?.signal);
         if (!result.created) return `分支「${name}」已存在，可直接往它提交。`;
@@ -588,9 +598,17 @@ const githubBranchTool: QaTool = {
 
 // 與應用暫存區同理：持久化到 kv，頁面過載後分段寫入/編輯的內容不丟
 const COMMIT_STAGING_KEY = "ai_phone_qa_commit_staging_v1";
-const COMMIT_STAGING_MEM = new Map<string, string>();
+// 每個倉庫＋分支各自一份；存檔時的鍵是「倉庫分支\u0000路徑」，沒有前綴的是舊資料
+const COMMIT_STAGING_MEM = new Map<string, Map<string, string>>();
 let commitStagingLoaded = false;
 
+function commitStagingOf(scope: string): Map<string, string> {
+    let files = COMMIT_STAGING_MEM.get(scope);
+    if (!files) COMMIT_STAGING_MEM.set(scope, files = new Map());
+    return files;
+}
+
+/** 目前連線的倉庫和分支的暫存區。跨 await 使用時先拿起來，中途換倉庫才不會寫錯地方。 */
 function commitStaging(): Map<string, string> {
     if (!commitStagingLoaded) {
         commitStagingLoaded = true;
@@ -598,18 +616,30 @@ function commitStaging(): Map<string, string> {
             const parsed = JSON.parse(kvGet(COMMIT_STAGING_KEY) || "[]") as Array<[string, string]>;
             if (Array.isArray(parsed)) {
                 for (const [key, value] of parsed) {
-                    if (typeof key === "string" && typeof value === "string") COMMIT_STAGING_MEM.set(key, value);
+                    if (typeof key !== "string" || typeof value !== "string") continue;
+                    const cut = key.indexOf("\u0000");
+                    commitStagingOf(cut < 0 ? "" : key.slice(0, cut)).set(key.slice(cut + 1), value);
                 }
             }
         } catch {
             // ignore
         }
     }
-    return COMMIT_STAGING_MEM;
+    const config = loadQaGithubConfig();
+    if (!config) return commitStagingOf("");
+    const files = commitStagingOf(`${(config.apiBase || "").replace(/\/+$/, "")}|${config.owner}/${config.repo}`.toLowerCase() + `@${config.branch || ""}`);
+    // 舊資料沒記倉庫：歸給第一次用到它時連線的這一個
+    const legacy = commitStagingOf("");
+    for (const [path, content] of legacy) if (!files.has(path)) { files.set(path, content); legacy.delete(path); }
+    return files;
 }
 
 function persistCommitStaging(): void {
-    kvSet(COMMIT_STAGING_KEY, JSON.stringify([...commitStaging()]));
+    const entries: Array<[string, string]> = [];
+    for (const [scope, files] of COMMIT_STAGING_MEM) {
+        for (const [path, content] of files) entries.push([scope ? `${scope}\u0000${path}` : path, content]);
+    }
+    kvSet(COMMIT_STAGING_KEY, JSON.stringify(entries));
 }
 const COMMIT_STAGE_MAX_FILES = 40;
 const COMMIT_STAGE_MAX_FILE_CHARS = 2_000_000;
@@ -649,15 +679,15 @@ const githubStageFileTool: QaTool = {
             return "✓ 提交暫存區已清空。";
         }
         const path = typeof args.path === "string" ? args.path.trim().replace(/^\.?\//, "") : "";
-        if (!path || path.includes("..") || path.length > 200) return "path 無效（倉庫內相對路徑，不允許 ..）。";
+        if (!path || path.includes("..") || path.length > 200) return fail("path 無效（倉庫內相對路徑，不允許 ..）。");
         const content = typeof args.content === "string" ? args.content : "";
-        if (!content) return "缺少 content。";
-        if (commitStaging().size >= COMMIT_STAGE_MAX_FILES && !commitStaging().has(path)) return `暫存檔案數已達上限 ${COMMIT_STAGE_MAX_FILES}。`;
+        if (!content) return fail("缺少 content。");
+        if (commitStaging().size >= COMMIT_STAGE_MAX_FILES && !commitStaging().has(path)) return fail(`暫存檔案數已達上限 ${COMMIT_STAGE_MAX_FILES}。`);
         const next = args.append === true ? (commitStaging().get(path) ?? "") + content : content;
-        if (next.length > COMMIT_STAGE_MAX_FILE_CHARS) return `單檔案暫存超限（${next.length} > ${COMMIT_STAGE_MAX_FILE_CHARS} 字元）。`;
+        if (next.length > COMMIT_STAGE_MAX_FILE_CHARS) return fail(`單檔案暫存超限（${next.length} > ${COMMIT_STAGE_MAX_FILE_CHARS} 字元）。`);
         let total = next.length;
         for (const [k, c] of commitStaging()) { if (k !== path) total += c.length; }
-        if (total > COMMIT_STAGE_MAX_TOTAL_CHARS) return `暫存區總量超限（${total} > ${COMMIT_STAGE_MAX_TOTAL_CHARS} 字元）。`;
+        if (total > COMMIT_STAGE_MAX_TOTAL_CHARS) return fail(`暫存區總量超限（${total} > ${COMMIT_STAGE_MAX_TOTAL_CHARS} 字元）。`);
         commitStaging().set(path, next);
         persistCommitStaging();
         return `✓ 已暫存 ${path}（當前 ${next.length.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${commitStagingSummary()}。繼續追加或暫存其他檔案；全部寫完後用「發布」type=repo 提交（需 message）。`;
@@ -705,8 +735,8 @@ const githubCommitTool: QaTool = {
     ],
     async run(args, context) {
         const config = loadQaGithubConfig();
-        if (!config) return "尚未連線 GitHub 倉庫。";
-        if (!config.token) return "寫操作需要 PAT。請引導使用者在工坊「倉庫」裡填入有寫權限的 fine-grained PAT。";
+        if (!config) return fail("尚未連線 GitHub 倉庫。");
+        if (!config.token) return fail("寫操作需要 PAT。請引導使用者在工坊「倉庫」裡填入有寫權限的 fine-grained PAT。");
         const message = typeof args.message === "string" ? args.message.trim() : "";
         const rawFiles = Array.isArray(args.files) ? args.files : [];
         // 兩種形態：整寫 {path, content}；片段替換 {path, find, replace[, all]}——
@@ -714,15 +744,16 @@ const githubCommitTool: QaTool = {
         const files: QaCommitFile[] = [];
         const resolved = new Map<string, string>(); // 同文件多條編輯按順序疊加
         const consumedStaged: string[] = []; // 引用了暫存區的路徑：提案落地後才清空（提交失敗可重試）
+        const stagingArea = commitStaging();
         for (const raw of rawFiles) {
             if (!raw || typeof raw !== "object") continue;
             const entry = raw as { path?: unknown; content?: unknown; find?: unknown; replace?: unknown; all?: unknown; fromStaged?: unknown };
             const path = typeof entry.path === "string" ? entry.path.trim() : "";
             if (!path) continue;
             if (entry.fromStaged === true) {
-                const stagedKey = commitStaging().has(path) ? path : path.replace(/^\.?\//, "");
-                const staged = commitStaging().get(stagedKey);
-                if (staged == null) return `檔案 ${path}：提交暫存區裡沒有它。先用「暫存提交檔案」寫入。當前暫存區：${commitStagingSummary()}`;
+                const stagedKey = stagingArea.has(path) ? path : path.replace(/^\.?\//, "");
+                const staged = stagingArea.get(stagedKey);
+                if (staged == null) return fail(`檔案 ${path}：提交暫存區裡沒有它。先用「暫存提交檔案」寫入。當前暫存區：${commitStagingSummary()}`);
                 resolved.set(path, staged);
                 consumedStaged.push(stagedKey);
                 continue;
@@ -732,30 +763,31 @@ const githubCommitTool: QaTool = {
                 continue;
             }
             if (typeof entry.find === "string" && typeof entry.replace === "string") {
-                if (!entry.find) return `檔案 ${path}：find 不能為空。`;
+                if (!entry.find) return fail(`檔案 ${path}：find 不能為空。`);
                 let base = resolved.get(path);
                 if (base == null) {
                     try {
                         base = (await readQaGithubFile(config, path, context?.signal)).text;
                     } catch (error) {
-                        return `片段替換失敗：讀取 ${path} 出錯——${error instanceof Error ? error.message : String(error)}。新檔案請用 {path, content} 整寫。`;
+                        return fail(`片段替換失敗：讀取 ${path} 出錯——${error instanceof Error ? error.message : String(error)}。新檔案請用 {path, content} 整寫。`);
                     }
                 }
                 const count = base.split(entry.find).length - 1;
-                if (count === 0) return `檔案 ${path}：找不到 find 片段。先用「讀取倉庫檔案」核對原文（注意空格與換行須完全一致）。`;
-                if (count > 1 && entry.all !== true) return `檔案 ${path}：find 片段匹配了 ${count} 處。加長片段使其唯一，或加 all:true 替換全部。`;
-                base = entry.all === true ? base.split(entry.find).join(entry.replace) : base.replace(entry.find, entry.replace);
+                if (count === 0) return fail(`檔案 ${path}：找不到 find 片段。先用「讀取倉庫檔案」核對原文（注意空格與換行須完全一致）。`);
+                if (count > 1 && entry.all !== true) return fail(`檔案 ${path}：find 片段匹配了 ${count} 處。加長片段使其唯一，或加 all:true 替換全部。`);
+                const replace = entry.replace;
+                base = entry.all === true ? base.split(entry.find).join(replace) : base.replace(entry.find, () => replace);
                 resolved.set(path, base);
                 continue;
             }
-            return `檔案 ${path}：需給 content（整寫）或 find+replace（片段替換）。`;
+            return fail(`檔案 ${path}：需給 content（整寫）或 find+replace（片段替換）。`);
         }
         for (const [path, content] of resolved) files.push({ path, content });
         const deletes = (Array.isArray(args.deletes) ? args.deletes : [])
             .map((p) => (typeof p === "string" ? p.trim() : ""))
             .filter(Boolean);
-        if (!message) return "缺少 message（提交說明）。";
-        if (files.length === 0 && deletes.length === 0) return "files 與 deletes 至少給一個（要提交的檔案或要刪除的路徑）。";
+        if (!message) return fail("缺少 message（提交說明）。");
+        if (files.length === 0 && deletes.length === 0) return fail("files 與 deletes 至少給一個（要提交的檔案或要刪除的路徑）。");
         const branch = typeof args.branch === "string" && args.branch.trim() ? args.branch.trim() : undefined;
         const proposal: QaProposedCommit = { message, branch, files, deletes: deletes.length ? deletes : undefined };
         context?.onStageCommit?.(proposal);
@@ -764,14 +796,14 @@ const githubCommitTool: QaTool = {
             deletes.length ? `刪 ${deletes.length} 個：${deletes.join("、")}` : "",
         ].filter(Boolean).join("；");
         const releaseStaged = () => {
-            for (const key of consumedStaged) commitStaging().delete(key);
+            for (const key of consumedStaged) stagingArea.delete(key);
             if (consumedStaged.length) persistCommitStaging();
         };
         if (context?.autoCommit) {
             // 立即提交：後續工具（建立PR 等）依賴提交已經落到分支上
             if (context.commitNow) {
                 const result = await context.commitNow(proposal);
-                if (!result.ok) return `提交失敗：${result.error ?? "未知錯誤"}${consumedStaged.length ? "（暫存檔案已保留，可修正後重試）" : ""}。請把失敗原因告訴使用者，不要假裝已提交。`;
+                if (!result.ok) return fail(`提交失敗：${result.error ?? "未知錯誤"}${consumedStaged.length ? "（暫存檔案已保留，可修正後重試）" : ""}。請把失敗原因告訴使用者，不要假裝已提交。`);
                 releaseStaged();
                 const landed = result.branch || branch || "預設分支";
                 const redirectNote = result.redirectedFromDefault
@@ -811,9 +843,9 @@ const githubBranchDeleteTool: QaTool = {
     ],
     async run(args, context) {
         const gate = requireWritableConfig();
-        if ("error" in gate) return gate.error;
+        if ("error" in gate) return fail(gate.error);
         const name = typeof args.name === "string" ? args.name.trim() : "";
-        if (!name) return "缺少 name（分支名）。";
+        if (!name) return fail("缺少 name（分支名）。");
         await deleteQaBranch(gate.config, name, context?.signal);
         return `✓ 已刪除分支「${name}」。`;
     },
@@ -845,10 +877,10 @@ const githubPullCreateTool: QaTool = {
     ],
     async run(args, context) {
         const gate = requireWritableConfig();
-        if ("error" in gate) return gate.error;
+        if ("error" in gate) return fail(gate.error);
         const title = typeof args.title === "string" ? args.title.trim() : "";
         const head = typeof args.head === "string" ? args.head.trim() : "";
-        if (!title || !head) return "缺少 title 或 head（源分支）。";
+        if (!title || !head) return fail("缺少 title 或 head（源分支）。");
         const base = typeof args.base === "string" && args.base.trim() ? args.base.trim() : undefined;
         const body = typeof args.body === "string" ? args.body : undefined;
         const result = await createQaPullRequest(gate.config, { title, head, base, body }, context?.signal);
@@ -876,12 +908,12 @@ const githubPullMergeTool: QaTool = {
     ],
     async run(args, context) {
         const gate = requireWritableConfig();
-        if ("error" in gate) return gate.error;
+        if ("error" in gate) return fail(gate.error);
         const number = typeof args.number === "number" ? args.number : 0;
-        if (number <= 0) return "缺少 number（PR 編號）。";
+        if (number <= 0) return fail("缺少 number（PR 編號）。");
         const method = args.method === "squash" || args.method === "rebase" ? args.method : "merge";
         const result = await mergeQaPullRequest(gate.config, { number, method }, context?.signal);
-        if (!result.merged) return `合併失敗：${result.message || "PR 可能有衝突或已關閉"}。可用「檢視PR」檢查狀態。`;
+        if (!result.merged) return fail(`合併失敗：${result.message || "PR 可能有衝突或已關閉"}。可用「檢視PR」檢查狀態。`);
         return `✓ PR #${number} 已合併（${method}），合併提交 ${result.sha?.slice(0, 10) ?? ""}。`;
     },
 };
@@ -906,7 +938,7 @@ const githubSyncUpstreamTool: QaTool = {
     ],
     async run(args, context) {
         const gate = requireWritableConfig();
-        if ("error" in gate) return gate.error;
+        if ("error" in gate) return fail(gate.error);
         const branch = typeof args.branch === "string" && args.branch.trim()
             ? args.branch.trim()
             : (gate.config.branch || "main");
@@ -916,15 +948,15 @@ const githubSyncUpstreamTool: QaTool = {
             return `✓ 已同步官方更新到 ${branch}（${how}${result.baseBranch ? `，上游 ${result.baseBranch}` : ""}）。使用者自己的改動原樣保留；部署平臺會自動重新構建。`;
         }
         if (result.conflict) {
-            return [
+            return fail([
                 `同步被 GitHub 拒絕：${branch} 上的改動與官方新改動存在衝突，fork 保持原樣、沒有被改動。`,
                 "推薦的處理順序：",
                 "1. 先把使用者的有效改動貢獻給官方——「對比官方版本」→「提交共同建設貢獻」（拼合路徑不受衝突影響）；",
                 "2. 官方採納合併後，改動進入主線，使用者的 fork 可直接重置為官方版本（在 GitHub 網頁 Sync fork 裡選 discard commits），衝突自然消失；",
                 "3. 若改動只想自用不貢獻，需要在本地手工解決衝突，超出小坊的能力範圍，如實告知使用者。",
-            ].join("\n");
+            ].join("\n"));
         }
-        return `同步失敗：${result.message}。常見原因：連線的倉庫不是官方專案的 fork、分支名不存在、或 token 權限不足。`;
+        return fail(`同步失敗：${result.message}。常見原因：連線的倉庫不是官方專案的 fork、分支名不存在、或 token 權限不足。`);
     },
 };
 
@@ -950,12 +982,12 @@ const githubIssueUpdateTool: QaTool = {
     ],
     async run(args, context) {
         const gate = requireWritableConfig();
-        if ("error" in gate) return gate.error;
+        if ("error" in gate) return fail(gate.error);
         const number = typeof args.number === "number" ? args.number : 0;
-        if (number <= 0) return "缺少 number（issue 編號）。";
+        if (number <= 0) return fail("缺少 number（issue 編號）。");
         const comment = typeof args.comment === "string" && args.comment.trim() ? args.comment.trim() : undefined;
         const state = args.state === "closed" || args.state === "open" ? args.state : undefined;
-        if (!comment && !state) return "comment 與 state 至少給一個。";
+        if (!comment && !state) return fail("comment 與 state 至少給一個。");
         await updateQaIssue(gate.config, { number, comment, state }, context?.signal);
         const did = [comment ? "已評論" : "", state === "closed" ? "已關閉" : state === "open" ? "已重開" : ""].filter(Boolean).join("、");
         return `✓ Issue #${number} ${did}。`;
@@ -1012,7 +1044,7 @@ const feedbackTool: QaTool = {
         const kind = args.kind === "bug" || args.kind === "other" ? args.kind : "feature";
         const title = typeof args.title === "string" ? args.title.trim() : "";
         const detail = typeof args.detail === "string" ? args.detail.trim() : "";
-        if (!title || !detail) return "缺少 title 或 detail。";
+        if (!title || !detail) return fail("缺少 title 或 detail。");
         feedbackSeq += 1;
         const ticket: QaFeedbackTicket = {
             id: `fb-${Date.now().toString(36)}-${feedbackSeq}`,
@@ -1124,11 +1156,7 @@ const readTool: QaTool = {
         if (args.type === "app" && typeof args.path === "string" && args.path.trim()) {
             return readStagedAppFile(args.path, args.page, args.start, args.end);
         }
-        const result = await contentToolByNative("read_local_content").run({ type: args.type, name: args.name, page: args.page }, context);
-        if (args.type === "app" && result.startsWith("沒有找到名為") && !getAppStagingNote().includes("（暫存區為空）")) {
-            return `${result}\n${getAppStagingNote()}——暫存區檔案還沒安裝，讀它們要用 path 參數（如 {"type":"app","path":"index.html"}）。`;
-        }
-        return result;
+        return contentToolByNative("read_local_content").run({ type: args.type, name: args.name, page: args.page }, context);
     },
 };
 
@@ -1141,7 +1169,7 @@ const writeTool: QaTool = {
             type: { type: "string", enum: ["app", "game", "theater", "repo"], description: "寫入目標" },
             name: { type: "string", description: "game/theater：草稿標題（沒有會新建）" },
             path: { type: "string", description: "app：包內路徑（如 index.html / manifest.json）；repo：倉庫檔案路徑" },
-            field: { type: "string", description: "game/theater：欄位名。game 預設 gameHtml（還有 pickerHtml/roleSlots/subtitle/synopsis/playNote/tags）；theater 預設 openingHtml（還有 aiInstruction/outputContract/renderRules/renderCss/memorySummaryPrompt/subtitle/synopsis/storyText/tags）" },
+            field: { type: "string", description: "game/theater：欄位名。game 預設 gameHtml（還有 pickerHtml/roleSlots/playNote/tags）；theater 預設 openingHtml（還有 aiInstruction/outputContract/renderRules/renderCss/memorySummaryPrompt/subtitle/synopsis/storyText/tags）" },
             content: { type: "string", description: "內容（roleSlots/renderRules 傳 JSON 陣列文本）" },
             append: { type: "boolean", description: "true=追加到已有內容末尾——大檔案分多輪寫，每段自然收尾，絕不會被輸出上限截斷" },
             base64: { type: "boolean", description: "僅 app：content 是 base64 二進位制（如圖示）" },
@@ -1192,26 +1220,28 @@ const editTool: QaTool = {
     async run(args, context) {
         if (args.type === "repo") {
             const config = loadQaGithubConfig();
-            if (!config) return "尚未連線 GitHub 倉庫。";
+            if (!config) return fail("尚未連線 GitHub 倉庫。");
             const path = typeof args.path === "string" ? args.path.trim().replace(/^\.?\//, "") : "";
-            if (!path) return "編輯 repo 需要 path（倉庫檔案路徑）。";
+            if (!path) return fail("編輯 repo 需要 path（倉庫檔案路徑）。");
             const find = typeof args.find === "string" ? args.find : "";
-            const replace = typeof args.replace === "string" ? args.replace : "";
-            if (!find) return "缺少 find（要被替換的原文片段）。";
-            let base = commitStaging().get(path);
+            if (!find) return fail("缺少 find（要被替換的原文片段）。");
+            if (typeof args.replace !== "string") return fail("缺少 replace（替換後的新片段；要刪掉這段就傳空字串）。");
+            const replace = args.replace;
+            const stagingArea = commitStaging();
+            let base = stagingArea.get(path);
             const fromStaging = base != null;
             if (base == null) {
                 try {
                     base = (await readQaGithubFile(config, path, context?.signal)).text;
                 } catch (error) {
-                    return `讀取 ${path} 失敗：${error instanceof Error ? error.message : String(error)}。新檔案請用「寫入」type=repo。`;
+                    return fail(`讀取 ${path} 失敗：${error instanceof Error ? error.message : String(error)}。新檔案請用「寫入」type=repo。`);
                 }
             }
             const count = base.split(find).length - 1;
-            if (count === 0) return `檔案 ${path}：找不到 find 片段。先用「讀取」type=repo 核對原文（空格與換行須完全一致）。`;
-            if (count > 1 && args.all !== true) return `檔案 ${path}：find 片段匹配了 ${count} 處。加長片段使其唯一，或加 all:true 替換全部。`;
-            const next = args.all === true ? base.split(find).join(replace) : base.replace(find, replace);
-            commitStaging().set(path, next);
+            if (count === 0) return fail(`檔案 ${path}：找不到 find 片段。先用「讀取」type=repo 核對原文（空格與換行須完全一致）。`);
+            if (count > 1 && args.all !== true) return fail(`檔案 ${path}：find 片段匹配了 ${count} 處。加長片段使其唯一，或加 all:true 替換全部。`);
+            const next = args.all === true ? base.split(find).join(replace) : base.replace(find, () => replace);
+            stagingArea.set(path, next);
             persistCommitStaging();
             return `✓ 已替換 ${path} 的 ${args.all === true ? count : 1} 處並暫存（${fromStaging ? "基於暫存內容" : "基於倉庫當前內容"}，現 ${next.length.toLocaleString()} 字元）。全部修改就緒後用「發布」type=repo 提交。`;
         }
@@ -1254,9 +1284,9 @@ const publishTool: QaTool = {
                 return "✓ 提交暫存區已清空。";
             }
             const deletes = Array.isArray(args.deletes) ? args.deletes : [];
-            if (commitStaging().size === 0 && deletes.length === 0) return "提交暫存區為空，也沒有 deletes。先用「寫入」或「編輯」type=repo 修改檔案。";
+            if (commitStaging().size === 0 && deletes.length === 0) return fail("提交暫存區為空，也沒有 deletes。先用「寫入」或「編輯」type=repo 修改檔案。");
             const message = typeof args.message === "string" ? args.message.trim() : "";
-            if (!message) return "發布 repo 需要 message（提交說明）。";
+            if (!message) return fail("發布 repo 需要 message（提交說明）。");
             const files = [...commitStaging().keys()].map((path) => ({ path, fromStaged: true }));
             return githubCommitTool.run({ message, branch: args.branch, files, deletes: deletes.length ? deletes : undefined }, context);
         }
@@ -1288,7 +1318,7 @@ const diagnoseTool: QaTool = {
         if (args.scope === "storage") return storageReportTool.run({}, context);
         if (args.scope === "errors") return errorLogTool.run({}, context);
         if (args.scope === "device") return deviceInfoTool.run({}, context);
-        return "scope 需為 api / storage / errors / device 之一。";
+        return fail("scope 需為 api / storage / errors / device 之一。");
     },
 };
 
@@ -1357,7 +1387,7 @@ const branchOpsTool: QaTool = {
     async run(args, context) {
         if (args.action === "delete") return githubBranchDeleteTool.run({ name: args.name }, context);
         if (args.action === "create") return githubBranchTool.run({ name: args.name, from: args.from }, context);
-        return "action 需為 create / delete。";
+        return fail("action 需為 create / delete。");
     },
 };
 
@@ -1519,6 +1549,8 @@ export async function runQaToolCall(call: ToolCall, context?: QaToolContext): Pr
         return { name: tool.name, success: true, resultForModel: result };
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        // 工具自己說沒做成：原因完整給模型（體檢報告可能很長）
+        if (error instanceof Error && error.name === "QaToolFailure") return { name: tool.name, success: false, resultForModel: message };
         return { name: tool.name, success: false, resultForModel: `工具執行失敗：${message.slice(0, 300)}` };
     }
 }
