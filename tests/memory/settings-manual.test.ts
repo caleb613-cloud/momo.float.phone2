@@ -79,6 +79,14 @@ test("全部角色一起改：說的人數是真的會改到的；取消後那�
     const field = () => range.draw().find(node => node.props.limit === 70)!, before = (field() as any).props.key ?? field().props; range.draw().find(node => node.props.limit === 70)!.props.onCommit({ min: 2, max: 4 }); assert.match(range.ask()!.title, /隔 2～4 天/); range.ask()!.onCancel(); assert.equal(range.ask(), undefined); void before;
 });
 
+test("全部角色的開關：每一位都開才亮；只開幾位時不亮，按下去是全部打開，開著的天數照原本的", () => {
+    const people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value })), page = (values: number[], over = {}) => autoPage({ id: "random", group: "reach", name: "隨機找你", people: people(values), ...over });
+    assert.deepEqual([[1, 1, 1], [1, 0, 1], [0, 0, 0]].map(values => page(values).all().checked), [true, false, false]);
+    const some = page([1, 0, 1]); some.all().onChange(true); assert.match(some.ask()!.title, /打開/); assert.match(some.ask()!.message, /改到 1 位/);
+    const days = page([9, 0, 9], { days: { max: 60, preset: 5 } }); days.all().onChange(true); assert.match(days.ask()!.title, /9 天/);
+    const every = page([1, 1]); every.all().onChange(false); assert.match(every.ask()!.title, /關閉/);
+});
+
 test("字數：兩邊各改一欄都留著；最高比最低小會說照哪個", () => {
     const open = () => { const page = mountFile("components/settings/length-settings.tsx", "LengthSettings", { "@/lib/length-limits": length }); return () => page.render() as Node[]; };
     length.saveLengthLimit("offline", {} as any); const a = open(), b = open(), fields = (draw: () => Node[]) => draw().filter(node => node.props.optional); const first = fields(a), second = fields(b);

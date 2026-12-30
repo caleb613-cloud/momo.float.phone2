@@ -2,7 +2,7 @@
 import "./helpers/memory-kit";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildOfflineTurnReminder } from "../../lib/chat-offline-bridge";
+import { buildOfflineTurnReminder, GROUP_OFFLINE_STYLE_RULES, OFFLINE_STYLE_RULES } from "../../lib/chat-offline-bridge";
 import { CALL_TURN_LINES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
 import { TONE_RULE } from "../../lib/tone-rule-text";
 import { PROSE_DEFAULTS, houseProse, saveProse, type ProseSection } from "../../lib/house-prose";
@@ -24,4 +24,13 @@ test("不數喊了幾聲：線上、通話、長文都有；大概率算大陸�
 const [section, now] = (Object.entries(PROSE_DEFAULTS) as Array<[ProseSection, string]>).find(([, text]) => text.includes("實打實、大概率。"))!;
   saveProse(section, `${now.replace("、大概率。", "。")}\n- 我自己加的一條`);
   assert.match(houseProse("base"), /實打實、大概率。/); saveProse(section, null);
+});
+
+test("側重內心：寫他自己冒出來的念頭，旁白不替他解釋情緒；側重看得見的沒動", () => {
+  for (const rules of [OFFLINE_STYLE_RULES, GROUP_OFFLINE_STYLE_RULES]) {
+    assert.match(rules.inner, /心裡真的冒出來的念頭.*禁止旁白替他們?解釋是什麼情緒.*動作和神情照常寫，只是比重少一些/);
+    assert.match(rules.action, /情緒多半從細節裡透出來/);
+  }
+  // 篇幅那行旁邊已經有「不換句話重講」
+  assert.match(LONG_TURN_LINES.join("\n"), /同一層意思換句話講/);
 });

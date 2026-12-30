@@ -109,7 +109,7 @@ export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去�
                                 <span>全部角色</span>
                                 <span className="auto-api-value">
                                     {feature.days && common > 0 && <span className="auto-api-number">至少隔<NumberField integer value={common} min={1} max={feature.days.max} unit="天" onCommit={value => askAll(feature, value)} />天</span>}
-                                    <Toggle checked={common > 0} label={`全部角色${feature.name}`} onChange={next => askAll(feature, next ? feature.days?.preset ?? 1 : 0, next && !!feature.days?.keep)} />
+                                    <Toggle checked={people.every(person => person.value > 0)} label={`全部角色${feature.name}`} onChange={next => askAll(feature, next ? common || (feature.days?.preset ?? 1) : 0, next && !!feature.days?.keep)} />
                                 </span>
                             </div>
                         )}

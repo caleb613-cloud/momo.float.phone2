@@ -2683,6 +2683,13 @@ button.quick-action-select-shell > span {
   /* 下面疊著 Dock 的那一段完全不透，圖示和字才不會露出來 */
   background: linear-gradient(color-mix(in srgb, var(--c-panel) 97%, transparent) 68%, var(--c-panel) 82%);
 }
+/* 淺色：不透光又不要整塊純白，照旁邊快捷操作透出來的天色上底 */
+:where(html:not([data-float-theme="dark"])) .pv-panel:not([data-own-colors]) {
+  background: linear-gradient(
+    color-mix(in srgb, var(--c-panel) 91%, var(--ui-sky)),
+    color-mix(in srgb, var(--c-panel) 93%, var(--ui-apricot)) 40%,
+    color-mix(in srgb, var(--c-panel) 91%, var(--c-text-title)) 78%);
+}
 /* 檢視器開著時，快捷操作的球不蓋在字上 */
 .phone-float-host:has(.pv-panel) .quick-action-layer { display: none; }
 

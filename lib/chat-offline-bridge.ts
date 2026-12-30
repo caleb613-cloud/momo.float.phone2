@@ -57,7 +57,7 @@ export function normalizeOfflineStyle(value: unknown): OfflineStyle {
   return value === "action" ? "action" : DEFAULT_OFFLINE_STYLE;
 }
 export const OFFLINE_STYLE_RULES: Record<OfflineStyle, string> = {
-  inner: "- **側重內心**：貼近{{char}}寫，把他當下的念頭、感受和心裡的拉扯寫出來，跟動作、場景交錯著走，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。",
+  inner: "- **側重內心**：貼近{{char}}寫，寫他心裡真的冒出來的念頭，用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒；跟動作、場景交錯著走，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。",
   action: "- **側重看得見的**：以{{char}}的動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫，只是比重少一些、點到為止，不大段剖白。",
 };
 
@@ -71,7 +71,7 @@ export const PREVIOUS_GROUP_OFFLINE_NOVEL_RULE =
 export const GROUP_OFFLINE_NOVEL_RULE =
   `- ${OFFLINE_NOVEL_MARKER}：光影、聲音、溫度、場景裡的物件，和角色們的動作、神情、對白交織著寫。挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂誰做了什麼就好，換了位置要看得出來，禁止一步一步交代。`;
 export const GROUP_OFFLINE_STYLE_RULES: Record<OfflineStyle, string> = {
-  inner: "- **側重內心**：貼近鏡頭跟著的主要角色寫，把他們當下的念頭、感受和心裡的拉扯寫出來，跟動作、場景交錯著走；每個人只想得到自己知道的事；動作和神情照常寫，只是比重少一些。",
+  inner: "- **側重內心**：貼近鏡頭跟著的主要角色寫，寫他們心裡真的冒出來的念頭，用各自的想法和口氣，禁止旁白替他們解釋是什麼情緒；跟動作、場景交錯著走；每個人只想得到自己知道的事；動作和神情照常寫，只是比重少一些。",
   action: "- **側重看得見的**：以角色們的動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫，只是比重少一些、點到為止；每個人只想得到自己知道的事。",
 };
 
