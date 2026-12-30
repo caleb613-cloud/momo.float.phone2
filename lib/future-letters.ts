@@ -13,6 +13,7 @@ import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { halfWidthDigits } from "./number-draft";
 import { houseProse } from "./house-prose";
+import { speakForUserBanFor } from "./not-for-user";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, resolveAiSelfModelName } from "./real-world/prompt";
@@ -227,6 +228,9 @@ function recentOwnLetters(characterId: string): string {
 
 export type WriteLetterResult = { ok: true; letter: FutureLetter; /** 寫到長度上限就停了，結尾可能沒收完 */ cut?: boolean } | { ok: false; error: string };
 
+/** 內建文風，加上「禁止替她決定或說話」（文風裡已經有就不加） */
+const proseWithBan = (prose: string, userName: string) => [prose, speakForUserBanFor([prose], userName)];
+
 /** 組「寫給未來的信」要送的內容：真的送出和提示詞檢視都用這一份 */
 async function buildFutureLetterRequest(characterId: string, userNote?: string, recall?: RecallMemories) {
   const character = loadCharacters().find(c => c.id === characterId);
@@ -257,7 +261,7 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(characterId, userName, [userNote ?? ""]),
-    houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }),
+    ...proseWithBan(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }), userName),
     writingMomentRule(new Date(), characterLetterZone(characterId), userName),
     `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
@@ -460,7 +464,7 @@ async function buildReplyLetterRequest(letter: FutureLetter, written = "", recal
     letterLengthRule(userName, 100, 400),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(letter.characterId, userName, [letter.body]),
-    houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }),
+    ...proseWithBan(houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }), userName),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,

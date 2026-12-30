@@ -1,3 +1,4 @@
+import { banSpeakingForUser } from "./not-for-user";
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { foldDroppedTurns, keptWords, storyProseOf, storyTail, usedPhrasesNote } from "./story-continuity";
@@ -278,6 +279,7 @@ async function buildVnPromptMessages(
   messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
   const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
   if (ownLength) messages.push({ role: "system", content: ownLength });
+  banSpeakingForUser(messages, { char: character.name, user: userName });
   return messages.map(message => typeof message.content !== "string" || !message.content.includes("⟦vn-opt-") ? message : {
     ...message,
     content: message.content.replace(/⟦vn-opt-(\d+)⟧/g, (found, index: string) => hiddenOptions[Number(index)] ?? found),

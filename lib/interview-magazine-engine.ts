@@ -18,6 +18,7 @@ import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { assemblePromptPayload, worldBookRoll, type LLMMessage } from "./llm-prompt-assembler";
+import { banSpeakingForUser, speakForUserBanFor } from "./not-for-user";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -546,6 +547,7 @@ function buildHostSystemPrompt(context: InterviewContext, lines: string[]): stri
     expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
     "",
     ...lines,
+    speakForUserBanFor(lines, context.userName),
     PLAIN_TALK_RULE,
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
@@ -713,6 +715,7 @@ function buildAnswerMessages(context: InterviewContext, guest: InterviewGuestCon
       context.guests.length > 1 ? `你和${context.userName}的私聊，同場其他嘉賓都看不到：不要把私聊的事變成訪談的話題，也不要說出私聊的內容。` : "",
     ].filter(Boolean).join("\n"),
   });
+  banSpeakingForUser(llmMessages, { char: guest.character.name, user: context.userName });
   return llmMessages;
 }
 

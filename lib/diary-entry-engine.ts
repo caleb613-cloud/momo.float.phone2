@@ -8,6 +8,7 @@ import { assertCharacterHere } from "./gone";
 import { llmCutReason } from "./llm-cut";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { banSpeakingForUser } from "./not-for-user";
 import { loadBindingConfig, loadApiConfigs, loadPresets, loadWorldBooks, loadRegexes, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
@@ -116,6 +117,7 @@ async function resolveDiaryEntryGeneration(
   messages.push({ role: "system", content: appStyleRule("diary", savedAppStyle("diary", character.id)) });
   const ownLength = lengthLimitRule("diary", "這一篇日記的文字合計");
   if (ownLength) messages.push({ role: "system", content: ownLength });
+  banSpeakingForUser(messages, { char: character.name, user: userName });
   return { character, apiConfig, preset, regexes, messages, userName };
 }
 
