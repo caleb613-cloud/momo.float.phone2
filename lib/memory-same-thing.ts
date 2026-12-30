@@ -257,6 +257,19 @@ export function factsConflict(one: string, other: string): boolean {
     return [...byUnit(a)].some(([unit, values]) => apart(values, theirs.get(unit) ?? new Set()));
 }
 
+/** text 有沒有寫齊 sources 裡的日期、星期、時刻、數量，也沒有多出 sources 沒寫過的 */
+export function sameFactSet(text: string, sources: readonly string[]): boolean {
+    const mine = factsOf(text, []), theirs = sources.map(source => factsOf(source, []));
+    const all = (key: "dates" | "months" | "weekdays" | "relative" | "times" | "partOfDay") => new Set(theirs.flatMap(facts => [...facts[key]]));
+    for (const key of ["dates", "months", "weekdays", "relative", "times", "partOfDay"] as const) if (missingFrom(all(key), mine[key]) || missingFrom(mine[key], all(key))) return false;
+    // 「一次」「一個」多半只是說法，不算數量
+    const amounts = (facts: Facts) => [...facts.numbers].filter(([value]) => value !== "1").map(([value]) => value);
+    const wrote = new Set(amounts(mine)), had = new Set(theirs.flatMap(amounts));
+    return !missingFrom(wrote, had) && !missingFrom(had, wrote);
+}
+/** a 寫了 b 沒寫過的日期、時刻、數量 */
+export const hasNewFacts = (a: string, b: string): boolean => newFacts(factsOf(a, []), factsOf(b, []));
+
 /** 句子裡會改變意思的記號：否定、取消、改期、假設、夢、討厭 */
 export const meaningMarks = (text: string): string[] => { const { body } = factsOf(text, []); return [NEG, "\uE002", "\uE003", "\uE007", "\uE009", HATE].filter(mark => body.includes(mark)); };
 /** 提到星期幾：週一是 0 */
