@@ -20,7 +20,7 @@ export const canon = (text: string): string => SYNONYMS.reduce((out, [from, to])
 const NOT_NEGATION = /(.)[不沒]\1|不(?:利|公平|合理|合適|好|當|實|必要|舒服|安|滿|便)的|沒(?:動靜|反應|消息|聲音|回音|道理)|不錯|不過|不只|不但|不僅|不管|不論|不小心|忍不住|差不多|不好意思|對不起|不客氣|沒問題|沒關係|沒錯|沒想到|不得不|不是不|沒有不/g;
 const NEGATION = /不|沒|未|別|無法/;
 /** 「要不要去」當成「要去」：是在問，不是否定 */
-export const clausesOf = (text: string) => text.replace(/(.)[不沒]\1/g, "$1").split(/[，,。.；;！!？?、\n～~…]|但是|可是|不過|而且|所以|因為|但/).map(part => part.replace(/\s+/g, "")).filter(Boolean);
+export const clausesOf = (text: string) => text.replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, "，").replace(/(.)[不沒]\1/g, "$1").split(/[，,。.；;！!？?、\n～~…]|但是|可是|不過|而且|所以|因為|但/).map(part => part.replace(/\s+/g, "")).filter(Boolean);
 /** 只有這些字一樣，不算在講同一件事 */
 const EVERYDAY = /^(?:今天|明天|昨天|後天|現在|剛剛|剛才|時候|我們|你們|他們|自己|一起|一個|這個|那個|什麼|怎麼|沒有|可以|知道|覺得|還是|已經|真的|對方|要去|想要|要不|不要|[上下這]?(?:週|周|星期|禮拜)[一二三四五六日天末]?|\d+[月日號點]?)$/;
 

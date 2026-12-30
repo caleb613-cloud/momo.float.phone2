@@ -234,8 +234,8 @@ export function scrubRetracted(text: string, befores: readonly string[], support
 
 type CognitionFrom = {
     kind: "cognition"; block: string; since?: string; seen?: number;
-    /** 整理時動到的（不是因為收回）：doubled 重複、updated 照新的記憶更新、done 約定已經結束、crowded 位置不夠 */
-    why?: "doubled" | "updated" | "done" | "crowded";
+    /** 整理時動到的（不是因為收回）：doubled 重複、updated 照新的記憶更新、done 約定已經結束、crowded 位置不夠、wrong 跟原本的記憶對不上、past 已經是以前的事 */
+    why?: "doubled" | "updated" | "done" | "crowded" | "wrong" | "past";
     edited?: boolean; was?: string[];
 };
 

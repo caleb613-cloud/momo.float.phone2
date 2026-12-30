@@ -78,7 +78,7 @@ const holds = (words: string[], quote: string, same: Same) => {
 function strongClaim(text: string, user: string, she: string): boolean {
   const who = [user, "對方", ...(she ? [she] : [])].map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   return text.split(/[，。；！？\n]/).some(clause => !/[沒未][有]?(?:回|答|說|講)|還沒|是不是|要不要|想不想|會不會|猜|好像|也許|可能/.test(clause)
-    && (new RegExp(`(?:${who})[^我]{0,6}(?:喜歡|討厭|最愛|愛吃|愛喝|習慣|答應|同意|說好|約好)`).test(clause) || /(?:我們|跟我|和我)[^，]{0,8}(?:約好|說好|講好)/.test(clause)));
+    && (new RegExp(`(?:${who})[^我]{0,6}(?:喜歡|討厭|最愛|愛吃|愛喝|習慣|答應|同意|說好|約好)`).test(clause) || /(?:我們|跟我|和我)[^，]{0,8}(?:約好|說好|講好)(?!的)/.test(clause)));
 }
 /** 有寫到使用者做了、說了什麼；「我答應教她」這種主詞是角色自己的不算 */
 const mentions = (text: string, user: string, she: string) => text.split(/[，。；！？\n]/).some(clause => [user, "對方", ...(she ? [she] : [])].some(word => { const at = clause.indexOf(word); return at >= 0 && !clause.slice(0, at).includes("我"); }));

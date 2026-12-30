@@ -25,7 +25,7 @@ function named(cfg = {}) {
   const b = loadBindingConfig(); saveBindingConfig({ ...b, globalDefaults: { ...b.globalDefaults, userIdentityId: "u1" } });
   return newChar({}, cfg);
 }
-const PAD: Line[] = [["她", "嗯嗯"], ["他", "喝水了沒"], ["她", "喝了"], ["他", "那就好"]];
+const PAD: Line[] = [["她", "我在搭捷運"], ["他", "喝水了沒"], ["她", "喝了"], ["他", "那就好"]];
 const sum = async (lines: Line[], items: object[], pad = PAD) => {
   const { id, sid } = named(); const ids = talk(sid, [...lines, ...pad]);
   setModel(p => kind(p) === "sum" ? JSON.stringify(items.map(item => ({ importance: 3, ...item }))) : "[]");
@@ -245,7 +245,7 @@ test("我會的事不寫某一晚；約定寫明誰答應誰；認知每條記�
 test("改過的側寫有新根據就更新，不變回錯的；她加的只有她自己說了相反的才換", async () => {
   const { id } = named();
   await saveProfile(id, { habits: "小滿習慣晚睡" }); await saveProfile(id, { habits: "小滿習慣早睡" }, { by: "habits" });
-  await put(id, "m1", "小滿最近習慣早起慢跑，睡前會看書");
+  await put(id, "m1", "小滿最近習慣早起慢跑，睡前會看書", { createdAt: new Date(Date.now() + 5).toISOString() });
   await cog(id, { profile: { habits: N("小滿習慣早起慢跑、睡前看書") } });
   assert.equal((await loadProfile(id)).profile.habits, "小滿習慣早起慢跑、睡前看書");
   await cog(id, { profile: { habits: N("小滿習慣晚睡") } });

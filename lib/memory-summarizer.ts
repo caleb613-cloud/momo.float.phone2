@@ -44,12 +44,13 @@ import { generateEmbedding, prefetchEmbeddings, resolveEmbeddingModel } from "./
 import { simpleLLMCall } from "./api-helpers";
 import { maybeRunCoreMemoryPipeline } from "./core-memory-builder";
 import { maybeRunDigest } from "./memory-digest";
+import { coverage } from "./memory-cognition";
 import { MEMORY_MOODS, MEMORY_ROOMS } from "./memory-rooms";
 import { addLinks, buildAutoLinks, loadTemperament, saveInferredTemperament } from "./memory-links";
 import { consolidateRooms } from "./memory-consolidation";
 import { findTopicOverlap } from "./group-topic-share";
 import { changedMessages, settleChangedMessages, type ChangedMessage } from "./changed-messages";
-import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, withSources } from "./memory-revise";
+import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, spoken, withSources } from "./memory-revise";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { chatMessageTexts, existingChatMessageIds } from "./chat-storage";
 import { clearLateMessages, lateMessageIds, noteLateMessage, setSummarizingUntil } from "./late-messages";
@@ -353,7 +354,6 @@ async function summarizeChunk(
     proofs = proofs.map((result, index) => {
         if (!result.ok || onlyFromStory(items[index].content, fromOf(items[index], index), chunk)) return result;
         const verdict = checkSaid({ ...items[index], content: result.keep ?? items[index].content }, fromOf(items[index], index));
-        if (verdict.kind === "wrong" && process.env.GDBG) process.stderr.write(["GATE", verdict.reason, "|", items[index].content, "|", JSON.stringify(saidAround(fromOf(items[index], index), chunk, characterName).map(l => l.by + ":" + l.text))].join(" ")+"\n");
         return verdict.kind === "wrong" ? { ok: false as const, reason: verdict.reason } : result;
     });
     const refused = new Map<number, { reason: string; original: string }>();
@@ -728,6 +728,16 @@ async function summarizeChunk(
             batchIds.set(index, base.id);
             continue;
         }
+        // 同一段聊天再整理一次：來源都是那幾則、講的也是那件事，換了說法也不多一條
+        const undated = item.content.replace(/（\d[^）]*）/g, "");
+        const retoldAt = sources[index].length ? pool.findIndex(entry => { const known = new Set(sourceIds(entry)); return sources[index].every(id => known.has(id)) && Math.min(coverage(undated, entry.content), coverage(entry.content, undated)) >= 0.6 && !repeatClash({ content: item.content, day: itemDay, entities: item.entities }, { content: entry.content, day: itemDay }, repeatNames); }) : -1;
+        if (retoldAt >= 0) {
+            const base = touched.get(pool[retoldAt].id) ?? pool[retoldAt];
+            keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
+            touch(base, current => joinInto(current, item, index));
+            batchIds.set(index, base.id);
+            continue;
+        }
         // 跟已經收進來的群聊話題是同一件事（成員自己又整理了一次同一段群聊）：補到那條，不另存
         const topicDup = findTopicOverlap(item.content, pool, topicBatch);
         if (topicDup >= 0) {
@@ -851,7 +861,11 @@ async function summarizeChunk(
     } catch (error) { console.warn("[MemorySummarizer] past marks skipped:", error); }
 
     addUnproven(characterId, [...refused].filter(([index]) => !skippedNow.has(index)).map(([index, { reason, original }]): UnprovenMemory => {
-        const { proof: _proof, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};
+        const { proof: _proof, said: _said, ...metadata } = buildNew(index, items[index], undefined).metadata ?? {};
+        // 之後要照原話重試：記下最像的是哪幾則
+        const near = chunk.filter(entry => entry.sourceApp === "chat").map(entry => ({ id: entry.id, score: Math.max(coverage(spoken(entry.content), original), coverage(original, spoken(entry.content))) })).filter(item => item.score >= 0.3).sort((a, b) => b.score - a.score).slice(0, 3).map(item => item.id);
+        const from = Array.from(new Set([...sources[index], ...sourceMessagesOf(original, chunk), ...near]));
+        if (from.length) metadata.sourceMessageIds = from;
         const half = toSave.find(entry => entry.id === batchIds.get(index))?.id;
         return { id: `unproven_${Date.now()}_${index}`, at: now, reason, ...(half ? { half } : {}), entry: { ...buildNew(index, { ...items[index], content: original }, undefined), metadata } };
     }));

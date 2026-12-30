@@ -26,7 +26,7 @@ export function pickRetries(characterId: string, entries: readonly MemoryEntry[]
     messages.forEach((message, i) => { if (ids.has(message.id)) for (let j = Math.max(0, i - AROUND); j <= Math.min(messages.length - 1, i + AROUND); j += 1) at.add(j); });
     const lines = [...at].sort((a, b) => a - b).map(i => messages[i]).filter(message => (message.role === "user" || message.role === "assistant") && !message.isRetracted && !message.mediaType && message.content?.trim()).slice(0, MAX_LINES);
     // 她的話都不在了：重寫也沒有根據
-    if (!lines.some(message => message.role === "user" && ids.has(message.id))) continue;
+    if (!lines.some(message => message.role === "user")) continue;
     const codes = lines.map(message => {
       const same = out.lines.findIndex(line => line.id === message.id);
       if (same >= 0) return proofCode(first + same);

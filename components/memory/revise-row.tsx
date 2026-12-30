@@ -8,7 +8,7 @@ import { undoRevision } from "@/lib/memory-revise-runner";
 import { MEMORY_BUSY_MESSAGE } from "@/lib/memory-unbox-runner";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
-const COGNITION_WHY = { doubled: "重複了，從常駐認知拿掉了", updated: "有新的記憶，常駐認知改成", done: "約定已經結束，從常駐認知拿掉了", crowded: "放不下了，常駐認知換成新的" } as const;
+const COGNITION_WHY = { doubled: "重複了，從常駐認知拿掉了", updated: "有新的記憶，常駐認知改成", done: "約定已經結束，從常駐認知拿掉了", crowded: "放不下了，常駐認知換成新的", wrong: "跟原本的記憶對不上，從常駐認知拿掉了", past: "已經是以前的事，從近況拿掉了" } as const;
 function changeLabel(record: ReviseRecord): string {
     if (record.from?.kind === "cognition" && record.from.why) return COGNITION_WHY[record.from.why];
     if (record.from) return `訊息收回了，從${record.from.kind === "core" ? "核心記憶" : "常駐認知"}拿掉了`;
