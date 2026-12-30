@@ -69,6 +69,7 @@ import { AppCrashBoundary, CrashBoundary } from "@/components/crash-boundary";
 import { installStaleBuildGuard, settleStaleBuild } from "@/lib/stale-build";
 import { startStorageNotices } from "@/lib/storage-health";
 import { reportHydrationFailure } from "@/lib/hydration-gate";
+import { settleMemorySourcesStart } from "@/lib/memory-sources-start";
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
 import { deleteDatabase } from "@/lib/data-management/idb";
 import { usesSystemGlass } from "@/lib/home-glass";
@@ -1884,6 +1885,9 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
       // 有資料沒讀出來：先停在這裡讓她重試。照常往下走會拿空的設定、會話去存，把原有的蓋掉。
       if (!cancelled && reportHydrationFailure()) return;
+
+      // 全新安裝：編出來的故事先不進記憶。要在下面補上「打開過」的記號之前判斷
+      settleMemorySourcesStart();
 
       // Clear stale generating flags from previous browser session
       // (if the user closed the browser while AI was generating, the flag would be stuck forever)

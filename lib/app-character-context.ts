@@ -33,8 +33,9 @@ export function formatUserIdentityLines(identity: UserIdentity | null | undefine
     ].filter(Boolean);
 }
 
-/** 「哪些內容會記住」的私聊開關：關掉時，別的 App 都不自己去讀私聊（正在聊的那個聊天室不受影響） */
-export const privateChatShared = (): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, "chat");
+/** 「哪些內容會記住」的私聊、一起看書開關：關掉時，別的 App 都不自己去讀（正在聊的那個聊天室不受影響） */
+const sourceShared = (source: "chat" | "reading"): boolean => isShortTermSourceAllowed(loadMemoryConfig().shortTermAllowedSources, source);
+export const privateChatShared = (): boolean => sourceShared("chat");
 
 const TAIL = 40;
 /** 太長的一則留開頭和結尾：只留開頭的話，後面接的「才怪」「我是說笑的」不見，意思就反過來 */
@@ -47,7 +48,8 @@ const shorten = (text: string, max: number): string => text.length <= max ? text
  * before：先照時間篩，再取最近幾則，補寫以前的信才讀得到當時的聊天。
  */
 export function recentPrivateChat(characterId: string, names: { char: string; user: string }, limit: number, maxChars = 200, before?: string | number): Array<{ role: "user" | "assistant"; text: string }> {
-    if (!privateChatShared()) return [];
+    const shared = { chat: privateChatShared(), reading: sourceShared("reading") };
+    if (!shared.chat && !shared.reading) return [];
     try {
         const until = before === undefined ? Infinity : typeof before === "number" ? before : Date.parse(before);
         const user = userSpeaker(names.user, resolveUserIdentity(characterId, "chat")?.name, "私聊");
@@ -58,6 +60,7 @@ export function recentPrivateChat(characterId: string, names: { char: string; us
         const messages = session ? loadChatMessages(session.id) : [];
         for (let i = messages.length - 1; i >= 0 && out.length < limit; i -= 1) {
             const msg = messages[i], role = speakerRole(msg);
+            if (!shared[isReadingDiscussMessage(msg) ? "reading" : "chat"]) continue;
             if ((role !== "user" && role !== "assistant") || msg.isRetracted || isPromptHiddenChatMessage(msg)) continue;
             if (msg.mediaType === "tool_call" || msg.mediaType === "tool_result" || Date.parse(msg.createdAt) > until) continue;
             const body = withActorName(directMessageBody(msg), nameOf(role)).replace(/\s+/g, " ").trim();

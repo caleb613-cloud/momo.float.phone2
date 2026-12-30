@@ -72,6 +72,8 @@ export type MemoryConfig = {
     recallLimitMigrated?: boolean;
     shortTermAllowedSources?: {
         chat?: boolean;
+        /** 一起看書：陪讀時說的話和共讀紀錄（沒設定＝跟著私聊） */
+        reading?: boolean;
         group_chat?: boolean;
         moments?: boolean;
         checkphone?: boolean;
@@ -96,11 +98,16 @@ export type MemoryConfig = {
 /** 預設關閉的記憶來源：沒明確開啟（=== true）就不納入。其餘來源沒明確關閉（=== false）就納入。 */
 const SHORT_TERM_SOURCES_DEFAULT_OFF: ReadonlySet<string> = new Set(["music"]);
 
+/** 編出來的故事：全新安裝時先關著，舊使用者照原樣（見 memory-sources-start） */
+export const FICTION_SOURCES = ["interview_magazine", "cocreate", "story", "vn", "adventure"] as const;
+
+/** 記憶來源開著沒有：所有地方都用這一個判斷。時間軸上冒險叫 map，開關叫 adventure。 */
 export function isShortTermSourceAllowed(
     rules: MemoryConfig["shortTermAllowedSources"] | undefined,
     source: string,
 ): boolean {
-    const value = (rules as Record<string, boolean | undefined> | undefined)?.[source];
+    const valueOf = (key: string) => (rules as Record<string, boolean | undefined> | undefined)?.[key];
+    const value = source === "map" ? valueOf("adventure") : source === "reading" ? valueOf("reading") ?? valueOf("chat") : valueOf(source);
     return SHORT_TERM_SOURCES_DEFAULT_OFF.has(source) ? value === true : value !== false;
 }
 
