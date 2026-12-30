@@ -6,7 +6,7 @@
 //   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
-import { swapWholeLines } from "./whole-line";
+import { pack, type Message, type Names, type Pack } from "./prompt-pack";
 import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, GROUP_OFFLINE_STYLE_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
   OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_STYLE_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
@@ -17,50 +17,8 @@ import { GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_LENGTH_RULE, GROUP_PERSO
 import { PHOTO_SEE_ABOVE } from "./prompt-slim";
 import { CHAT_TALK_RULES, LONG_TURN_LINES } from "./writing-habits";
 
-type Message = { role: string; content: unknown; _debugMeta?: { _fromHistory?: boolean } };
-/** user：每輪那行怎麼叫她；也試格式裡的叫法（她沒填名字時，兩邊的代稱不一樣） */
-type Names = { char: string; user: string };
-const NO_NAME = ["使用者", "對方", "你", "User"];
-
 const OFFLINE_TURN = "### 這一輪的寫法（線下）", STORY_TURN = "### 這一輪的寫法（劇情）", JOIN = "【從這裡接】", STORY_FILE = "# 劇情怎麼走", STORY_SETTINGS = "# 當前劇情 APP 專屬生成設定", STORY_CAST = "# 多人見面劇情";
 
-/** 這一包裡 App 自己寫的系統訊息；改完放回原本的陣列 */
-function pack(messages: Message[], names: Names) {
-  const users = NO_NAME.includes(names.user) ? [names.user, ...NO_NAME.filter(name => name !== names.user)] : [names.user];
-  const fill = (text: string, user = names.user) => text.split("{{char}}").join(names.char).split("{{user}}").join(user);
-  const own = (m: Message): m is Message & { content: string } => m.role === "system" && typeof m.content === "string" && !m._debugMeta?._fromHistory;
-  const each = (change: (text: string) => string) => messages.forEach((m, i) => {
-    if (!own(m)) return;
-    const next = change(m.content);
-    if (next !== m.content) messages[i] = { ...m, content: next };
-  });
-  const has = (text: string) => users.some(user => { const want = fill(text, user); return messages.some(m => own(m) && m.content.includes(want)); });
-  return {
-    /** 這一包真的有送這幾句（內建文風有沒有送，看這個，不看設定） */
-    has: (...texts: string[]) => texts.every(has),
-    /** 出廠的那一整行還在（她在後面加過字的不算） */
-    hasLine: (text: string) => users.some(user => messages.some(m => own(m) && swapWholeLines(m.content, fill(text, user), null) !== m.content)),
-    /** 出廠的整行（可以連續幾行）換成 to；null 是整行拿掉。回傳有沒有換到 */
-    line(from: string, to: string | null): boolean {
-      let hit = false;
-      for (const user of users) each(text => { const next = swapWholeLines(text, fill(from, user), to === null ? null : fill(to, user)); hit ||= next !== text; return next; });
-      return hit;
-    },
-    /** App 每輪自己組的那一則（用標題認），換掉裡面的一截。回傳有沒有換到 */
-    turn(head: string, from: string, to: string): boolean {
-      const want = fill(from), put = fill(to);
-      let hit = false;
-      each(text => {
-        // 標題前面可能還有別的提醒，但不會是整份預設
-        if (!text.includes(head) || text.includes("_format>") || !text.includes(want)) return text;
-        hit = true;
-        return text.split(want).join(put);
-      });
-      return hit;
-    },
-  };
-}
-type Pack = ReturnType<typeof pack>;
 
 const LONG_BANS = LONG_TURN_LINES[2];
 /** 「不代寫」那條去掉標題的內容 */
