@@ -10,14 +10,14 @@ import { buildRealWorldPromptBlock } from "../../lib/real-world/prompt";
 import { weatherInsteadOfSearch } from "../../lib/real-world/weather-lookup";
 import { describeTomorrow, parseWttr, type WeatherEntry } from "../../lib/real-world/weather";
 import { executeToolCalls } from "../../lib/tool-executor";
-import { toolCrashNotice, toolNotice, toolNotices } from "../../lib/tool-notice";
+import { announceTools, toolCrashNotice, toolNotice, toolNotices } from "../../lib/tool-notice";
 
 const failed = (name: string, error: string, userNotice?: string) => ({ name, success: false, error, ...(userNotice === undefined ? {} : { userNotice }) });
 const LEAK = /HTTP|DuckDuckGo|Brave|請誠實|不要編造|禁止|使用者|https?:|query|JSON/i;
 
 test("灰字：不帶代碼、搜尋引擎和給模型的話；她要處理的寫明", () => {
-    assert.equal(toolNotice(failed("網頁搜尋", "搜尋「臨空市 天氣」失敗或查無結果（DuckDuckGo Lite HTTP 403）。請誠實告訴使用者你查不到，請對方貼連結或截圖；不要編造沒看過的內容。")), "✗ 網頁搜尋：沒查到");
-    assert.equal(toolNotice(failed("檢視網頁", "打開 https://a.test 失敗（HTTP 500），你沒有看到這個頁面。必須誠實告訴使用者")), "✗ 檢視網頁：打不開那個網頁");
+    assert.equal(toolNotice(failed("網頁搜尋", "搜尋「臨空市 天氣」失敗或查無結果（DuckDuckGo Lite HTTP 403）。請誠實告訴使用者你查不到，請對方貼連結或截圖；不要編造沒看過的內容。")), "沒查到");
+    assert.equal(toolNotice(failed("檢視網頁", "打開 https://a.test 失敗（HTTP 500），你沒有看到這個頁面。必須誠實告訴使用者")), "打不開那個網頁");
     for (const [error, want] of [["Brave 還沒填金鑰", "還沒填金鑰，到設定填好再試"], ["HTTP 401 Unauthorized", "金鑰不對或過期了，到設定檢查"], ["insufficient_quota", "額度用完了"], ["HTTP 429", "太頻繁了，晚點再試"], ["TypeError: Failed to fetch", "連不上，晚點再試"], ["缺少 query 參數", "沒有成功"], ["HTTP 503 <html>", "沒有成功"], ["找不到這首歌", "找不到這首歌"], ["", "沒有成功"]]) {
         const text = toolNotice(failed("查匯率", error)); assert.equal(text, `✗ 查匯率：${want}`); assert.doesNotMatch(text, LEAK);
     }
@@ -62,7 +62,7 @@ test("沒開天氣或還沒資料：虛擬地名不搜；真的城市、不是�
     }
     world(true);
     for (const query of ["倫敦 天氣", "臨空市 拉麵推薦", "小紅書 某帳號"]) assert.equal(weatherInsteadOfSearch(query, "w1"), null, query);
-    const real = await search("倫敦 天氣"); assert.ok(hits.length > 0); assert.equal(real.success, false); assert.equal(toolNotice(real), "✗ 網頁搜尋：沒查到"); assert.match(real.error!, /請誠實告訴使用者/);
+    const real = await search("倫敦 天氣"); assert.ok(hits.length > 0); assert.equal(real.success, false); assert.equal(toolNotice(real), "沒查到"); assert.match(real.error!, /請誠實告訴使用者/);
 });
 
 test("明天的天氣：同一次拿到就給他，沒有或已經過了那天就不寫", () => {
@@ -74,4 +74,19 @@ test("明天的天氣：同一次拿到就給他，沒有或已經過了那天�
     const day = (min: string, max: string, rain: string[]) => ({ mintempC: min, maxtempC: max, hourly: rain.map(chanceofrain => ({ chanceofrain })) });
     const wttr = { current_condition: [{ temp_C: "10", FeelsLikeC: "9", humidity: "50", weatherCode: "113" }], weather: [day("8", "12", ["10", "30"]), day("5", "9", ["70", "20"])] };
     assert.deepEqual(parseWttr(wttr, "東京", at)!.tomorrow, { minC: 5, maxC: 9, rainChance: 70 }); assert.equal(parseWttr({ ...wttr, weather: wttr.weather.slice(0, 1) }, "東京", at)!.tomorrow, undefined);
+});
+
+test("查資料：查的時候只顯示「正在查…」，查到了不留、沒查到留一句；真的替她做了事的照舊", () => {
+    const seen: string[] = [], callbacks = { onToolNotice: (text: string) => { seen.push(text); }, onLookup: () => { seen.push("〔查〕"); } };
+    announceTools(callbacks, ["網頁搜尋"], names => `正在${names.join("、")}`);
+    announceTools(callbacks, ["網頁搜尋", "記事"], names => `正在${names.join("、")}`);
+    announceTools(callbacks, ["點歌"], names => `正在${names.join("、")}`);
+    announceTools({ onToolNotice: callbacks.onToolNotice }, ["檢視網頁"], names => `正在${names.join("、")}`);
+    assert.deepEqual(seen, ["〔查〕", "正在記事", "〔查〕", "正在點歌"]);
+    assert.equal(toolNotices([{ name: "網頁搜尋", success: true, data: "x" }, { name: "檢視網頁", success: true, data: "x" }]), "");
+    const room = readFileSync("components/chat/chat-room.tsx", "utf8");
+    // 只放在畫面上，不寫進聊天；兩邊都接，停止生成就收
+    assert.equal(room.split("onLookup: () =>").length - 1, 2);
+    assert.doesNotMatch(room.slice(room.indexOf("const showLookup"), room.indexOf("const appendTransientMessage")), /pushChatMessage/);
+    assert.match(room, /if \(!isGenerating\) hideLookup\(\)/);
 });

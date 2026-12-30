@@ -120,7 +120,7 @@ import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
 import { getMusicControlBridge, type PlayResult } from "@/lib/music-control-bridge";
 import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib/music-service";
-import { toolNotice } from "@/lib/tool-notice";
+import { LOOKING_UP, toolNotice } from "@/lib/tool-notice";
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
 import { formatBubbleTime, formatChatUiTime, formatDayStamp } from "@/lib/chat-time";
@@ -624,6 +624,7 @@ type PendingMessageJump = {
 };
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
+const LOOKUP_ROW_ID = `${TRANSIENT_MESSAGE_PREFIX}lookup`;
 type RichModalKind = "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction" | "watch_together";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
@@ -3625,6 +3626,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setMessages(prev => [...prev, msg]);
     };
 
+    /** 「正在查…」只在畫面上，不存：關掉 App 或斷線都不會留下 */
+    const hideLookup = () => setMessages(prev => prev.some(item => item.id === LOOKUP_ROW_ID) ? prev.filter(item => item.id !== LOOKUP_ROW_ID) : prev);
+    const showLookup = () => setMessages(prev => [...prev.filter(item => item.id !== LOOKUP_ROW_ID), {
+        id: LOOKUP_ROW_ID, sessionId: session.id, role: "system", content: LOOKING_UP, status: "sent", mediaType: "tool_notice", createdAt: new Date().toISOString(),
+    } as ChatMessage]);
+
     const appendTransientMessage = (
         role: ChatMessage["role"],
         content: string,
@@ -4214,6 +4221,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     },
                     onTextPart: async (text, senderInfo, options) => {
                         if (!isCurrentGeneration()) return;
+                        hideLookup();
                         // 本輪群聊內容經 onTextPart 落庫後重置，供下一輪（工具輪）重新預覽
                         if (streamParseFrameRef.current) {
                             cancelAnimationFrame(streamParseFrameRef.current);
@@ -4296,8 +4304,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         }
                         journal.reset();
                     },
+                    onLookup: () => { if (isCurrentGeneration()) showLookup(); },
                     onToolNotice: (notice) => {
                         if (!isCurrentGeneration()) return;
+                        hideLookup();
                         persistToolNotice(notice);
                     },
                     onToolResult: (content, options) => {
@@ -4404,6 +4414,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     },
                     onTextPart: async (text, _senderInfo, options) => {
                         if (!isCurrentGeneration()) return;
+                        hideLookup();
                         // 本輪流式已結束且內容經 splitAndSaveAIMessages 落庫：清掉預覽、重置累積，
                         // 供下一輪（工具輪）重新累積預覽
                         if (streamParseFrameRef.current) {
@@ -4424,8 +4435,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         }
                         journal.reset();
                     },
+                    onLookup: () => { if (isCurrentGeneration()) showLookup(); },
                     onToolNotice: (notice) => {
                         if (!isCurrentGeneration()) return;
+                        hideLookup();
                         persistToolNotice(notice);
                     },
                     onToolResult: (content, options) => {
@@ -4544,6 +4557,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 頂部狀態（在線／忙碌／勿擾／睡覺）與延後回覆時不顯示已讀
     const headerPresence = usePresence(session.contactId, !session.isGroup && !offlineMode, isGenerating);
     /** 猶豫時打到一半停一下：「正在輸入」先消失再出現 */
+    useEffect(() => { if (!isGenerating) hideLookup(); }, [isGenerating]); // eslint-disable-line react-hooks/exhaustive-deps
     const typingShown = (isGenerating || Boolean(revealState)) && revealState?.typing !== false;
     const replyHold = useReplyHold(session.id);
     // 收起鍵盤（或關掉表情/加號面板）並安靜 N 秒後自動觸發回覆，

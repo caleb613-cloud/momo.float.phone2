@@ -1,6 +1,6 @@
 // lib/chat-engine.ts
 
-import { toolCrashNotice, toolNotices } from "./tool-notice";
+import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { isReplyFailure } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { savingBlocked } from "./save-gate";
@@ -102,6 +102,7 @@ import { isNeteaseConfigured, getUserPlaylists, getPlaylistTracks, checkLoginSta
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
+import { lookupLine } from "./asked-lookup";
 import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
 import { buildRealWorldPromptParts, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { locationForTurn } from "./real-world/location";
@@ -2262,6 +2263,8 @@ export type PrivateChatTailContext = {
 
     /** 她最新這句就是在更正、取消（見 her-corrections）；沒有就不帶 */
     corrections?: string[];
+    /** 她這次是叫他上網查（見 asked-lookup）；不是就空字串 */
+    lookup?: string;
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
@@ -2337,7 +2340,7 @@ export function renderPrivateChatTailSection(
     const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
         case "corrections":
-            return ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : [];
+            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : [])];
         case "restedTopics": {
             const rested = restedFor(ctx);
             const cooling = coolingFor(ctx);
@@ -2919,6 +2922,7 @@ export async function buildChatPromptMessages(
         statusRegionMode: statusRegionCfg.mode,
         proactiveTurn,
         corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
+        lookup: session.isGroup || isOfflineMode || proactiveTurn || options?.snapshotForLater || promptProfile || !toolsEnabled ? "" : lookupLine(history, enabledTools),
         groupAftertalk: Boolean(options?.groupAftertalk),
         saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
@@ -2993,6 +2997,8 @@ export type ChatCompletionCallbacks = {
      *  由 UI 層累積後做預覽淨化顯示。delta 為原始增量（可能含未閉合的富媒體/工具標籤）。 */
     onStreamDelta?: (delta: string) => void | Promise<void>;
     onToolNotice?: (notice: string) => void;
+    /** 正在上網查：畫面顯示「正在查…」，他回話後收掉；不存進聊天 */
+    onLookup?: () => void;
     /** 收到一半斷線：先觸發這個，接著 onTextPart（群聊是回傳值）交出已收到的那段；之後不會再送請求 */
     onInterrupted?: () => void;
     onToolResult?: (content: string, options?: { toolExecutionId?: string }) => void;
@@ -3322,7 +3328,7 @@ async function generateNativeChatCompletion(
             ...realNativeCalls.map(call => nativeBundle.displayNameMap.get(call.name) || nativeBundle.nameMap.get(call.name) || call.name),
         ];
         const actorName = character.name;
-        callbacks?.onToolNotice?.(`${actorName}正在${displayedActionNames.join("、")}...`);
+        announceTools(callbacks, displayedActionNames, names => `${actorName}正在${names.join("、")}...`);
 
         let realResults: Awaited<ReturnType<typeof executeToolCalls>> = [];
         try {
@@ -3840,8 +3846,7 @@ async function generateChatCompletionCore(
             for (const fetch of toolFetches) {
                 throwIfAborted(options?.signal);
                 const actorName = fetch.actor || character.name;
-                const toolNotice = `${actorName}正在獲取「${fetch.name}」指令...`;
-                callbacks?.onToolNotice?.(toolNotice);
+                announceTools(callbacks, [fetch.name], ([name]) => `${actorName}正在獲取「${name}」指令...`);
 
                 const tool = findEnabledToolForSchema(fetch.name, options?.appId ?? "chat", {
                     characterName: character.name,
@@ -3869,8 +3874,7 @@ async function generateChatCompletionCore(
         // Handle [執行動作:xxx({...})] — execute calls
         if (toolCalls.length > 0) {
             const actorName = toolCalls[0]?.actor || character.name;
-            const toolNotice = `${actorName}正在${toolCalls.map(t => t.name).join("、")}...`;
-            callbacks?.onToolNotice?.(toolNotice);
+            announceTools(callbacks, toolCalls.map(t => t.name), names => `${actorName}正在${names.join("、")}...`);
 
             let results: Awaited<ReturnType<typeof executeToolCalls>>;
             try {

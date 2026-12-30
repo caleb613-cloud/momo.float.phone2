@@ -2,6 +2,17 @@
 // 工具的 error 是寫給模型看的（搜尋引擎、HTTP 代碼、要他怎麼說），不能直接給她看；要她處理的（金鑰、額度、連線）才寫明該做什麼。
 import type { ToolResult } from "./tool-executor";
 
+/** 只是去查資料，沒有動到她的東西：查的時候寫「正在查…」，查完就收掉，沒查到才留一句 */
+export const isLookupTool = (name: string): boolean => name === "網頁搜尋" || name === "檢視網頁";
+export const LOOKING_UP = "正在查…";
+
+/** 開始做的那一行。say：照舊留在聊天裡的；looking：只在查的時候顯示 */
+export function announceTools(callbacks: { onToolNotice?: (notice: string) => void; onLookup?: () => void } | undefined, names: readonly string[], say: (names: string[]) => string): void {
+  const rest = names.filter(name => !isLookupTool(name));
+  if (rest.length) callbacks?.onToolNotice?.(say(rest));
+  if (rest.length < names.length) callbacks?.onLookup?.();
+}
+
 /** 寫給模型的話、網址、代碼、程式錯誤 */
 const FOR_MODEL = /HTTP\s*\d|https?:\/\/|請誠實|誠實告訴|禁止|不要(?:編造|假裝|重試)|使用者|對方貼|JSON|schema|參數|缺少有效|[a-z]+Error\b|\bundefined\b|\bnull\b|\b[a-z]+(?:_[a-z]+)+\b|\b(?:query|url|path|content|handler|toolName|noteId|playlistId|songId|intent|title)\b/i;
 
@@ -30,6 +41,7 @@ export function plainToolFailure(name: string, raw: string | undefined): string 
 export function toolNotice(result: ToolResult): string {
   const { name, success, error, userNotice } = result;
   if (userNotice === "") return "";
+  if (isLookupTool(name)) return success ? "" : plainToolFailure(name, error || userNotice);
   if (success) return userNotice || `✓ ${name} 執行成功`;
   if (userNotice && !FOR_MODEL.test(userNotice)) return userNotice;
   return `✗ ${name}：${plainToolFailure(name, error || userNotice)}`;
