@@ -2096,6 +2096,28 @@ input[type="checkbox"].float-check.float-check:checked {
     0 6px 16px rgba(100,160,255,0.18);
 }
 
+/* 懸浮小東西的家（components/float-host）：平常不佔位置；搬到聊天室上面時跟手機殼同大小、同位置。
+   聊天室是 50，通話 100、看圖和彈窗更高，照樣蓋住它。 */
+.phone-float-host {
+  display: contents;
+}
+
+.phone-float-host[data-raised] {
+  display: block;
+  position: fixed;
+  z-index: 60;
+  top: calc(-1 * var(--status-bar-drop, 0px));
+  left: 0;
+  width: var(--phone-screen-width);
+  height: var(--phone-screen-height);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.phone-float-host[data-raised] > :not(.quick-action-layer) {
+  pointer-events: auto;
+}
+
 .quick-action-layer {
   position: absolute;
   inset: 0;
@@ -2659,7 +2681,7 @@ button.quick-action-select-shell > span {
   background: color-mix(in srgb, var(--c-panel) 97%, transparent);
 }
 /* 檢視器開著時，快捷操作的球不蓋在字上 */
-.phone-shell:has(.pv-panel) .quick-action-layer { display: none; }
+.phone-float-host:has(.pv-panel) .quick-action-layer { display: none; }
 
 .pv-body {
   position: relative;

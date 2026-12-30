@@ -1322,7 +1322,7 @@ export function MascotFloat() {
         }
         :where([data-float-theme="dark"][data-float-dark="app"]) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(30 40 52 / 34%); }
         /* 在別的 App 裡：淺色換成霧白玻璃、深字，不在亮的頁面上放一塊深藍 */
-        :where(html:not([data-float-theme="dark"]) .phone-shell:not([data-app=""])) .mascot-panel {
+        :where(html:not([data-float-theme="dark"]) :is(.phone-shell:not([data-app=""]), .phone-float-host[data-raised])) .mascot-panel {
           --msc-text: var(--c-text-title);
           --msc-line: color-mix(in srgb, var(--msc-text) 15%, transparent);
           --msc-fill: color-mix(in srgb, var(--msc-text) 5%, transparent);
@@ -1335,7 +1335,7 @@ export function MascotFloat() {
           /* 頁面上的大字糊開後不能還認得出來，所以比桌面那版厚 */
           --msc-glass: color-mix(in srgb, var(--c-panel) 91%, transparent);
         }
-        :where([data-float-theme="dark"][data-float-dark="app"] .phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
+        :where([data-float-theme="dark"][data-float-dark="app"] :is(.phone-shell:not([data-app=""]), .phone-float-host[data-raised])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
         /* 高度不夠時縮訊息那一塊，輸入框一直看得到 */
         .mascot-panel > * { flex: none; }
         .mascot-panel > .mascot-chat { flex: 0 1 auto; min-height: 108px; display: flex; flex-direction: column; }

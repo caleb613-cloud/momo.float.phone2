@@ -158,6 +158,7 @@ import { isCoupleWidgetVisible, useAnyRomanticRelationship } from "@/lib/couple-
 import { WidgetRenderer } from "@/components/widgets/widget-renderer";
 import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
+import { FloatHost } from "@/components/float-host";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, findChatSessionById, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { createAppReplyChainGuard } from "@/lib/custom-app-reply-chain";
@@ -1073,7 +1074,7 @@ const MusicShellOverlays = memo(function MusicShellOverlays({
   return (
     <>
       {musicPlayer?.showFullPlayer && musicPlayer.currentTrack && <MusicPlayer />}
-      <MusicFloat hidden={activeApp === "music" || musicPlayer?.showFullPlayer} />
+      <FloatHost><MusicFloat hidden={activeApp === "music" || musicPlayer?.showFullPlayer} /></FloatHost>
     </>
   );
 });
@@ -5137,9 +5138,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   })}
                 </footer>
               ) : null}
-              <CrashBoundary name="提示詞檢視" fallback={null}><DebugPromptPanel /></CrashBoundary>
-              <CrashBoundary name="懸浮球" fallback={null}><QuickActionFloat /></CrashBoundary>
-              <CrashBoundary name="桌寵" fallback={null}><MascotFloat /></CrashBoundary>
+              <FloatHost dropPx={draftTheme.statusBarDropPx ?? 0}>
+                <CrashBoundary name="提示詞檢視" fallback={null}><DebugPromptPanel /></CrashBoundary>
+                <CrashBoundary name="懸浮球" fallback={null}><QuickActionFloat /></CrashBoundary>
+                <CrashBoundary name="桌寵" fallback={null}><MascotFloat /></CrashBoundary>
+              </FloatHost>
               {/* 預覽彈窗宿主：獨立於桌寵的展開/收起狀態，否則桌寵收成小球時彈不出來 */}
               <CrashBoundary name="桌寵預覽" fallback={null}><MascotPreviewHost /></CrashBoundary>
 
