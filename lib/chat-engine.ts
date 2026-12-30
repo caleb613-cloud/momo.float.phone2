@@ -133,6 +133,7 @@ import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks }
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
+import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
 import { asksForTone, readToneMarks, takeToneMarks } from "./voice-tone";
 import { buildLiveNowPromptLine } from "./now-moment";
@@ -3002,6 +3003,11 @@ export async function buildChatPromptMessages(
         const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: wbCrossAppContext });
         if (note) llmMessages.push({ role: "system", content: note });
     }
+    // 回她的時候偶爾可以自己傳語音條；他主動找她、線下、通話、群聊都不加
+    if (options?.paceMarks && !proactiveTurn && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
+        const rule = buildVoiceSometimesRule(historyForPrompt, aiSelf);
+        if (rule) llmMessages.push({ role: "system", content: rule });
+    }
     // 跟快慢一樣只在手機自己收得到的回覆才請他記（雲端代回、通話、線下都不附）；看不出有情緒也不附
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         const feelingRule = buildFeelingRule(character.id, historyForPrompt, now.getTime());
@@ -3576,7 +3582,7 @@ async function generateNativeChatCompletion(
 /** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
 const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
 /** 標快慢、記心情那兩段也一樣：雲端收到的回覆沒有人替它拿掉標記 */
-const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isFeelingRule(message));
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isVoiceSometimesRule(message) && !isFeelingRule(message));
 
 /** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
 type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };
