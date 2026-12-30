@@ -26,6 +26,7 @@ import { sameRowDeps } from "@/lib/chat-row-deps";
 import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
+import { isCallCancelMarker } from "@/lib/call-marker";
 import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
 import { forgetWithMessages } from "@/lib/forget-with-messages";
 import { ForgetMemoriesOption } from "./forget-memories-option";
@@ -6036,7 +6037,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // Build a map: startMsgId → { startIdx, endIdx, duration }
     // and a set of all message indices that belong to a voice call group
     const voiceCallGroups = useMemo(() => {
-        const groups: { startId: string; startIdx: number; endIdx: number; duration: string; callType: "voice" | "video" }[] = [];
+        const groups: { startId: string; startIdx: number; endIdx: number; duration: string; cancelled: boolean; callType: "voice" | "video" }[] = [];
         const memberSet = new Set<number>();
 
         let i = 0;
@@ -6051,6 +6052,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 const kw = isVideoStart ? "視訊通話" : "語音通話";
                 let endIdx = -1;
                 let duration = "";
+                let cancelled = false;
                 for (let j = i + 1; j < projectedMessages.length; j++) {
                     if (uiRole(projectedMessages[j]) !== "system") continue;
                     const c = projectedMessages[j].content;
@@ -6059,6 +6061,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // Call end: 結束通話/拒絕/取消（相容"群語音通話"/"群視訊通話"）
                     if (c.includes(`結束通話了${kw}`) || c.includes(`結束通話了群${kw}`) || c.includes(`拒絕了${kw}`) || c.includes(`拒絕了群${kw}`) || c.includes(`取消了${kw}`) || c.includes(`取消了群${kw}`)) {
                         endIdx = j;
+                        cancelled = c.includes(`取消了${kw}`) || c.includes(`取消了群${kw}`);
                         // 時長不在 content 裡：結束標記的 content 只有 [我結束通話了語音通話]，
                         // 時長存在結束訊息的 mediaData.callDuration（"MM:SS"），舊寫法永遠抓不到，
                         // 所以膠囊一直不顯示時長。先讀 mediaData，舊格式 content 帶「時長」時再回退。
@@ -6069,7 +6072,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     }
                 }
                 if (endIdx > i) {
-                    groups.push({ startId: msg.id, startIdx: i, endIdx, duration, callType });
+                    groups.push({ startId: msg.id, startIdx: i, endIdx, duration, cancelled, callType });
                     for (let k = i; k <= endIdx; k++) memberSet.add(k);
                     i = endIdx + 1;
                     continue;
@@ -6331,7 +6334,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         needsInitialScrollRef.current = true;
         prevMsgCountRef.current = 0;
         syncMessagesFromStorage();
-        if (!declined) triggerReply(); // 群聊來電拒接：不回話
+        // 群聊來電拒接、還沒接通就取消：不回話，也不用 API
+        if (!declined && !isCallCancelMarker(loadChatMessages(session.id, 1)[0]?.content)) triggerReply();
     };
 
     const editingMessage = editingMessageId ? messages.find(m => m.id === editingMessageId) : null;
@@ -6688,7 +6692,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
                                         </svg>
                                     )}
-                                    <span>{vcGroup.callType === "video" ? "視訊通話" : "語音通話"}{vcGroup.duration ? ` ${vcGroup.duration}` : ""}{chatCount > 0 ? ` · ${chatCount} 則訊息` : ""}</span>
+                                    <span>{vcGroup.callType === "video" ? "視訊通話" : "語音通話"}{vcGroup.cancelled ? " 已取消" : vcGroup.duration ? ` ${vcGroup.duration}` : ""}{chatCount > 0 ? ` · ${chatCount} 則訊息` : ""}</span>
                                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
                                         className="ui-chevron-down-flip" {...(isExpanded ? { "data-open": "" } : {})}>
                                         <polyline points="6 9 12 15 18 9" />

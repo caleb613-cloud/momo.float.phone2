@@ -5191,6 +5191,7 @@
     font-size: calc(14px * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
 }
+.music-local-note { padding: 10px 6px 0; }
 /* 曲目操作與右側兩顆浮鈕錯開，保留整列可播放。 */
 .music-local .music-song { padding-inline: 6px 56px; flex-shrink: 0; }
 .music-local .music-song-info { overflow-wrap: anywhere; }
@@ -5212,6 +5213,7 @@
     height: 44px;
     color: var(--c-music-accent);
 }
+.music-song-liked { display: inline-block; margin-inline-end: 4px; vertical-align: -1px; color: var(--c-music-liked); }
 .music-local .music-song-cover { border-radius: 50%; }
 .music-local .music-song-cover-placeholder { color: var(--c-music-text); }
 .music-local .music-song[data-playing] .music-song-title { color: var(--c-music-text); }

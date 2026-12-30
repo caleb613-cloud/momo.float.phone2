@@ -125,6 +125,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
               <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => pickDays(d)}><span>{d} 天</span></button>
             ))}
           </div>
+          <p className="letters-hint">送到後他會回信，用 1 次 API</p>
           {sendError && <p className="letters-error" role="alert">{sendError}</p>}
           <button type="button" className="letter-pill" disabled={!body.trim()} onClick={send}>寄出</button>
         </>
@@ -132,7 +133,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
         <>
           <div className="letter-sheet letters-ask">
             <p className="letter-title">請{name}寫一封給未來的信</p>
-            <p className="letters-hint">他自己挑日子，那天早上或中午會寄到</p>
+            <p className="letters-hint">他挑日子，那天早上或中午寄到，用 1 次 API</p>
             <textarea
               className="letters-paper-input"
               aria-label="想跟他說的話"

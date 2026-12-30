@@ -475,8 +475,7 @@
 .cp-fullscreen-inner[data-app-open] :is(
   header, [class$="-appbar"], .cp-bilibili-body, .cp-xhs-body, .cp-douban-body,
   .cp-douban-scroll, .cp-douban-activity-list, .cp-reddit-home-screen, .cp-x-home-screen,
-  .cp-x-list, .cp-telegram-thread-list, .cp-douyin-module .cp-scroll-guard,
-  .cp-douyin-module .cp-scroll-guard > div:first-child, .cp-x-profile-hero, .cp-reddit-hero
+  .cp-x-list, .cp-telegram-thread-list, .cp-x-profile-hero, .cp-reddit-hero
 ) {
   background: transparent !important;
   color: var(--cph-text);
@@ -557,9 +556,7 @@
   & :is(
     .cp-message-thread-card, .cp-accordion-wrapper, .cp-phone-memo, .cp-reading-profile-card,
     .cp-xhs-note-card, .cp-takeout-order-card, .cp-email-search-bar, .cp-reddit-insight-line,
-    .cp-reddit-thought-card, .cp-douyin-module .cp-scroll-guard > div + div,
-    .cp-douyin-module .cp-scroll-guard > div + div > div:has(> button + button),
-    .cp-notes-module article, .cp-shopping-module button:has(.cp-shopping-card-title-original),
+    .cp-reddit-thought-card, .cp-notes-module article, .cp-shopping-module button:has(.cp-shopping-card-title-original),
     .cp-chat-body .cp-scroll-guard button, .cp-chat-module nav, .cp-shopping-module nav,
     .cp-photos-module .cp-photo-overview-tab:not(.is-active), .cp-telegram-filter.is-active,
     .cp-reddit-action-pill, .cp-bilibili-card, .cp-email-item
@@ -583,7 +580,7 @@
     .cp-music-section-head h3, .cp-music-section-head span, .cp-music-track-side time,
     .cp-instagram-profile-card strong, .cp-instagram-profile-main h3, .cp-instagram-highlight-item small, .cp-x-module h3, .cp-x-module strong, .cp-reddit-hero h2,
     .cp-reddit-hero strong, .cp-reddit-feed-title, .cp-reddit-feed-card strong, .cp-douban-module h2,
-    .cp-douyin-module h1, .cp-douyin-module strong, .cp-youtube-module strong, .cp-xhs-note-card h3,
+    .cp-youtube-module strong, .cp-xhs-note-card h3,
     .cp-xhs-header-title.is-active, .cp-telegram-module header span, .cp-steam-tab.is-active,
     .cp-x-tab.is-active, .cp-reddit-tab.is-active, .cp-takeout-tab.is-active
   ) { color: var(--cph-ink) !important; text-shadow: none; }
@@ -609,7 +606,6 @@
     .cp-reddit-thought-text,.cp-reddit-feed-card :is(span,time),.cp-reddit-action-pill,
     .cp-x-profile-hero span,.cp-x-profile-bio,.cp-x-tab:not(.is-active),.cp-x-tweet-body,
     .cp-x-tweet :is(span,time),
-    .cp-douyin-module .cp-scroll-guard span,.cp-douyin-module .cp-scroll-guard button,
     .cp-takeout-tab:not(.is-active),.cp-takeout-order-card span,.cp-takeout-order-price,
     .cp-takeout-order-status,.cp-takeout-order-time,.cp-xhs-header-title:not(.is-active),
     .cp-xhs-note-card span,.cp-youtube-module small,.cp-youtube-module header span,
@@ -652,7 +648,6 @@
     .cp-browser-item-info > span, .cp-browser-item-snippet, .cp-browser-item-details p, .cp-browser-bookmark-reason,
     .cp-browser-history-note b, .cp-browser-history-note span, .cp-browser-module .cp-list-tag
   ) { color: var(--cph-text); border-color: var(--cph-rule); }
-  & .cp-douyin-module .cp-scroll-guard button[data-cp-deco] { background-color: var(--cp-surface) !important; }
   & :is(.cp-music-track-row.is-active, .cp-steam-tab.is-active, .cp-telegram-filter.is-active) {
     background: var(--cph-glass);
   }
@@ -689,8 +684,8 @@
   }
   & :is(.lucide-chevron-left,.lucide-arrow-left) { width: 22px; height: 22px; }
 }
-/* Threads 的頂列只留圖示，不墊圓底（深色時看得出來）；大小和可按範圍照上面 */
-.cp-fullscreen-inner[data-app-open] .cp-weibo-module button:is([aria-label="返回"], [aria-label="重新整理"], [aria-label="清除這頁內容"], [aria-label="清除"]) { background: none !important; }
+/* Threads、Reels 的頂列只留圖示，不墊圓底（深色時看得出來）；大小和可按範圍照上面 */
+.cp-fullscreen-inner[data-app-open] :is(.cp-weibo-module, .cp-douyin-module) button:is([aria-label="返回"], [aria-label="重新整理"], [aria-label="清除這頁內容"], [aria-label="清除"]) { background: none !important; }
 
 /* 各小程式獨立配色，僅深色聊天沿用桌面的月光海面。 */
 .cp-fullscreen-inner[data-app-open] {
@@ -891,14 +886,13 @@
   &:has(> .cp-reading-module) { --mini-bg: #f4efe3; --mini-night: #141513; --mini-accent: #726246; }
   &:has(> .cp-bilibili-module) { --mini-bg: #fcf4f6; --mini-night: #161216; --mini-accent: #bc5872; }
   &:has(> .cp-reddit-module) { --mini-bg: #f5f6f6; --mini-night: #121416; --mini-accent: #ad553c; }
-  &:has(> .cp-douyin-module) { --mini-bg: #f9fafa; --mini-night: #0c1113; --mini-accent: #27717b; }
   &:has(> .cp-steam-module) { --mini-bg: #e5edf1; --mini-night: #10171d; --mini-accent: #385d71; }
   &:has(> .cp-assets-module) { --mini-bg: #edece9; --mini-night: #131516; --mini-accent: #796f50; }
   &:has(> .cp-takeout-module) { --mini-bg: #fcf7ee; --mini-night: #161512; --mini-accent: #8a5d26; }
   &:has(> .cp-telegram-module) { --mini-bg: #edf5f8; --mini-night: #0c151a; --mini-accent: #317394; }
   &:has(> .cp-x-module) { --mini-bg: #ffffff; --mini-night: #0c0d0d; --mini-accent: #212629; }
   &:has(> .cp-douban-module) { --mini-bg: #eff6ef; --mini-night: #0e1511; --mini-accent: #407352; }
-  &:has(> .cp-instagram-module) { --mini-bg: #fffaf7; --mini-night: #151314; --mini-accent: #9e5158; }
+  &:has(> :is(.cp-instagram-module, .cp-douyin-module)) { --mini-bg: #fffaf7; --mini-night: #151314; --mini-accent: #9e5158; }
   &:has(> .cp-xhs-module) { --mini-bg: #fff6f4; --mini-night: #181414; --mini-accent: #b04d49; }
   &:has(> .cp-messages-module) { --mini-bg: #f2f7f7; --mini-night: #101616; --mini-accent: #416963; }
   &:has(> .cp-phone-module) { --mini-bg: #edf5f0; --mini-night: #0f1614; --mini-accent: #2e7252; }
@@ -953,8 +947,7 @@
     color: #e5e6d8;
     & :is(.cp-reading-cover-title,.cp-reading-cover-author) { color: inherit; }
   }
-  & .cp-shopping-module :is(header div:has(> svg),.cp-shopping-scroll [data-cp-list] button > div:first-child),
-  & .cp-douyin-module button[style*="aspect-ratio"] {
+  & .cp-shopping-module :is(header div:has(> svg),.cp-shopping-scroll [data-cp-list] button > div:first-child) {
     background: linear-gradient(150deg,#424748,#252829) !important;
     color: var(--cph-ink) !important;
   }
@@ -974,7 +967,7 @@
 .cph:has(:read-write:focus), .cp-fullscreen-simulator:has(:read-write:focus) { --cp-bottom: 0px; }
 .cp-fullscreen-inner[data-app-open] {
   & :is(.cp-phone-tabbar,.cp-xhs-tabbar,.cp-reading-tabbar,.cp-weibo-tabbar,.cp-email-detail-bottom-actions,
-        .cp-douban-bottom-nav,.cp-douyin-video-commentbar,.cp-douyin-sheet-inputbar,.cp-youtube-bottom-nav,
+        .cp-douban-bottom-nav,.cp-douyin-video-commentbar,.cp-youtube-bottom-nav,
         .cp-x-bottom-nav,.cp-reddit-bottom-nav,.cp-instagram-comments-sheet,.cp-xhs-detail-bottom-bar) {
     padding-bottom: max(8px, var(--cp-bottom)) !important;
   }
@@ -1171,8 +1164,8 @@
   & .cp-douban-avatar { color: #343b36; }
 }
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] {
-  & :is(.cp-x-header-title,.cp-douyin-header-title,.cp-reddit-empty-title) { color: var(--cph-ink); }
-  & :is(.cp-youtube-video-main > span,.cp-x-note-title,.cp-douyin-header-subtitle) { color: var(--cph-text); }
+  & :is(.cp-x-header-title,.cp-reddit-empty-title) { color: var(--cph-ink); }
+  & :is(.cp-youtube-video-main > span,.cp-x-note-title) { color: var(--cph-text); }
   & .cp-telegram-message-bubble.is-incoming .cp-telegram-message-time { color: #b9c8d1; }
   & :is(.cp-xhs-video-author-row time,.cp-xhs-video-input) { color: rgb(255 255 255 / 78%); }
   & :is(.cp-youtube-thumb,.cp-youtube-strip-thumb) { background-color: var(--cp-control); }
@@ -1274,18 +1267,9 @@
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-hint { color: var(--cph-text); }
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-x-inline-empty { border-color: var(--cph-rule); }
 
-/* 抖音、小紅書影片的留言面板：深色時底色跟其他面板一致、字用淺色 */
+/* 小紅書影片的留言面板：深色時底色跟其他面板一致、字用淺色 */
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-xhs-video-comments-sheet {
   & header strong { color: var(--cph-ink); }
   & header button { color: var(--cph-text); }
   & .cp-xhs-comment-card { background: transparent; }
-}
-[data-float-dark="app"] .cp-fullscreen-inner[data-app-open] .cp-douyin-comment-sheet {
-  background: var(--cp-control);
-  color: var(--cph-ink);
-  & :is(.cp-douyin-comment-sheet-title,.cp-douyin-sheet-comment-main strong,.cp-douyin-sheet-comment-main p) { color: var(--cph-ink); }
-  & .cp-douyin-comment-sheet-actions button { background: var(--cp-surface); color: var(--cph-ink); }
-  & :is(.cp-douyin-sheet-comment-main strong span,.cp-douyin-sheet-comment-main div,.cp-douyin-sheet-comment-main div button,.cp-douyin-sheet-like,.cp-douyin-comment-empty) { color: var(--cph-text); }
-  & .cp-douyin-sheet-inputbar { background: var(--cp-control); border-color: var(--cph-rule); }
-  & .cp-douyin-sheet-inputbar button { background: var(--cp-surface); color: var(--cph-text); }
 }

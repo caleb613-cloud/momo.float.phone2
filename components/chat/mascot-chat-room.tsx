@@ -295,7 +295,7 @@ function MascotInfoPanel({
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
                             <span className="menu-desc">
-                                {chat.isThinking ? "AI助手執行中，完成後再清理" : "切換到文字協定 API 前使用"}
+                                {chat.isThinking ? "AI助手執行中，完成後再清理" : "要換成不能用工具的 API 時，先按這個清掉"}
                             </span>
                         </div>
                     </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
-import { Film as EmptyMark } from "lucide-react";
+import { Clapperboard as EmptyMark } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -14,32 +14,19 @@ import {
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
+  Bookmark,
   ChevronLeft,
-  Bell,
-  Clock3,
+  Clapperboard,
   Heart,
-  LayoutGrid,
+  MessageCircle,
+  Play,
   RefreshCw,
-  RotateCcw,
-  ShoppingCart,
+  Send,
   Trash2,
-  Search,
-  Plus,
-  Music,
-  ImageIcon,
-  AtSign,
-  Smile,
-  X,
-  Maximize2,
 } from "lucide-react";
-import {
-  ChatTeardrop as PhosphorChatTeardrop,
-  Heart as PhosphorHeart,
-  ShareFat as PhosphorShareFat,
-  Star as PhosphorStar,
-} from "@phosphor-icons/react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
+import { InstagramCommentSheet, formatCount, getInstagramInitial } from "@/components/checkphone/checkphone-instagram-parts";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
 import type {
@@ -60,44 +47,20 @@ type CheckPhoneDouyinPageProps = {
 };
 
 type DouyinTabId = "works" | "saved" | "liked";
-const DOUYIN_TABS: Array<{ id: DouyinTabId; label: string }> = [
-  { id: "works", label: "作品" },
-  { id: "saved", label: "收藏" },
-  { id: "liked", label: "喜歡" },
-];
-
-const DOUYIN_PROFILE_SHORTCUTS = [
-  { label: "我的訂單", icon: ShoppingCart },
-  { label: "我的預約", icon: Bell },
-  { label: "觀看歷史", icon: Clock3 },
-  { label: "創作者中心", icon: RotateCcw },
-  { label: "全部功能", icon: LayoutGrid },
-];
-
-function formatCount(count: number): string {
-  if (count >= 10000)
-    return `${(count / 10000).toFixed(count >= 100000 ? 0 : 1).replace(/\.0$/, "")}萬`;
-  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(count);
-}
+// 收藏、喜歡是他自己看得到的那兩格，用 IG 的書籤和愛心
+const DOUYIN_TABS = [
+  { id: "works", label: "Reels", icon: Clapperboard, empty: "還沒有發過 Reels" },
+  { id: "saved", label: "收藏", icon: Bookmark, empty: "還沒有收藏" },
+  { id: "liked", label: "喜歡", icon: Heart, empty: "還沒有喜歡的 Reels" },
+] as const;
 
 function hasCount(count: number | undefined): count is number {
   return Number.isFinite(count);
 }
 
-function getDouyinVideoText(video: CheckPhoneDouyinVideo): string {
-  return video.videoDescription?.trim() || "";
-}
-
 function formatProfileHandle(handle: string): string {
   // 以前存的可能自己帶著「抖音號：」
-  return `帳號：${handle.replace(/^(?:抖音號|Reels ?帳號|帳號)[：:\s]*/, "")}`;
-}
-
-function formatVideoTime(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getMonth() + 1}.${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return `@${handle.trim().replace(/^(?:抖音號|Reels ?帳號|帳號)[：:\s]*/, "").replace(/^@+/, "")}`;
 }
 
 function getTabVideos(
@@ -319,7 +282,7 @@ export function CheckPhoneDouyinPage({
     () => getTabVideos(payload, selectedTab),
     [payload, selectedTab],
   );
-  const selectedTabIndex = DOUYIN_TABS.findIndex((tab) => tab.id === selectedTab);
+  const activeTab = DOUYIN_TABS.find((tab) => tab.id === selectedTab) ?? DOUYIN_TABS[0];
   const allVideos = useMemo(
     () =>
       payload
@@ -341,8 +304,6 @@ export function CheckPhoneDouyinPage({
     () => (activeVideo ? orderDouyinCommentsForThread(activeVideo.comments) : []),
     [activeVideo],
   );
-  const isOwnWorkDetail = selectedTab === "works";
-  const ownerViewCount = activeVideo?.playCount;
   const detailMovableStyle: CSSProperties = {
     transform: `translate3d(0, ${detailDragOffset}px, 0)`,
     transition: detailDragSettling
@@ -399,7 +360,7 @@ export function CheckPhoneDouyinPage({
       while (left <= right) {
         const middle = Math.floor((left + right) / 2);
         const candidate = caption.slice(0, middle).trimEnd();
-        measureNode.textContent = `${candidate}...  展開`;
+        measureNode.textContent = `${candidate}…  更多`;
         if (measureNode.scrollHeight <= maxHeight) {
           best = candidate;
           left = middle + 1;
@@ -525,6 +486,15 @@ export function CheckPhoneDouyinPage({
     switchDetailVideo(direction);
   }
 
+  /** 展開的文案太長時在裡面捲，不當成換片 */
+  const keepInCaption = captionExpanded
+    ? {
+        onTouchStart: (event: TouchEvent<HTMLDivElement>) => event.stopPropagation(),
+        onTouchMove: (event: TouchEvent<HTMLDivElement>) => event.stopPropagation(),
+        onWheel: (event: WheelEvent<HTMLDivElement>) => event.stopPropagation(),
+      }
+    : {};
+
   function renderDetailMovingLayer(
     video: CheckPhoneDouyinVideo,
     layerStyle: CSSProperties,
@@ -532,311 +502,93 @@ export function CheckPhoneDouyinPage({
   ) {
     const videoAuthor =
       resolveDouyinDisplayName(video.authorName) || payload?.profile.name || "";
-    const showCaptionControls = !isPreview;
+    const expanded = captionExpanded && !isPreview;
+    const canExpand = captionCanExpand && !isPreview;
+    const description = video.videoDescription?.trim() || "";
     return (
       <div className="cp-douyin-detail-layer" style={layerStyle}>
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "34px 30px",
-            background:
-              "radial-gradient(circle at 18% 14%, rgba(255,255,255,0.22), transparent 30%), linear-gradient(145deg, #3a3c43 0%, #14151a 100%)",
-            color: "rgba(255,255,255,0.78)",
-          }}
-        >
-          <div
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              inset: 0,
-              background:
-                "linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.34) 100%), rgba(0,0,0,0.22)",
-            }}
-          />
-          {getDouyinVideoText(video) ? (
-            <div
-              style={{
-                position: "relative",
-                zIndex: 1,
-                maxWidth: "78%",
-                fontSize: "calc(15px*var(--app-text-scale,1))",
-                fontStyle: "italic",
-                fontWeight: 450,
-                lineHeight: 1.55,
-                letterSpacing: "0.03em",
-                textAlign: "center",
-                textShadow: "0 3px 18px rgba(0,0,0,0.72)",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              <CheckPhoneBilingualText text={getDouyinVideoText(video)} tone="light" />
+        <div className="cp-douyin-visual">
+          {video.coverIcon ? <span className="cp-douyin-visual-icon">{video.coverIcon}</span> : null}
+          {description ? (
+            <div className="cp-douyin-visual-text">
+              <CheckPhoneBilingualText text={description} tone="light" />
             </div>
           ) : null}
         </div>
+        <div className="cp-douyin-shade" aria-hidden="true" />
 
-        <div
-          style={{
-            position: "absolute",
-            right: "12px",
-            bottom: "132px",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: "24px",
-            zIndex: 60,
-          }}
-        >
-          <div style={{ position: "relative", marginBottom: "8px" }}>
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                borderRadius: "50%",
-                background: "#d9dce2",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "calc(24px*var(--app-text-scale,1))",
-                color: "#171923",
-                border: "2px solid #fff",
-              }}
-            >
-              {videoAuthor.slice(0, 1)}
-            </div>
-            {!isOwnWorkDetail ? (
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: "-8px",
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  width: "20px",
-                  height: "20px",
-                  borderRadius: "50%",
-                  background: "#ff2c55",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#fff",
-                }}
-              >
-                <Plus size={14} strokeWidth={3} />
-              </div>
-            ) : null}
+        <div className="cp-douyin-rail">
+          <div className="cp-douyin-rail-item" {...(selectedTab === "liked" ? { "data-liked": "" } : {})}>
+            <Heart size={27} strokeWidth={1.9} />
+            {hasCount(video.likeCount) ? <span>{formatCount(video.likeCount)}</span> : null}
           </div>
-
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
-            <PhosphorHeart
-              size={30}
-              weight="fill"
-              color={selectedTab === "liked" ? "#ff2c55" : "#fff"}
-            />
-            {hasCount(video.likeCount) ? (
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
-                {formatCount(video.likeCount)}
-              </span>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            onClick={isPreview ? undefined : () => setCommentsOpen(true)}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "4px",
-              border: "none",
-              background: "transparent",
-              color: "#fff",
-              padding: 0,
-            }}
-          >
-            <PhosphorChatTeardrop
-              size={30}
-              weight="fill"
-              color="#fff"
-              style={{ transform: "scaleX(-1)" }}
-            />
-            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
-              {formatCount(video.commentCount ?? video.comments.length)}
-            </span>
+          <button type="button" className="cp-douyin-rail-item" aria-label="留言" onClick={isPreview ? undefined : () => setCommentsOpen(true)}>
+            <MessageCircle size={27} strokeWidth={1.9} />
+            <span>{formatCount(video.commentCount ?? video.comments.length)}</span>
           </button>
+          <div className="cp-douyin-rail-item" aria-hidden="true">
+            <Send size={25} strokeWidth={1.9} />
+          </div>
+          <div className="cp-douyin-rail-item" {...(selectedTab === "saved" ? { "data-saved": "" } : {})}>
+            <Bookmark size={26} strokeWidth={1.9} />
+            {hasCount(video.saveCount) ? <span>{formatCount(video.saveCount)}</span> : null}
+          </div>
+        </div>
 
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
-            <PhosphorStar
-              size={30}
-              weight="fill"
-              color={selectedTab === "saved" ? "#fcd34d" : "#fff"}
+        <div className="cp-douyin-copy">
+          <div className="cp-douyin-author">
+            <span className="cp-douyin-author-avatar">{getInstagramInitial(videoAuthor)}</span>
+            <span className="cp-douyin-author-name">{videoAuthor}</span>
+          </div>
+          {video.title.trim() ? (
+            <div className="cp-douyin-title">
+              <CheckPhoneBilingualText text={video.title} tone="light" />
+            </div>
+          ) : null}
+          <div className="cp-douyin-caption" {...(expanded ? { "data-expanded": "" } : {})} {...(isPreview ? {} : keepInCaption)}>
+            {isPreview ? null : (
+              <div ref={captionMeasureRef} aria-hidden="true" className="cp-douyin-caption-measure" />
+            )}
+            <CheckPhoneBilingualText
+              text={canExpand && !expanded ? `${collapsedCaption}…` : video.caption}
+              tone="light"
             />
-            {hasCount(video.saveCount) ? (
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
-                {formatCount(video.saveCount)}
-              </span>
+            {canExpand ? (
+              <>
+                {"  "}
+                <button type="button" className="cp-douyin-more" onClick={() => setCaptionExpanded((current) => !current)}>
+                  {expanded ? "收起" : "更多"}
+                </button>
+              </>
             ) : null}
           </div>
-
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
-            <PhosphorShareFat size={30} weight="fill" color="#fff" />
-            <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>分享</span>
-          </div>
-        </div>
-
-        <div
-          style={{
-            position: "absolute",
-            bottom: "104px",
-            left: "16px",
-            right: "72px",
-            zIndex: 60,
-          }}
-        >
-          <h3 style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", margin: "0 0 8px 0" }}>
-            @{videoAuthor}
-          </h3>
-          <div
-            style={{
-              fontSize: "calc(14px*var(--app-text-scale,1))",
-              fontWeight: "var(--float-weight, 400)",
-              lineHeight: 1.32,
-              margin: "0 0 4px 0",
-              display: "-webkit-box",
-              WebkitLineClamp: 1,
-              WebkitBoxOrient: "vertical",
-              overflow: "hidden",
-            }}
-          >
-            <CheckPhoneBilingualText text={video.title} tone="light" />
-          </div>
-          <div style={{ position: "relative", margin: "0 0 12px 0" }}>
-            {showCaptionControls ? (
-              <div
-                ref={captionMeasureRef}
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  width: "100%",
-                  visibility: "hidden",
-                  pointerEvents: "none",
-                  whiteSpace: "pre-wrap",
-                  fontSize: "calc(14px*var(--app-text-scale,1))",
-                  lineHeight: 1.4,
-                  fontWeight: 400,
-                }}
-              />
-            ) : null}
-            <p
-              style={{
-                fontSize: "calc(14px*var(--app-text-scale,1))",
-                lineHeight: 1.4,
-                margin: 0,
-                whiteSpace: "pre-wrap",
-                ...(!captionExpanded || isPreview
-                  ? { maxHeight: "calc(1.4em * 3)", overflow: "hidden" }
-                  : {}),
-              }}
-            >
-              <CheckPhoneBilingualText
-                text={showCaptionControls && captionCanExpand && !captionExpanded
-                  ? `${collapsedCaption}...`
-                  : video.caption}
-                tone="light"
-              />
-              {showCaptionControls && captionCanExpand ? (
-                <>
-                  {"  "}
-                  <button
-                    type="button"
-                    onClick={() => setCaptionExpanded((current) => !current)}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: "rgba(255,255,255,0.82)",
-                      padding: 0,
-                      fontSize: "inherit",
-                      lineHeight: "inherit",
-                      fontWeight: "var(--float-weight, 400)",
-                    }}
-                  >
-                    {captionExpanded ? "收起" : "展開"}
-                  </button>
-                </>
-              ) : null}
-            </p>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
-            <Music size={16} />
-            <span
-              style={{
-                display: "inline-block",
-                overflow: "hidden",
-                whiteSpace: "nowrap",
-                textOverflow: "ellipsis",
-                width: "200px",
-              }}
-            >
-              {videoAuthor} 創作的原聲
-            </span>
-          </div>
-        </div>
-
-        <div
-          style={{
-            position: "absolute",
-            bottom: "calc(58px + max(18px, var(--home-bar,0px)))",
-            left: 0,
-            right: 0,
-            height: "2px",
-            background: "rgba(255,255,255,0.3)",
-            zIndex: 70,
-          }}
-        >
-          <div style={{ width: "30%", height: "100%", background: "var(--cp-surface, #fff)" }} />
+          {hasCount(video.playCount) ? <div className="cp-douyin-plays">{`${formatCount(video.playCount)} 次播放`}</div> : null}
         </div>
       </div>
     );
   }
 
-  const backAction = activeVideo
-    ? () => {
-        cancelDetailSettle();
-        setSelectedVideoId(null);
-      }
-    : onBack;
+  const shownComments = activeVideo?.comments.length ?? 0;
+  const totalComments = Math.max(shownComments, activeVideo?.commentCount ?? 0);
 
   return (
-    <div
-      className="cp-douyin-module"
-      style={{
-        background: "var(--cp-control, #f8f9fa)",
-        fontFamily: "sans-serif",
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-      }}
-    >
-      {!payload && (
+    <div className="cp-douyin-module">
+      {!activeVideo && (
         <>
-          <header className="cp-douyin-appbar">
-            <button type="button" className="cp-float-back" onClick={onBack} aria-label="返回">
-              <ChevronLeft size={22} strokeWidth={2.5} />
+          <header className="cp-instagram-appbar">
+            <button type="button" className="cp-instagram-nav-btn" onClick={onBack} aria-label="返回">
+              <ChevronLeft size={23} strokeWidth={2.4} />
             </button>
-            <div className="cp-douyin-header-stack">
-              <div className="cp-douyin-header-title">Reels</div>
-              <div className="cp-douyin-header-subtitle">作品、收藏與喜歡</div>
+            <div className="cp-instagram-header-stack">
+              <div className="cp-instagram-header-title">Reels</div>
+              <div className="cp-instagram-header-subtitle">{payload?.profile.handle ? formatProfileHandle(payload.profile.handle) : "個人檔案"}</div>
             </div>
             <div className="cp-appbar-actions">
-              <button type="button" className="cp-float-refresh" onClick={handleRefresh} disabled={loading} aria-label="重新整理">
-                <RefreshCw size={18} strokeWidth={2.5} className={loading ? "cp-spin" : ""} />
+              <button type="button" className="cp-instagram-nav-btn" onClick={handleRefresh} disabled={loading} aria-label="重新整理">
+                <RefreshCw size={16} strokeWidth={2.25} className={loading ? "cp-spin" : ""} />
               </button>
-              <button type="button" className="cp-float-clear" onClick={() => setConfirmClearOpen(true)} disabled={loading || !snapshot} aria-label="清除這頁內容">
-                <Trash2 size={17} strokeWidth={2.25} />
+              <button type="button" className="cp-instagram-nav-btn" onClick={() => setConfirmClearOpen(true)} disabled={loading || !snapshot} aria-label="清除這頁內容">
+                <Trash2 size={16} strokeWidth={2.15} />
               </button>
             </div>
           </header>
@@ -850,448 +602,79 @@ export function CheckPhoneDouyinPage({
             </div>
           )}
 
-          <div className="cp-douyin-body">
-            {!loaded && <div className="cp-douyin-status">正在同步主頁...</div>}
-            {loaded && !loading && (
-              <div className="cp-douyin-status cp-empty-copy">
+          <div ref={listRef} className="cp-instagram-body">
+            {!loaded && <div className="cp-instagram-status">正在同步主頁...</div>}
+
+            {loaded && !payload && !loading && (
+              <div className="cp-instagram-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
                 <p>還沒有 Reels 內容</p>
-                <span className="cp-douyin-hint">{CHECKPHONE_EMPTY_HINT}</span>
+                <span className="cp-instagram-hint">{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
-          </div>
-        </>
-      )}
 
-      {payload && !activeVideo && (
-        <>
-          <div
-            className="cp-douyin-profile-topbar"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              zIndex: 80,
-              padding: "var(--cp-appbar-safe-top) 16px 10px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              pointerEvents: "none",
-            }}
-          >
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label="返回"
-              style={{
-                width: "38px",
-                height: "38px",
-                border: "none",
-                borderRadius: "50%",
-                background: "rgba(0,0,0,0.28)",
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                pointerEvents: "auto",
-              }}
-            >
-              <ChevronLeft size={24} strokeWidth={2.4} />
-            </button>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                pointerEvents: "auto",
-              }}
-            >
-              <button
-                type="button"
-                onClick={handleRefresh}
-                disabled={loading}
-                aria-label="重新整理"
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  border: "none",
-                  borderRadius: "50%",
-                  background: "rgba(0,0,0,0.28)",
-                  color: "#fff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <RefreshCw size={18} strokeWidth={2.4} className={loading ? "cp-spin" : ""} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmClearOpen(true)}
-                disabled={loading || !snapshot}
-                aria-label="清除這頁內容"
-                style={{
-                  width: "38px",
-                  height: "38px",
-                  border: "none",
-                  borderRadius: "50%",
-                  background: "rgba(0,0,0,0.28)",
-                  color: "#fff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Trash2 size={18} strokeWidth={2.35} />
-              </button>
-            </div>
-          </div>
+            {error ? (
+              <CheckPhoneDebugErrorCard
+                onRetry={handleRefresh}
+                error={error}
+                debugRawOutput={debugRawOutput}
+                debugSanitizedOutput={debugSanitizedOutput}
+                debugParseError={debugParseError}
+                debugNormalizeError={debugNormalizeError}
+              />
+            ) : null}
 
-          <div
-            ref={listRef}
-            className="cp-scroll-guard"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: "auto",
-              paddingBottom: "96px",
-              background: "var(--cp-surface, #fff)",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <div
-              style={{
-                position: "relative",
-                padding: "calc(var(--cp-appbar-safe-top) + 118px) 16px 76px",
-                background:
-                  "radial-gradient(circle at 6% 3%, rgba(210, 202, 232, 0.92) 0 18%, rgba(210, 202, 232, 0) 42%), radial-gradient(circle at 90% 4%, rgba(202, 240, 237, 0.95) 0 20%, rgba(202, 240, 237, 0) 44%), radial-gradient(ellipse at 52% 46%, rgba(82, 160, 224, 0.82) 0 34%, rgba(82, 160, 224, 0) 66%), linear-gradient(155deg, #a8bddb 0%, #86bce7 28%, #438fce 58%, #2f78bf 100%)",
-                overflow: "hidden",
-              }}
-            >
-            <div style={{ display: "flex", gap: "16px", alignItems: "center", transform: "translateY(-42px)" }}>
-              <div style={{ position: "relative" }}>
-                <div
-                  style={{
-                    width: "88px",
-                    height: "88px",
-                    borderRadius: "50%",
-                    background: "var(--cp-control)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "calc(36px*var(--app-text-scale,1))",
-                    color: "var(--cph-ink)",
-                    border: "2px solid var(--cph-rule)",
-                  }}
-                >
-                  {payload.profile.name.slice(0, 1)}
-                </div>
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: "4px",
-                    right: "0",
-                    background: "#67dc4c",
-                    width: "24px",
-                    height: "24px",
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    border: "2px solid #fff",
-                    color: "#fff",
-                  }}
-                >
-                  <Plus size={16} />
-                </div>
-              </div>
-              <div style={{ flex: 1 }}>
-                <h1
-                  style={{
-                    fontSize: "calc(19px*var(--app-text-scale,1))",
-                    fontWeight: "bold",
-                    color: "#fff",
-                    margin: "0 0 4px 0",
-                    textShadow: "0 1px 2px rgba(0,0,0,0.2)",
-                  }}
-                >
-                  {payload.profile.name}
-                </h1>
-                <div
-                  style={{
-                    fontSize: "calc(12px*var(--app-text-scale,1))",
-                    color: "rgba(255,255,255,0.9)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "4px",
-                  }}
-                >
-                  {payload.profile.handle ? (
-                    <span>{formatProfileHandle(payload.profile.handle)}</span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              background: "var(--cp-surface, #fff)",
-              padding: "0 16px 16px",
-              marginTop: "-16px",
-              borderRadius: "16px 16px 0 0",
-              position: "relative",
-              zIndex: 10,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingTop: "16px",
-                marginBottom: "16px",
-              }}
-            >
-              <div style={{ display: "flex", gap: "24px" }}>
-                {([
-                  ["獲讚", payload.profile.likesTotal],
-                  ["互關", payload.profile.mutualFollowCount],
-                  ["關注", payload.profile.followingCount],
-                  ["粉絲", payload.profile.followerCount],
-                ] satisfies Array<[string, number | undefined]>).map(([label, value]) =>
-                  hasCount(value) ? (
-                  <div
-                    key={label}
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                    }}
-                  >
-                    <strong style={{ fontSize: "calc(18px*var(--app-text-scale,1))", color: "var(--cph-ink, #111)" }}>
-                      {formatCount(value)}
-                    </strong>
-                    <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #666)" }}>{label}</span>
-                  </div>
-                  ) : null,
-                )}
-              </div>
-              <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-                style={{
-                  background: "var(--cp-control, #f5f5f5)",
-                  color: "var(--cph-ink, #333)",
-                  border: "none",
-                  borderRadius: "4px",
-                  padding: "8px 16px",
-                  fontSize: "calc(13px*var(--app-text-scale,1))",
-                  fontWeight: "var(--float-weight, 400)",
-                }}
-              >
-                編輯主頁
-              </button>
-            </div>
-
-            <div
-              style={{
-                fontSize: "calc(14px*var(--app-text-scale,1))",
-                color: "var(--cph-ink, #333)",
-                lineHeight: 1.5,
-                marginBottom: "12px",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              <CheckPhoneBilingualText text={payload.profile.bio} tone="douyin" />
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-                padding: "18px 0 16px",
-              }}
-            >
-              {DOUYIN_PROFILE_SHORTCUTS.map(({ label, icon: Icon }) => (
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-                  key={label}
-                  type="button"
-                  style={{
-                    minWidth: 0,
-                    border: "none",
-                    background: "transparent",
-                    padding: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: "7px",
-                    color: "var(--cph-ink, #151515)",
-                  }}
-                >
-                  <Icon size={23} strokeWidth={1.55} />
-                  <span
-                    style={{
-                      width: "100%",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      fontSize: "calc(12px*var(--app-text-scale,1))",
-                      lineHeight: 1,
-                    }}
-                  >
-                    {label}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div
-              className="cp-pinned-tabs"
-              style={{
-                display: "flex",
-                justifyContent: "space-around",
-                borderBottom: "1px solid var(--cph-rule)",
-                position: "sticky",
-                top: "calc(var(--cp-appbar-safe-top) + 40px)",
-                background: "var(--cp-surface, #fff)",
-                zIndex: 30,
-                paddingTop: "8px",
-                overflow: "hidden",
-              }}
-            >
-              {DOUYIN_TABS.map((tab) => {
-                const isActive = tab.id === selectedTab;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setSelectedTab(tab.id)}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      padding: "12px 0 8px",
-                      fontSize: "calc(15px*var(--app-text-scale,1))",
-                      fontWeight: isActive ? 600 : 400,
-                      color: isActive ? "#111" : "#666",
-                      flex: 1,
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-              <div
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  left: 0,
-                  bottom: 0,
-                  width: `${100 / DOUYIN_TABS.length}%`,
-                  height: "2px",
-                  display: "flex",
-                  justifyContent: "center",
-                  transform: `translateX(${Math.max(0, selectedTabIndex) * 100}%)`,
-                  transition: "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)",
-                  pointerEvents: "none",
-                }}
-              >
-                <span
-                  style={{
-                    width: "100%",
-                    height: "2px",
-                    background: "var(--cph-ink, #111)",
-                  }}
-                />
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(3, 1fr)",
-                gap: "1px",
-                marginTop: "2px",
-                marginLeft: "-16px",
-                marginRight: "-16px",
-              }}
-            >
-              {currentVideos.map((video) => (
-                <button
-                  key={video.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedVideoId(video.id);
-                    setCommentsOpen(false);
-                  }}
-                  style={{
-                    position: "relative",
-                    background:
-                      "radial-gradient(circle at 18% 12%, rgba(255,255,255,0.38), transparent 34%), linear-gradient(145deg, #e5eaf1 0%, #c4ccd7 100%)",
-                    aspectRatio: "3/4",
-                    border: "none",
-                    padding: "13px 11px",
-                    overflow: "hidden",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "rgba(38,42,48,0.7)",
-                  }}
-                >
-                  {video.coverIcon ? (
-                    <span
-                      style={{
-                        position: "relative",
-                        zIndex: 1,
-                        fontSize: "calc(30px*var(--app-text-scale,1))",
-                        lineHeight: 1,
-                      }}
-                    >
-                      {video.coverIcon}
-                    </span>
-                  ) : null}
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      background:
-                        "linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.38) 100%)",
-                    }}
-                  />
-                  {hasCount(video.playCount) ? (
-                    <div
-                      style={{
-                        position: "absolute",
-                        bottom: "4px",
-                        left: "6px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        color: "#fff",
-                        fontSize: "calc(12px*var(--app-text-scale,1))",
-                        textShadow: "0 1px 2px rgba(0,0,0,0.5)",
-                      }}
-                    >
-                      ▷ {formatCount(video.playCount)}
+            {payload && (
+              <>
+                <section className="cp-instagram-profile-card">
+                  <div className="cp-instagram-profile-top">
+                    <div className="cp-instagram-profile-avatar">{getInstagramInitial(payload.profile.name)}</div>
+                    <div className="cp-instagram-profile-stats">
+                      <div><strong>{payload.works.length}</strong><span>貼文</span></div>
+                      {hasCount(payload.profile.followerCount) ? <div><strong>{formatCount(payload.profile.followerCount)}</strong><span>粉絲</span></div> : null}
+                      {hasCount(payload.profile.followingCount) ? <div><strong>{formatCount(payload.profile.followingCount)}</strong><span>追蹤中</span></div> : null}
                     </div>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-            {currentVideos.length === 0 && (
-              <div
-                style={{
-                  padding: "48px 0",
-                  textAlign: "center",
-                  color: "var(--cph-text, #999)",
-                  fontSize: "calc(14px*var(--app-text-scale,1))",
-                }}
-              >
-                還沒有內容
-              </div>
+                  </div>
+                  <div className="cp-instagram-profile-main">
+                    <h3>{payload.profile.name}</h3>
+                    {payload.profile.handle ? <span>{formatProfileHandle(payload.profile.handle)}</span> : null}
+                    <p><CheckPhoneBilingualText text={payload.profile.bio} tone="instagram" /></p>
+                  </div>
+                </section>
+
+                <div className="cp-douyin-tabs cp-pinned-tabs" role="tablist">
+                  {DOUYIN_TABS.map(({ id, label, icon: Icon }) => (
+                    <button key={id} type="button" role="tab" aria-label={label} aria-selected={id === selectedTab} onClick={() => setSelectedTab(id)}>
+                      <Icon size={19} strokeWidth={1.9} />
+                    </button>
+                  ))}
+                </div>
+
+                {currentVideos.length > 0 ? (
+                  <div className="cp-instagram-grid">
+                    {currentVideos.map((video) => (
+                      <button
+                        key={video.id}
+                        type="button"
+                        className="cp-instagram-tile cp-douyin-tile"
+                        aria-label={video.title || "Reels"}
+                        onClick={() => {
+                          setSelectedVideoId(video.id);
+                          setCommentsOpen(false);
+                        }}
+                      >
+                        <div className="cp-instagram-tile-cover">{video.coverIcon || <span className="cp-douyin-tile-title">{video.title}</span>}</div>
+                        {hasCount(video.playCount) ? (
+                          <span className="cp-instagram-tile-caption cp-douyin-tile-plays"><Play size={11} strokeWidth={2} />{formatCount(video.playCount)}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="cp-instagram-status cp-douyin-none">{activeTab.empty}</div>
+                )}
+              </>
             )}
-          </div>
           </div>
         </>
       )}
@@ -1299,60 +682,25 @@ export function CheckPhoneDouyinPage({
       {payload && activeVideo && (
         <div
           key={activeVideo.id}
-          className={`cp-douyin-detail${commentsOpen ? " cp-douyin-detail--comments-open" : ""}`}
+          className="cp-douyin-detail"
           onTouchStart={handleDetailTouchStart}
           onTouchMove={handleDetailTouchMove}
           onTouchEnd={handleDetailTouchEnd}
           onTouchCancel={cancelDetailSettle}
           onWheel={handleDetailWheel}
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 50,
-            background: "#000",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            color: "#fff",
-          }}
         >
-          <header
-            className="cp-douyin-detail-topbar"
-            style={{
-              position: "absolute",
-              top: "var(--cp-appbar-safe-top)",
-              left: 0,
-              right: 0,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "0 16px",
-              zIndex: 60,
-            }}
-          >
+          <header className="cp-douyin-detail-topbar">
             <button
               type="button"
-              onClick={backAction}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "#fff",
-                padding: "8px",
+              aria-label="返回"
+              onClick={() => {
+                cancelDetailSettle();
+                setSelectedVideoId(null);
               }}
             >
-              <ChevronLeft size={28} strokeWidth={2} />
+              <ChevronLeft size={26} strokeWidth={2} />
             </button>
-            <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-              type="button"
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "#fff",
-                padding: "8px",
-              }}
-            >
-              <Search size={24} strokeWidth={2} />
-            </button>
+            <span>Reels</span>
           </header>
 
           {detailPreviewVideo && detailPreviewStyle
@@ -1360,111 +708,29 @@ export function CheckPhoneDouyinPage({
             : null}
           {renderDetailMovingLayer(activeVideo, detailMovableStyle)}
 
-          <div
-            className={`cp-douyin-video-commentbar${isOwnWorkDetail ? " cp-douyin-video-commentbar--owner" : ""}`}
-          >
-            {isOwnWorkDetail ? (
-              <>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-video-owner-action cp-douyin-video-owner-action--views">
-                  <span>{hasCount(ownerViewCount) ? `${formatCount(ownerViewCount)}人瀏覽` : "瀏覽"}</span>
-                  <ChevronLeft className="cp-douyin-video-owner-action-icon" size={13} strokeWidth={2.6} />
-                </button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-video-owner-action cp-douyin-video-owner-action--analysis">
-                  <span>影片分析</span>
-                  <ChevronLeft className="cp-douyin-video-owner-action-icon" size={13} strokeWidth={2.6} />
-                </button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-video-owner-action cp-douyin-video-owner-action--public">
-                  <span>公開</span>
-                </button>
-              </>
-            ) : (
-              <>
-              <button type="button" className="cp-douyin-video-comment-input" onClick={() => setCommentsOpen(true)}>
-                <span>期待你的評論</span>
-                <ImageIcon size={19} strokeWidth={2.4} />
-                <AtSign size={20} strokeWidth={2.4} />
-                <Smile size={20} strokeWidth={2.4} />
-              </button>
-              <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-video-share-daily">
-                轉發到日常
-              </button>
-              </>
-            )}
-          </div>
+          <button type="button" className="cp-douyin-video-commentbar" onClick={() => setCommentsOpen(true)}>
+            <span>{totalComments ? `查看 ${formatCount(totalComments)} 則留言` : "還沒有留言"}</span>
+          </button>
 
           {commentsOpen && (
-            <div className="cp-douyin-comment-sheet" role="dialog" aria-modal="true" aria-label="評論">
-              <div className="cp-douyin-comment-sheet-actions">
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" aria-label="全屏評論">
-                  <Maximize2 size={18} strokeWidth={2.2} />
-                </button>
-                <button type="button" aria-label="關閉評論" onClick={() => setCommentsOpen(false)}>
-                  <X size={24} strokeWidth={2.2} />
-                </button>
-              </div>
-              <div className="cp-douyin-comment-sheet-title">
-                {formatCount(activeVideo.commentCount ?? activeVideo.comments.length)} 則留言
-              </div>
-              <div className="cp-douyin-comment-sheet-list">
-                {activeVideoComments.length > 0 ? (
-                  activeVideoComments.map((comment, index) => {
-                    const isReply = Boolean(comment.replyToCommentId || comment.replyTo);
-                    const commentAuthor = resolveDouyinDisplayName(comment.authorName);
-                    const replyTo = resolveDouyinDisplayName(comment.replyTo);
-                    return (
-                    <article
-                      key={comment.id}
-                      className={`cp-douyin-sheet-comment${isReply ? " cp-douyin-sheet-comment--reply" : ""}`}
-                    >
-                      <div className={`cp-douyin-sheet-avatar cp-douyin-sheet-avatar--${(index % 4) + 1}`}>
-                        {commentAuthor.slice(0, 1)}
-                      </div>
-                      <div className="cp-douyin-sheet-comment-main">
-                        <strong>
-                          {commentAuthor}
-                          {replyTo ? <span>回覆 {replyTo}</span> : null}
-                        </strong>
-                        <p><CheckPhoneBilingualText text={comment.text} tone="douyin" variant="inline" /></p>
-                        <div>
-                          <span>{formatVideoTime(comment.createdAt)}</span>
-                          <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">回覆</button>
-                        </div>
-                      </div>
-                      <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-sheet-like" aria-label="喜歡評論">
-                        <Heart size={22} strokeWidth={2.1} />
-                        {index % 3 === 0 ? <span>{index + 2}</span> : null}
-                      </button>
-                    </article>
-                    );
-                  })
-                ) : (
-                  <div className="cp-douyin-comment-empty">還沒有評論</div>
-                )}
-              </div>
-              <div className="cp-douyin-sheet-inputbar">
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">
-                  <span>期待你的評論</span>
-                  <ImageIcon size={19} strokeWidth={2.4} />
-                  <AtSign size={20} strokeWidth={2.4} />
-                  <Smile size={20} strokeWidth={2.4} />
-                </button>
-              </div>
-            </div>
+            <InstagramCommentSheet
+              topic={activeVideo.title || "留言"}
+              ownerName={resolveDouyinDisplayName(activeVideo.authorName) || payload.profile.name}
+              comments={activeVideoComments.map((comment) => ({
+                id: comment.id,
+                authorName: resolveDouyinDisplayName(comment.authorName),
+                text: comment.text,
+                createdAt: comment.createdAt,
+                replyName: resolveDouyinDisplayName(comment.replyTo) || undefined,
+              }))}
+              note={totalComments > shownComments
+                ? <p className="cp-douyin-sheet-note">{shownComments ? `共 ${formatCount(totalComments)} 則，這裡看得到 ${shownComments} 則` : "這次沒有附上留言內容"}</p>
+                : shownComments ? null : <p className="cp-douyin-sheet-note">還沒有留言</p>}
+              onClose={() => setCommentsOpen(false)}
+            />
           )}
         </div>
       )}
-
-
-      {error ? (
-        <CheckPhoneDebugErrorCard
-          onRetry={handleRefresh}
-          error={error}
-          debugRawOutput={debugRawOutput}
-          debugSanitizedOutput={debugSanitizedOutput}
-          debugParseError={debugParseError}
-          debugNormalizeError={debugNormalizeError}
-        />
-      ) : null}
 
       {confirmClearOpen && (
         <ConfirmDialog

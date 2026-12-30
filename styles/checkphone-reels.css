@@ -1,0 +1,194 @@
+/* 查手機的 Reels：上半頁、格子、留言視窗用 Instagram 頁那一套（.cp-instagram-*），這裡只放它沒有的。
+   影片是深色畫面，字固定用白；底色是灰，帶一點這頁的 --mini-accent。 */
+.cp-douyin-module {
+  --cp-douyin-like: #ff4a5e;
+  --cp-douyin-film: color-mix(in srgb, var(--mini-accent, gray) 10%, slategray); /* 影片的底：灰，帶一點這頁的顏色 */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; /* 跟 Instagram 頁同一組字 */
+}
+
+/* ── 個人檔案 ── */
+.cp-douyin-module .cp-instagram-profile-card { padding-bottom: 12px; }
+.cp-douyin-module .cp-instagram-profile-main { min-width: 0; overflow-wrap: anywhere; }
+.cp-douyin-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: 44px;
+  border-top: 1px solid var(--cph-rule);
+}
+.cp-douyin-tabs button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cph-text);
+  opacity: .62;
+}
+.cp-douyin-tabs button[aria-selected="true"] { color: var(--cph-ink); opacity: 1; }
+.cp-douyin-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 24% 0;
+  height: 1.5px;
+  background: currentColor;
+}
+.cp-douyin-tile { aspect-ratio: 9 / 16; }
+.cp-douyin-tile-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  padding: 0 8px;
+  color: var(--cph-ink);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cp-douyin-tile-plays { display: flex; align-items: center; gap: 4px; text-align: start; }
+.cp-douyin-tile-plays svg { flex: none; }
+
+/* ── 滿版影片 ── */
+.cp-douyin-detail {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: black;
+  color: white;
+  touch-action: none;
+}
+.cp-douyin-detail-topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+}
+.cp-fullscreen-inner[data-app-open] .cp-douyin-detail-topbar button[aria-label] { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none !important; box-shadow: none; color: white !important; }
+.cp-douyin-detail-topbar span { color: white; font-size: calc(17px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); }
+.cp-douyin-detail-layer { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
+.cp-douyin-visual {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 90px 74px 260px 34px;
+  background:
+    radial-gradient(circle at 50% 34%, rgb(255 255 255 / 15%), transparent 38%),
+    linear-gradient(165deg, color-mix(in srgb, var(--cp-douyin-film) 34%, black), color-mix(in srgb, var(--cp-douyin-film) 15%, black));
+}
+.cp-douyin-visual-icon { font-size: calc(58px * var(--app-text-scale, 1)); line-height: 1.1; filter: drop-shadow(0 10px 24px rgb(0 0 0 / 30%)); }
+.cp-douyin-visual-text {
+  max-height: 46%;
+  overflow: hidden;
+  color: rgb(255 255 255 / 86%);
+  font-size: calc(14px * var(--app-text-scale, 1));
+  line-height: 1.6;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cp-douyin-shade { position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 34%), transparent 18%, transparent 48%, rgb(0 0 0 / 66%)); pointer-events: none; }
+
+.cp-douyin-rail {
+  position: absolute;
+  right: 8px;
+  bottom: calc(68px + var(--cp-bottom, 34px));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.cp-douyin-rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: white;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.2;
+}
+.cp-douyin-rail-item[data-liked] svg { color: var(--cp-douyin-like); fill: currentColor; }
+.cp-douyin-rail-item[data-saved] svg { fill: currentColor; }
+
+.cp-douyin-copy {
+  position: absolute;
+  left: 14px;
+  right: 70px;
+  bottom: calc(66px + var(--cp-bottom, 34px));
+  z-index: 2;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  line-height: 1.45;
+  color: white;
+}
+.cp-douyin-author { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+.cp-douyin-author-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 22%);
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+.cp-douyin-author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--app-text-scale, 1)); }
+.cp-douyin-title { margin-bottom: 3px; overflow-wrap: anywhere; }
+.cp-douyin-caption { position: relative; max-height: calc(1.45em * 3); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; color: rgb(255 255 255 / 88%); }
+.cp-douyin-caption[data-expanded] { max-height: 38vh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.cp-douyin-caption-measure { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
+.cp-douyin-more { padding: 0; border: 0; background: none; color: rgb(255 255 255 / 74%); font: inherit; }
+.cp-douyin-plays { margin-top: 8px; font-size: calc(12px * var(--app-text-scale, 1)); color: rgb(255 255 255 / 80%); }
+
+.cp-douyin-video-commentbar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 4;
+  display: block;
+  padding: 8px 12px var(--cp-bottom, 34px);
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.cp-douyin-video-commentbar span {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  color: rgb(255 255 255 / 78%);
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+
+/* ── 留言視窗：跟 Instagram 頁同一個，只多了回覆往內縮和一句說明 ── */
+.cp-douyin-detail .cp-instagram-comment[data-reply] { margin-left: 34px; }
+.cp-douyin-reply-name { color: var(--cph-sub, inherit); }
+.cp-douyin-sheet-note { margin: 6px 0 4px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; text-align: center; }
+.cp-douyin-detail .cp-instagram-comment-input span { display: block; line-height: 34px; } /* 名字長時收成刪節號 */
+/* 展開長文案時，後面的畫面描述退淡，不跟文案疊在一起 */
+.cp-douyin-visual { transition: opacity .18s; }
+.cp-douyin-detail-layer:has(.cp-douyin-caption[data-expanded]) .cp-douyin-visual > * { opacity: .16; }
+/* 帳號很長時不碰到右邊的按鈕（右邊兩顆比左邊寬，標題照樣置中） */
+.cp-douyin-module .cp-instagram-header-stack { max-width: min(168px, calc(100% - 196px)); }
+.cp-douyin-none { color: var(--cph-text); font-size: calc(14px * var(--app-text-scale, 1)); }
