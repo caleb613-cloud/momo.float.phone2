@@ -72,8 +72,8 @@ import type { MapWorld, GameSave } from "@/lib/map-types";
 
 type CoreDebugMode = "chat" | "group" | "moments" | "calendar" | "story" | "vn";
 type DebugMode = CoreDebugMode | ExtraPromptAppId;
-/** 想起記憶時不打向量、重排序的那幾個，要說明可能跟實際不同 */
-const RECALL_LOCALLY = new Set<ExtraPromptAppId>(["threads", "letters", "dreams", "strategy", "black_market"]);
+/** 不會想起記憶的；在場自己在內容裡寫明省略了哪一段 */
+const NO_RECALL = new Set<string>(["shopping", "mixology", "interview"]);
 /** 不用另外選角色的 */
 const NO_CHARACTER = new Set<ExtraPromptAppId>(["shopping", "black_market", "mixology"]);
 
@@ -91,6 +91,8 @@ type PromptPreviewResult = {
     model: string;
     presetName: string;
     note?: string;
+    /** 預覽不連線，想起的記憶可能跟實際不同；真的送出的那份沒有這句 */
+    recallNote?: string;
 };
 
 /** 各引擎回來的樣子換成這裡顯示用的 */
@@ -391,7 +393,7 @@ export function DebugPromptPanel() {
         try {
             const next = await build();
             if (!current()) return;
-            setResult(next);
+            setResult({ ...next, recallNote: NO_RECALL.has(mode) ? "" : recallPreviewNote() });
             setExpandedIdx(new Set());
             setInsideIdx(null);
             requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, Math.max(0, (resultsRef.current?.offsetTop ?? 0) - 4)); });
@@ -491,7 +493,7 @@ export function DebugPromptPanel() {
             const state = loadXiaohongshuState();
             result = await previewXiaohongshuPromptPayload(extraCharacterId, xiaohongshuMode, state.notes, state.settings);
         } else if (extraAppId === "cocreate") {
-            const session = loadCoCreateSession(extraCharacterId);
+            const session = loadCoCreateSession(extraCharacterId, true);
             result = await previewCoCreatePromptPayload(session, coCreateMode);
         } else if (extraAppId === "shopping") {
             result = await previewShoppingPromptPayload(shoppingMode, { query: shoppingQuery });
@@ -535,8 +537,7 @@ export function DebugPromptPanel() {
                     : undefined,
             );
         }
-        const recallNote = RECALL_LOCALLY.has(extraAppId) ? recallPreviewNote() : "";
-        return shown({ ...result, note: [result.note, recallNote].filter(Boolean).join("；") });
+        return shown(result);
     }
 
     // ── Expand/Collapse ──
@@ -1020,7 +1021,7 @@ export function DebugPromptPanel() {
                 </button>
 
                 {error && <div className="pv-error" role="alert">{error}</div>}
-                {note && !error ? <p className="pv-note">{note}</p> : null}
+                {[note, result?.recallNote].map(line => line && !error ? <p key={line} className="pv-note">{line}</p> : null)}
 
                 {displayMessages.length > 0 ? (
                     <div ref={resultsRef} className="pv-results">

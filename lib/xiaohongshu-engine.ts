@@ -14,6 +14,7 @@ import { DEFAULT_XIAOHONGSHU_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
@@ -1189,6 +1190,7 @@ async function resolveCharacterAssemblerInput(
     trigger?: string;
   },
   settings?: XiaohongshuSettings,
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<AssemblerResult | null> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find(item => item.id === characterId);
@@ -1216,7 +1218,7 @@ async function resolveCharacterAssemblerInput(
   const activationContext = focus ? `${focus}\n${prepared.wbActivationContext}` : prepared.wbActivationContext;
   const memConfig = loadMemoryConfig();
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, activationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+    recall(characterId, activationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => []),
   ]);
   // 想起記憶要等一下，這段時間收回或刪掉的訊息不能照舊送出去
@@ -1638,6 +1640,7 @@ export async function previewXiaohongshuPromptPayload(
       trigger: mode === "comment" || mode === "mention" ? latestComment?.text : undefined,
     },
     settings,
+    recallForPreview,
   );
   if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");
   const messages = assemblePromptPayload(resolved.input);

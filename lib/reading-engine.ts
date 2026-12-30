@@ -27,6 +27,7 @@ import {
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
@@ -75,6 +76,7 @@ async function resolveReadingInput(
         /** 陪讀聊天的會話；歷史等記憶查好了才讀，這中間收回的就不會送出去 */
         sessionId?: string;
     },
+    /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<{ input: AssemblerInput; apiConfig: ApiConfig | null; preset: PresetConfig | null } | null> {
     const chars = loadCharacters();
     if (!chars.some(c => c.id === characterId)) return null;
@@ -92,7 +94,7 @@ async function resolveReadingInput(
         options.chapterTitle,
         options.bookTitle,
     ].filter(Boolean).join("\n");
-    const longTermMemories = await retrieveMemoriesForPrompt(characterId, recallQuery, memConfig);
+    const longTermMemories = await recall(characterId, recallQuery, memConfig);
 
     // 查記憶要一會兒：角色、綁定、世界書、對話都用現在的，剛解除或收回的不送
     const history = options.sessionId ? loadChatMessages(options.sessionId) : undefined;
@@ -478,7 +480,7 @@ export async function previewReadingAnnotationPrompt(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
         her: herBatchMarks(marks, targets),
-    });
+    }, recallForPreview);
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
@@ -506,7 +508,7 @@ export async function previewReadingDiscussPrompt(
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         her: herDiscussMarks(context),
         sessionId: session.id,
-    });
+    }, recallForPreview);
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);

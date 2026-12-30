@@ -21,6 +21,8 @@ export const recallForPreview: RecallMemories = async (characterId, context, con
 
 /** 哪裡可能跟真的送出的不一樣；都一樣就是空的 */
 export function recallPreviewNote(): string {
-    if (isRerankReady(resolveRerankApiConfig())) return "你開了重排序，想起的記憶要另外算一次才知道，這裡沒有放";
-    return loadMemoryConfig().vectorRecallEnabled && resolveAuxiliaryApiConfig("embeddingApiConfigId") ? "你開了向量，實際想起的記憶可能有幾條不一樣" : "";
+    const vector = loadMemoryConfig().vectorRecallEnabled && Boolean(resolveAuxiliaryApiConfig("embeddingApiConfigId"));
+    const rerank = isRerankReady(resolveRerankApiConfig());
+    if (!vector && !rerank) return "";
+    return `想起的記憶可能跟實際送出的略有不同${rerank ? "；有開重排序，要連線才知道是哪幾條，這裡先不放" : ""}`;
 }

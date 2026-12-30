@@ -108,3 +108,12 @@ test("正在看的時候背景又送了別的：這一份不換掉、展開的�
     assert.equal(page.body(), "剛剛看的"); assert.equal(page.blocks()[0].props.open, true);
     page.press("關閉"); page.draw(); page.press("開啟提示詞檢視器"); page.draw(); assert.equal(page.body(), "又一次");
 });
+
+test("想起的記憶可能不同：按了預覽才寫；真的送出過的那份、不會想起記憶的 App 不寫", async () => {
+    const line = "想起的記憶可能跟實際送出的略有不同", snap = { id: "1", sessionId: "a", appId: "chat", model: "m", presetName: "p", characterName: "周遠", messages: [{ role: "system", content: "x" }] };
+    const page = viewer({ "@/lib/prompt-preview-recall": { recallPreviewNote: () => line }, "@/lib/debug-store": { getDebugChatState: () => null, getDebugPromptSnapshot: () => snap }, "@/lib/chat-engine": { previewPromptRequestSnapshot: async () => snap },
+        "@/lib/shopping-engine": { previewShoppingPromptPayload: async () => result("x") }, "@/lib/diary-entry-engine": { previewDiaryEntryPromptPayload: async () => result("x") } });
+    const notes = () => page.draw().filter(node => node.props.className === "pv-note").map(text).filter(words => words === line).length;
+    assert.equal(notes(), 0); await page.press("重新整理"); assert.equal(notes(), 1);
+    page.tab("購物"); await page.press("看提示詞"); assert.equal(notes(), 0); page.tab("日記"); assert.equal(notes(), 0); await page.press("看提示詞"); assert.equal(notes(), 1);
+});
