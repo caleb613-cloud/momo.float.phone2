@@ -75,9 +75,12 @@ import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
 import { overusedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
-import { loadMemoryConfig } from "./memory-storage";
+import { loadMemoryConfig, loadMemoryEntriesByType } from "./memory-storage";
+import { pickSpark, sparkBlock } from "./memory-lifelike";
+import { withoutRetracted } from "./memory-revise";
+import { changedMessages } from "./changed-messages";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
-import { recordMemoryUsage } from "./memory-usage-log";
+import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { buildListenTogetherBlock, getListenTogetherNow, isListenTogetherOff } from "./music-lyrics";
 import { recordListenTogether } from "./cross-app-timeline";
 import { buildWatchTogetherBlock } from "./watch-together";
@@ -2778,6 +2781,7 @@ export async function buildChatPromptMessages(
         || Boolean(options?.groupAftertalk)
         || Boolean(options?.saidWake)
         || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
+    noteTalk(session.id, character.id, { history });
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
         retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
         retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null),
@@ -2786,12 +2790,16 @@ export async function buildChatPromptMessages(
     ]);
 
     const groupTopicText = quietFor(character.id)(buildCharacterGroupTopicText(character.id, historyForPrompt, now.getTime()));
-    const longTermMemories = [memResults ? formatLongTermMemories(memResults) : "", groupTopicText, memResults?.length ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n");
+    // 平常聊天、他在回話時，隔一陣子多帶一件他自己想起的舊事
+    const mayRecall = !session.isGroup && resolvedAppId === "chat" && !isOfflineMode && !proactiveTurn && !promptProfile && !options?.snapshotForLater && !futureNow;
+    const recalled = mayRecall ? await pickSpark({ characterId: character.id, history: historyForPrompt, now: Date.now(), load: async () => withoutRetracted(await loadMemoryEntriesByType(character.id, "long_term"), changedMessages(character.id), true) }).catch(() => null) : null;
+    const spark = recalled && !memResults?.some(entry => entry.id === recalled.id) ? recalled : null;
+    const longTermMemories = [memResults ? formatLongTermMemories(memResults) : "", groupTopicText, spark ? sparkBlock(formatLongTermMemories([spark])) : "", memResults?.length || spark ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n");
     // 便利貼（有時效、這幾天要記得的事）：私聊時不放在開頭的核心記憶裡，改貼在最新訊息旁（約兩萬字外容易被忽略）
     const pinsEntry = coreResults?.find(entry => entry.id.startsWith("mem_pins_"));
     const pinsNearLatest = !session.isGroup && resolvedAppId === "chat" && Boolean(pinsEntry);
     const coreMemories = coreResults ? formatCoreMemories(pinsNearLatest ? coreResults.filter(entry => entry !== pinsEntry) : coreResults) : "";
-    recordMemoryUsage(session.id, character.id, memResults, coreResults);
+    recordMemoryUsage(session.id, character.id, memResults, coreResults, undefined, { history, also: spark });
     // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
     settleCancelledPlans(character.id);
     const scheduleSummary = aiSelf ? "" : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));

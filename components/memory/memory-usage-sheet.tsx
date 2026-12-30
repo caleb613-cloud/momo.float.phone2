@@ -7,6 +7,7 @@ import { Input, Textarea, Select } from "@/components/ui/form";
 import { boxesEmptiedBy } from "@/lib/memory-boxes";
 import { deleteMemoryEntries, loadMemoryConfig, loadMemoryEntries, patchMemoryEntry } from "@/lib/memory-storage";
 import { userEditMeta } from "@/lib/memory-patch";
+import { importanceToLevel } from "@/lib/memory-scoring";
 import { memoryCategoryLabel, type MemoryEntry } from "@/lib/memory-types";
 import { isEditableUsageItem, type MemoryUsageItem, type MemoryUsageRecord } from "@/lib/memory-usage-log";
 import { TRACE_BY_LABEL, explainLeftOut, loadTrace } from "@/lib/memory-recall-trace";
@@ -21,11 +22,6 @@ const TYPE_LABELS: Record<MemoryEntry["type"], string> = {
   cognition: "常駐認知",
 } as Record<MemoryEntry["type"], string>;
 
-/** 與記憶庫一致：重要度 0–1 對應 1–5 級 */
-function importanceToLevel(importance: number | undefined): number {
-  const value = typeof importance === "number" && Number.isFinite(importance) ? importance : 0.5;
-  return Math.min(5, Math.max(1, Math.round(value * 4) + 1));
-}
 
 function levelToImportance(level: number): number {
   return (Math.min(5, Math.max(1, level)) - 1) / 4;

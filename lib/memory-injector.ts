@@ -12,6 +12,7 @@ import { talkedNote } from "./memory-talked";
 import { dayNote } from "./date-anchors";
 import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
 import { sentNoteOf } from "./memory-sent-notes";
+import { FADED_NOTE, FADED_RULE, gistOf, isFaded, roughAge } from "./memory-lifelike";
 import { quietFor } from "./rested-text";
 import { formerNamesIn } from "./former-names";
 import { resolveUserIdentity } from "./settings-storage";
@@ -96,6 +97,8 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         if (!content && entry.content) return "";
         // 事件盒帶標題；每條帶日期（相對＋絕對），讓角色知道是多久以前的事
         const label = isBox(entry) ? `事件：${boxTitle(entry)}` : memoryCategoryLabel(entry.category);
+        // 很久以前的小事只剩大概：不寫確切日期，也不附算好的日子
+        if (isFaded(entry)) return `${label ? `[${label}] ` : ""}${roughAge(entry, now)} ${gistOf(content)}${howKnownNote(entry)}${FADED_NOTE}${sentNoteOf(entry)?.text ?? ""}`;
         const date = memoryDateLabel(entry, now, timeZone);
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
         // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
@@ -113,6 +116,7 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
     }
     const renamed = renamedNote(lines, memories[0].characterId);
     if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
+    if (lines.some(text => text.includes(FADED_NOTE))) lines.push(FADED_RULE);
     return [...lines, ...renamed].join("\n");
 }
 

@@ -89,7 +89,7 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { simpleLLMCall } from "./api-helpers";
 import { formatGroupTopics, isGroupTopicRunning, loadGroupTopics, pickTopicBoxes, runGroupTopicBatch, type TopicLine } from "./group-topic-boxes";
-import { recordMemoryUsage } from "./memory-usage-log";
+import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { shareTopicsToMembers } from "./group-topic-share-runner";
 import { formatFailureLine } from "./usage-log";
 import { GROUP_MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -527,6 +527,7 @@ async function buildGroupChatPromptMessages(
         });
         let coreMemories = "", longTermMemories = "";
         try {
+            noteTalk(session.id, charId, { history, speaker: charId });
             const [coreResults, results] = await Promise.all([
                 retrieveCoreMemoriesForPrompt(charId, memConfig),
                 retrieveMemoriesForPrompt(charId, wbActivationContext, memConfig, {
@@ -540,7 +541,7 @@ async function buildGroupChatPromptMessages(
             coreMemories = formatCoreMemories(coreResults);
             longTermMemories = formatLongTermMemories(results, { talked: false });
             if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
-            recordMemoryUsage(session.id, charId, results, coreResults);
+            recordMemoryUsage(session.id, charId, results, coreResults, undefined, { history, speaker: charId });
         } catch { /* ignore */ }
         return {
             character,

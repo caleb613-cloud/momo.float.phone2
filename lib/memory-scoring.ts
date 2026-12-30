@@ -108,6 +108,12 @@ export function recencyScore(iso: string | undefined, now: number): number {
     return Math.pow(0.5, days / RECENCY_HALF_LIFE_DAYS);
 }
 
+/** 重要度 0–1 對應 1–5 級；沒有記的算 3 */
+export function importanceToLevel(importance: number | undefined): number {
+    const value = typeof importance === "number" && Number.isFinite(importance) ? importance : 0.5;
+    return Math.min(5, Math.max(1, Math.round(value * 4) + 1));
+}
+
 function clamp01(value: number): number {
     return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 }
