@@ -806,7 +806,7 @@ function ApiLogViewer({ onBack }: { onBack: () => void }) {
                                                 {log.reasoning && (
                                                     <>
                                                         <div className="px-1 pt-3 pb-2 text-[var(--c-warning)]">
-                                                            思維鏈（Reasoning）
+                                                            思考過程
                                                         </div>
                                                         <div className="api-log-reasoning whitespace-pre-wrap break-all leading-[1.4]">
                                                             {log.reasoning}

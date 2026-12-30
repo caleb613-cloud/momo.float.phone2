@@ -1,6 +1,7 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { DEFAULT_NETEASE_API_BASE } from "@/lib/music-api-defaults";
 import { CoverImage } from "./cover-image";
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
@@ -1221,6 +1222,9 @@ function LocalPlayer({ track, index, onPlay, formatTime }: {
     );
 }
 
+/** 放歌時私聊會帶上歌名和歌詞：在音樂這邊先說一聲 */
+const LISTEN_NOTE = "放歌時去私聊，他會知道你在聽哪首";
+
 // ── Song List (local) ──
 function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     tracks: MusicTrack[];
@@ -1235,6 +1239,7 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     return (
         <div className="music-list music-local">
             <LocalPlayer track={tracks[currentIndex] ?? tracks[0]} index={currentIndex} onPlay={onPlay} formatTime={formatTime} />
+            <p className="music-settings-hint music-local-note">{LISTEN_NOTE}</p>
             <h2 className="music-local-heading">全部曲目 <span>{tracks.length} 首</span></h2>
             {tracks.map((track, idx) => {
                 const isCurrent = player.currentTrack?.id === track.id;
@@ -1810,7 +1815,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
             <div className="music-settings-body">
                 <div className="music-settings-section">
                     <div className="music-settings-label">網易雲 API 網址</div>
-                    <div className="music-settings-hint">預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 地址</div>
+                    <div className="music-settings-hint">{DEFAULT_NETEASE_API_BASE ? "預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 網址" : "填自己的 NeteaseCloudMusicApi 網址，才能搜尋和播放線上音樂；不填就只放裝置上的歌"}</div>
                     <input
                         className="music-settings-input"
                         placeholder="https://your-api.vercel.app"

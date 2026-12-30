@@ -49,7 +49,7 @@ export function CalendarDetailPage({
   daysPerPage: number;
   /** 開啟“每頁天數”選擇彈窗 */
   onOpenDaysPicker: () => void;
-  /** 週期設定入口（僅使用者檢視傳入），渲染在右上角 */
+  /** 經期設定入口（僅使用者檢視傳入），渲染在右上角 */
   onOpenCycleSettings: (() => void) | null;
   onBack: () => void;
   onSelectedChange: (iso: string) => void;
@@ -303,7 +303,7 @@ export function CalendarDetailPage({
           <Columns2 size={21} strokeWidth={1.2} />
         </button>
         {onOpenCycleSettings ? (
-          <button type="button" className="calendar-icon-btn" onClick={onOpenCycleSettings} aria-label="週期設定">
+          <button type="button" className="calendar-icon-btn" onClick={onOpenCycleSettings} aria-label="經期設定">
             <Settings2 size={21} strokeWidth={1.2} />
           </button>
         ) : null}

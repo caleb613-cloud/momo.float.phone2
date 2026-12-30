@@ -56,6 +56,7 @@ import {
   type MenstrualRecord,
 } from "@/lib/menstrual-storage";
 import { scheduleTimeZoneOf } from "@/lib/char-routine";
+import { clearScheduleFailures, noteScheduleFailure, scheduleFailureOn } from "@/lib/calendar-failures";
 import { settleCancelledPlans } from "@/lib/cancelled-plans";
 import { isUserPromise, loadUserPlanContext, NO_USER_PLAN_CONTEXT } from "@/lib/schedule-user-plan";
 import { syncSharedSchedule } from "@/lib/schedule-relations";
@@ -306,6 +307,15 @@ export function PhoneCalendarApp({
   }, [characterView]);
   const allHidden = useMemo(() => allHiddenIn("calendar", loadCharacters().map(item => item.id)), [owners]);
 
+  /** 排完（或沒排成）記一下：沒排成的原因留在那幾天的卡片上。只是排隊、還沒真的去排的不記 */
+  const noteScheduleResult = (owner: OwnerOption, dates: readonly string[], scope: "week" | "today", result: { success: boolean; error?: string; calls?: number }) => {
+    if (result.success) clearScheduleFailures(owner.key, dates);
+    else if (result.calls !== undefined) {
+      const items = loadOwnerCalendarPlans(owner.ownerType, owner.ownerId).flatMap(plan => plan.items);
+      noteScheduleFailure(owner.key, dates, { text: result.error || "這次沒排成", scope }, date => items.filter(item => item.date === date));
+    }
+  };
+
   const refreshPlans = () => {
     const shown = shownOwnerRef.current;
     if (shown) setOwnerPlans(loadOwnerCalendarPlans(shown.ownerType, shown.ownerId));
@@ -352,6 +362,7 @@ export function PhoneCalendarApp({
       noteAutoAttempt(autoKey);
       setIsGenerating(true);
       const result = await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart);
+      noteScheduleResult(selectedOwner, remainingWeekDates(weekStart, todayIso), "week", result);
       setIsGenerating(false);
       if (!result.success) {
         onNotice?.(result.error || "自動生成失敗");
@@ -496,6 +507,7 @@ export function PhoneCalendarApp({
     const result = generateScope === "today"
       ? await generateTodayCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, { ask: true })
       : await generateWeeklyCalendarSchedule(selectedOwner.ownerType, selectedOwner.ownerId, weekStart, undefined, { ask: true });
+    noteScheduleResult(selectedOwner, generateScope === "today" ? [todayIso] : remainingWeekDates(weekStart, todayIso), generateScope, result);
     setIsGenerating(false);
     if (!result.success) {
       onNotice?.(result.error || "生成失敗");
@@ -556,7 +568,7 @@ export function PhoneCalendarApp({
     setMenstrualConfig(savedConfig);
     window.dispatchEvent(new CustomEvent("menstrual-period-care-updated"));
     setShowMenstrualSettings(false);
-    onNotice?.("週期設定已儲存");
+    onNotice?.("經期設定已儲存");
   };
 
   const canCancelSelectedStart = menstrualSummary.currentPeriodStartDate === selectedDate && !menstrualSummary.todayFinished;
@@ -659,6 +671,11 @@ export function PhoneCalendarApp({
     ? { label: isGenerating ? "排程中…" : "排這一週", run: () => { if (isGenerating) return; setGenerateScope("week"); setShowGenerateConfirm(true); } }
     : { label: "新增行程", run: () => openNewDraft(selectedDate) };
 
+  const failure = selectedOwner ? scheduleFailureOn(selectedOwner.key, selectedDate, itemsByDate.get(selectedDate) ?? []) : null;
+  const scheduleFailure = failure && !isGenerating
+    ? { text: failure.text, retry: () => { setGenerateScope(failure.scope); setShowGenerateConfirm(true); } }
+    : null;
+
   const openDetail = (date: string) => {
     setSelectedDate(date);
     setDetailKey(k => k + 1);
@@ -682,6 +699,7 @@ export function PhoneCalendarApp({
             ownerNow={ownerNow}
             isPromise={isPromise}
             emptyAction={emptyAction}
+            scheduleFailure={scheduleFailure}
             onSelectDay={setSelectedDate}
             onOpenTimeline={() => openDetail(selectedDate)}
             onEditItem={openEditItem}
@@ -905,12 +923,12 @@ export function PhoneCalendarApp({
       )}
 
       {showMenstrualSettings && (
-        <CalendarDialog label="週期設定" className="calendar-edit-modal calendar-menstrual-modal" onClose={() => setShowMenstrualSettings(false)}>
+        <CalendarDialog label="經期設定" className="calendar-edit-modal calendar-menstrual-modal" onClose={() => setShowMenstrualSettings(false)}>
             <div className="modal-header" data-ui="modal-header">
               <button onClick={() => setShowMenstrualSettings(false)} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
                 <ChevronLeft size={18} />
               </button>
-              <span className="modal-header-title">週期設定</span>
+              <span className="modal-header-title">經期設定</span>
               <button onClick={handleSaveMenstrualSettings} className="modal-header-btn modal-header-btn-action" aria-label="儲存">
                 <Check size={18} />
               </button>
@@ -1073,7 +1091,7 @@ export function PhoneCalendarApp({
             <Wand2 size={26} className="calendar-confirm-icon" />
             <div className="calendar-confirm-title">確認生成行程？</div>
             <div className="calendar-confirm-desc">
-              將為 <strong>{selectedOwner.name}</strong> {generateScope === "today" ? "重新排今天" : `把${weekStart > getWeekStartIso(new Date()) ? "這一週" : "今天到週日"}每天都排細`}，換掉這幾天原本 AI 排的。{generateScope === "today" ? "" : "過完的日子不動，"}手動新增的會保留。{generateScope === "today" ? "" : "大約要等一兩分鐘。"}
+              將為 <strong>{selectedOwner.name}</strong> {generateScope === "today" ? "重新排今天" : `把${weekStart > getWeekStartIso(new Date()) ? "這一週" : "今天到週日"}每天都排細`}，換掉這幾天原本 AI 排的。{generateScope === "today" ? "" : "過完的日子不動，"}手動新增的會保留。{generateScope === "today" ? "會用 1 次 API。" : "大約要等一兩分鐘。會用 1 次 API，沒排完會再用 1 次補。"}
             </div>
             <div className="calendar-confirm-footer">
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setShowGenerateConfirm(false)}>取消</button>

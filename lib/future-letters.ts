@@ -501,6 +501,13 @@ export function isLetterReplyStuck(letter: FutureLetter): boolean {
     && !isGenerationRunning(letterReplyRunKey(letter.id));
 }
 
+/** 送到了、等他回，可是他還沒有能用的 API：不會自己回，要寫明原因 */
+export function isLetterWaitingForApi(letter: FutureLetter): boolean {
+  if (!isUserLetter(letter) || !letter.delivered || !letter.replyPending || (letter.replyTries ?? 0) > 0) return false;
+  const { apiConfigId } = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
+  return !apiConfigId || !loadApiConfigs().some(c => c.id === apiConfigId);
+}
+
 /**
  * 寫一封慢信的回信：同一封同時只會寫一次。寫好先收著，到了送達時刻才拿出來（見 postReply）；
  * 時刻已經過了（隔幾天才開 App）就直接送到。

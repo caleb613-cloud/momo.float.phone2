@@ -1293,7 +1293,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
                                 <span className="menu-label">原生狀態列</span>
-                                <span className="menu-desc">{statusPresetSupported ? "狀態值與內心的預設輸出（關閉後整塊從提示詞移除）" : "目前預設未宣告狀態區宏，僅內建預設支援"}</span>
+                                <span className="menu-desc">{statusPresetSupported ? "狀態值與內心的預設輸出（關閉後整塊從提示詞移除）" : "現在用的預設不支援，換成內建預設才能用"}</span>
                             </div>
                             <div className="menu-right">
                                 {statusUsesGlobal && <span className="menu-desc mr-2">跟隨全域</span>}
@@ -1729,7 +1729,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Code} color="var(--c-danger)" />
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
-                            <span className="menu-desc">切換到文字協定 API 前使用</span>
+                            <span className="menu-desc">要換成不能用工具的 API 時，先按這個清掉</span>
                         </div>
                     </button>
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
