@@ -22,3 +22,4 @@
   & .ui-chip[data-selected] { background: color-mix(in srgb, var(--story-ink) 24%, transparent); }
   & .ui-btn-primary { border: 0; background: color-mix(in srgb, var(--story-ink) 12%, transparent); color: var(--story-ink); }
 }
+.modal-dialog.rewrite-dialog .modal-body p { text-wrap: balance; } /* 最後一行不剩一個字 */
