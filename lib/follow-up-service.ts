@@ -22,6 +22,9 @@ import {
     createResponseBatchId,
     isChatSessionGone,
     getLatestCharacterStateValues,
+    CHAT_MESSAGE_PUSHED_EVENT,
+    CHAT_MESSAGES_DELETED_EVENT,
+    CHAT_RESPONSE_BATCH_REPLACED_EVENT,
 } from "./chat-storage";
 import type { ChatMessage, StateValue } from "./chat-storage";
 import { claimRedPacket, declineRedPacket, findSeenMoney, settleTransfer } from "./chat-money";
@@ -68,6 +71,8 @@ import {
     type TimedWakeSchedule,
 } from "./timed-wake-storage";
 import { syncPlanWakes, wakeIntentText } from "./plan-wakes";
+import { dropSaidWakes, markSaidWakeCame, noteSaidWake, saidWakeReady, syncSaidWakes } from "./said-wake";
+import { buildSaidWakePrompt } from "./said-wake-prompt";
 import { CALENDAR_UPDATED_EVENT } from "./calendar-storage";
 import {
     getMenstrualPeriodCareEvent,
@@ -152,6 +157,20 @@ function extendScheduledOutboxGrace(): void {
 
 let planChangeHandler: (() => void) | null = null;
 
+const saidWakeEvents = () => [CHAT_MESSAGE_PUSHED_EVENT, CHAT_MESSAGES_DELETED_EVENT, CHAT_RESPONSE_BATCH_REPLACED_EVENT, "chat-messages-updated"];
+/** 聊天有變：他說了晚點會來就記一筆，她說話、那句被收回或換掉就拿掉（不呼叫模型） */
+function followChatForSaidWakes(event: Event): void {
+    try {
+        const detail = (event as CustomEvent).detail as { sessionId?: string; message?: ChatMessage; messages?: ChatMessage[] } | undefined;
+        const sessionId = detail?.sessionId ?? detail?.message?.sessionId ?? detail?.messages?.[0]?.sessionId;
+        if (!sessionId) return;
+        syncSaidWakes(Date.now(), sessionId);
+        noteSaidWake(sessionId);
+    } catch (error) {
+        console.warn("[SaidWake] skipped:", error);
+    }
+}
+
 export function startFollowUpService() {
     if (stopInterval) return; // already running
     console.log("[FollowUp] Service started, polling every", POLL_INTERVAL_MS, "ms");
@@ -167,9 +186,10 @@ export function startFollowUpService() {
         let planTimer: number | undefined;
         planChangeHandler = () => {
             window.clearTimeout(planTimer);
-            planTimer = window.setTimeout(() => followPlanChanges(), 1500);
+            planTimer = window.setTimeout(() => { followPlanChanges(); syncSaidWakes(Date.now(), undefined, true); }, 1500);
         };
         window.addEventListener(CALENDAR_UPDATED_EVENT, planChangeHandler);
+        for (const name of saidWakeEvents()) window.addEventListener(name, followChatForSaidWakes);
         scheduledOutboxVisibilityHandler = () => {
             if (!document.hidden) extendScheduledOutboxGrace();
         };
@@ -188,6 +208,7 @@ export function stopFollowUpService() {
         periodCareUpdateHandler = null;
     }
     if (typeof window !== "undefined") {
+        for (const name of saidWakeEvents()) window.removeEventListener(name, followChatForSaidWakes);
         if (planChangeHandler) {
             window.removeEventListener(CALENDAR_UPDATED_EVENT, planChangeHandler);
             planChangeHandler = null;
@@ -319,6 +340,7 @@ export async function requestBackgroundChatReply(sessionId: string): Promise<{ o
 
 /** Cancel any pending follow-up for a session (called when user sends a message). */
 export function cancelFollowUp(sessionId: string) {
+    dropSaidWakes(sessionId);
     clearFollowUpSchedule(sessionId);
     cancelFollowUpBailout(sessionId);
     // 使用者發了訊息：冷場重連計數清零，按新週期重掛服務端預約
@@ -480,11 +502,14 @@ function followPlanChanges(now = Date.now()) {
 
 function pollTimedWakeSchedules(now: number) {
     followPlanChanges(now); // 送出前再對一次：取消的不花請求
+    syncSaidWakes(now);
     const schedules = loadTimedWakeSchedules();
     for (const sched of schedules) {
         if (sched.fireAt > now || sched.cancelled) continue;
         if (timedWakeFiringSet.has(sched.id) || isForegroundReplying(sched.sessionId)) continue;
         if (now < scheduledOutboxGraceUntil) continue;
+        // 他說了會來的：正好在傳別的就先等，下一輪看還要不要來；睡著、繁忙、安靜時段改到之後
+        if (sched.source === "said" && (firingSet.has(sched.sessionId) || backgroundGeneratingSessions.has(sched.sessionId) || !saidWakeReady(sched, now))) continue;
         console.log(`[TimedWake] Firing now for session=${sched.sessionId}`);
         fireTimedWake(sched);
     }
@@ -804,7 +829,9 @@ async function fireIdleReconnect(rule: IdleReconnectRule, lastUserAt: number) {
 }
 
 async function fireTimedWake(sched: TimedWakeSchedule) {
+    const said = sched.source === "said";
     timedWakeFiringSet.add(sched.id);
+    if (said) { markSaidWakeCame(sched); clearFollowUpSchedule(sched.sessionId); cancelFollowUpBailout(sched.sessionId); }
     removeTimedWakeSchedule(sched.id);
     // 本地接手觸發：撤銷服務端兜底預約（生成中被殺由傳送保險單接管）
     cancelBailoutKey(`timedwake:${sched.id}`);
@@ -822,18 +849,21 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
         window.dispatchEvent(new CustomEvent("followup-started", { detail: { sessionId: session.id } }));
 
         // 使用者建立的定時只提供沉默時長語境；角色工具約的保留"你當時想著"視角。
-        const wakeTag = sched.source === "user" ? "user_timed_wake" : "timed_wake";
+        const wakeTag = said ? "said_wake" : sched.source === "user" ? "user_timed_wake" : "timed_wake";
+        const lastHers = () => loadChatMessages(session.id).filter(item => item.role === "user").pop()?.id;
+        const before = lastHers();
         const rounds = await generateBackgroundCompletionRounds(
             session,
             latestMessages,
             {
                 appTags: ["chat", "text", wakeTag],
                 timedWakeElapsedMinutes: elapsedMinutes,
-                timedWakeIntent: wakeIntentText(sched),
+                ...(said ? { saidWake: buildSaidWakePrompt(sched, Date.now()) } : { timedWakeIntent: wakeIntentText(sched) }),
             },
         );
 
-        if (isBackgroundGenerationCancelled(session.id)) {
+        // 說了會來的：等的時候她先傳了，就讓他回她，這則不傳
+        if (isBackgroundGenerationCancelled(session.id) || (said && lastHers() !== before)) {
             window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: session.id } }));
             return;
         }
@@ -856,7 +886,7 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
     } catch (error: any) {
         if (quietIfBusy(error, sched.sessionId)) return;
         console.error("[TimedWake] Error:", error);
-        const failureLabel = sched.source === "user" ? "定時主動訊息" : "稍後主動聯絡";
+        const failureLabel = said ? "晚點來找你" : sched.source === "user" ? "定時主動訊息" : "稍後主動聯絡";
         pushChatMessage({
             sessionId: sched.sessionId,
             role: "system",

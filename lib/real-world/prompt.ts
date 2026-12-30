@@ -285,6 +285,21 @@ export function buildAppRealWorldBlock(input: { characterId: string; characterNa
   }
 }
 
+/**
+ * 想像類 App 不帶現實世界段，這裡只給兩個人平常各自住哪裡，免得把他住的地方寫成她的。
+ * 天氣、時間、見面都不帶；兩邊都沒填、本體角色回空。
+ */
+export function buildHomesLine(characterId: string, characterName: string, userName: string): string {
+  try {
+    const s = loadRealWorldSettings(), ch = s.characters[characterId];
+    if (ch?.worldView === "ai_self") return "";
+    const his = ch ? ch.virtualName || (ch.worldView === "parallel" ? "" : ch.city) : "", hers = userPlaceLabel(s);
+    return [his ? `${characterName}住在${his}` : "", hers ? `${userName}住在${hers}` : ""].filter(Boolean).join("；");
+  } catch {
+    return "";
+  }
+}
+
 function groupViewText(view: WorldView, userName: string, meet: MeetMode): string {
   switch (view) {
     case "same": return `同世界，和${userName}在同一個現實世界`;

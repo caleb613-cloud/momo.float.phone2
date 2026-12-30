@@ -34,7 +34,7 @@ const withPresets = async <T>(change: (text: string) => string, run: () => Promi
     savePresets(saved.map(preset => ({ ...preset, prompts: preset.prompts.map(prompt => ({ ...prompt, content: change(prompt.content ?? "") })) })));
     try { return await run(); } finally { savePresets(saved); }
 };
-const FIRST = "禁止猜";
+const FIRST = "禁止猜小美";
 
 test("四種主動、本地和雲端：限制各一次，舊的開頭不在了，隔多久還在、寫明是背景；原有的禁止都在", async () => {
     for (const [name, options] of Object.entries(PATHS)) for (const where of [LOCAL, CLOUD]) {

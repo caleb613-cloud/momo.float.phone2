@@ -28,6 +28,7 @@ import {
 } from "./menstrual-storage";
 import { wakeIntentText } from "./plan-wakes";
 import { loadTimedWakeSchedules, type TimedWakeSchedule } from "./timed-wake-storage";
+import { buildSaidWakePrompt } from "./said-wake-prompt";
 import {
     IDLE_RECONNECT_MAX_CONSECUTIVE,
     loadIdleReconnectRules,
@@ -584,11 +585,12 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
         const history = loadChatMessages(session.id);
         const elapsedMinutes = resolveTimedWakeElapsedMinutes(schedule, history);
 
-        const wakeTag = schedule.source === "user" ? "user_timed_wake" : "timed_wake";
+        const said = schedule.source === "said";
+        const wakeTag = said ? "said_wake" : schedule.source === "user" ? "user_timed_wake" : "timed_wake";
         const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
             session,
             history,
-            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, timedWakeIntent: wakeIntentText(schedule), now: schedule.fireAt },
+            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, ...(said ? { saidWake: buildSaidWakePrompt(schedule, schedule.fireAt) } : { timedWakeIntent: wakeIntentText(schedule) }), now: schedule.fireAt },
         );
         const invited = maybeAppendCallInvite(llmMessages, schedule.characterId);
         maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });

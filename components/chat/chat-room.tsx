@@ -5,6 +5,7 @@ import { loadFollowUpSchedule } from "@/lib/chat-storage";
 import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
 import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
 import { noteReplaced } from "@/lib/replaced-replies";
+import { noteSaidWake } from "@/lib/said-wake";
 import { roundMoney } from "@/lib/number-draft";
 import { restoreChatMessages } from "@/lib/chat-storage";
 import { saveFutureLetters } from "@/lib/future-letters";
@@ -5266,6 +5267,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 排好的追問、雲端那份帶的是剛才那版：撤掉，照現在這版重排
         cancelFollowUp(session.id);
         if (hadFollowUp && !session.isGroup) scheduleFollowUp(session.id, 0, getLatestCharacterStateValues(session.contactId));
+        noteSaidWake(session.id); // 換到的這版說了晚點會來，就照這版的
     };
 
     const handleRetractMessage = (msgId: string) => {

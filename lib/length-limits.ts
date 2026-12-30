@@ -83,6 +83,27 @@ export function storyLengthRule(minChars: number, maxChars: number, user: string
   return `- 篇幅：${askedFirst(user)}這一輪 <content> 裡的正文${lengthDemand({ minChars, maxChars })}；狀態列、小劇場、摘要、<his_side> 這些欄位都不算在內。要停下來等${user}之前，先把這一段寫足：靠場景、動作、對白、心情和這一刻的變化。禁止湊字，禁止重複，禁止替${user}決定或說話。`;
 }
 
+/** 自己組句子的 App 用：「禁止少於 800 字，最多 1500 字」；沒填回空字串 */
+export function lengthDemandText(app: LengthApp): string {
+  const limit = effectiveLengthLimit(app);
+  return limit ? lengthDemand(limit) : "";
+}
+
+/**
+ * 寫一場夢：整個請求只在最後講這一次。沒填回空字串。
+ * written：接著寫時那一段已經有幾個字，合計才算；夠長了就只要收好。wake：醒來那一段。
+ */
+export function dreamLengthRule(user: string, { written = 0, wake = false }: { written?: number; wake?: boolean } = {}): string {
+  const limit = effectiveLengthLimit("dream");
+  if (!limit) return "";
+  const { minChars = 0, maxChars } = limit;
+  const asked = wake ? `長短先看${user}在主題或夢裡有沒有寫明醒來要多長：寫明了就照那個寫；沒有寫明，` : `長短先看${user}在主題或這一步有沒有寫明：寫明要多長、幾句或幾個字，就照那個寫；沒有寫明，`;
+  const what = written ? `這一整段連同已經寫好的 ${written} 字合計` : wake ? "醒來這一段" : "這一段";
+  if (written && written >= minChars) return `${asked}${maxChars !== undefined && written >= maxChars ? "已經寫夠了，把斷掉的那句接完就停" : `${what}${maxChars === undefined ? "已經夠長" : `最多 ${maxChars} 字`}，把斷掉的地方接完、這一刻收好就停`}。禁止湊字，禁止重複。`;
+  const fill = !minChars ? "" : wake ? "先把這一段寫足，靠剛醒的感覺、眼前的東西、想起的畫面和接著做的小事。" : "先把這一段寫足，靠場景、動作、對白、心情和這一刻的變化。";
+  return `${asked}${what}${lengthDemand(limit)}。${fill}禁止照前文的長短寫，禁止湊字，禁止重複${wake ? "" : `，禁止替${user}決定或說話`}。`;
+}
+
 /** 回覆上限跟著填的字數放寬，免得寫到一半被切；沒填就是原本的數字 */
 export function lengthTokenCap(app: LengthApp, base: number): number {
   const limit = effectiveLengthLimit(app);
