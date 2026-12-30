@@ -302,21 +302,21 @@ export function ToolboxSettings() {
 
     function getAutoOnlyCapabilityDetail(id: string): string {
         if (id === MUSIC_CONTROL_CAPABILITY_ID) {
-            return "網易雲音樂開啟後，角色可以透過工具讀取你的本機歌單、網易雲歌單、歌單歌曲和目前播放列表，並執行加入播放列表、檢視目前歌曲、切換歌曲等播放操作。";
+            return "打開後，他看得到你的歌單、歌單裡的歌，還有現在放哪一首，也能幫你放歌、加歌、換歌，會直接在你手機上播。\n他每用一輪，多一次 API。";
         }
         if (id === NOTE_WALL_CAPABILITY_ID) {
-            return "便籤牆開啟後，角色可以透過工具向公共便籤牆寫入便籤，用來留下留言、記錄想法或把聊天中的內容整理成可回看的便籤。";
+            return "打開後，他會看公共便籤牆，也會自己貼便籤、留言。貼上去的，其他人也看得到。\n他每用一輪，多一次 API。";
         }
         if (id === CALENDAR_MANAGEMENT_CAPABILITY_ID) {
-            return "日曆管理開啟後，角色可以透過工具檢視目前角色的日程，並新增、修改或取消日程安排；相關操作會走工具箱能力，不再依賴舊的日程指令。";
+            return "打開後，他看得到自己的行程，也能新增、修改、取消。只動他自己的，你的行程不會動。\n他每用一輪，多一次 API。";
         }
         if (id === LOCAL_DATA_LIBRARY_CAPABILITY_ID) {
-            return "本機資料庫開啟後，角色可以透過工具瀏覽虛擬資料目錄，並讀取或搜尋本機小手機裡的角色卡、聊天、朋友圈、記憶、工具箱、設定和應用資料。";
+            return "打開後，他需要時會自己翻小手機裡的資料。只能看，不能改。\n看得到：你跟其他角色、群組的聊天，所有角色的角色卡和記憶，朋友圈、日記、日曆、購物、經期，還有世界書和各種設定，包括你設的隱藏地點。\n看不到：API 設定裡的金鑰、圖片和聲音的內容。收回的訊息只看得到「已收回」。\n他每翻一輪，多一次 API。\n關掉這個，「查手機」還是看得到你的聊天，要另外關。";
         }
         if (id === TOOLBOX_MANAGEMENT_CAPABILITY_ID) {
-            return "工具箱管理開啟後，角色可以建立和維護它自己寫入的 REST 工具、REST 套件、組合工具和組合工具套件；系統會拒絕修改使用者手動建立或內建內容。";
+            return "打開後，他可以自己做新工具，也能改、關掉、刪掉他自己做的。你做的和內建的，他動不了。\n他做的工具能連網，也能跑程式。跑程式時讀得到小手機裡的所有資料，本地資料庫關掉也擋不住。\n他每用一輪，多一次 API。";
         }
-        return "這是內建工具能力，開啟後角色可以在聊天中按需取得並呼叫對應工具。";
+        return "打開後，他聊天時需要就會用。\n他每用一輪，多一次 API。";
     }
 
     function openEdit<T extends { id: string }>(item: T, setId: (id: string) => void, setDraft: (draft: T) => void) {
@@ -1862,14 +1862,14 @@ export function ToolboxSettings() {
                             onConfirm={() => closeInternal(false)}
                             onCancel={() => closeInternal(false)}
                         >
-                            <p className="menu-desc text-left leading-relaxed">{getAutoOnlyCapabilityDetail(capability.id)}</p>
+                            {getAutoOnlyCapabilityDetail(capability.id).split("\n").map((line, index) => <p key={index} className={`menu-desc text-left leading-relaxed${index ? " !mt-2" : ""}`}>{line}</p>)}
                         </ContentDialog>
                     );
                 }
                 return (
                     <ContentDialog title={show(capability.name)} confirmLabel="完成" onConfirm={() => closeInternal(true)} onCancel={() => closeInternal(false)}>
                         <div className="flex flex-col gap-3">
-                            <span className="menu-desc">{show(capability.description)}</span>
+                            <span className="menu-desc">{PLAIN_TOOL_DESC[capability.id] ?? show(capability.description)}</span>
                             <div className="flex flex-col gap-1">
                                 <label className="menu-desc ml-1">執行模式</label>
                                 <Select

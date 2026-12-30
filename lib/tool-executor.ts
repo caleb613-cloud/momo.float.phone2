@@ -24,6 +24,7 @@ import {
     expandToolNameMacros,
     toolNameMatches,
 } from "./tool-storage";
+import { builtinPhoneRead } from "./builtin-phone-workflows";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
 import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
@@ -495,6 +496,8 @@ type ToolExecutionHint = {
     toolType?: CompositeToolStep["toolType"];
     toolId?: string;
     serverId?: string;
+    /** 內建查手機寫死的讀取步驟：本地資料庫關著也讀，只讀這一份（只有 executeCompositeTool 會給） */
+    phoneRead?: ReturnType<typeof builtinPhoneRead>;
 };
 
 const MAX_COMPOSITE_DEPTH = 2;
@@ -530,7 +533,9 @@ async function executeSingleToolCall(
     const nameMacroContext = buildToolNameMacroContext(context);
 
     const tryInternal = async () => {
-        const internalResult = await executeInternalTool(call, context);
+        const internalResult = hint.phoneRead
+            ? await executeLocalDataTool({ name: "讀取資料檔案", args: hint.phoneRead }, context, true)
+            : await executeInternalTool(call, context);
         return internalResult ? normalizeInternalToolResult(internalResult) : null;
     };
 
@@ -773,6 +778,7 @@ async function executeCompositeTool(
                         toolType: step.toolType,
                         toolId: step.toolId,
                         serverId: step.serverId,
+                        phoneRead: builtinPhoneRead(tool.id, step),
                     },
                 );
             }
@@ -1166,14 +1172,14 @@ function stringArrayArg(args: Record<string, unknown>, key: string): string[] | 
     return items.length > 0 ? items : undefined;
 }
 
-async function executeLocalDataTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
+async function executeLocalDataTool(call: ToolCall, context?: ToolExecutionContext, phoneRead = false): Promise<ToolResult> {
     const capability = getInternalCapability(LOCAL_DATA_LIBRARY_CAPABILITY_ID);
-    if (!capability || !capability.enabled || capability.mode === "off") {
+    if (!phoneRead && (!capability || !capability.enabled || capability.mode === "off")) {
         return {
             name: call.name,
             success: false,
-            error: "本機資料庫能力未啟用",
-            userNotice: "本地資料庫能力未啟用",
+            error: "本地資料庫能力未啟用",
+            userNotice: "本地資料庫沒有打開",
         };
     }
 
