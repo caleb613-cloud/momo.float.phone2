@@ -156,7 +156,7 @@ test("寫一場夢：每一輪都照開場抽到的；正常的不硬塞怪事�
     assert.match(all, /【這場夢有多怪】正常的故事/);
     assert.match(all, /【夢裡的其他人】一個很熟的朋友/);
     assert.doesNotMatch(all, /平常不可能的事照樣會發生|不可能的事照樣可以發生|不合常理|隱約覺得/);
-    assert.match(s.sent[s.sent.length - 1].at(-1)!.content, /這是正常的故事，前後有因果，禁止不合邏輯的事/);
+    assert.match(s.sent[s.sent.length - 1].at(-1)!.content, /【這場夢有多怪】正常的故事\n[^\n]*禁止不合邏輯的事/, "在最後一則");
   }
   const saved = loadDreamStories().find(x => x.id === story.id)!;
   assert.deepEqual([saved.oddness, saved.cast], [plan.oddness, plan.cast], "存檔讀回還在");
@@ -165,7 +165,7 @@ test("寫一場夢：每一輪都照開場抽到的；正常的不硬塞怪事�
 
   const build = (st: DreamStory, action: DreamStoryAction) => text(buildDreamStoryMessages({ name: "阿澈", userName: "小滿", realWorld: "" }, st, action));
   const one = build({ ...blank, direction: "offkey", oddness: "one" }, { kind: "start" });
-  assert.match(one, /只有一處不對，開場就寫進具體的畫面/);
+  assert.match(one, /只有一處不對[\s\S]*那一處不對，開場就寫進具體的畫面/);
   assert.doesNotMatch(one, /平常不可能的事照樣會發生|挑一兩樣/);
   const seeded = newDreamStory(s.id, "我們在燈塔裡當守夜人");
   assert.deepEqual([seeded.oddness, seeded.cast, seeded.direction], [undefined, undefined, undefined]);

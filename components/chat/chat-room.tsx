@@ -61,7 +61,7 @@ import { explainRequestFailure, formatFailureLine, formatMetaLine, takeResponseM
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { meetsOnlyInImagination } from "@/lib/real-world/relationship";
 import { REAL_WORLD_UPDATED_EVENT } from "@/lib/real-world/types";
-import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, OFFLINE_STYLE_NOTES, OFFLINE_STYLES, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { recordAiSelfActualModel } from "@/lib/real-world/ai-self-model";
 import { splitProseLines } from "@/lib/prose-segments";
 import { formatOfflineTurnXml as formatOfflineTurnXmlShared, buildOfflinePromptHistory as buildOfflinePromptHistoryShared } from "@/lib/offline-prompt-builder";
@@ -1151,6 +1151,37 @@ function onRealWorldChange(changed: () => void) {
     return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, changed);
 }
 
+/** 線下寫法：按了跳出小選單。選了不收，看得到那句說明；點外面、按 Esc 或再按一次才收 */
+function OfflineStyleMenu({ value, disabled, onPick }: { value: OfflineStyle; disabled: boolean; onPick: (style: OfflineStyle) => void }) {
+    const [open, setOpen] = useState(false);
+    const boxRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const outside = (event: PointerEvent) => { if (!boxRef.current?.contains(event.target as Node)) setOpen(false); };
+        const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("keydown", escape);
+        return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape); };
+    }, [open]);
+    const shown = open && !disabled;
+    return (
+        <div className="chat-offline-style" ref={boxRef}>
+            <button type="button" className="chat-offline-style-toggle" onClick={() => setOpen(shown ? false : true)} disabled={disabled}
+                aria-haspopup="menu" aria-expanded={shown} aria-label={`線下寫法：${OFFLINE_STYLE_LABELS[value]}`} title="線下寫法">
+                {OFFLINE_STYLE_LABELS[value]}
+            </button>
+            {shown && (
+                <div className="chat-offline-style-menu" role="menu" aria-label="線下寫法">
+                    {OFFLINE_STYLES.map(id => (
+                        <button key={id} type="button" role="menuitemradio" aria-checked={id === value} onClick={() => onPick(id)}>{OFFLINE_STYLE_LABELS[id]}</button>
+                    ))}
+                    <p className="style-note" aria-live="polite">{OFFLINE_STYLE_NOTES[value]}</p>
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** 還沒寫過線下的空白畫面：可以寫什麼、下面那兩顆是什麼。寫了就不在 */
 function OfflineIntro({ characterId, group, spectator, style }: { characterId: string; group: boolean; spectator: boolean; style: OfflineStyle | null }) {
     const who = group ? "他們" : "他";
@@ -1159,7 +1190,7 @@ function OfflineIntro({ characterId, group, spectator, style }: { characterId: s
     return (
         <div className="chat-offline-intro">
             {!spectator && <p>寫你在做什麼、說了什麼，{who}會接著寫</p>}
-            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{style === "inner" ? `多寫${who}的心思，按一下換成多寫動作` : `多寫${who}的動作，按一下換成多寫心思`}</p>}
+            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{OFFLINE_STYLE_NOTES[style]}，按一下可以換</p>}
             <p>
                 按
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1187,12 +1218,12 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onStopGeneration: () => void;
     /** 線下寫法；本體私聊不顯示切換（傳 null） */
     offlineStyle: OfflineStyle | null;
-    onToggleOfflineStyle: () => void;
+    onPickOfflineStyle: (style: OfflineStyle) => void;
     draftRef: RefObject<string>;
 }>(function OfflineTextInputBar({
     draftRef,
     offlineStyle,
-    onToggleOfflineStyle,
+    onPickOfflineStyle,
     isOfflineGenerating,
     isSpectator,
     showEmojiPanel,
@@ -1338,18 +1369,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                         <path d="M8 13h5" />
                     </svg>
                 </button>
-                {offlineStyle && (
-                    <button
-                        type="button"
-                        onClick={onToggleOfflineStyle}
-                        disabled={isOfflineGenerating}
-                        className="chat-offline-style-toggle"
-                        aria-label={`線下寫法：${OFFLINE_STYLE_LABELS[offlineStyle]}，點一下換成${OFFLINE_STYLE_LABELS[offlineStyle === "inner" ? "action" : "inner"]}`}
-                        title="線下寫法"
-                    >
-                        {OFFLINE_STYLE_LABELS[offlineStyle]}
-                    </button>
-                )}
+                {offlineStyle && <OfflineStyleMenu value={offlineStyle} disabled={isOfflineGenerating} onPick={onPickOfflineStyle} />}
                 <button
                     data-key="emoji"
                     onClick={onToggleEmojiPanel}
@@ -4935,10 +4955,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
     };
 
-    // 線下寫法（內心／動作）：存在會話上，下一輪生成就照新的寫
+    // 線下寫法：存在會話上，下一輪生成就照新的寫
     const [, bumpOfflineStyle] = useState(0);
-    const toggleOfflineStyle = () => {
-        const next = normalizeOfflineStyle(session.offlineStyle) === "inner" ? "action" : "inner";
+    const pickOfflineStyle = (next: OfflineStyle) => {
         const sessions = loadChatSessions();
         const idx = sessions.findIndex(item => item.id === session.id);
         if (idx !== -1) {
@@ -4947,7 +4966,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         Object.assign(session, { offlineStyle: next });
         bumpOfflineStyle(n => n + 1);
-        showChatToast(`線下寫法：${OFFLINE_STYLE_LABELS[next]}`);
     };
 
     const toggleTheaterMode = () => {
@@ -7361,7 +7379,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     onSendText={handleOfflineSend}
                     onStopGeneration={clearOfflineGeneration}
                     offlineStyle={!session.isGroup && isAiSelfCharacter(session.contactId) ? null : normalizeOfflineStyle(session.offlineStyle)}
-                    onToggleOfflineStyle={toggleOfflineStyle}
+                    onPickOfflineStyle={pickOfflineStyle}
                 />
             ) : (
             <ChatTextInputBar

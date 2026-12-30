@@ -3,6 +3,7 @@
 
 import { firstChatApi } from "./chat-api-configs";
 import { toneAfter } from "./tone-rule";
+import { tidyCompanionMessages, tidyDungeonMaster, tidyWorldGen } from "./prompt-once-apps";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
@@ -345,7 +346,7 @@ export async function generateWorldSkeleton(
   onRaw?: (raw: string, cut: boolean) => void,
 ): Promise<WorldSkeleton> {
   // Replace {{variables}} in prompt
-  let prompt = getActivePrompt("worldGen", DEFAULT_WORLD_GEN_PROMPT);
+  let prompt = tidyWorldGen(getActivePrompt("worldGen", DEFAULT_WORLD_GEN_PROMPT));
   if (vars) {
     for (const [key, val] of Object.entries(vars)) {
       prompt = prompt.replace(new RegExp(`\\{\\{${key}\\}\\}`, "g"), () => val);
@@ -863,8 +864,7 @@ export function emptyReason(error?: string): string {
 
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const dmLog = dmLogger();
-  const userMsg = buildDMUserMsg(ctx);
-  const scenePrompt = getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT);
+  const { system: scenePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = [
     { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
@@ -950,6 +950,7 @@ export async function characterReact(
       ),
     });
 
+    tidyCompanionMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, { characterName: character.name }, {
       appId: "adventure",
       appTags: ["adventure"],
@@ -1220,6 +1221,7 @@ async function buildCompanionDeclarePromptPayload(
     ),
   });
 
+  tidyCompanionMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
   return { character, apiConfig, preset, regexes, llmMessages };
 }
 
@@ -1296,8 +1298,7 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 
 async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const dmLog = dmLogger();
-  const userMsg = buildDMUserMsg(ctx);
-  const resolvePrompt = getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT);
+  const { system: resolvePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = [
     { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
@@ -1625,8 +1626,7 @@ export type EndingResult = {
 
 export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Promise<EndingResult> {
   const dmLog = dmLogger();
-  const userMsg = buildDMUserMsg(ctx, true);
-  const endingPrompt = getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT);
+  const { system: endingPrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT), buildDMUserMsg(ctx, true));
   const playerName = dmPlayerName(ctx);
   const messages = [
     { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },

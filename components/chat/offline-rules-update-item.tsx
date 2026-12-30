@@ -1,6 +1,6 @@
 "use client";
 
-// 聊天設定（線下區）：改過線下格式的人，小說筆法與「內心／動作」不會自動套到。
+// 聊天設定（線下區）：改過線下格式的人，小說筆法與選的寫法不會自動套到。
 // 這一行只在線下格式有缺時出現，按了才把整段接在原本內容後面，原本的字一個都不改；按「復原」拿掉那段。
 // 只動線下格式（私聊 chat_offline_format、群聊 group_chat_offline_format），線上聊天格式永遠不碰。
 import { useMemo, useState, type CSSProperties } from "react";
@@ -53,8 +53,8 @@ export function OfflineRulesUpdateItem({ contactId, isGroup }: { contactId: stri
         <span className="menu-label">{added ? "已加入線下小說筆法" : "線下小說筆法有新版"}</span>
         <span className="menu-desc">
           {added
-            ? "接在你原本的線下格式後面，內心／動作可以切換；不要就按復原"
-            : "你改過線下格式，小說筆法和內心／動作沒套到。按了只會接在後面，不改你寫的"}
+            ? "接在你原本的線下格式後面，寫法可以選；不要就按復原"
+            : "你改過線下格式，小說筆法和選的寫法沒套到。按了只會接在後面，不改你寫的"}
         </span>
       </div>
       <div className="menu-right">

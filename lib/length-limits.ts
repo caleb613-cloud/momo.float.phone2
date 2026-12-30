@@ -101,7 +101,7 @@ export function dreamLengthRule(user: string, { written = 0, wake = false }: { w
   const what = written ? `這一整段連同已經寫好的 ${written} 字合計` : wake ? "醒來這一段" : "這一段";
   if (written && written >= minChars) return `${asked}${maxChars !== undefined && written >= maxChars ? "已經寫夠了，把斷掉的那句接完就停" : `${what}${maxChars === undefined ? "已經夠長" : `最多 ${maxChars} 字`}，把斷掉的地方接完、這一刻收好就停`}。禁止湊字，禁止重複。`;
   const fill = !minChars ? "" : wake ? "先把這一段寫足，靠剛醒的感覺、眼前的東西、想起的畫面和接著做的小事。" : "先把這一段寫足，靠場景、動作、對白、心情和這一刻的變化。";
-  return `${asked}${what}${lengthDemand(limit)}。${fill}禁止照前文的長短寫，禁止湊字，禁止重複${wake ? "" : `，禁止替${user}決定或說話`}。`;
+  return `${asked}${what}${lengthDemand(limit)}。${fill}禁止照前文的長短寫，禁止湊字，禁止重複。`;
 }
 
 /** 回覆上限跟著填的字數放寬，免得寫到一半被切；沒填就是原本的數字 */

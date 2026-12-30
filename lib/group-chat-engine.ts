@@ -12,7 +12,8 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
-import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
@@ -869,7 +870,7 @@ async function buildGroupChatPromptMessages(
     // 群聊線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶；
     // 小說筆法規則在時（出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
     if (isOfflineMode) {
-        const novel = llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
+        const novel = llmMessages.some(m => typeof m.content === "string" && hasOfflineWriting(m.content)), style = resolveSessionOfflineStyle(session);
         // 接續：前文用過的描述不再寫、從上一段的狀態接；沒打字（圍觀群）時由成員自己往前推進
         const continuity = storyTurnNotes({
             turns: history,
@@ -878,9 +879,11 @@ async function buildGroupChatPromptMessages(
             who: "在場的人",
             userAbsent: session.isSpectator === true,
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
+            noThoughts: style === "action",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) })) });
+        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id), style })) });
+        tidyOfflineMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {
@@ -899,6 +902,7 @@ async function buildGroupChatPromptMessages(
     withChatTone(llmMessages);
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages);
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("text")) tidyChatMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

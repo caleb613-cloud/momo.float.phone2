@@ -128,7 +128,8 @@ import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { mergeTurnProse } from "./house-prose";
-import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
@@ -2428,7 +2429,8 @@ export function renderPrivateChatTailSection(
         case "offlineReminder": {
             // 線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶（含本體與改過格式的人）；
             // 小說筆法規則在時（本體以外、出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
-            const novel = !aiSelf && state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
+            const novel = !aiSelf && state.llmMessages.some(m => typeof m.content === "string" && hasOfflineWriting(m.content));
+            const style = aiSelf ? undefined : resolveSessionOfflineStyle(session);
             const noMeeting = aiSelf || offlineNoMeeting(character.id);
             // 接續：前文用過的描述不再寫、從上一段的狀態接（隔空互動沒有共同的姿勢可換，不叫他換）
             const continuity = storyTurnNotes({
@@ -2438,6 +2440,7 @@ export function renderPrivateChatTailSection(
                 who: noMeeting ? character.name : "兩人",
                 canAdvance: !noMeeting,
                 yieldTo: "上面的線下格式另有要求時，以那邊為準。",
+                noThoughts: style === "action",
             });
             // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
             const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
@@ -2451,6 +2454,7 @@ export function renderPrivateChatTailSection(
                 noMeeting: noMeeting && !specialMeetNote(character.id),
                 met: !aiSelf && meetsOffline(character.id) ? character.name : undefined,
                 focus: offlineFocusTurn(ctx.session.id),
+                style,
             }))];
         }
         case "now": {
@@ -2943,7 +2947,7 @@ export async function buildChatPromptMessages(
         statusRegionFullExample: resolveStatusRegionFullExample(statusRegionCfg),
         offlineBilingualInstruction,
         offlineSummaryTag: preset?.story_summary_tag?.trim() || "summary",
-        offlineStyle: isOfflineMode ? resolveSessionOfflineStyle(session) : undefined,
+        offlineStyle: isOfflineMode && !aiSelf ? resolveSessionOfflineStyle(session) : undefined,
         nativeToolHistory: usesNativeActions,
     });
     // 只有線上打字聊天才講打電話；線下、劇情、通話中、自訂 App 都照舊
@@ -3042,9 +3046,11 @@ export async function buildChatPromptMessages(
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
+    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     withChatTone(llmMessages);
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
+    if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };
