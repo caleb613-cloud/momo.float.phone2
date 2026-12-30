@@ -11,6 +11,7 @@ import { missingSummaryRequest, privateSummaries, privateSummaryLine } from "./r
 import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
+import { mergeTurnProse } from "./house-prose";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -852,7 +853,7 @@ async function buildGroupChatPromptMessages(
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) }) });
+        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) })) });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {

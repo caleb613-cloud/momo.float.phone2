@@ -126,6 +126,7 @@ const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的�
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
+import { mergeTurnProse } from "./house-prose";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
@@ -2422,7 +2423,7 @@ export function renderPrivateChatTailSection(
             // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
             const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
                 ? todayLines({ now, userTimeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }).filter(line => line.includes("過了半夜")) : [];
-            return [...late.map(line => `現實時間：${line}這場戲裡另外寫了日期就照戲裡的。`), ...(continuity ? [continuity] : []), buildOfflineTurnReminder({
+            return [...late.map(line => `現實時間：${line}這場戲裡另外寫了日期就照戲裡的。`), ...(continuity ? [continuity] : []), mergeTurnProse(buildOfflineTurnReminder({
                 charName: character.name,
                 userName,
                 userGender: userIdentity?.gender,
@@ -2431,7 +2432,7 @@ export function renderPrivateChatTailSection(
                 noMeeting: noMeeting && !specialMeetNote(character.id),
                 met: !aiSelf && meetsOffline(character.id) ? character.name : undefined,
                 focus: offlineFocusTurn(ctx.session.id),
-            })];
+            }))];
         }
         case "now": {
             const realWorld = loadRealWorldSettings();

@@ -8,7 +8,7 @@ import { withoutToneLines } from "./tone-rule-text";
 import { PLAIN_PERSON_LINES } from "./writing-habits";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
-import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
+import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_WRITING_RULES, TURN_SMALL_WORDS_RULE } from "./chat-offline-bridge";
 
 /** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 時光信；diary 日記；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
 export type HouseProseKind = "base" | "story" | "dream" | "first" | "diary" | "interview" | "cocreate";
@@ -31,8 +31,8 @@ const COMMON_LINES = {
   image: "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。禁止拿網、火焰、潮水、電流當通用比喻。",
   repeat: "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。",
   mainland: "- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒、實打實、大概率。",
-  detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。禁止用說明書口吻交代力道和分寸，寫動作的結果。",
-  forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。",
+  detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。禁止用說明書口吻交代力道和分寸，寫動作的結果，放慢寫特寫時也一樣。",
+  forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。這一層說完就接著眼前的事往下寫，不是每一輪都要加新的事。",
   dark: "- 禁止為了文學感或顯得複雜，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
   adverbs: "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用；輕輕、微微、故意這類詞一輪用超過一次。",
   reaction: "- 禁止用現成的身體反應起筆或交代情緒：攥緊手、瞪大眼、瞳孔一縮、倒抽一口氣、身體一僵、眉頭一皺。改寫這個人此刻才有的反應。",
@@ -59,6 +59,7 @@ const FICTION_LINES = {
   mind: "- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析，禁止旁白解釋動機。念頭寫完就往下走，禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。",
   knows: "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。",
   others: "- 場上其他人照自己的身分和要辦的事反應，會插話、走開、打斷他，帶正事來的會把話說完；禁止為了回到兩人世界，就讓他們莫名離開。",
+  others_mind: "- 別人的心情只能從說的話、表情、動作看出來，他可以猜，也可以猜錯，禁止旁白替他確認答案。要寫到別人的心思，就換到那個人的視角、另起一段，讓人看得出是誰的感受；角色只知道他看到、聽到或合理推測的，禁止知道別人沒說出口的心思。",
   pose: "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。",
 };
 
@@ -105,8 +106,7 @@ const COMMON = [
 const FICTION = [
   "【貼著人寫】一段只跟著一個人的感受走，人稱照當下指定的。",
   FICTION_LINES.knows,
-  "- 別人的心情只能從說的話、表情、動作看出來。他可以猜，也可以猜錯，禁止旁白替他確認答案。",
-  "- 場景需要換到別人的視角時，另起一段，讓人看得出是誰的感受；角色只知道他看到、聽到或合理推測的，禁止知道別人沒說出口的心思。",
+  FICTION_LINES.others_mind,
   "- 禁止代寫使用者的想法、決定和沒說過的話。",
   "- 敘述帶著他的口氣和偏心，讓人認得出是他。他想岔了，也照他相信的寫。",
   FICTION_LINES.mind,
@@ -214,7 +214,10 @@ export const PROSE_DEFAULTS: Record<ProseSection, string> = {
 /** 改過的那一段裡，跟以前出廠一字不差的整行，送出時換成現在的（存著的不動）；她自己改過的行對不上，照原樣 */
 const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string, string]>>> = {
   common: [
-    // 上一版：補進她文風書裡點名、內建還沒寫的那些之前
+    // 上一版：特寫和「禁止用說明書口吻」、往下走和「不必每輪都有新東西」還各說各話的時候
+    ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。禁止用說明書口吻交代力道和分寸，寫動作的結果。", COMMON_LINES.detail],
+    ["- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。", COMMON_LINES.forward],
+    // 再上一版：補進她文風書裡點名、內建還沒寫的那些之前
     ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。", COMMON_LINES.detail],
     ["- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。", COMMON_LINES.weight],
     ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖。", COMMON_LINES.stock],
@@ -249,6 +252,8 @@ const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string
     ["- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。", CLOTHES_RULE],
   ],
   fiction: [
+    // 上一版：別人的心情、換視角分成兩條；兩條都還是原文才併
+    ["- 別人的心情只能從說的話、表情、動作看出來。他可以猜，也可以猜錯，禁止旁白替他確認答案。" + "\n" + "- 場景需要換到別人的視角時，另起一段，讓人看得出是誰的感受；角色只知道他看到、聽到或合理推測的，禁止知道別人沒說出口的心思。", FICTION_LINES.others_mind],
     // 上一版：還管每段的動作和「他感覺到」的時候
     ["- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。直接寫那樣東西，禁止標「他感覺到」「她聽見」，少用「他看見」開頭。", FICTION_LINES.knows],
     ["- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
@@ -390,8 +395,13 @@ const merges = (): ReadonlyArray<readonly [ProseSection, string, string]> => [
   ["common", `${OFFLINE_CONCRETE_RULE}\n`, ""],
   ["common", OFFLINE_WRITING_RULES[2], ""],
   ["common", OFFLINE_CONCRETE_RULE, ""],
-  ["fiction", OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；", "**場面連貫**：")],
+  ["fiction", OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；對白另起一段，不必", "**場面連貫**：對白不必")],
   ["common", `${offlineProseRules()[2]}\n`, ""],
+  ["common", offlineProseRules()[2], ""],
+  ["common", `${TURN_SMALL_WORDS_RULE}\n`, ""],
+  // 配角的視角：內建文風「別人的心情」那條已經寫了
+  ["fiction", "（換到誰就另起一段、看得出是誰的感受；{{char}}禁止知道別人沒說出口的心思）", ""],
+  ["fiction", "（換到誰就另起一段、看得出是誰的感受；角色禁止知道別人沒說出口的心思）", ""],
   ["fiction", "每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。", "念頭混在動作和對白裡寫，嘴上說的和心裡想的可以不一樣。"],
   ["fiction", "，每個動作與對白都帶出他心裡的那一層。", "，混在動作和對白裡寫。"],
 ];
@@ -399,3 +409,5 @@ const merges = (): ReadonlyArray<readonly [ProseSection, string, string]> => [
 export function mergeHouseProse(text: string): string {
   return merges().reduce((out, [section, from, to]) => (editedProse(section) === undefined && out.includes(from) ? out.split(from).join(to) : out), text);
 }
+/** 線下、劇情每輪最後那段：內建文風有送時，前面寫過的不再送一次；關掉、改過那一段就整段照送 */
+export const mergeTurnProse = (text: string): string => (houseProseEnabled() ? mergeHouseProse(text) : text);
