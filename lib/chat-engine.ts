@@ -92,7 +92,8 @@ import { findEnabledToolForSchema, getEnabledTools, type EnabledTool } from "./t
 import { formatToolsForPrompt, formatToolSchema, webBrowsingRules } from "./tool-prompt";
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults } from "./tool-executor";
 import type { ToolCall, ToolResult } from "./tool-executor";
-import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
+import { getCustomStickerNames, getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
+import { privateStickerRule } from "./sticker-rule";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { loadAllTracks } from "./music-storage";
 import { getActiveAppTags } from "./content-tag-utils";
@@ -2522,6 +2523,8 @@ export function renderPrivateChatTailSection(
                 conflict: isChatHeated(historyForPrompt) || countRecentApologies(historyForPrompt) >= 2,
                 alreadySaid: state.realWorldMessage,
                 call: ctx.isCall,
+                stickers: privateStickerRule(loadCustomStickers(character.id).map(sticker => sticker.name),
+                    list => state.llmMessages.some(message => typeof message.content === "string" && message.content.includes(`表情包：${list}`))),
             }), chatTone()].filter(Boolean).join("\n\n")];
     }
 }
