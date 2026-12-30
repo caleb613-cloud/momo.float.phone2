@@ -684,6 +684,8 @@
   }
   & :is(.lucide-chevron-left,.lucide-arrow-left) { width: 22px; height: 22px; }
 }
+/* Threads、Reels 的頂列只留圖示，不墊圓底（深色時看得出來）；大小和可按範圍照上面 */
+.cp-fullscreen-inner[data-app-open] :is(.cp-weibo-module, .cp-douyin-module) button:is([aria-label="返回"], [aria-label="重新整理"], [aria-label="清除這頁內容"], [aria-label="清除"]) { background: none !important; }
 
 /* 各小程式獨立配色，僅深色聊天沿用桌面的月光海面。 */
 .cp-fullscreen-inner[data-app-open] {

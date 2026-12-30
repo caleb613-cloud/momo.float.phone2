@@ -185,3 +185,4 @@
 .cp-douyin-detail .cp-instagram-comment[data-reply] { margin-left: 34px; }
 .cp-douyin-reply-name { color: var(--cph-sub, inherit); }
 .cp-douyin-sheet-note { margin: 6px 0 4px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; text-align: center; }
+.cp-douyin-detail .cp-instagram-comment-input span { display: block; line-height: 34px; } /* 名字長時收成刪節號 */
