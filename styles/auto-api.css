@@ -62,7 +62,7 @@
 .all-days { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; width: 100%; font-size: calc(13px * var(--app-text-scale, 1)); }
 .all-days-edit { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
 .all-days-hint { flex: 1 0 100%; font-size: calc(12px * var(--app-text-scale, 1)); }
-.phone-shell .all-days .all-days-btn { position: relative; flex: none; width: auto; min-height: 26px; padding: 2px 12px; border-radius: 999px; font-size: calc(12px * var(--app-text-scale, 1)); }
+.phone-shell .all-days .all-days-btn:not(#_) { position: relative; flex: none; width: auto; min-height: 26px; padding: 2px 12px; border-radius: 999px; font-size: calc(12px * var(--app-text-scale, 1)); letter-spacing: .03em; text-indent: .03em; line-height: 1.4; }
 .all-days-btn::after { content: ""; position: absolute; inset: -9px 0; }
 .all-days-btn:disabled { opacity: .45; }
 .auto-api-foot { padding-top: 8px; }
