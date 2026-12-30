@@ -7004,7 +7004,8 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .wb-select-bar {
   position: sticky;
-  bottom: 0;
+  /* 跟設定內頁底部留的一樣：捲到哪都離螢幕下緣同樣遠，不被 iPhone 的橫條壓到 */
+  bottom: calc(32px + var(--home-bar, 0px));
   z-index: 5;
   display: flex;
   align-items: center;
