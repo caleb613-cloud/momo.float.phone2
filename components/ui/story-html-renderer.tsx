@@ -8,6 +8,7 @@ import { translateReasoningText } from "@/lib/reasoning-translate";
 import { markStyledTags } from "@/lib/story-styled-mark";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { isBlankStoryTail } from "@/lib/story-tail";
+import { replaceStoryAccents } from "@/lib/story-accent";
 import { quoteVoiceEmotions } from "@/lib/voice-emotion";
 import { groupVoiceQuotes, readStoryVoiceSegments, type StoryVoiceSegment, type VoiceQuote } from "@/lib/story-voice-groups";
 
@@ -247,6 +248,8 @@ function MarkdownSegment({
         const voicePlaceholders: Array<{ token: string; html: string; raw: string }> = [];
         /** 場景名、標籤屬性裡的引號：照原字，不做成對白 */
         const unquoted = (text: string) => text.replace(/STORYVOICEPLACEHOLDER(\d+)END/g, (_whole, index: string) => voicePlaceholders[Number(index)]?.raw ?? "");
+        /** 對白裡的 ~強調~ */
+        const accented = (text: string) => escapeHtmlAttribute(replaceStoryAccents(text, (words) => `\uE110${words}\uE111`)).replace(/\uE110/g, '<span class="story-accent">').replace(/\uE111/g, "</span>");
         const semanticPlaceholders: Array<{ token: string; html: string }> = [];
         let voiceIndex = 0;
         const customTagPlaceholders: Array<{ token: string; html: string }> = [];
@@ -287,15 +290,15 @@ function MarkdownSegment({
                 voicePlaceholders.push({
                     token,
                     raw: _whole,
-                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-group="${escapeHtmlAttribute(group)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}${emotionAttr}>「${escapeHtmlAttribute(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
+                    html: `<span class="story-voice-segment story-dialogue" data-story-voice-segment="${escapeHtmlAttribute(id)}" data-story-voice-group="${escapeHtmlAttribute(group)}" data-story-voice-text="${escapeHtmlAttribute(encodeSpoken(parsed.text))}"${speakerAttr}${emotionAttr}>「${accented(parsed.text)}」<button type="button" class="story-voice-play" data-story-voice-play="${escapeHtmlAttribute(id)}" aria-label="朗讀這句對白" title="播放"><span aria-hidden="true">▶</span></button></span>`,
                 });
                 return token;
             })
             // 沒開語音也標出對白：旁白用灰字、對白用正文色（見 story.css .story-dialogue）
             // 裡面帶 Markdown 或 HTML 的不包，照原本的管線處理
-            : source.replace(/「([^」\n*_~<>`]+)」/g, (_whole, inner: string) => {
+            : source.replace(/「(?![^」\n]*~~)([^」\n*_<>`]+)」/g, (_whole, inner: string) => {
                 const token = `STORYVOICEPLACEHOLDER${voicePlaceholders.length}END`;
-                voicePlaceholders.push({ token, raw: _whole, html: `<span class="story-dialogue">「${escapeHtmlAttribute(inner)}」</span>` });
+                voicePlaceholders.push({ token, raw: _whole, html: `<span class="story-dialogue">「${accented(inner)}」</span>` });
                 return token;
             });
 
@@ -323,14 +326,14 @@ function MarkdownSegment({
             return token;
         });
 
-        const semanticPrepared = customTagsPrepared.replace(/(^|[^~])~([^~\n<>{};]{1,60})~(?!~)/g, (_whole, prefix: string, emphasized: string) => {
+        const semanticPrepared = replaceStoryAccents(customTagsPrepared, (emphasized) => {
             const token = `STORYACCENTPLACEHOLDER${semanticPlaceholders.length}END`;
             semanticPlaceholders.push({
                 token,
                 html: `<span class="story-accent">${escapeHtmlAttribute(emphasized)}</span>`,
             });
-            return `${prefix}${token}`;
-        });
+            return token;
+        }, "&#126;");
 
         // 0. Pre-process:
         const preprocessed = semanticPrepared
