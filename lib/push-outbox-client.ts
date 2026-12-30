@@ -13,7 +13,8 @@ import { loadChatMessages, loadChatSessions, reindexSessionMessageOrdersByTime, 
 import { hasAccountPushSubscription } from "./push-client";
 import { isPersonalPushCloudActive, loadPersonalPushCloudState, personalPushFetch } from "./personal-push-cloud";
 import { loadCloudBackupConfig } from "./cloud-backup/config";
-import { removeTimedWakeSchedule } from "./timed-wake-storage";
+import { loadTimedWakeSchedules, removeTimedWakeSchedule } from "./timed-wake-storage";
+import { markSaidWakeDone } from "./said-wake-store";
 import { appendBridgeFeed } from "./reality-bridge/storage";
 import { loadScreenChatSettings, saveScreenChatAck } from "./reality-bridge/storage";
 
@@ -67,6 +68,12 @@ export function seenByCloud(messages: ChatMessage[], at: string): ChatMessage[] 
 export function cloudProactiveId(entry: { id: string; trigger_key: string | null; meta?: unknown }): string | undefined {
     return /^(?:idle|timedwake):/.test(entry.trigger_key ?? "") || (entry.meta as { idleReconnect?: { ruleId?: string } } | null)?.idleReconnect?.ruleId
         ? `outbox_${entry.id}` : undefined;
+}
+
+/** 雲端替他來過了：要在存進聊天之前記，他這次又說晚點再來時才不會接著排 */
+function noteSaidWakeCame(triggerKey: string | null): void {
+    const id = getTimedWakeIdFromTriggerKey(triggerKey), wake = id ? loadTimedWakeSchedules().find(item => item.id === id) : undefined;
+    if (wake?.said) markSaidWakeDone({ messageId: wake.said.messageId, sessionId: wake.sessionId, at: Date.now(), came: true });
 }
 
 function clearTimedWakeIfHandled(triggerKey: string | null): void {
@@ -358,6 +365,7 @@ async function consumeServerOutboxPass(options?: ConsumeOptions): Promise<void> 
                             name: rawMarker.name,
                         }
                         : undefined;
+                    noteSaidWakeCame(entry.trigger_key);
                     const { hasVisible, newCount, stateValues } = await parseAndSaveResponse(
                         text,
                         sessionId,

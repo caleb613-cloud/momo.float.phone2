@@ -126,7 +126,7 @@ test("問包裹到了沒不算問過信；問信照樣算", () => {
 
 // ── 工具 ──
 const run = async (name: string, args: Record<string, unknown>, ctx: Record<string, unknown> = {}) => (await executeToolCalls([{ name, args }], { appId: "chat", sourceEngine: "chat", ...ctx } as never))[0];
-const enableAll = () => saveInternalCapabilities(loadInternalCapabilities().map(c => ({ ...c, enabled: true, mode: "auto" }) as never));
+const enableAll = () => saveInternalCapabilities(loadInternalCapabilities().map(c => ({ ...c, enabled: true, mode: "auto", updatedAt: 1 }) as never));
 
 test("動作參數寫壞：不拿空的去執行，告訴他寫壞了；沒有參數的照常", async () => {
     const { toolCalls, cleanText } = parseToolCalls('好[執行動作:寫入記憶({"content": })]');

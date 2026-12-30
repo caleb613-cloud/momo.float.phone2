@@ -762,6 +762,26 @@ return [
 ].filter(Boolean).join("\\n");
 `;
 
+/** 查手機的讀取步驟只准讀這三份，其他一律照本地資料庫的開關 */
+const PHONE_LOOKUP_PATHS = new Set([
+    "/chat/indexeddb/AiPhoneChatDB/sessions",
+    "/chat/indexeddb/AiPhoneChatDB/contacts",
+    "/characters/kv/ai_phone_characters_v1.json",
+]);
+
+/**
+ * 這一步是不是內建查手機寫死的讀取步驟；是就回傳程式裡寫死的那份參數，本地資料庫關著也能讀。
+ * 編號要對得上內建的流程，步驟要跟程式裡的一字不差：同名的、匯入的、角色自己做的、改過參數的都不算。
+ * 流程本身有沒有打開，由呼叫的地方先擋。
+ */
+export function builtinPhoneRead(toolId: string, step: CompositeToolStep): { path: string; limit: number; fields: string[] } | null {
+    const own = BUILTIN_PHONE_WORKFLOWS.find(tool => tool.id === toolId)?.steps.find(item => item.id === step.id);
+    if (!own || own.toolType !== "internal" || own.toolName !== "讀取資料檔案" || !own.argsTemplate) return null;
+    if (step.toolType !== own.toolType || step.toolName !== own.toolName || step.argsTemplate !== own.argsTemplate) return null;
+    const args = JSON.parse(own.argsTemplate) as { path: string; limit: number; fields: string[] };
+    return PHONE_LOOKUP_PATHS.has(args.path) ? args : null;
+}
+
 export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     workflow(
         "builtin_phone_lookup_wechat_contacts",

@@ -1,4 +1,4 @@
-import { effectiveLengthLimit, LENGTH_MAX, lengthLimitText } from "./length-limits";
+import { effectiveLengthLimit, LENGTH_MAX, lengthDemandText } from "./length-limits";
 import { toneAfter } from "./tone-rule";
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
@@ -112,10 +112,10 @@ function recordedSize(transcript: InterviewMessage[]): { answered: number; longe
 /** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
 function articleSizeLines(transcript: InterviewMessage[]): string[] {
   const { answered, longest } = recordedSize(transcript);
-  const own = lengthLimitText("interview");
+  const own = lengthDemandText("interview");
   return [
     own
-      ? `- body：全部段落合計寫${own}，最多 5 段。允許場景描寫、作者觀察、自然引用原話；禁止為了湊字數寫實錄裡沒有的事。`
+      ? `- body：全部段落合計${own}，最多 5 段。允許場景描寫、作者觀察、自然引用原話；禁止為了湊字數寫實錄裡沒有的事。`
       : answered >= 3
       ? "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。"
       : "- body：1-3 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。這次錄得不多，寫到實錄有的為止。",

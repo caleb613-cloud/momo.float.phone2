@@ -1239,12 +1239,15 @@ function CharListView({
       // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不改既有世界書；覆蓋角色時把他勾著的同名舊書換下來
       let booksCreated = 0;
       let booksReused = 0;
+      /** 這一批寫進去、掛上的書：後面同名的不能不問就蓋掉 */
+      const batchBooks = new Set<string>();
       for (const item of bookRestores) {
         try {
           const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook, item.row.outcome === "overwrite");
           if (res.replaced.length > 0) addNote(item.row, `換下了 ${res.replaced.length} 本舊的世界書，還留在世界書裡`);
           booksCreated += res.created;
           booksReused += res.reused;
+          for (const id of res.bookIds) batchBooks.add(id);
         } catch (e) {
           console.error("restore character world books failed", e);
           addNote(item.row, `世界書${item.books.map(b => `「${b.name}」`).join("")}沒有存進去，角色有匯入`);
@@ -1254,7 +1257,7 @@ function CharListView({
       if (ownBooks.length > 0) batchUi.setProgress(null);
       for (const item of ownBooks) {
         try {
-          addNote(item.row, await importCardOwnBook(item.id, item.book, item.row.file, createWorldBook, resolveBookConflict));
+          addNote(item.row, await importCardOwnBook(item.id, item.book, item.row.file, createWorldBook, resolveBookConflict, batchBooks));
         } catch (e) {
           console.error("import card world book failed", e);
           addNote(item.row, `附的世界書「${item.book.name}」沒有存進去，角色有匯入`);

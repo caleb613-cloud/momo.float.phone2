@@ -16,7 +16,8 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { isPinsDigestEntry, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { buildMoodPromptLine } from "./mood-tracker";
-import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/prompt";
+import { buildAppRealWorldBlock, buildHomesLine, resolveAiSelfModelName } from "./real-world/prompt";
+import { whoseFactRule } from "./writing-habits";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { buildRelationshipLine } from "./real-world/relationship";
 import { buildAppWorldSetting } from "./app-character-context";
@@ -374,8 +375,10 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
   let relation = "";
   try { relation = buildRelationshipLine(character.id, userName).replace(/照這個關係互動。$/, "").trim(); } catch { /* 沒設關係不擋 */ }
   const mood = buildMoodPromptLine(character.id);
+  // 兩個人各自住哪裡。地名也拿去比對世界書：那邊寫得清楚、但要提到地名才會帶進來
+  const homes = buildHomesLine(character.id, name, userName);
   // 世界設定：關鍵字比對記憶與夢裡正在寫的內容（帶兩人名字，用角色名當鍵的條目也會中）；私聊只在「最近的回憶」才比對
-  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, chatUse === "memory" ? chat : "", coreText, longTermText, extraScan].filter(Boolean).join("\n"), { char: name, user: userName }, source.segments?.length ? [...(chatUse === "memory" && chat ? chat.split("\n") : []), ...source.segments] : []);
+  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, chatUse === "memory" ? chat : "", coreText, longTermText, homes, extraScan].filter(Boolean).join("\n"), { char: name, user: userName }, source.segments?.length ? [...(chatUse === "memory" && chat ? chat.split("\n") : []), ...source.segments] : []);
 
   // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）
   const realWorld = buildAppRealWorldBlock({
@@ -387,18 +390,19 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
     // 夢境是想像：本體角色不套本體規則，改說明這是一起想像的
     imaginative: true,
   });
-  return { character, apiConfig, name, userName, identity, identityLines, recent, chat: quietFor(character.id)(chat), chatUse, coreText, longTermText, relation, mood, worldSetting, realWorld };
+  return { character, apiConfig, name, userName, identity, identityLines, recent, chat: quietFor(character.id)(chat), chatUse, coreText, longTermText, relation, mood, homes, worldSetting, realWorld };
 }
 
 /** 角色卡、世界書、身分、關係、記憶：偷看與寫夢的提示詞共用這一段。私聊只有「最近的回憶」和「白天的影子」才放；跟著私聊走的心情只給醒來那段。 */
 export function dreamMaterialLines(ctx: Awaited<ReturnType<typeof loadDreamContext>>): string[] {
-  const { character, userName, identityLines, relation, coreText, longTermText, chat, chatUse, worldSetting } = ctx;
+  const { character, userName, identityLines, relation, homes, coreText, longTermText, chat, chatUse, worldSetting } = ctx;
   return [
     `【你的角色設定】\n${fillCardNames(character.persona, ctx.name, userName).trim() || "（暫無）"}`,
     ...(character.personality?.trim() ? ["", `【性格】\n${fillCardNames(character.personality, ctx.name, userName).trim()}`] : []),
     ...(worldSetting ? ["", `【世界設定（參考）】\n${worldSetting}`] : []),
     ...(identityLines.length ? ["", `【${userName}的資料】\n${identityLines.join("\n")}`] : []),
     ...(relation ? ["", relation] : []),
+    ...(homes ? ["", `【平常各自住的地方】\n${homes}。夢裡另外定了地方就照夢裡的。`] : []),
     ...(coreText ? ["", `【你對${userName}的核心記憶】\n${coreText}`] : []),
     ...(longTermText ? ["", `【相關記憶】\n${longTermText}`] : []),
     ...(chat && chatUse === "memory" ? ["", `【最近的私聊】\n${chat}`] : []),
@@ -467,7 +471,7 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}`) },
+      { role: "user", content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}${whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準")}`) },
     ],
     { temperature: 1, label: `${name}・夢境劇場` },
   );

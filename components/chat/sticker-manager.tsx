@@ -23,6 +23,7 @@ import {
     togglePackAssignment,
     resolvePackStickerMap,
     getCharacterPackIds,
+    needsBetterName,
     type StickerItem,
     type StickerPack,
 } from "@/lib/custom-sticker-storage";
@@ -37,7 +38,8 @@ const dialogHost = () => document.querySelector(".chat-sticker-page")?.closest("
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
-    const characters = orderCharacters(loadCharacters()).filter(c => contactIds.has(c.id));
+    const everyone = loadCharacters();
+    const characters = orderCharacters(everyone).filter(c => contactIds.has(c.id));
     const [packs, setPacks] = useState<StickerPack[]>([]);
     const [editingPack, setEditingPack] = useState<StickerPack | null>(null);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -69,6 +71,8 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     {packs.map(pack => {
                         const assignedIds = getPackAssignments(pack.id);
                         const assignedNames = characters.filter(c => assignedIds.includes(c.id)).map(c => c.name);
+                        const unused = !everyone.some(c => assignedIds.includes(c.id));
+                        const unclear = pack.stickers.filter(s => needsBetterName(s.name)).length;
 
                         return (
                         <div key={pack.id} className="relative group">
@@ -84,12 +88,15 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 <div className="flex flex-col w-full gap-2.5">
                                 <div className="flex flex-col w-full gap-0.5">
                                     <span className="ts-16 text-[var(--c-text-title)] truncate max-w-full leading-tight">{pack.name}</span>
-                                    <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}</span>
+                                    <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}{unclear > 0 && <>，<span className="inline-block">{unclear} 個該改名</span></>}</span>
                                     {pack.note?.trim() && (
                                         <span className="ts-11 text-[var(--c-text)] opacity-50 truncate mt-1">{pack.note.trim()}</span>
                                     )}
                                 </div>
 
+                                {unused && (
+                                    <span className="px-2 py-0.5 rounded-md ts-10 max-w-full self-start" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>還沒給任何角色用</span>
+                                )}
                                 {assignedNames.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 max-w-full w-full">
                                         {assignedNames.slice(0, 2).map(name => (
@@ -318,6 +325,9 @@ const StickerCard = memo(function StickerCard({
                         onClick={() => onStartEdit(sticker)}
                     >{sticker.name}</span>
                 )}
+                {!isEditing && needsBetterName(sticker.name) && (
+                    <span className="block w-fit mx-auto mt-1 px-2 py-0.5 rounded-md ts-10" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }} onClick={() => onStartEdit(sticker)}>該改名</span>
+                )}
             </div>
 
             {showDeleteConfirm && createPortal(
@@ -439,6 +449,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
         refreshPack();
     };
 
+    const unclearCount = currentPack.stickers.filter(s => needsBetterName(s.name)).length;
     const noteChanged = packNoteDraft.trim() !== (currentPack.note ?? "");
     const guard = useDiscardGuard(noteChanged || (isEditingPackName && packNameDraft.trim() !== currentPack.name), onBack);
 
@@ -523,6 +534,9 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 {/* Character assignment section */}
                 <div className="px-6 pt-4 pb-2 shrink-0">
                     <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
+                    {characters.length > 0 && !characters.some(c => assignedCharIds.includes(c.id)) && (
+                        <div className="ts-11 text-[var(--c-text)] -mt-1 mb-2 px-1">還沒給任何角色用，點名字他才會發。</div>
+                    )}
                     <div className="flex flex-wrap gap-2.5 px-1">
                         {characters.map(c => {
                             const active = assignedCharIds.includes(c.id);
@@ -554,6 +568,9 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                         </button>
                     </div>
                     
+                    {unclearCount > 0 && (
+                        <div className="ts-11 text-[var(--c-text)] -mt-2 mb-4 px-1">標「該改名」的他看不懂是什麼圖，點名字就能改。</div>
+                    )}
                     <div className="grid grid-cols-3 gap-x-4 gap-y-6 pb-20">
                         {currentPack.stickers.map(s => (
                             <StickerCard
@@ -1031,7 +1048,7 @@ function BatchAddStickerDialog({
                                                     autoComplete="off"
                                                 />
                                                 <span className="ts-11 ml-1" style={{ color: err ? "var(--c-danger)" : "var(--c-text)" }}>
-                                                    {err || (r.source === "url" ? "URL圖片" : "本機圖片")}
+                                                    {err || (needsBetterName(r.name) ? "名字看不懂，請改名" : r.source === "url" ? "URL圖片" : "本機圖片")}
                                                 </span>
                                             </div>
                                             <button

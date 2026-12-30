@@ -103,6 +103,7 @@ import { buildReplyCountRule } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
+import { groupStickerRule, listStickerNames } from "./sticker-rule";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { findEnabledToolForSchema, getEnabledTools } from "./tool-storage";
 import { formatToolsForPrompt, formatGroupToolsForPrompt, formatToolSchema } from "./tool-prompt";
@@ -121,7 +122,7 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { GROUP_REST_SILENCE, overusedTopics, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { GROUP_REST_SILENCE, overusedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
@@ -613,8 +614,8 @@ async function buildGroupChatPromptMessages(
     }
 
     const stickerRows = members.map(m => {
-        const names = loadCustomStickers(m.character.id).map(sticker => sticker.name).filter(Boolean);
-        return `${m.character.name}：${names.length > 0 ? names.join("，") : "無"}`;
+        const names = listStickerNames(loadCustomStickers(m.character.id).map(sticker => sticker.name));
+        return `${m.character.name}：${names || "無"}`;
     });
     const hasAnySticker = stickerRows.some(row => !row.endsWith("：無"));
     const allStickerNames = hasAnySticker
@@ -776,7 +777,8 @@ async function buildGroupChatPromptMessages(
                     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
                 }).filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word))));
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
-                return [...restedTopicLines(rested, overused, userName, character.name), ...coolingLines(cooling, userName, character.name)];
+                const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
+                return [...restedTopicLines(rested, overused, userName, character.name), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
             if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
@@ -804,7 +806,10 @@ async function buildGroupChatPromptMessages(
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
     // 最常犯的毛病和前文糾偏：線上群聊每輪都帶（圍觀群也是），跟此刻、關心合成一段
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(activeAppTags.some(tag => tag === "voice" || tag === "video") ? CALL_TURN_LINES : CHAT_TURN_LINES)].join("\n") : "";
+    const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
+    const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
+        row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });

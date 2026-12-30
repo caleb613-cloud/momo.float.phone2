@@ -14,7 +14,8 @@ import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
-import { lengthLimitText, lengthTokenCap } from "./length-limits";
+import { lengthDemandText, lengthTokenCap } from "./length-limits";
+import { whoseFactRule } from "./writing-habits";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
@@ -557,6 +558,7 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
         `- 場上${u}以外的配角可以說話、行動。`,
         "- 輕輕、微微、故意這類詞一段最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。",
         `- ${u}的言行只照${u}實際選的、寫的，不替${u}說話、決定反應或編沒發生過的事。`,
+        `- ${whoseFactRule(c, u, "這一局另外定了世界、身分的，以這一局為準")}`,
         "- 繁體中文（台灣用語）。",
     ];
 }
@@ -592,7 +594,7 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- 每一段先有一件兩人之間真的在發生的事：眼前的麻煩、工作、天氣、路人，或上一段留下的事。${c}的在意從他怎麼處理這件事裡露出來，可以很小，也可以他自己沒察覺。禁止只靠說好聽的話。`,
         `- 先接住${u}上一個回應，再往下寫；那個回應要真的影響他怎麼做。`,
         "- 禁止重複他做過的事；換個地點、換個說法但做同一件事也算重複。",
-        "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或盤算。",
+        "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或另有打算。",
         "- 禁止每一段都收在一句漂亮話，禁止把相遇那件事的梗一直拿出來講。",
         `- ${u}冷淡、拒絕或躲開時，他這一段先退一步：停下來、留出距離、尊重${u}的意思，之後才換別的方式。禁止糾纏、逼問、強行碰觸、拿人情要求回報，禁止把拒絕當成害羞。`,
         refusalRule(brief),
@@ -703,9 +705,9 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
 }
 
 /** 設定裡填的字數；她在回應裡寫明長短時還是照她的。沒填回空字串 */
-const strategyLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `${user}這一輪寫明要多長就照${user}的，沒寫明每段寫${own}` : ""; };
+const strategyLength = (user: string): string => { const own = lengthDemandText("strategy"); return own ? `${user}這一輪寫明要多長就照${user}的，沒寫明每段【劇情】${own}${own.includes("禁止少於") ? "，先寫足再停" : ""}，禁止照前文的長短寫，禁止湊字` : ""; };
 /** 結局的長短，順序跟每段劇情一樣；沒填就是原本的 300～500 字 */
-export const strategyEndingLength = (user: string): string => { const own = lengthLimitText("strategy"); return own ? `長短先照${user}最後一次回應交代的（寫明要多長、幾句或幾個字），沒寫明就${own}` : "300～500 字"; };
+export const strategyEndingLength = (user: string): string => { const own = lengthDemandText("strategy"); return own ? `長短先照${user}最後一次回應交代的（寫明要多長、幾句或幾個字），沒寫明就${own}` : "300～500 字"; };
 
 /** 她自己寫的世界觀（不是內建那幾種） */
 const isCustomWorld = (game: Pick<StrategyGame, "mode" | "world">): boolean => game.mode === "world" && !!game.world && !STRATEGY_WORLDS.includes(game.world);

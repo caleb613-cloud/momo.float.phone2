@@ -2,6 +2,7 @@
 // 從上一段的結尾接、只按繼續時自己往前推進、列出前文用過的描述不再寫。全部是純函式，不打 API。
 // 夢自己管前文長度；劇情、線下、漫卷照她在記憶設定裡的短期範圍，這裡只把塞不下的換成摘要、不多送。
 import { estimateTokens } from "./token-counter";
+import { repeatedShortWords } from "./short-repeats";
 import { isStoryAside } from "./story-file";
 
 /** 前文最多帶多少（估算 token）：約九萬個中文字，一般的夢、劇情到不了；常見模型的上限都裝得下 */
@@ -241,7 +242,11 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   const isJob = (run: string) => !bodily(run) && JOB.test(run);
   const jobWords = new Set(personaRuns.filter(isJob).flatMap(run => Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2))).filter(word => contentChars(word) === 2 && !COMMON.has(word)));
   const jobThing = (text: string) => text.length <= 6 && !bodily(text) && !/[在了著]/.test(text) && Array.from({ length: text.length - 1 }, (_, i) => text.slice(i, i + 2)).some(word => jobWords.has(word));
-  const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
+  // 兩、三個字的詞只看最近幾段：隔一陣子就能再用。佔用同一份清單的名額，不另外加長
+  const heard = userTexts.slice(-6).join("\n");
+  const words = repeatedShortWords(plain, word => !allowed(word) || heard.includes(word) || held(word) || bodily(word) || jobThing(word) || persona.includes(word));
+  const grams = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1)), 14 - words.length);
+  const phrases = [...words, ...grams];
 
   // 照規定說的那句不算句型：先拿掉再看
   const recent = plain.slice(-PATTERN_WINDOW).map(text => fixedText.reduce((out, line) => out.split(line).join(""), text).replace(/[「『“][，。！？!?…、\s]*[」』”]/g, "").trim());

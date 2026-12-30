@@ -63,6 +63,14 @@ function storeApi(store: Store, tx?: Tx) {
         get(key: string) { return request(() => { idbFaults.op?.("read"); return clone(store.rows.get(String(key))); }, tx); },
         getAll() { return request(() => { idbFaults.op?.("read"); return [...store.rows.values()].map(clone); }, tx); },
         count() { return request(() => store.rows.size, tx); },
+        openCursor() {
+            const rows = [...store.rows.entries()].map(([primaryKey, row]) => ({ primaryKey, row }));
+            let at = 0;
+            const req: { result?: unknown; error: unknown; onsuccess?: () => void } = { error: null };
+            const step = () => later(() => { const item = rows[at]; req.result = item ? { primaryKey: item.primaryKey, value: clone(item.row), continue: () => { at++; step(); } } : null; req.onsuccess?.(); });
+            step();
+            return req;
+        },
         index(name: string) {
             const path = store.indexes.get(name);
             if (!path) throw new DOMException("no index", "NotFoundError");

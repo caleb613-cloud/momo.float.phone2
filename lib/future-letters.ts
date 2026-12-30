@@ -2,7 +2,7 @@
 import { toneAfter } from "./tone-rule";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
-import { lengthLimitText, lengthTokenCap } from "./length-limits";
+import { lengthDemandText, lengthTokenCap } from "./length-limits";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { llmCutReason, llmResumeInstruction, noticeLlmCut } from "./llm-cut";
@@ -419,8 +419,8 @@ export function askAboutLetter(characterId: string, userName: string, now = Date
 
 /** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
 export function letterLengthRule(userName: string, min: number, max: number): string {
-  const own = lengthLimitText("letters");
-  if (own) return `長短先照${userName}交代的，沒交代就寫${own}；禁止為了湊字數補感想或往事。`;
+  const own = lengthDemandText("letters");
+  if (own) return `長短先照${userName}交代的，沒交代就${own}；禁止為了湊字數補感想或往事。`;
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 

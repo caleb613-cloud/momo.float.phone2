@@ -1255,7 +1255,7 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         id: TOOLBOX_MANAGEMENT_CAPABILITY_ID,
         name: "工具箱管理",
         description: "建立、更新、啟用、停用和刪除 AI 自己建立的 REST 工具、REST 套件、組合工具和組合工具套件；不會修改使用者手動建立或內建內容。",
-        enabled: true,
+        enabled: false,
         mode: "auto",
         createdAt: 0,
         updatedAt: 0,
@@ -1532,6 +1532,11 @@ function ensureBuiltinInternalCapabilities(items: InternalCapabilityConfig[]): I
         } else if (existing.name !== builtin.name || existing.description !== builtin.description) {
             existing.name = builtin.name;
             existing.description = builtin.description;
+            changed = true;
+        }
+        // 工具箱管理以前預設開著：自己按過開關的會記時間，沒按過的跟著新的預設關掉
+        if (existing?.id === TOOLBOX_MANAGEMENT_CAPABILITY_ID && existing.enabled && !existing.updatedAt) {
+            existing.enabled = false;
             changed = true;
         }
     }

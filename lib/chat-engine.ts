@@ -73,7 +73,7 @@ import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
-import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { overusedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -92,7 +92,8 @@ import { findEnabledToolForSchema, getEnabledTools, type EnabledTool } from "./t
 import { formatToolsForPrompt, formatToolSchema, webBrowsingRules } from "./tool-prompt";
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults } from "./tool-executor";
 import type { ToolCall, ToolResult } from "./tool-executor";
-import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
+import { getCustomStickerNames, getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
+import { privateStickerRule } from "./sticker-rule";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { loadAllTracks } from "./music-storage";
 import { getActiveAppTags } from "./content-tag-utils";
@@ -438,6 +439,8 @@ type ChatPromptBuildOptions = {
     periodCareContext?: string;
     /** 群聊剛結束，他私下來找：那一段話接在最後（見 group-aftertalk） */
     groupAftertalk?: string;
+    /** 他說過晚點會來，現在到了：整段說明由 said-wake-prompt 組好 */
+    saidWake?: string;
     appId?: string;
     appTags?: string[];
     attachedImages?: string[];
@@ -2244,6 +2247,8 @@ export type PrivateChatTailContext = {
     proactiveTurn: boolean;
     /** 群聊剛完來私下找她：這次要講的是群裡的事，不帶「上次沒下文的可以從這裡開口」 */
     groupAftertalk?: boolean;
+    /** 他說過晚點會來：這次接剛才那段對話，不另外找由頭 */
+    saidWake?: boolean;
     /** 語音、視訊通話：回覆會唸出來，不帶邀請卡、備註標記這些要輸出標記的段落（[內心] 照帶，通話畫面會收起來） */
     isCall?: boolean;
     /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
@@ -2339,6 +2344,7 @@ export function renderPrivateChatTailSection(
             const inner = ctx.isOfflineMode ? [] : repeatedInnerTopics(historyForPrompt, skip);
             const lines = [
                 ...restedTopicLines(rested, overused, userName),
+                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word)))),
                 ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),
                 ...(inner.length ? [`你最近幾輪的內心都繞著${inner.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
             ];
@@ -2494,7 +2500,7 @@ export function renderPrivateChatTailSection(
             return followUp && !repeatsHeldTopic(ctx, followUp) ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
-            if (!ctx.proactiveTurn || ctx.groupAftertalk) return [];
+            if (!ctx.proactiveTurn || ctx.groupAftertalk || ctx.saidWake) return [];
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
             return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
@@ -2522,6 +2528,8 @@ export function renderPrivateChatTailSection(
                 conflict: isChatHeated(historyForPrompt) || countRecentApologies(historyForPrompt) >= 2,
                 alreadySaid: state.realWorldMessage,
                 call: ctx.isCall,
+                stickers: privateStickerRule(loadCustomStickers(character.id).map(sticker => sticker.name),
+                    list => state.llmMessages.some(message => typeof message.content === "string" && message.content.includes(`表情包：${list}`))),
             }), chatTone()].filter(Boolean).join("\n\n")];
     }
 }
@@ -2765,6 +2773,7 @@ export async function buildChatPromptMessages(
         || options?.timedWakeElapsedMinutes != null
         || Boolean(options?.periodCareContext)
         || Boolean(options?.groupAftertalk)
+        || Boolean(options?.saidWake)
         || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
         retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
@@ -2907,6 +2916,7 @@ export async function buildChatPromptMessages(
         proactiveTurn,
         corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
         groupAftertalk: Boolean(options?.groupAftertalk),
+        saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
         // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
@@ -2916,6 +2926,7 @@ export async function buildChatPromptMessages(
     // 晚點才送的訊息早就備好了，裡面還是舊的約定：重新準備（只重傳，不呼叫模型）
     if (privateTail.corrections?.length && typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds: [character.id] } }));
     if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
+    if (options?.saidWake) llmMessages.push({ role: "user", content: options.saidWake });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule(character.name) });

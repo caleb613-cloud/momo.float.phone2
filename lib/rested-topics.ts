@@ -3,6 +3,7 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import { PLAIN_TALK_RULE } from "./plain-talk";
+import { repeatedShortWords } from "./short-repeats";
 import { SHORT_TALK_RULE } from "./writing-habits";
 
 export const RESTED_TOPICS_KEY = "float_rested_topics_v1";
@@ -178,8 +179,7 @@ export function repeatedInnerTopics(history: ReadonlyArray<Pick<ChatMessage, "ro
 }
 
 const RECENT_TURNS = 8;
-/** 他最近幾輪一直帶到的事；她自己最近也在聊的不算 */
-export function overusedTopics(history: readonly Line[], skip: string[], speaker?: string): string[] {
+function hisTurns(history: readonly Line[], speaker?: string): { turns: string[][]; talking: string } {
   const turns: string[][] = [];
   let batch: string | undefined, open = false;
   const hers: string[] = [];
@@ -190,8 +190,19 @@ export function overusedTopics(history: readonly Line[], skip: string[], speaker
     open = true; batch = line.responseBatchId;
     turns.at(-1)!.push(spokenText(line.content));
   }
-  const talking = hers.slice(-6).join("\n");
-  const recent = turns.slice(-RECENT_TURNS);
+  return { turns: turns.slice(-RECENT_TURNS), talking: hers.slice(-6).join("\n") };
+}
+
+/** 他最近一直掛在嘴上的詞：不是不能講那件事，是別再用同一個詞。她最近也在說的不算 */
+export function tiredWords(history: readonly Line[], skip: string[], speaker?: string): string[] {
+  const { turns, talking } = hisTurns(history, speaker);
+  return repeatedShortWords(turns.map(lines => lines.join("\n")), word => COMMON_WORDS.has(word) || talking.includes(word) || skip.some(item => item && (item.includes(word) || word.includes(item))), { window: RECENT_TURNS, limit: 2 });
+}
+export const tiredWordLine = (words: string[], who = "你"): string[] => words.length ? [`${words.map(word => `「${word}」`).join("、")}${who}最近用過好幾次，這次換別的說法。`] : [];
+
+/** 他最近幾輪一直帶到的事；她自己最近也在聊的不算 */
+export function overusedTopics(history: readonly Line[], skip: string[], speaker?: string): string[] {
+  const { turns: recent, talking } = hisTurns(history, speaker);
   // 一般的事講到第三輪才算；期待的事第二輪就算
   const eager = repeatedWords(recent.map(lines => lines.filter(line => LOOKING_FORWARD.test(line))), 2, skip);
   return [...new Set([...eager, ...repeatedWords(recent, 3, skip)])].slice(0, 4).filter(word => !talking.includes(word));

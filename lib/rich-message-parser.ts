@@ -65,6 +65,11 @@ export function isInvisibleOrWhitespaceOnly(text: string): boolean {
 
 const C = "\\s*[：:]\\s*"; // half-width or full-width colon, allowing surrounding spaces
 
+const STICKER_RE = new RegExp(["\\[]", "［］", "【】"].map(pair => {
+    const open = pair.slice(0, -1), close = pair.slice(-1);
+    return `${open}\\s*表情包${C}((?:\\[[^\\[\\]\\n]*\\]|[^\\${close}\\n])+)\\${close}`;
+}).map(tag => `(?:\\*\\*|\`)?${tag}(?:\\*\\*|\`)?`).join("|"));
+
 function parseMuteMinutes(num?: string, unit?: string): number {
     const n = parseInt(num || "", 10);
     if (!Number.isFinite(n) || n <= 0) return 10;
@@ -212,9 +217,10 @@ const RICH_PATTERNS: {
         }),
     },
     {
-        regex: new RegExp(`\\[表情包${C}([^\\]]+)\\]`),
+        // 全形括號、括號裡多空白、名字自己有括號、外面包了 ** 或 ` 都認
+        regex: STICKER_RE,
         build: (m) => {
-            const name = m[1].trim();
+            const name = (m[1] ?? m[2] ?? m[3]).trim();
             return {
                 content: "",
                 mediaType: "sticker" as const,

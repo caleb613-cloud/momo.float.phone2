@@ -13,6 +13,8 @@ import {
 } from "./theme-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { clipText } from "./clip-text";
+import { normalizeScriptForMatch } from "./simplified-normalizer";
+import { isUnclearStickerName, listStickerNames } from "./sticker-rule";
 
 const PACKS_KEY = "ai_phone_sticker_packs_v1";
 const ASSIGN_KEY = "ai_phone_sticker_assign_v1";
@@ -306,7 +308,7 @@ export function loadCustomStickers(characterId: string): StickerItem[] {
 export function getCustomStickerNames(characterId: string): string {
     const stickers = loadCustomStickers(characterId);
     if (stickers.length === 0) return "無可用表情包，該功能不可用";
-    return stickers.map(s => s.name).join("，");
+    return listStickerNames(stickers.map(s => s.name));
 }
 
 /** Get first sticker formatted as [表情包:name], or empty string. */
@@ -318,8 +320,21 @@ export function getCustomStickerExample(characterId: string): string {
 
 /** Find a custom sticker by name for a given character. */
 export function findCustomStickerByName(characterId: string, name: string): StickerItem | undefined {
-    return loadCustomStickers(characterId).find(s => s.name === name);
+    const stickers = loadCustomStickers(characterId);
+    const exact = stickers.find(s => s.name === name || s.name.trim() === name.trim());
+    if (exact) return exact;
+    // 他常漏空白、標點，或寫成全形、簡體、多一個副檔名：只差這些就算同一張
+    const key = stickerNameKey(name);
+    return key ? stickers.find(s => stickerNameKey(s.name) === key) : undefined;
 }
+
+function stickerNameKey(name: string): string {
+    const plain = normalizeScriptForMatch(name.normalize("NFKC")).toLowerCase().trim().replace(/\.(?:png|jpe?g|gif|webp)$/, "");
+    return plain.replace(/[^\p{L}\p{N}\p{Extended_Pictographic}]/gu, "");
+}
+
+/** 名字看不出是什麼圖，角色就不知道什麼時候用 */
+export const needsBetterName = (name: string): boolean => isUnclearStickerName(name, normalizeScriptForMatch);
 
 /** Resolve a single sticker's image URL from IndexedDB. */
 export async function resolveCustomStickerUrl(assetId: string): Promise<string | null> {
