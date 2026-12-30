@@ -1,3 +1,4 @@
+import { STORY_TAGS } from "./prompt-tags";
 import { isStoryFailureNotice } from "./story-failure";
 import { llmCutReason, type LlmCut } from "./llm-cut";
 import { nextPaint } from "./next-paint";
@@ -310,7 +311,7 @@ export async function generateStoryCompletion(
   let finishReason: string | undefined;
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
-  }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: ["story"], signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
+  }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: STORY_TAGS, signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
   const newId = (mark: string) => () => `${mark}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   // 世界狀態寫在最後面，先拿走；再拆故事檔案、他那邊、結局。沒寫或寫壞就是沒有，正文照常
   const world = file.world ? extractStoryWorld(rawOutput, { shown: file.world.shown, newId: newId("w"), finished: !llmCutReason(finishReason) }) : { text: rawOutput };
@@ -324,7 +325,7 @@ export async function generateStoryCompletion(
     summaryTag,
     foldTags: effectiveFoldTags,
     macroEngine,
-    activeTags: ["story"],
+    activeTags: STORY_TAGS,
   });
   return {
     rawText: parsed.rawText,
@@ -594,7 +595,7 @@ export function rebuildStorySessionRenderCache(characterId: string, sessionId: s
       summaryTag,
       foldTags: effectiveFoldTags,
       macroEngine,
-      activeTags: ["story"],
+      activeTags: STORY_TAGS,
     });
     return {
       ...message,
