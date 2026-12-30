@@ -151,6 +151,8 @@ function stillStands(wake: TimedWakeSchedule, now: number): boolean {
   const messages = loadChatMessages(wake.sessionId, TAIL), index = messages.findIndex(item => item.id === said.messageId);
   if (index < 0 || !readMessage(messages, index, wake.characterId)) return false;
   for (const later of messages.slice(index + 1)) {
+    // 後來才補進來的舊訊息（合併聊天室、匯入）不算接著聊
+    if (Date.parse(later.createdAt) < said.at) continue;
     if (isHers(later)) return false;
     if (later.role !== "assistant" || later.isRetracted || sameRound(later, messages[index])) continue;
     // 沒回時追著傳的那幾則不算來過，離約好的時間很近才算
@@ -193,6 +195,7 @@ export function noteSaidWake(sessionId: string, now = Date.now()): TimedWakeSche
 
 /** 對一次：不算數的拿掉；還沒到的，行程改了就跟著改時間 */
 export function syncSaidWakes(now = Date.now(), sessionId?: string, retime = false): void {
+  if (!loadChatSessions().length) return; // 聊天紀錄還沒讀進來，不能當成那句不在了
   for (const wake of saidWakes(sessionId)) {
     if (!stillStands(wake, now)) { drop(wake); continue; }
     if (!retime || wake.fireAt <= now) continue;

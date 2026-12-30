@@ -97,6 +97,8 @@ test("取消：她先傳、收回、刪掉、改掉、重新生成、換版本�
     she(x.sid, "哈囉", NOON + 4 * MIN); gone(x.sid, "她先傳");
     x = start(); retractChatMessage(x.said.id); gone(x.sid, "收回"); x = start(); deleteChatMessage(x.said.id); gone(x.sid, "刪掉");
     x = start(); editChatMessage(x.said.id, "先去忙了"); gone(x.sid, "改掉"); x = start(); he(x.sid, "我回來了", NOON + 10 * MIN); gone(x.sid, "已經來過");
+    x = start(); she(x.sid, "很久以前說的", NOON - 9 * HOUR); syncSaidWakes(NOON + MIN); assert.equal(mine(x.sid).length, 1, "後來才補進來的舊訊息不算");
+    const kept = loadChatSessions(); saveChatSessions([]); syncSaidWakes(NOON + MIN); assert.equal(mine(x.sid).length, 1, "聊天紀錄還沒讀進來"); saveChatSessions(kept);
     x = start(); cancelFollowUp(x.sid); assert.equal(mine(x.sid).length, 0, "她送出或打電話");
     x = start(); setSaidWakeOn(x.id, false); gone(x.sid, "關掉"); assert.equal(noteSaidWake(x.sid, NOON), null); assert.equal(isSaidWakeOn(x.id), false);
     x = start(); saveCharacters([{ ...loadCharacters()[0], id: "別人" }]); gone(x.sid, "角色刪掉");
