@@ -239,7 +239,7 @@ function SlotForm({ item, data, current, onSaved }: {
     const modelField = <label><span className="menu-desc">模型</span><Input autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={testing} value={form.model} placeholder={example(item.example)} onChange={event => set({ model: event.target.value })} /></label>;
     return (
         <div className="mem-api-form">
-            {slot === "memorySummaryApiConfigId" ? <span className="menu-desc">不用跟聊天同一個，便宜、快的就好，例如 Flash</span> : null}
+            {slot === "memorySummaryApiConfigId" ? <span className="menu-desc mem-api-tip"><span>不用跟聊天同一個，</span><span>便宜、快的就好，例如 Flash</span></span> : null}
             {vector ? (
                 <div className="mem-api-providers" role="group" aria-label="先選一家">
                     {[...VECTOR_PROVIDERS, null].map(item => (
