@@ -348,6 +348,14 @@ function createTransaction(input: {
   };
 }
 
+/** 付款時錢不夠，畫面上接著說要去哪裡加。給角色和工具看的錯誤訊息照舊 */
+export const PAY_SHORT_HELP = {
+  balance: "餘額不夠。先到聊天的「主頁」→「餘額管理」按「轉入」；卡片也沒錢時，要先按卡片下面的「轉入帳戶」。",
+  card: "這張卡的錢不夠。先到聊天的「主頁」→「餘額管理」，按卡片下面的「轉入帳戶」。",
+};
+const BALANCE_SHORT = "餘額不足，無法完成付款。", CARD_SHORT = "該銀行卡餘額不足，無法完成付款。";
+export const payErrorHelp = (error: string | undefined): string | undefined => error === BALANCE_SHORT ? PAY_SHORT_HELP.balance : error === CARD_SHORT ? PAY_SHORT_HELP.card : error;
+
 /** 餘額大到差這一點點算不出來：不能說扣了卻沒少 */
 const TOO_BIG_TO_SPEND = "餘額太大，這筆算不準，沒有動到錢。";
 
@@ -358,7 +366,7 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
   const card = current.cards.find(item => item.id === cardId);
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   if (normalizeMoney(card.balance) < transferAmount) {
-    return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉入餘額。" };
+    return { ok: false, state: current, error: "這張卡的錢不夠。先按卡片下面的「轉入帳戶」，再按上面的「轉入」。" };
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance + transferAmount);
@@ -509,7 +517,7 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
 
   if (isBalanceAccountId(accountId)) {
     if (normalizeMoney(current.balance) < paymentAmount) {
-      return { ok: false, state: current, error: "餘額不足，無法完成付款。" };
+      return { ok: false, state: current, error: BALANCE_SHORT };
     }
     const balanceAfter = normalizeMoney(current.balance - paymentAmount);
     if (balanceAfter >= current.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
@@ -535,7 +543,7 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
   const card = current.cards.find(item => item.id === accountId);
   if (!card) return { ok: false, state: current, error: "未找到付款銀行卡。" };
   if (normalizeMoney(card.balance) < paymentAmount) {
-    return { ok: false, state: current, error: "該銀行卡餘額不足，無法完成付款。" };
+    return { ok: false, state: current, error: CARD_SHORT };
   }
   const balanceAfter = normalizeMoney(card.balance - paymentAmount);
   if (balanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };

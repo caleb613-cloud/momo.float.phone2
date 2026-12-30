@@ -2,7 +2,7 @@
 
 import { settleChatMemory } from "@/lib/chat-memory-settle";
 import { isCallEndMarker, isCallStartMarker } from "@/lib/call-marker";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
@@ -13,6 +13,7 @@ import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -334,10 +335,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── State label ─────────────────────────────────
 
+    const hasVoice = useMemo(() => Boolean(resolveVoiceConfig(session.contactId)), [session.contactId]);
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
-            case "IDLE": return isMuted ? "已靜音" : "通話中";
+            case "IDLE": return isMuted ? "已靜音" : callIdleLabel({ spoken: subtitles.length > 0, typing: inputMode === "text", normal: "通話中" });
             case "USER_SPEAKING": return "正在聆聽...";
             case "PROCESSING": return "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
@@ -830,6 +832,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     className="voicecall-subtitle-mask flex-1 min-h-0 overflow-auto px-5 py-[10px] flex flex-col gap-2 relative"
                     {...(inputMode === "text" && callState !== "CONNECTING" && callState !== "ENDED" ? { "data-text-input": "" } : {})}
                 >
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div
                             key={sub.id}

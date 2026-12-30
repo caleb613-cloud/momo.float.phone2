@@ -1,5 +1,6 @@
 "use client";
 
+import { currentPresetName } from "@/lib/preset-brand-lines";
 import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
@@ -1739,7 +1740,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                     {/* Drag Handle shown subtly */}
                                                                     <GripVertical size={14} className="text-[var(--c-text)]" style={{ opacity: isEditing ? 0 : 0.5 }} />
                                                                     <span className="menu-label ts-15 break-all">
-                                                                        {prompt.name || "未命名提示詞"}
+                                                                        {currentPresetName(prompt.name) || "未命名提示詞"}
                                                                     </span>
                                                                 </div>
                                                                 {!isEditing && (
@@ -1809,7 +1810,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                         <div className="ui-entry-separator flex flex-col gap-3">
                                                             <div className="flex justify-between items-start gap-2">
                                                                 <AutoResizeTextarea
-                                                                    value={prompt.name}
+                                                                    value={currentPresetName(prompt.name)}
                                                                     onChange={(e) => {
                                                                         const nextName = e.target.value;
                                                                         // 名稱命中 marker 固定名時自動補齊 identifier + marker（與桌寵填表同邏輯）
@@ -2203,7 +2204,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                 if (!preset || !prompt || promptIdx < 0) return null;
                 return (
                     <TextExpandModal
-                        title={prompt.name || "編輯提示詞"}
+                        title={currentPresetName(prompt.name) || "編輯提示詞"}
                         value={shownContent(preset, prompt)}
                         onChange={(v) => saveContent(preset, prompt, v)}
                         placeholder="在此輸入提示詞內容…"

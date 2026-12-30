@@ -243,7 +243,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             // Local tracks: load blob from IndexedDB
             const blob = await getAudioBlob(track.id);
             if (playTurnPassed(turn)) return REPLACED;
-            if (!blob) return { ok: false, message: `找不到「${track.title}」的音樂檔` };
+            // 不含圖片的備份還原回來，歌名還在、檔案是空的：說清楚，不要停在 0:00 當成在播
+            if (!blob?.size) {
+                const message = `「${track.title}」的檔案不在了，請重新加入`;
+                window.dispatchEvent(new CustomEvent("global-notice", { detail: message }));
+                return { ok: false, message };
+            }
             const url = URL.createObjectURL(blob);
             blobUrlRef.current = url;
             audio.src = url;

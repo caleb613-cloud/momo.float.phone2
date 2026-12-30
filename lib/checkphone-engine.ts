@@ -3983,7 +3983,7 @@ function normalizeDouyinPayload(payload: unknown, characterName = ""): CheckPhon
   }
 
   return {
-    headerTitle: typeof record.headerTitle === "string" && record.headerTitle.trim() ? record.headerTitle.trim() : "抖音",
+    headerTitle: typeof record.headerTitle === "string" && record.headerTitle.trim() ? record.headerTitle.trim() : "Reels",
     headerSubtitle:
       typeof record.headerSubtitle === "string" && record.headerSubtitle.trim() ? record.headerSubtitle.trim() : "作品、收藏與喜歡",
     profile: {
@@ -4044,7 +4044,7 @@ function parseDouyinBlockPayload(text: string): DouyinBlockParseResult {
 
   const profile = {
     name: profileFields["暱稱"] || "",
-    handle: profileFields["抖音號"] || "",
+    handle: profileFields["Reels帳號"] || profileFields["抖音號"] || "",
     bio: profileFields["簡介"] || "",
     likesTotal: parseDouyinNumericField(profileFields["獲贊"]),
     mutualFollowCount: parseDouyinNumericField(profileFields["互關"]),
@@ -4060,7 +4060,7 @@ function parseDouyinBlockPayload(text: string): DouyinBlockParseResult {
   };
 
   const result: Record<string, unknown> = {
-    headerTitle: "抖音",
+    headerTitle: "Reels",
     headerSubtitle: "作品、收藏與喜歡",
     profile,
     works: [],
@@ -4269,7 +4269,7 @@ export async function generateCheckPhoneDouyin(
       return {
         payload: null,
         summary: "",
-        error: "無法解析抖音內容",
+        error: "無法解析 Reels 內容",
         debugRawOutput: rawOutput,
         debugSanitizedOutput: sanitizedCandidate,
         debugParseMode: parseMode,
@@ -8677,10 +8677,10 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
 
   const firstSection = source.search(checkPhoneHeadingPattern());
   const profileFields = parseTakeoutTaggedFields(firstSection >= 0 ? source.slice(0, firstSection).trim() : source);
-  const homePosts = extractTopLevelTaggedBlocks(source, "首頁微博").map((entry, index) =>
+  const homePosts = [...extractTopLevelTaggedBlocks(source, "首頁Threads"), ...extractTopLevelTaggedBlocks(source, "首頁微博")].map((entry, index) =>
     parseWeiboPostFields(entry.fields, `home_post_${entry.order}`, index),
   );
-  const trendingTopics = extractTopLevelTaggedBlocks(source, "熱搜").map((entry) => ({
+  const trendingTopics = [...extractTopLevelTaggedBlocks(source, "熱門話題"), ...extractTopLevelTaggedBlocks(source, "熱搜")].map((entry) => ({
     id: `trend_${entry.order}`,
     title: entry.fields["標題"] || "",
     heatLabel: entry.fields["熱度"] || "",
@@ -8694,16 +8694,16 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
       name: entry.fields["名稱"] || "",
       type,
       unread: parseBlockBoolean(entry.fields["未讀"]),
-      tagLabel: entry.fields["標籤"] || (type === "group" ? "群聊" : "私信"),
+      tagLabel: entry.fields["標籤"] || (type === "group" ? "群聊" : "私訊"),
       messages: parseSocialThreadMessages(entry.fields, `weibo_thread_${entry.order}`),
     };
   });
-  const myPosts = extractTopLevelTaggedBlocks(source, "我的微博").map((entry, index) =>
+  const myPosts = [...extractTopLevelTaggedBlocks(source, "我的Threads"), ...extractTopLevelTaggedBlocks(source, "我的微博")].map((entry, index) =>
     parseWeiboPostFields(entry.fields, `my_post_${entry.order}`, index + homePosts.length),
   );
 
   if (homePosts.length + trendingTopics.length + messageThreads.length + myPosts.length === 0) {
-    return { parsed: null, sanitizedCandidate: source, parseMode: "failed", parseError: "未找到微博塊" };
+    return { parsed: null, sanitizedCandidate: source, parseMode: "failed", parseError: "未找到 Threads 內容" };
   }
 
   const mentionsCount = parseBlockInteger(profileFields["提及通知"]);
@@ -8716,7 +8716,7 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
         name: profileFields["暱稱"] || "",
         handle: profileFields["帳號"] || "",
         bio: profileFields["簡介"] || "",
-        followingCount: parseBlockInteger(profileFields["關注"]),
+        followingCount: parseBlockInteger(profileFields["追蹤"] || profileFields["關注"]),
         followerCount: parseBlockInteger(profileFields["粉絲"]),
         likedTotal: parseBlockInteger(profileFields["獲贊"]),
       },
@@ -8844,7 +8844,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
     const id = typeof item.id === "string" ? item.id.trim() : "";
     const name = typeof item.name === "string" ? normalizeWeiboName(item.name) : "";
     const type = item.type === "direct" || item.type === "group" ? item.type : "direct";
-    const tagLabel = typeof item.tagLabel === "string" && item.tagLabel.trim() ? item.tagLabel.trim() : type === "group" ? "群聊" : "私信";
+    const tagLabel = typeof item.tagLabel === "string" && item.tagLabel.trim() ? item.tagLabel.trim() : type === "group" ? "群聊" : "私訊";
     const messages = (Array.isArray(item.messages) ? item.messages : [])
       .map((message) => normalizeThreadMessage(message))
       .filter(Boolean) as CheckPhoneWeiboPayload["messageThreads"][number]["messages"];
@@ -8906,7 +8906,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
     }));
 
   return {
-    headerTitle: "微博",
+    headerTitle: "Threads",
     headerSubtitle: "今天也在重新整理的話題",
     profile: {
       name,
@@ -9199,7 +9199,7 @@ export async function generateCheckPhoneWeibo(
       return {
         payload: null,
         summary: "",
-        error: "無法解析微博內容",
+        error: "無法解析 Threads 內容",
         debugRawOutput: rawOutput,
         debugParseMode: parseMode,
         debugParseError: parseError || undefined,

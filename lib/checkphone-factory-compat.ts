@@ -37,7 +37,35 @@ const WORDING: ReadonlyArray<readonly [RegExp, string]> = [
   [/文本/g, "文字"],
   [/示例/g, "範例"],
   [/檢視/g, "查看"],
+  // 查手機的 App 換成台灣常用的名字；代號、存檔欄位照舊
+  [/微博/g, "Threads"],
+  [/抖音號/g, "Reels帳號"],
+  [/抖音/g, "Reels"],
 ];
+
+/** 只有這個 App 的段落才換的說法：先換完上面共用的用語，再看這裡。lines 是整行改寫，words 是換詞。 */
+const APP_WORDING: Record<string, { lines: ReadonlyArray<readonly [string, string]>; words: ReadonlyArray<readonly [RegExp, string]> }> = {
+  weibo: {
+    lines: [
+      ["- 首頁應像真實Threads資訊流，熱搜應像真實榜單，訊息應像互動通知與私信/群聊摘要，我頁應像真實個人主頁。",
+        "- 首頁應像真實Threads首頁滑到的串文，熱門話題應像搜尋頁上大家正在聊的事，訊息應像互動通知與私訊/群聊摘要，我頁應像真實個人檔案。"],
+      ["- Threads正文應更短、更即時，不要寫成長文平台文章。",
+        "- Threads正文應更短、更即時，中文寫法像台灣人平常在Threads上隨手發的，不要寫成長文平台文章。"],
+      ["- #熱搜 按從高到低的熱度順序輸出，系統會自動編號。",
+        "- #熱門話題 照一般話題列表輸出，不用寫名次。"],
+      ["[關注]數字",
+        "[追蹤]數字"],
+      ["[熱度]數字熱度",
+        "[熱度]討論數字"],
+    ],
+    words: [[/熱搜/g, "熱門話題"], [/博主/g, "創作者"], [/私信/g, "私訊"], [/互關/g, "互追"], [/品牌號/g, "品牌帳號"], [/媒體號/g, "媒體帳號"], [/刷到/g, "滑到"], [/站內熱點/g, "站內熱門話題"], [/泛娛樂/g, "娛樂"], [/網路黑話/g, "網路用語"], [/個人主頁/g, "個人檔案"], [/互動流/g, "互動"]],
+  },
+};
+function toCurrentAppWording(id: string, line: string): string {
+  const app = APP_WORDING[id];
+  if (!app) return line;
+  return app.lines.find(([old]) => old === line)?.[1] ?? app.words.reduce((text, [pattern, word]) => text.replace(pattern, word), line);
+}
 
 export function toCurrentCheckPhoneWording(line: string): string {
   return WORDING.reduce((text, [pattern, word]) => text.replace(pattern, word), line);
@@ -238,7 +266,9 @@ export function adaptCheckPhoneFactoryText(content: string, factoryLines: Readon
     return next.split("\n").map((line) => {
       if (current.has(line)) return line;
       const fresh = toCurrentCheckPhoneWording(line);
-      return fresh !== line && current.has(fresh) ? fresh : line;
+      if (fresh !== line && current.has(fresh)) return fresh;
+      const renewed = toCurrentAppWording(id, fresh);
+      return renewed !== line && current.has(renewed) ? renewed : line;
     }).join("\n");
   });
 }

@@ -50,7 +50,7 @@ export const CHAT_NICKNAME_RULE =
 export const LEGACY_CHAT_IMMERSION_LINE =
   "你現在進行沉浸式【微信體】角色扮演，你扮演的角色是{{char}}，微信聊天以隨意、碎片化、輕鬆、簡短的表達為主，語句連貫，符合現實邏輯，大部分1-4句話，特殊情況下可以更多。";
 export const CHAT_IMMERSION_LINE =
-  "你現在進行沉浸式【微信體】角色扮演，你扮演的角色是{{char}}。像真人傳訊息：長短、語氣和節奏照{{char}}自己的說話習慣與當下情境，語句連貫，符合現實邏輯。";
+  "你現在進行沉浸式【LINE 聊天】角色扮演，你扮演的角色是{{char}}。像真人傳訊息：長短、語氣和節奏照{{char}}自己的說話習慣與當下情境，語句連貫，符合現實邏輯。";
 export const LEGACY_CHAT_FLEXIBLE_RULE =
   "- **Flexible Response**: Adjust your response style flexibly based on what {{user}} says. When the context changes, adapt your tone, emotion, and response strategy accordingly, so {{char}} feels like a rich and complete person.";
 export const LEGACY_CHAT_NO_REPETITION_RULE =

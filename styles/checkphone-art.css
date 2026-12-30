@@ -484,7 +484,7 @@
   box-shadow: none !important;
 }
 .cp-fullscreen-inner[data-app-open] :is(
-  .cp-x-tweet, .cp-reddit-feed-card, .cp-douban-activity-card, .cp-weibo-post-card,
+  .cp-x-tweet, .cp-reddit-feed-card, .cp-douban-activity-card,
   .cp-music-track-list, .cp-instagram-profile-card, [class$="-bottom-nav"]
 ) {
   background: var(--cp-surface) !important;
@@ -568,7 +568,7 @@
     border-color: var(--cph-rule) !important;
     box-shadow: none !important;
   }
-  & :is(.cp-reading-tabbar,.cp-phone-tabbar,.cp-xhs-tabbar,.cp-weibo-tabbar,.cp-music-tabbar) {
+  & :is(.cp-reading-tabbar,.cp-phone-tabbar,.cp-xhs-tabbar,.cp-music-tabbar) {
     background: var(--cp-control) !important;
     border-color: var(--cph-rule);
   }
@@ -601,14 +601,14 @@
     .cp-music-track-row span,.cp-music-track-row strong,.cp-music-tabbar span,.cp-steam-header-subtitle,
     .cp-email-detail-body,.cp-email-detail-time,.cp-email-detail-to,.cp-email-detail-sender-actions button,
     .cp-xhs-tab-inner span,.cp-xhs-decor-bar span,.cp-xhs-tab-inner svg,.cp-ledger-icon,
-    .cp-weibo-tab svg,.cp-music-tab,.cp-photo-overview-tab:not(.is-active),
+    .cp-music-tab,.cp-photo-overview-tab:not(.is-active),
     .cp-steam-tab:not(.is-active),.cp-instagram-header-subtitle,.cp-instagram-profile-card span,
     .cp-douban-profile-bio-text,.cp-douban-profile-panel span,.cp-douban-activity-card :is(p,span,time),
     .cp-douban-bottom-nav span:not(.is-active),.cp-telegram-filters span,.cp-telegram-thread-list :is(p,time),
     .cp-reddit-profile-bio,.cp-reddit-hero span,.cp-reddit-tab:not(.is-active),.cp-reddit-feed-body,
     .cp-reddit-thought-text,.cp-reddit-feed-card :is(span,time),.cp-reddit-action-pill,
     .cp-x-profile-hero span,.cp-x-profile-bio,.cp-x-tab:not(.is-active),.cp-x-tweet-body,
-    .cp-x-tweet :is(span,time),.cp-weibo-post-card :is(span:not(.cp-weibo-media-icon),time),.cp-weibo-tabbar span,
+    .cp-x-tweet :is(span,time),
     .cp-douyin-module .cp-scroll-guard span,.cp-douyin-module .cp-scroll-guard button,
     .cp-takeout-tab:not(.is-active),.cp-takeout-order-card span,.cp-takeout-order-price,
     .cp-takeout-order-status,.cp-takeout-order-time,.cp-xhs-header-title:not(.is-active),
@@ -653,12 +653,11 @@
     .cp-browser-history-note b, .cp-browser-history-note span, .cp-browser-module .cp-list-tag
   ) { color: var(--cph-text); border-color: var(--cph-rule); }
   & .cp-douyin-module .cp-scroll-guard button[data-cp-deco] { background-color: var(--cp-surface) !important; }
-  & .cp-weibo-media--mist .cp-weibo-media-icon { color: #394655; }
   & :is(.cp-music-track-row.is-active, .cp-steam-tab.is-active, .cp-telegram-filter.is-active) {
     background: var(--cph-glass);
   }
   & :is(.cp-steam-profile-card, .cp-steam-card) { background-color: #202b39; }
-  & :is(.cp-photo-thumb--mist, .cp-weibo-media--mist, .cp-reading-cover, .cp-reading-book-stack) {
+  & :is(.cp-photo-thumb--mist, .cp-reading-cover, .cp-reading-book-stack) {
     color: #3f4e5f;
   }
   & .cp-reading-cover-icon { color: inherit; }
@@ -690,6 +689,8 @@
   }
   & :is(.lucide-chevron-left,.lucide-arrow-left) { width: 22px; height: 22px; }
 }
+/* Threads 的頂列只留圖示，不墊圓底（深色時看得出來）；大小和可按範圍照上面 */
+.cp-fullscreen-inner[data-app-open] .cp-weibo-module button:is([aria-label="返回"], [aria-label="重新整理"], [aria-label="清除這頁內容"], [aria-label="清除"]) { background: none !important; }
 
 /* 各小程式獨立配色，僅深色聊天沿用桌面的月光海面。 */
 .cp-fullscreen-inner[data-app-open] {
@@ -896,7 +897,6 @@
   &:has(> .cp-takeout-module) { --mini-bg: #fcf7ee; --mini-night: #161512; --mini-accent: #8a5d26; }
   &:has(> .cp-telegram-module) { --mini-bg: #edf5f8; --mini-night: #0c151a; --mini-accent: #317394; }
   &:has(> .cp-x-module) { --mini-bg: #ffffff; --mini-night: #0c0d0d; --mini-accent: #212629; }
-  &:has(> .cp-weibo-module) { --mini-bg: #fbf5f0; --mini-night: #171311; --mini-accent: #a14c39; }
   &:has(> .cp-douban-module) { --mini-bg: #eff6ef; --mini-night: #0e1511; --mini-accent: #407352; }
   &:has(> .cp-instagram-module) { --mini-bg: #fffaf7; --mini-night: #151314; --mini-accent: #9e5158; }
   &:has(> .cp-xhs-module) { --mini-bg: #fff6f4; --mini-night: #181414; --mini-accent: #b04d49; }
@@ -931,10 +931,9 @@
     color: var(--cph-ink) !important;
     opacity: 1;
   }
-  & .cp-weibo-media, & .cp-xhs-cover:not(.cp-xhs-cover--video), & .cp-instagram-tile-cover {
+  & .cp-xhs-cover:not(.cp-xhs-cover--video), & .cp-instagram-tile-cover {
     background: linear-gradient(149deg,#45494a,#24292b);
   }
-  & .cp-weibo-media .cp-weibo-media-icon { color: #e9e7e1 !important; }
   & :is(.cp-takeout-btn,.cp-telegram-search-float,.cp-instagram-profile-actions button,
       .cp-reading-book-modal,.cp-douban-subject-cover,.cp-x-profile-avatar,.cp-takeout-detail-section,
       .cp-phone-avatar,.cp-instagram-highlight-cover,.cp-takeout-order-actions button,
@@ -946,7 +945,7 @@
   }
   & :is(.cp-x-tabs,.cp-phone-call-card,.cp-telegram-thread-card,.cp-reddit-tabs,.cp-bilibili-card,
     .cp-instagram-profile-tabs,.cp-email-item,.cp-message-thread-card,.cp-douban-activity-card,
-    .cp-takeout-order-card,.cp-douban-top-tabs,.cp-weibo-post-card,.cp-x-tweet,.cp-x-profile-nav) {
+    .cp-takeout-order-card,.cp-douban-top-tabs,.cp-x-tweet,.cp-x-profile-nav) {
     border-color: var(--cph-rule) !important;
   }
   & .cp-reading-cover {
@@ -1138,7 +1137,6 @@
   & .cp-telegram-message-input, & .cp-telegram-message-input svg { color: var(--cph-text); }
 }
 [data-float-dark="app"] .cp-fullscreen-inner[data-app-open] {
-  & .cp-weibo-appbar .cp-dead-tab { opacity: .86; }
   & .cp-premium-section-title { color: var(--cph-text); }
   & .cp-telegram-message-bubble.is-incoming {
     --cp-telegram-bubble-bg: #252f36;
@@ -1191,7 +1189,7 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  & :is(.cp-phone-tabbar,.cp-reading-tabbar,.cp-xhs-tabbar,.cp-weibo-tabbar,.cp-music-tabbar,.cp-takeout-detail-topbar) {
+  & :is(.cp-phone-tabbar,.cp-reading-tabbar,.cp-xhs-tabbar,.cp-music-tabbar,.cp-takeout-detail-topbar) {
     background: linear-gradient(var(--cp-control), var(--cp-control)), var(--cp-page) !important;
   }
   & :is([class$="-bottom-nav"]:not(.cp-telegram-bottom-nav),.cp-shopping-module nav,.cp-overlay-page,.cp-shopping-module .cp-overlay-page > header,.cp-pinned-tabs,
@@ -1229,7 +1227,6 @@
     & .cp-music-profile-avatar { color: var(--cph-ink); }
   }
   & .cp-music-inner-float { color: var(--cph-ink); text-shadow: none; background: var(--cp-page); }
-  & .cp-weibo-module .cp-dead-tab { opacity: 1; }
 }
 .cp-fullscreen-inner[data-app-open] :is(.cp-reading-meta-row span,.cp-reading-meta-row em,.cp-activity-time) { color: var(--cph-text); }
 

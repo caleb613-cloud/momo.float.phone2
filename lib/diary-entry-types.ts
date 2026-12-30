@@ -55,6 +55,8 @@ export type DiaryEntryTimerSettings = {
   enabled: boolean;
   intervalHours: number;
   characterIds: string[];
+  /** 沒選角色（＝全部）時不算進去的：匯入成配角的，先不替他寫。選了角色就照選的 */
+  skipIds?: string[];
   lastRunAtByCharacter: Record<string, string>;
 };
 

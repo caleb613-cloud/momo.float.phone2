@@ -258,6 +258,8 @@ export function expandToolNameMacros(name: string, context?: ToolNameMacroContex
 export function toolNameMatches(configuredName: string, requestedName: string, context?: ToolNameMacroContext): boolean {
     if (configuredName === requestedName) return true;
     if (!configuredName.includes("{{")) return false;
+    // 查手機的動作改叫 LINE 了：角色照著以前的對話喊舊名字也認得
+    if (requestedName.includes("微信") && expandToolNameMacros(configuredName, context) === requestedName.replace("微信", "LINE")) return true;
     return expandToolNameMacros(configuredName, context) === requestedName;
 }
 

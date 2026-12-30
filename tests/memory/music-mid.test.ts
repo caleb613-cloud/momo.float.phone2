@@ -67,7 +67,7 @@ test("真的播出聲才留紀錄；被擋下的照實回報，之後她按播�
     p.draw().pause(); p.draw().resume(); await tick(); assert.deepEqual(p.played, ["甲"], "暫停再播不重複記");
     p.draw().playUrl("unit:1", online(1, { lyrics: "" })); await tick(); assert.deepEqual(p.played, ["甲", "netease_1"]);
     const gone = provider({}, { getAudioBlob: async () => null }), missing = await gone.bridge().playTrack(local("丙"));
-    assert.equal(missing.ok, false); assert.match(missing.message, /找不到「歌丙」/);
+    assert.equal(missing.ok, false); assert.match(missing.message, /「歌丙」的檔案不在了/);
 });
 
 test("佇列滿了說滿了；點播時畫面和存檔都不超過上限，重複的只算一次", async () => {

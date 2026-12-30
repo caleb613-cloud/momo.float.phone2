@@ -1798,12 +1798,14 @@
 /* ── 顏色選擇 ── */
 .calendar-color-picker {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  /* 欄寬不跟著圓點撐大，窄螢幕最右邊才不會超出 */
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 8px 6px;
   align-items: stretch;
 }
 
 .calendar-color-swatch {
+  align-self: center;
   width: 100%;
   aspect-ratio: 1;
   border: none;
@@ -1828,6 +1830,7 @@
 }
 
 .calendar-color-swatch-auto {
+  align-self: stretch;
   grid-column: span 2;
   width: 100%;
   aspect-ratio: auto;

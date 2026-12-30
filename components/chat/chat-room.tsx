@@ -127,7 +127,7 @@ import { trackBubbleFit } from "@/lib/bubble-fit";
 import { trackRoomMotion } from "@/lib/chat-room-motion";
 import { parseActionTags } from "@/lib/action-parser";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
-import { creditWalletBalance, payWithWalletBalance } from "@/lib/wallet-storage";
+import { creditWalletBalance, payErrorHelp, payWithWalletBalance } from "@/lib/wallet-storage";
 import { loadDeliveredShoppingGifts, type ShoppingGiftCandidate } from "@/lib/shopping-gift-utils";
 import { settleShoppingPaymentRequest } from "@/lib/shopping-payment-request";
 import type { RegexConfig } from "@/lib/settings-types";
@@ -3947,7 +3947,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             category: isRedPacket ? "紅包" : "轉賬",
         });
         if (!result.ok || !result.transaction) {
-            showChatToast(result.error ?? "餘額不足");
+            showChatToast(payErrorHelp(result.error) ?? "餘額不足", 6000);
             return { ok: false };
         }
         return {
