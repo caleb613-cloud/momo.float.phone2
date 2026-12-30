@@ -1,11 +1,15 @@
 import {
     hydrateChatStorage,
+    loadChatMessages,
     loadChatSessions,
     removeChatContact,
     saveChatSessions,
     type ChatSession,
 } from "./chat-storage";
+import { refundDeletedMoney } from "./chat-money";
+import { noteMemberChange } from "./group-membership";
 import { removeChatSessionCompletely } from "./chat-session-remove";
+import { forgetReadingCharacter } from "./reading-together";
 
 function omitRecordKey<T>(record: Record<string, T> | undefined, key: string): Record<string, T> | undefined {
     if (!record || !(key in record)) return record;
@@ -37,8 +41,11 @@ export function removeCharacterFromGroupSession(session: ChatSession, characterI
         || groupOwnerId !== session.groupOwnerId;
 
     if (!changed) return session;
+    // 記一筆離開，「在場」判斷停在刪除這一刻，之前在場的照舊
+    const left = participantIds.length !== (session.participantIds || []).length;
     return {
         ...session,
+        ...(left ? { memberChanges: noteMemberChange(session, characterId, "leave", new Date().toISOString()) } : {}),
         participantIds,
         groupAdminIds,
         groupMutes,
@@ -66,5 +73,11 @@ export async function removeCharacterChatReferences(characterId: string): Promis
     }
 
     removeChatContact(characterId);
-    privateSessionIds.forEach(removeChatSessionCompletely);
+    forgetReadingCharacter(characterId);
+    for (const sessionId of privateSessionIds) {
+        const gone = loadChatMessages(sessionId);
+        removeChatSessionCompletely(sessionId);
+        // 聊天真的清掉了才退；同一筆扣款只退一次，刪到一半失敗再刪也不會多退
+        refundDeletedMoney(gone);
+    }
 }

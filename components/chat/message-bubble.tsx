@@ -4,8 +4,9 @@ import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } fro
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
-import { claimRedPacket, declineRedPacket, settleTransfer } from "@/lib/chat-money";
-import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig, updateMessageMediaData } from "@/lib/chat-storage";
+import { senderNameNow } from "@/lib/group-sender-name";
+import { claimRedPacket, declineRedPacket, settlePaymentRequest, settleTransfer } from "@/lib/chat-money";
+import { ChatMessage, createOrGetSession, loadChatAppSettings, resolveMeetingInviteCardConfig } from "@/lib/chat-storage";
 import { resolveContactCard } from "@/lib/contact-card";
 import { loadCharacters } from "@/lib/character-storage";
 import { CHAT_OPEN_SESSION_EVENT, dispatchOpenAddContact } from "@/lib/chat-notification-events";
@@ -14,7 +15,6 @@ import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { findStickerByName } from "@/lib/sticker-data";
 import { StickerImage } from "./sticker-image";
 import { splitBilingualText } from "@/lib/bilingual-text";
-import { detectSpeechEmotion } from "@/lib/voice-emotion";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
 import ReactMarkdown from "react-markdown";
 import { plainBubbleLines } from "@/lib/plain-bubble-text";
@@ -26,15 +26,14 @@ import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
 import { createPortal } from "react-dom";
 import { ArrowLeftRight, Gift, Blocks, CheckCircle2, ChevronRight, Clock, Maximize2, ReceiptText, XCircle } from "lucide-react";
-import { retryChatGeneratedImage } from "@/lib/generated-image-retry";
+import { isChatImageRegenerating, retryChatGeneratedImage } from "@/lib/generated-image-retry";
 import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { RoomSheetPortal } from "./room-sheet";
 import { ScanPayCard } from "@/components/chat/scan-pay-card";
-import { payWithWalletBalance } from "@/lib/wallet-storage";
 import { findChatSessionById } from "@/lib/chat-storage";
 import { resolveSessionCurrency } from "@/lib/currency";
-import { formatShoppingPaymentRequestHistory } from "@/lib/shopping-payment-request";
+import { formatShoppingPaymentAmountForHistory, formatShoppingPaymentRequestHistory } from "@/lib/shopping-payment-request";
 import { toCustomAppIconId } from "@/lib/custom-app-types";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
@@ -46,6 +45,8 @@ interface MessageBubbleProps {
     msg: ChatMessage;
     onUpdate?: (updated: ChatMessage) => void;
     charName?: string;
+    /** 群裡說這句的人現在的名字（訊息裡存的是當時的） */
+    senderName?: string;
     userName?: string;
     onSystemMessage?: (text: string) => void;
     groupSize?: number;
@@ -99,7 +100,7 @@ function PluginKindBubble({ msg, kind }: { msg: ChatMessage; kind: string }) {
  * Renders a message bubble based on its mediaType.
  * Falls back to ReactMarkdown for plain text messages.
  */
-export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charName, userName, onSystemMessage, groupSize, onShowDetail, characterId, onMusicPlay, onActionSelect, onMeetingInviteAction, displayContent, defaultTranslationExpanded = false }: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charName, senderName, userName, onSystemMessage, groupSize, onShowDetail, characterId, onMusicPlay, onActionSelect, onMeetingInviteAction, displayContent, defaultTranslationExpanded = false }: MessageBubbleProps) {
     switch (msg.mediaType) {
         case "red_packet":
             return <RedPacketBubble msg={msg} charName={charName} userName={userName} groupSize={groupSize} onShowDetail={onShowDetail} />;
@@ -110,9 +111,9 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "contact_card":
             return <ContactCardBubble msg={msg} characterId={characterId} />;
         case "payment_request":
-            return <PaymentRequestBubble msg={msg} charName={charName} userName={userName} onShowDetail={onShowDetail} />;
+            return <PaymentRequestBubble msg={msg} charName={charName} senderName={senderName} userName={userName} onShowDetail={onShowDetail} />;
         case "app_card":
-            return <AppCardBubble msg={msg} characterId={characterId} characterName={msg.senderName || charName} />;
+            return <AppCardBubble msg={msg} characterId={characterId} characterName={senderName || msg.senderName || charName} />;
         case "image":
             return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "location":
@@ -160,6 +161,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.isTyping !== next.msg.isTyping) return false;
         if (prev.msg.mediaData?.status !== next.msg.mediaData?.status) return false;
         if (prev.msg.mediaData?.label !== next.msg.mediaData?.label) return false;
+        // 引用的原訊息收回、編輯、刪除了：引用框的字跟著換
+        if (prev.msg.mediaData?.quotePreview !== next.msg.mediaData?.quotePreview) return false;
         if (prev.msg.mediaData?.claimedBy?.length !== next.msg.mediaData?.claimedBy?.length) return false;
         if (prev.msg.mediaData?.appName !== next.msg.mediaData?.appName) return false;
         if (prev.msg.mediaData?.appCardTitle !== next.msg.mediaData?.appCardTitle) return false;
@@ -172,6 +175,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.mediaUrl !== next.msg.mediaUrl) return false;
     }
     if (prev.charName !== next.charName) return false;
+    if (prev.senderName !== next.senderName) return false;
     if (prev.userName !== next.userName) return false;
     if (prev.groupSize !== next.groupSize) return false;
     if (prev.characterId !== next.characterId) return false;
@@ -878,7 +882,7 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
                 tone={isDeclined ? "declined" : isReceived ? "complete" : "pending"}
                 onOpen={openDetail}
             >
-                <strong className="chat-transaction-amount">{money}{d?.amount?.toFixed(2)}</strong>
+                <strong className="chat-transaction-amount">{money}{amountText(d?.amount)}</strong>
                 <span>{d?.label || "轉帳"}</span>
                 {d?.recipientName && <span>轉給 {d.recipientName}</span>}
             </TransactionCard>
@@ -897,7 +901,7 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
             <div className={`chat-transfer-body p-4 flex items-center gap-3 ${bgClass}`}>
                 <div className="ts-28 shrink-0"><ArrowLeftRight size={24} /></div>
                 <div className="flex-1">
-                    <div className="text-white ts-24 font-bold">{money}{d?.amount?.toFixed(2)}</div>
+                    <div className="text-white ts-24 font-bold">{money}{amountText(d?.amount)}</div>
                     <div className="ts-13 mt-0.5 ui-text-white-85">{d?.label || "轉帳"}</div>
                 </div>
             </div>
@@ -918,8 +922,8 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
 
 // ── Payment Request ─────────────────────────────
 
-function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
-    msg: ChatMessage; charName?: string; userName?: string;
+function PaymentRequestBubble({ msg, charName, senderName, userName, onShowDetail }: {
+    msg: ChatMessage; charName?: string; senderName?: string; userName?: string;
     onShowDetail?: (msg: ChatMessage) => void;
 }) {
     const money = useMoneySymbol(msg.sessionId);
@@ -927,8 +931,8 @@ function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
     const status = d?.status;
     const isPaid = status === "paid";
     const isDeclined = status === "declined";
-    const requester = msg.role === "user" ? (userName || "你") : (msg.senderName || charName || "對方");
-    const amount = typeof d?.amount === "number" ? d.amount.toFixed(2) : d?.paymentRequestAmountLabel || "0.00";
+    const requester = msg.role === "user" ? (userName || "你") : (senderName || msg.senderName || charName || "對方");
+    const amount = typeof d?.amount === "number" ? amountText(d.amount) : d?.paymentRequestAmountLabel || "0.00";
     const itemsText = d?.paymentRequestItemsText || (d?.paymentRequestItems || [])
         .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
         .join("; ");
@@ -1084,7 +1088,7 @@ function AppCardBubble({ msg, characterId, characterName }: { msg: ChatMessage; 
                             type="button"
                             key={`${action.label}-${index}`}
                             data-style={action.style || "default"}
-                            disabled={action.disabled}
+                            disabled={action.disabled || layout.openDisabled}
                             onClick={(event) => {
                                 event.stopPropagation();
                                 if (action.disabled) return;
@@ -1288,7 +1292,7 @@ function ContactCardBubble({ msg, characterId }: { msg: ChatMessage; characterId
 function CharAvatarFallbackInline({ name }: { name: string }) {
     return (
         <div className="chat-contact-card-avatar-fallback">
-            {(name || "?").slice(0, 1)}
+            {[...(name || "?")][0]}
         </div>
     );
 }
@@ -1489,9 +1493,12 @@ function ImageBubble({
         loadMediaObjectUrl(rawUrl).then(objUrl => {
             // 還沒讀完就滑走了：讀到的這份直接放掉，不然每滑過一張就多佔一份記憶體
             if (left) { if (objUrl) URL.revokeObjectURL(objUrl); return; }
-            if (objUrl) { setResolvedUrl(objUrl); revokeUrl = objUrl; }
-            else setRefExpired(true);
-        }).catch(err => console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err));
+            if (objUrl) { setResolvedUrl(objUrl); setRefExpired(false); revokeUrl = objUrl; }
+            else { setResolvedUrl(""); setRefExpired(true); } // 換成的那張找不到：不留著上一張
+        }).catch(err => {
+            console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err);
+            if (!left) { setResolvedUrl(""); setRefExpired(true); }
+        });
         return () => { left = true; if (revokeUrl) URL.revokeObjectURL(revokeUrl); };
     }, [rawUrl]);
 
@@ -1672,9 +1679,10 @@ const DICE_BUBBLE_ORIENTATIONS: Record<number, [number, number]> = {
 
 /** 骰子訊息：3D 實骰。新訊息立方體翻滾約 1.4 秒後定格在擲出的點數；歷史訊息直接定格 */
 function DiceBubble({ msg }: { msg: ChatMessage }) {
-    const face = Math.min(6, Math.max(1, Number(msg.mediaData?.diceFace) || 1));
+    const face = Math.min(6, Math.max(1, Math.round(Number(msg.mediaData?.diceFace)) || 1));
     // 掛載瞬間判定一次：只有剛發出的訊息播翻滾動畫
-    const rollingRef = useRef(Date.now() - new Date(msg.createdAt).getTime() < 6000);
+    const age = Date.now() - new Date(msg.createdAt).getTime();
+    const rollingRef = useRef(age > -1000 && age < 6000);
     const [rx, ry] = DICE_BUBBLE_ORIENTATIONS[face];
 
     return (
@@ -1739,7 +1747,10 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
     // Check pre-resolved URL or memory cache first
     const cacheKey = `${characterId || ""}:${label}`;
     const cachedUrl = d?.stickerUrl || _stickerUrlCache.get(cacheKey);
-    const [resolvedUrl, setResolvedUrl] = useState<string | null>(cachedUrl || null);
+    // 記著是哪一張的：同一則換成別的貼圖時，不能還搭著上一張的圖
+    const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
+    const resolvedUrl = resolved?.key === cacheKey ? resolved.url : cachedUrl || null;
+    const setResolvedUrl = (url: string) => setResolved({ key: cacheKey, url });
 
     useEffect(() => {
         if (resolvedUrl || d?.stickerUrl || !label || !characterId) return;
@@ -1803,6 +1814,9 @@ function QuoteBubble({ msg, displayContent, defaultTranslationExpanded = false }
 }
 
 
+/** 卡片上的金額：跟錢包一樣進位到分，看到多少就是扣多少 */
+const amountText = (amount?: number) => amount == null ? undefined : formatShoppingPaymentAmountForHistory(amount);
+
 // ── Media Detail Modal (red packet / transfer) ─────────────────────────────
 
 interface MediaDetailModalProps {
@@ -1825,7 +1839,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
     if (!isRedPacket && !isTransfer && !isPaymentRequest) return null;
 
     const isFromUser = msg.role === "user";
-    const senderDisplay = isFromUser ? userName : (d?.senderName || msg.senderName || "對方");
+    const senderDisplay = isFromUser ? userName : ((d?.senderName === msg.senderName ? undefined : d?.senderName) || senderNameNow(msg) || "對方");
 
     // ── Red packet state ──
     const claimedBy = d?.claimedBy || [];
@@ -1850,13 +1864,13 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
 
     // 已經被處理過（另一邊剛退回、收回）就只關掉，不再動錢
     const handleRedPacketAccept = () => {
-        const change = claimRedPacket(msg, userName, eligible);
+        const change = claimRedPacket(msg, userName, eligible, undefined, "user");
         if (!change) { onClose(); return; }
         onAccept({ ...msg, mediaData: change.data }, `${userName}領取了${senderDisplay}的紅包，金額:${change.share}元`, "accept_red_packet");
     };
 
     const handleRedPacketDecline = () => {
-        const change = declineRedPacket(msg, userName, eligible);
+        const change = declineRedPacket(msg, userName, eligible, "user");
         if (!change) { onClose(); return; }
         onAccept({ ...msg, mediaData: change.data }, `${userName}退回了${senderDisplay}的紅包`, "decline_red_packet");
     };
@@ -1869,50 +1883,19 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
     const handleTransferAccept = () => settle(true);
     const handleTransferDecline = () => settle(false);
 
-    const handlePaymentRequestAccept = () => {
-        const amount = Number(d?.amount ?? d?.paymentRequestAmountLabel ?? 0);
-        const safeAmount = Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100) / 100) : 0;
-        if (safeAmount <= 0) {
-            setPaymentError("金額無效，無法代付。");
-            return;
-        }
-        const result = payWithWalletBalance({
-            amount: safeAmount,
-            title: "代付",
-            detail: formatShoppingPaymentRequestHistory({
-                amount: safeAmount,
-                amountLabel: d?.paymentRequestAmountLabel,
-                items: d?.paymentRequestItems,
-                itemsText: d?.paymentRequestItemsText,
-            }),
-            category: "代付",
-            relatedOrderId: d?.shoppingOrderId,
-        });
-        if (!result.ok || !result.transaction) {
-            setPaymentError(result.error ?? "餘額不足，無法代付。");
-            return;
-        }
-        const updatedData = {
-            ...d,
-            status: "paid" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-            paymentWalletTransactionId: result.transaction.id,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}接受了${senderDisplay}的代付請求`, "accept_payment_request");
+    const settlePayment = (accept: boolean) => {
+        const change = settlePaymentRequest(msg, accept, userName, formatShoppingPaymentRequestHistory({
+            amount: d?.amount,
+            amountLabel: d?.paymentRequestAmountLabel,
+            items: d?.paymentRequestItems,
+            itemsText: d?.paymentRequestItemsText,
+        }));
+        if (!change) { onClose(); return; }
+        if ("error" in change) { setPaymentError(change.error); return; }
+        onAccept({ ...msg, mediaData: change.data }, `${userName}${accept ? "接受" : "拒絕"}了${senderDisplay}的代付請求`, accept ? "accept_payment_request" : "decline_payment_request");
     };
-
-    const handlePaymentRequestDecline = () => {
-        const updatedData = {
-            ...d,
-            status: "declined" as const,
-            paymentResolvedAt: new Date().toISOString(),
-            paymentPayerName: userName,
-        };
-        updateMessageMediaData(msg.id, updatedData);
-        onAccept({ ...msg, mediaData: updatedData }, `${userName}拒絕了${senderDisplay}的代付請求`, "decline_payment_request");
-    };
+    const handlePaymentRequestAccept = () => settlePayment(true);
+    const handlePaymentRequestDecline = () => settlePayment(false);
 
     // Gradient class
     const gradientClass = isRedPacket ? "bg-redpacket-gradient" : isTransfer ? "bg-transfer-gradient" : "bg-transfer-gradient";
@@ -1934,6 +1917,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
         } else if (isPaymentRequest) {
             if (isPaid) statusText = "已代付";
             else if (isDeclined) statusText = "已拒絕";
+            else if (d?.status === "canceled") statusText = "已取消";
             else if (isFromUser) statusText = "你發出的代付請求";
         }
     }
@@ -1942,7 +1926,7 @@ export function MediaDetailModal({ msg, userName, eligible, onAccept, onClose }:
         .map(item => `${item.title}/${item.detail}/${item.priceLabel}/${item.quantityLabel}`)
         .join("; ");
     const modalAmountText = typeof d?.amount === "number" && Number.isFinite(d.amount)
-        ? d.amount.toFixed(2)
+        ? amountText(d.amount)
         : String(d?.paymentRequestAmountLabel || "0.00");
 
     return (
@@ -2099,6 +2083,8 @@ function MediaFileBubble({
     const title = msg.mediaData?.fileName || msg.content || "";
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);
     const [expired, setExpired] = useState(false);
+    /** 讀的時候出錯：檔案可能還在，重開聊天室會再試 */
+    const [unreadable, setUnreadable] = useState(false);
     const audioRef = useRef<HTMLAudioElement>(null);
     const [playing, setPlaying] = useState(false);
     const [progress, setProgress] = useState(0);
@@ -2118,6 +2104,7 @@ function MediaFileBubble({
             // until the chat app was reopened.
             setResolvedUrl(rawUrl);
             setExpired(false);
+            setUnreadable(false);
             return;
         }
         let revokeUrl = "";
@@ -2125,9 +2112,12 @@ function MediaFileBubble({
         loadMediaObjectUrl(rawUrl).then(objUrl => {
             // 還沒讀完就滑走了：讀到的這份直接放掉，不然每滑過一張就多佔一份記憶體
             if (left) { if (objUrl) URL.revokeObjectURL(objUrl); return; }
-            if (objUrl) { setResolvedUrl(objUrl); revokeUrl = objUrl; }
+            if (objUrl) { setResolvedUrl(objUrl); setExpired(false); setUnreadable(false); revokeUrl = objUrl; }
             else setExpired(true);
-        }).catch(err => console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err));
+        }).catch(err => {
+            console.warn("[ChatMedia] 讀取失敗，下次顯示再試：", err);
+            if (!left) setUnreadable(true);
+        });
         return () => { left = true; if (revokeUrl) URL.revokeObjectURL(revokeUrl); };
     }, [rawUrl]);
 
@@ -2218,7 +2208,7 @@ function MediaFileBubble({
     if (!url && isMediaStoreRef(rawUrl)) {
         return (
             <div className="chat-media-file-card chat-media-file-generic">
-                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>載入中...</span>
+                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{unreadable ? "讀不出來，重開聊天室再試" : "載入中..."}</span>
             </div>
         );
     }
@@ -2280,7 +2270,8 @@ function MediaFileBubble({
         const displayTitle = msg.mediaData?.imageGenerationPrompt ? "" : title;
         // 重試把狀態落庫為 pending（見 generated-image-retry.ts），角標據此顯示——
         // 比元件內的 imageRegenerating 可靠：滾遠了解除安裝再回來，角標還在。
-        const imageRegenPending = imageRegenerating;
+        // 只看這次打開 App 真的還在跑的：上次跑到一半就關掉的，不會一直轉
+        const imageRegenPending = imageRegenerating || isChatImageRegenerating(msg.id);
         const canRegenerateImage = Boolean(msg.mediaData?.label?.trim());
         return (
             <div className="chat-generated-image-retry-stack">
@@ -2446,17 +2437,20 @@ function XiaohongshuShareBubble({ msg }: { msg: ChatMessage }) {
 // 計費還留下點不動的死氣泡（使用者實報），點選觸發 + 全域去重從根上斷掉。
 const _voiceSynthInFlight = new Map<string, Promise<string>>();
 
+/** 每則最後一次要合成的是哪句：合成到一半改了字，舊的那句不能存回去蓋掉新的 */
+const _voiceLatestText = new Map<string, string>();
+
 function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
-    const existing = _voiceSynthInFlight.get(msgId);
+    const key = `${msgId}\n${speechText}`;
+    _voiceLatestText.set(msgId, speechText);
+    const existing = _voiceSynthInFlight.get(key);
     if (existing) return existing;
     const task = (async () => {
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("還沒設定語音 API");
-        // 按文字判斷情緒帶進合成：不傳 emotion 時 MiniMax 一律用 neutral，
-        // 聽起來平板僵硬。情緒對應表見 lib/voice-emotion.ts。
-        const emotion = detectSpeechEmotion(speechText);
-        const blob = await synthesizeSpeech(speechText, vc, { emotion });
+        // 跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
+        const blob = await synthesizeSpeech(speechText, vc);
         if (!blob) throw new Error("合成失敗");
         const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -2466,11 +2460,11 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         });
         // 直接落庫（不依賴會話快取）——合成一次的音訊永久儲存，絕不重複計費
         const { persistMessageVoiceAudio } = await import("@/lib/chat-storage");
-        await persistMessageVoiceAudio(msgId, dataUrl, speechText, emotion);
+        if (_voiceLatestText.get(msgId) === speechText) await persistMessageVoiceAudio(msgId, dataUrl, speechText);
         return dataUrl;
     })();
-    _voiceSynthInFlight.set(msgId, task);
-    task.catch(() => {}).then(() => { _voiceSynthInFlight.delete(msgId); });
+    _voiceSynthInFlight.set(key, task);
+    task.catch(() => {}).then(() => { _voiceSynthInFlight.delete(key); });
     return task;
 }
 
@@ -2485,11 +2479,8 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const bilingual = splitBilingualText(text);
     const speechText = bilingual?.original || text;
     const synthesizedFromText = msg.mediaData?.synthesizedFromText;
-    // 情緒也要比對：舊音訊是 neutral 合成的（沒存 emotion），跟現在按文字
-    // 判斷出來的情緒對不上時重合成一次；重合成後會把 emotion 存起來，
-    // 之後再點就直接播，不會重複計費。
-    const emotion = detectSpeechEmotion(speechText);
-    const needsResynthesis = msg.role !== "user" && (synthesizedFromText !== speechText || msg.mediaData?.synthesizedEmotion !== emotion);
+    // 只有文字改過才重做；以前合成時用的情緒（synthesizedEmotion）不比，舊的照放，不多扣額度
+    const needsResynthesis = msg.role !== "user" && synthesizedFromText !== speechText;
     const duration = msg.mediaData?.voiceDuration || Math.max(2, Math.ceil(speechText.length / 4));
 
     const playSrc = (src: string) => {
@@ -2532,7 +2523,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         setSynthFailed(false);
         synthesizeVoiceForMessage(msg.id, characterId, speechText)
             .then((dataUrl) => {
-                if (onUpdate) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText, synthesizedEmotion: emotion } });
+                if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText } });
                 if (!mountedRef.current) return;
                 setSynthesizing(false);
                 playSrc(dataUrl);

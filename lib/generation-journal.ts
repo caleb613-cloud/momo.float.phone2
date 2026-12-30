@@ -28,7 +28,7 @@ export type GenerationJournalEntry = {
     /** 他自己主動傳的（追問、定時）：一個字都沒收到就不用提 */
     background?: boolean;
     /** 整輪收完才開始一則則出現的（追發、主動傳）：這幾則是哪一批、誰說的 */
-    batch?: { id: string; senderCharacterId?: string; senderName?: string; followUpIndex?: number };
+    batch?: { id: string; senderCharacterId?: string; senderName?: string; followUpIndex?: number; proactiveId?: string };
 };
 
 type LiveJournal = { entry: GenerationJournalEntry; dirty: boolean; wroteAt: number };
@@ -119,6 +119,7 @@ export function beginGenerationJournal(kind: GenerationJournalKind, ownerId: str
             if (!current() || closing) return;
             item.entry.text = "";
             delete item.entry.receivedAt;
+            delete item.entry.partial;
             write(item);
         },
         end: () => {
@@ -189,6 +190,9 @@ export function giveBackInput(key: string, input: string): void {
     recoveredInputs.set(key, input);
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(GENERATION_INPUT_RECOVERED_EVENT, { detail: { key } }));
 }
+
+/** 只看不拿走：還放不回去時先留著 */
+export const peekRecoveredInput = (key: string): string => recoveredInputs.get(key) ?? "";
 
 export function takeRecoveredInput(key: string): string {
     const input = recoveredInputs.get(key) ?? "";

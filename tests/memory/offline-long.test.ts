@@ -32,7 +32,7 @@ test("私聊線下 30 輪：結尾完整、第 1 輪的事還在、用過的描�
     assert.ok(log.sent.some(m => m.content.includes("黃銅鑰匙")), `第 ${round} 輪還看得到第 1 輪的事`);
     const notes = log.sent.find(m => m.content.includes("【從這裡接】"))!.content;
     assert.ok(notes.includes(storyEnd(round - 1)));
-    if (round > 5) { assert.match(notes, /禁止再用】[\s\S]*把額頭抵在/); assert.match(notes, /特徵[^\n]*右臂/); }
+    if (round > 5) { assert.match(notes, /禁止再用】[\s\S]*(?:把額頭抵在|一手撐住門框|左手還握著)/); assert.match(notes, /特徵[^\n]*右臂/); }
     if (words === "繼續") assert.match(notes, /由阿澈推進/); else assert.match(notes, /剛寫的這一步為準/);
     assert.match(log.sent[log.sent.length - 1].content, /這一輪的寫法（線下）/, "寫法提醒還是最後一則");
   }

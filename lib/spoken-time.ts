@@ -1,5 +1,7 @@
 // 從一句話裡讀出約定的時間（「晚上七點」「下午3點半」「19:30」）。讀不出唯一一個就回 null，不猜。
 
+import { halfWidthDigits } from "./number-draft";
+
 const DIGITS: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
 function toNumber(text: string): number {
@@ -12,14 +14,15 @@ function toNumber(text: string): number {
 const PART = "凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|今晚|明晚|後晚|晚間|夜裡|半夜|深夜";
 const NUM = "\\d{1,2}|[零〇一二兩三四五六七八九十]{1,3}";
 const MINUTES = "[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九]";
-// 「晚上七點」；中間隔幾個字也算（「晚上我們七點」），隔著標點不算
-const TIME_RE = new RegExp(`(?:(${PART})[^，。！？、,.!?\\s\\d零〇一二兩三四五六七八九十]{0,6})?\\s*(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${NUM})\\s*點(?!心|餐|歌|滴|名|頭|開)(?:\\s*(半|整|一刻|三刻)|\\s*(\\d{2}|${MINUTES})(?!\\d)|\\s*(\\d|[一二三四五六七八九])\\s*分(?!鐘))?)`, "g");
+// 「晚上七點」；中間隔幾個字、一個空格也算（「晚上 我們七點」），隔著標點不算
+const TIME_RE = new RegExp(`(?:(${PART})(?:[ 　](?=[^，。！？、,.!?\\s\\d零〇一二兩三四五六七八九十]))?[^，。！？、,.!?\\s\\d零〇一二兩三四五六七八九十]{0,6})?\\s*(?<!\\d)(?:(\\d{1,2})[:：](\\d{2})(?!\\d)|(${NUM})\\s*點(?!心|餐|歌|滴|名|頭|開)(?:\\s*(半|整|一刻|三刻)|\\s*(\\d{2}|${MINUTES})(?!\\d)|\\s*(\\d|[一二三四五六七八九])\\s*分(?!鐘))?)`, "g");
 /** 後面接這些的是別件事的時間，不是約的時間 */
 const OTHER_EVENT_RE = /^\s*(?:半|多|左右|才|就|要|以前|以後|之前|之後)*\s*(?:下班|上班|下課|上課|放學|開會|會議|結束|起床|關門|打烊|截止)/;
 
 function to24(part: string | undefined, hour: number): number | null {
   if (hour > 23) return null;
-  if (hour > 12) return hour;
+  // 「上午 19:00」自己就對不上，不猜
+  if (hour > 12) return part && /凌晨|清晨|早上|上午/.test(part) ? null : hour;
   if (!part) return null;
   if (/凌晨|清晨|早上|上午/.test(part)) return hour === 12 ? (part === "凌晨" ? 0 : 12) : hour;
   if (part === "中午") return hour >= 11 ? hour : hour <= 2 ? hour + 12 : null;
@@ -28,7 +31,8 @@ function to24(part: string | undefined, hour: number): number | null {
   return hour >= 5 && hour <= 11 ? hour + 12 : null;
 }
 
-export function readSpokenTime(text: string): string | null {
+export function readSpokenTime(input: string): string | null {
+  const text = halfWidthDigits(input);
   const found = new Set<string>();
   for (const m of text.matchAll(TIME_RE)) {
     if (OTHER_EVENT_RE.test(text.slice((m.index ?? 0) + m[0].length))) return null;

@@ -33,7 +33,7 @@ const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 function mentions(intent: string, item: CalendarScheduleItem): boolean {
   const said = letters(intent), place = letters(item.location), title = letters(item.title);
   if (place.length >= 2 && said.includes(place)) return true;
-  for (let i = 0; i + 2 <= title.length; i += 1) if (!/見面|一起|提醒/.test(title.slice(i, i + 2)) && said.includes(title.slice(i, i + 2))) return true;
+  for (let i = 0; i + 2 <= title.length; i += 1) if (!/見面|一起|提醒|[你妳我他她您和跟與陪]/.test(title.slice(i, i + 2)) && said.includes(title.slice(i, i + 2))) return true;
   return false;
 }
 
@@ -55,7 +55,7 @@ const LATE_MS = 6 * HOUR;
 /** 對一次行程：約定不在了就拿掉提醒，時間地點改了就跟著改。沒綁的不看。 */
 export function syncPlanWakes(now = Date.now()): PlanWakeChange {
   const change: PlanWakeChange = { removed: [], held: [], moved: [] };
-  const wakes = loadTimedWakeSchedules().filter(wake => wake.source !== "user" || wake.plan);
+  const wakes = loadTimedWakeSchedules().filter(wake => wake.source !== "said" && (wake.source !== "user" || wake.plan));
   for (const id of new Set(wakes.map(wake => wake.characterId))) settleCancelledPlans(id, now);
   for (const saved of wakes) {
     let wake = saved;

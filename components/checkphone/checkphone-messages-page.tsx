@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { MessageSquareText as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, ChevronRight, RefreshCw, Search, Trash2 } from "lucide-react";
@@ -28,12 +29,14 @@ type CheckPhoneMessagesPageProps = {
 function getThreadKindLabel(kind: CheckPhoneMessageThread["kind"]): string {
   switch (kind) {
     case "verification":
+    case "驗證碼":
       return "驗證碼";
     case "transaction":
       return "支付提醒";
     case "logistics":
       return "物流通知";
     case "personal":
+    case "私人事務":
       return "聯絡人";
     default:
       return "服務訊息";
@@ -58,17 +61,20 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
   const [debugParseError, setDebugParseError] = useState<string | null>(null);
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setSnapshot(null);
     setSelectedThreadId(null);
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneMessagesPayload>(character.id, "messages");
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setSelectedThreadId(null);
       setLoaded(true);
     })();
@@ -127,9 +133,11 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "messages");
     setSnapshot(null);
     setSelectedThreadId(null);
+    setSearchQuery("");
     setError(null);
     setDebugRawOutput(null);
     setDebugSanitizedOutput(null);
@@ -237,12 +245,13 @@ export function CheckPhoneMessagesPage({ character, onBack }: CheckPhoneMessages
           <div className="cp-messages-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有簡訊內容</p>
-            <span className="cp-messages-hint">點重新整理同步簡訊與通知</span>
+            <span className="cp-messages-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析訊息內容。"
             error={error}
             debugParseMode={debugParseMode}

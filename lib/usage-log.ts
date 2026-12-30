@@ -24,6 +24,8 @@ export type UsageLogEntry = {
     r: UsageLogResult;
     /** 失敗／空白原因 */
     e?: string;
+    /** 服務商只回合計、沒分輸入輸出時 */
+    a?: number;
 };
 
 export const USAGE_LOG_KEY = "float_usage_log_v1";
@@ -37,7 +39,7 @@ function load(): UsageLogEntry[] {
     try {
         const raw = typeof window !== "undefined" ? kvGet(USAGE_LOG_KEY) : null;
         const parsed: unknown = raw ? JSON.parse(raw) : [];
-        cache = Array.isArray(parsed) ? (parsed as UsageLogEntry[]).slice(-USAGE_LOG_MAX) : [];
+        cache = Array.isArray(parsed) ? (parsed as UsageLogEntry[]).filter(row => row && typeof row === "object" && typeof row.t === "number").slice(-USAGE_LOG_MAX) : [];
     } catch {
         cache = [];
     }
@@ -50,12 +52,13 @@ export function getUsageLog(): UsageLogEntry[] {
 
 export function clearUsageLog(): void {
     cache = [];
-    try { kvRemove(USAGE_LOG_KEY); } catch { /* 日誌失敗不影響主流程 */ }
+    try { kvRemove(USAGE_LOG_KEY); kvRemove(PROMPT_SPLIT_KEY); } catch { /* 日誌失敗不影響主流程 */ }
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(USAGE_LOG_UPDATED_EVENT));
 }
 
 export function pushUsageLog(entry: UsageLogEntry): void {
     try {
+        cache = null; // 別頁可能清空過：先讀最新的再加
         const list = load();
         list.push(entry);
         if (list.length > USAGE_LOG_MAX) list.splice(0, list.length - USAGE_LOG_MAX);
@@ -184,7 +187,7 @@ export function noteResponseMeta(sessionId: string | undefined, meta: ResponseMe
             total: addTokens(pending.usage.total, usage?.total),
         };
     }
-    lastMetaBySession.set(sessionId, { model: meta.model ?? pending?.model, usage, at: now, tool });
+    lastMetaBySession.set(sessionId, { model: meta.model ?? (pending && now - pending.at < META_MERGE_WINDOW_MS ? pending.model : undefined), usage, at: now, tool });
 }
 
 export function takeResponseMeta(sessionId: string): ResponseMeta | undefined {
@@ -283,6 +286,7 @@ export function recordUsageSuccess(input: {
         m: model,
         p: usage?.prompt,
         o: usage?.completion,
+        ...(usage?.prompt === undefined && usage?.completion === undefined && usage?.total !== undefined ? { a: usage.total } : {}),
         l: input.promptChars,
         r: "ok",
     });

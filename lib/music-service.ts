@@ -133,6 +133,8 @@ export type NeteaseCommentPage = {
     comments: NeteaseComment[];
     total: number;
     hasMore: boolean;
+    /** 連不上，不是真的沒有評論 */
+    failed?: boolean;
 };
 
 export type NeteaseArtist = {
@@ -201,8 +203,12 @@ function resolveNeteaseRequestBase(baseUrl: string): string {
     return base;
 }
 
+/** 平常連不上就當空的；要分得出「真的沒有」和「連不上」時帶 throwOnError */
+type FetchOptions = { throwOnError?: boolean };
+const MUSIC_UNREACHABLE = "連不上音樂服務";
+
 /** Search songs via Netease API */
-export async function searchNetease(query: string, limit = 20): Promise<NeteaseSearchResult[]> {
+export async function searchNetease(query: string, limit = 20, options: FetchOptions = {}): Promise<NeteaseSearchResult[]> {
     const base = neteaseBase();
     if (!base) return [];
     try {
@@ -213,6 +219,7 @@ export async function searchNetease(query: string, limit = 20): Promise<NeteaseS
         return songs.map(mapSongToSearchResult);
     } catch (e) {
         console.warn("[MusicService] Netease search failed:", e);
+        if (options.throwOnError) throw e;
         return [];
     }
 }
@@ -382,14 +389,18 @@ async function getLoginUid(): Promise<number | null> {
 }
 
 /** Fetch user's playlists */
-export async function getUserPlaylists(): Promise<NeteasePlaylist[]> {
+export async function getUserPlaylists(options: FetchOptions = {}): Promise<NeteasePlaylist[]> {
     const base = neteaseBase();
     if (!base) return [];
     const uid = await getLoginUid();
-    if (!uid) return [];
+    if (!uid) {
+        if (options.throwOnError) throw new Error(MUSIC_UNREACHABLE);
+        return [];
+    }
     try {
         const resp = await fetch(withNeteaseParams(`${base}/user/playlist?uid=${uid}&timestamp=${Date.now()}`));
         const data = await resp.json();
+        if (options.throwOnError && !Array.isArray(data?.playlist)) throw new Error(MUSIC_UNREACHABLE);
         return (data?.playlist || []).map((p: any) => ({
             id: p.id,
             name: p.name,
@@ -400,18 +411,25 @@ export async function getUserPlaylists(): Promise<NeteasePlaylist[]> {
             playCount: p.playCount,
             specialType: p.specialType,
         }));
-    } catch { return []; }
+    } catch (e) {
+        if (options.throwOnError) throw e;
+        return [];
+    }
 }
 
 /** Fetch tracks in a playlist */
-export async function getPlaylistTracks(playlistId: number): Promise<NeteaseSearchResult[]> {
+export async function getPlaylistTracks(playlistId: number, options: FetchOptions = {}): Promise<NeteaseSearchResult[]> {
     const base = neteaseBase();
     if (!base) return [];
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/track/all?id=${playlistId}&timestamp=${Date.now()}`));
         const data = await resp.json();
+        if (options.throwOnError && !Array.isArray(data?.songs)) throw new Error(MUSIC_UNREACHABLE);
         return (data?.songs || []).map(mapSongToSearchResult);
-    } catch { return []; }
+    } catch (e) {
+        if (options.throwOnError) throw e;
+        return [];
+    }
 }
 
 export async function getDailyRecommendSongs(): Promise<NeteaseSearchResult[]> {
@@ -568,7 +586,7 @@ export async function getSongCommentPage(songId: number, offset = 0, limit = 20,
             total: data?.total || 0,
             hasMore: !!data?.more,
         };
-    } catch { return empty; }
+    } catch { return { ...empty, failed: true }; }
 }
 
 /** Floor replies of a comment */
@@ -749,6 +767,9 @@ export function getTrackPlaylistId(trackId: number): number | null {
     return map[String(trackId)] ?? null;
 }
 
+/** 外層的 200 只是連上了，有沒有改成看裡面那層 */
+const playlistChangeCode = (data: { body?: { code?: number }; code?: number; status?: number } | null) => data?.body?.code ?? data?.code ?? data?.status;
+
 /** Add tracks to a Netease playlist */
 export async function addTracksToPlaylist(playlistId: number, trackIds: number[]): Promise<{ ok: boolean; message: string }> {
     const base = neteaseBase();
@@ -756,12 +777,10 @@ export async function addTracksToPlaylist(playlistId: number, trackIds: number[]
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=add&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();
-        if (data?.body?.code === 200 || data?.status === 200 || data?.code === 200) {
-            return { ok: true, message: "已新增到歌單" };
-        }
-        if (data?.body?.code === 502) {
-            return { ok: false, message: "歌曲已在歌單中" };
-        }
+        const code = playlistChangeCode(data);
+        if (code === 200) return { ok: true, message: "已新增到歌單" };
+        // 本來就在裡面：她要的結果已經有了，愛心照樣亮
+        if (code === 502) return { ok: true, message: "歌曲已在歌單中" };
         return { ok: false, message: data?.body?.message || data?.message || "新增失敗" };
     } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : "新增失敗" };
@@ -775,9 +794,7 @@ export async function removeTracksFromPlaylist(playlistId: number, trackIds: num
     try {
         const resp = await fetch(withNeteaseParams(`${base}/playlist/tracks?op=del&pid=${playlistId}&tracks=${trackIds.join(",")}&timestamp=${Date.now()}`));
         const data = await resp.json();
-        if (data?.body?.code === 200 || data?.status === 200 || data?.code === 200) {
-            return { ok: true, message: "已從歌單移除" };
-        }
+        if (playlistChangeCode(data) === 200) return { ok: true, message: "已從歌單移除" };
         return { ok: false, message: data?.body?.message || data?.message || "移除失敗" };
     } catch (e) {
         return { ok: false, message: e instanceof Error ? e.message : "移除失敗" };
@@ -858,25 +875,33 @@ export async function findBestMatch(title: string, artist?: string): Promise<Uni
  * Find best PLAYABLE match — tries each result until one has a valid play URL.
  * Falls back to findBestMatch if all fail.
  */
-export async function findPlayableMatch(title: string, _artist?: string): Promise<{ result: UnifiedSearchResult; playUrl?: string } | null> {
+export async function findPlayableMatch(title: string, artist?: string): Promise<{ result: UnifiedSearchResult; playUrl?: string } | null> {
     const results = await unifiedSearch(title);
     if (results.length === 0) return null;
 
     // Local tracks are always playable
     const titleLower = title.toLowerCase();
-    const localExact = results.find(r => r.source === "local" && r.title.toLowerCase() === titleLower);
+    // 指定了歌手：同名的歌先挑那位歌手的，再來是沒寫歌手的檔案
+    const wanted = artist?.trim().toLowerCase() ?? "";
+    const byWanted = (r: UnifiedSearchResult) => {
+        const name = r.artist.trim().toLowerCase();
+        return Boolean(wanted && name && (name.includes(wanted) || wanted.includes(name)));
+    };
+    const exact = results.filter(r => r.source === "local" && r.title.toLowerCase() === titleLower);
+    const localExact = wanted ? exact.find(byWanted) ?? exact.find(r => !r.artist.trim() || r.artist === "未知歌手") : exact[0];
     if (localExact) return { result: localExact };
-    const localAny = results.find(r => r.source === "local");
-    if (localAny) return { result: localAny };
 
     // Try netease results one by one until we find a playable URL
     const neteaseResults = results.filter(r => r.source === "netease" && r.neteaseResult);
-    for (const r of neteaseResults.slice(0, 5)) {
+    const online = [...neteaseResults.filter(byWanted), ...neteaseResults.filter(r => !byWanted(r))].slice(0, 5);
+    const localAny = exact[0] ?? results.find(r => r.source === "local");
+    // 裝置上有這首、只是歌手不同：網路上有那位歌手的才改播網路上的
+    for (const r of localAny ? (exact.length ? online.filter(byWanted) : []) : online) {
         const url = await getNeteasePlayUrl(r.neteaseResult!.id);
         if (url) return { result: r, playUrl: url };
     }
 
-    return null;
+    return localAny ? { result: localAny } : null;
 }
 
 

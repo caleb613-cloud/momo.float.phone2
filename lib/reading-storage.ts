@@ -1,8 +1,9 @@
 // lib/reading-storage.ts — Dexie IndexedDB persistence for Reading feature.
 
 import Dexie from "dexie";
-import type { Book, BookChapter, ReadingProgress, ReadingAnnotation } from "./reading-types";
+import type { Book, BookChapter, ReadingProgress, ReadingAnnotation, ReadingMark, ReadingNoteSkip } from "./reading-types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { forgetReadingBook, forgetReadingMark, forgetReadingNote, refreshReadingMark, refreshReadingNote } from "./reading-together";
 import { DEFAULT_READING_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 
 // ── Database ──
@@ -13,6 +14,8 @@ class ReadingDB extends Dexie {
     progress!: Dexie.Table<ReadingProgress, string>;
     annotations!: Dexie.Table<ReadingAnnotation, string>;
     rawFiles!: Dexie.Table<{ bookId: string; data: Blob }, string>;
+    marks!: Dexie.Table<ReadingMark, string>;
+    noteSkips!: Dexie.Table<ReadingNoteSkip, string>;
 
     constructor() {
         super("reading-db");
@@ -34,6 +37,16 @@ class ReadingDB extends Dexie {
             progress: "bookId",
             annotations: "id, [bookId+chapterIndex]",
             rawFiles: "bookId",
+        });
+        // 只多兩張表：她的劃線、批註、書籤，和她刪過角色批註的段落
+        this.version(4).stores({
+            books: "id, createdAt",
+            chapters: "id, bookId, [bookId+index]",
+            progress: "bookId",
+            annotations: "id, [bookId+chapterIndex]",
+            rawFiles: "bookId",
+            marks: "id, bookId",
+            noteSkips: "id, bookId",
         });
     }
 }
@@ -103,9 +116,26 @@ export const DEFAULT_READING_INTERACTION_CONFIG: ReadingInteractionConfig = {
     pdfPreloadEnabled: true,
 };
 
+async function readBooks(): Promise<Book[]> {
+    return (await db.books.toArray()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
 export async function hydrateReadingStorage(): Promise<void> {
-    _booksCache = await db.books.toArray();
-    _booksCache.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const books = await readBooks();
+    _booksCache = books;
+    // 別的分頁可能改過、刪過：重新打開書架就從儲存讀，不沿用這一頁記著的
+    _chaptersCache.clear();
+    _progressCache.clear();
+    _annotationsCache.clear();
+}
+
+/** 書還在才寫。刪掉之後才到的進度、內文、批註不能再寫回去變成孤兒 */
+async function whileBookExists<T>(bookId: string, table: Dexie.Table<T, string>, write: () => Promise<unknown>): Promise<boolean> {
+    return db.transaction("rw", db.books, table, async () => {
+        if (!await db.books.get(bookId)) return false;
+        await write();
+        return true;
+    });
 }
 
 // ── Books ──
@@ -116,36 +146,49 @@ export function loadBooks(): Book[] {
 
 export async function addBook(book: Book): Promise<void> {
     await db.books.put(book);
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    _booksCache = await readBooks();
 }
 
+/** 已經刪掉的書不會因為晚到的更新又長回來 */
 export async function updateBook(book: Book): Promise<void> {
-    await db.books.put(book);
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    await whileBookExists(book.id, db.books, () => db.books.put(book));
+    _booksCache = await readBooks();
 }
 
+/** 書刪掉了，可是 PDF 原始檔案沒刪成 */
+export class RawFileLeftError extends Error {
+    constructor() { super("書刪掉了，但 PDF 原始檔案還留在手機裡"); this.name = "RawFileLeftError"; }
+}
+
+/** 書沒刪成就丟錯、整本不動；書刪了只剩 PDF 原始檔案沒刪成，丟 RawFileLeftError */
 export async function deleteBook(bookId: string): Promise<void> {
-    await db.books.delete(bookId);
-    await db.chapters.where("bookId").equals(bookId).delete();
-    await db.progress.delete(bookId);
-    await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
-    await deleteRawFile(bookId).catch(() => {});
-    _booksCache = null;
-    _booksCache = await db.books.orderBy("createdAt").reverse().toArray();
+    const isPdf = (await db.books.get(bookId))?.format === "pdf";
+    // 一起成功或一起不動：中途出錯不會只剩一半
+    await db.transaction("rw", [db.books, db.chapters, db.progress, db.annotations, db.marks, db.noteSkips], async () => {
+        await db.books.delete(bookId);
+        await db.chapters.where("bookId").equals(bookId).delete();
+        await db.progress.delete(bookId);
+        await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).delete();
+        await db.marks.where("bookId").equals(bookId).delete();
+        await db.noteSkips.where("bookId").equals(bookId).delete();
+    });
+    forgetReadingBook(bookId);
+    // 只有 PDF 會留原始檔案；別的書開不了那個庫也沒東西留下
+    const rawLeft = await deleteRawFile(bookId).then(() => false, () => isPdf);
+    _booksCache = await readBooks();
     _chaptersCache.delete(bookId);
     _progressCache.delete(bookId);
     // Clear annotation cache for this book
     for (const key of _annotationsCache.keys()) {
         if (key.startsWith(bookId + ":")) _annotationsCache.delete(key);
     }
+    if (rawLeft) throw new RawFileLeftError();
 }
 
 // ── Chapters ──
 
 export async function saveChapters(bookId: string, chapters: BookChapter[]): Promise<void> {
-    await db.chapters.bulkPut(chapters);
+    if (!await whileBookExists(bookId, db.chapters, () => db.chapters.bulkPut(chapters))) return;
     const existing = _chaptersCache.get(bookId) ?? await db.chapters.where("bookId").equals(bookId).toArray();
     const merged = new Map(existing.map((chapter) => [chapter.id, chapter]));
     for (const chapter of chapters) {
@@ -167,12 +210,14 @@ export async function loadChapters(bookId: string): Promise<BookChapter[]> {
 export async function loadProgress(bookId: string): Promise<ReadingProgress | null> {
     if (_progressCache.has(bookId)) return _progressCache.get(bookId)!;
     const p = await db.progress.get(bookId);
+    // 讀的這段時間已經翻到別頁了：用新的
+    if (_progressCache.has(bookId)) return _progressCache.get(bookId)!;
     if (p) _progressCache.set(bookId, p);
     return p || null;
 }
 
 export async function saveProgress(progress: ReadingProgress): Promise<void> {
-    await db.progress.put(progress);
+    if (!await whileBookExists(progress.bookId, db.progress, () => db.progress.put(progress))) return;
     _progressCache.set(progress.bookId, progress);
 }
 
@@ -191,24 +236,32 @@ export async function loadAnnotations(bookId: string, chapterIndex: number): Pro
 }
 
 export async function saveAnnotation(annotation: ReadingAnnotation): Promise<void> {
-    await db.annotations.put(annotation);
+    if (!await whileBookExists(annotation.bookId, db.annotations, () => db.annotations.put(annotation))) return;
+    refreshReadingNote(annotation);
     const key = annotationKey(annotation.bookId, annotation.chapterIndex);
-    const cached = _annotationsCache.get(key) || [];
-    const existingIndex = cached.findIndex((item) => item.id === annotation.id);
-    if (existingIndex >= 0) cached[existingIndex] = annotation;
-    else cached.push(annotation);
-    _annotationsCache.set(key, cached);
+    // 這一章還沒讀過就不記：只記這一筆的話，原本的批註會看不到
+    const cached = _annotationsCache.get(key);
+    if (!cached) return;
+    _annotationsCache.set(key, cached.some((item) => item.id === annotation.id)
+        ? cached.map((item) => item.id === annotation.id ? annotation : item)
+        : [...cached, annotation]);
 }
 
 export async function saveAnnotations(annotations: ReadingAnnotation[]): Promise<void> {
     if (annotations.length === 0) return;
-    await db.annotations.bulkPut(annotations);
     // Refresh cache for affected chapters
-    const affected = new Set(annotations.map(a => annotationKey(a.bookId, a.chapterIndex)));
-    for (const key of affected) {
-        const [bookId, chapterIdx] = key.split(":");
-        _annotationsCache.set(key, await db.annotations.where("[bookId+chapterIndex]").equals([bookId, Number(chapterIdx)]).toArray());
+    for (const bookId of new Set(annotations.map(a => a.bookId))) {
+        const rows = annotations.filter(a => a.bookId === bookId);
+        if (!await whileBookExists(bookId, db.annotations, () => db.annotations.bulkPut(rows))) continue;
+        for (const chapterIndex of new Set(rows.map(a => a.chapterIndex))) {
+            _annotationsCache.set(annotationKey(bookId, chapterIndex), await db.annotations.where("[bookId+chapterIndex]").equals([bookId, chapterIndex]).toArray());
+        }
     }
+}
+
+/** 這位角色在這本書寫過批註嗎 */
+export async function hasAnnotationBy(bookId: string, characterId: string): Promise<boolean> {
+    return Boolean(await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).filter(item => item.characterId === characterId).first());
 }
 
 export async function deleteAnnotation(annotationId: string): Promise<void> {
@@ -216,11 +269,69 @@ export async function deleteAnnotation(annotationId: string): Promise<void> {
     if (!existing) return;
 
     await db.annotations.delete(annotationId);
+    forgetReadingNote(annotationId);
     const key = annotationKey(existing.bookId, existing.chapterIndex);
     const cached = _annotationsCache.get(key);
     if (cached) {
         _annotationsCache.set(key, cached.filter((annotation) => annotation.id !== annotationId));
     }
+}
+
+/** 整本書的角色批註 */
+export async function loadBookAnnotations(bookId: string): Promise<ReadingAnnotation[]> {
+    return db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).toArray();
+}
+
+/** 她刪掉角色的批註：一次刪完，並記下這幾段，自動批註不再補寫。回傳真的刪掉的 */
+export async function removeAnnotationsForGood(bookId: string, ids: readonly string[]): Promise<ReadingAnnotation[]> {
+    const gone = await db.transaction("rw", db.annotations, db.noteSkips, async () => {
+        const rows = (await db.annotations.bulkGet([...ids])).filter((row): row is ReadingAnnotation => row?.bookId === bookId);
+        await db.annotations.bulkDelete(rows.map((row) => row.id));
+        const at = new Date().toISOString();
+        await db.noteSkips.bulkPut(rows.map((row) => ({ id: skipId(bookId, row.chapterIndex, row.paragraphIndex), bookId, chapterIndex: row.chapterIndex, paragraphIndex: row.paragraphIndex, at })));
+        return rows;
+    });
+    for (const row of gone) {
+        forgetReadingNote(row.id);
+        const key = annotationKey(bookId, row.chapterIndex), cached = _annotationsCache.get(key);
+        if (cached) _annotationsCache.set(key, cached.filter((item) => item.id !== row.id));
+    }
+    return gone;
+}
+
+const skipId = (bookId: string, chapterIndex: number, paragraphIndex: number) => `${bookId}:${chapterIndex}:${paragraphIndex}`;
+/** 這幾段裡，她刪過角色批註的（回傳「章:段」） */
+export async function loadNoteSkips(bookId: string): Promise<Set<string>> {
+    return new Set((await db.noteSkips.where("bookId").equals(bookId).toArray()).map((row) => `${row.chapterIndex}:${row.paragraphIndex}`));
+}
+/** 她自己按「請他批註」又寫好了：那幾段解除 */
+export async function clearNoteSkips(bookId: string, places: readonly { chapterIndex: number; paragraphIndex: number }[]): Promise<void> {
+    await db.noteSkips.bulkDelete(places.map((place) => skipId(bookId, place.chapterIndex, place.paragraphIndex)));
+}
+
+// ── 她的劃線、批註、書籤 ──
+
+export async function loadMarks(bookId: string): Promise<ReadingMark[]> {
+    return (await db.marks.where("bookId").equals(bookId).toArray()).sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+}
+/** 存新的、拿掉被併進去的；書已經刪掉就不存，回 false */
+export async function saveMark(mark: ReadingMark, replaced: readonly string[] = []): Promise<boolean> {
+    const saved = await whileBookExists(mark.bookId, db.marks, async () => { await db.marks.bulkDelete([...replaced]); await db.marks.put(mark); });
+    if (!saved) return false;
+    refreshReadingMark(mark);
+    for (const id of replaced) forgetReadingMark(id);
+    return true;
+}
+export async function deleteMarks(ids: readonly string[]): Promise<void> {
+    await db.marks.bulkDelete([...ids]);
+    for (const id of ids) forgetReadingMark(id);
+}
+/** 刪書前告訴她會一起刪掉幾則 */
+export async function countBookNotes(bookId: string): Promise<{ marks: number; notes: number }> {
+    return {
+        marks: await db.marks.where("bookId").equals(bookId).count(),
+        notes: await db.annotations.where("[bookId+chapterIndex]").between([bookId, Dexie.minKey], [bookId, Dexie.maxKey]).count(),
+    };
 }
 
 // ── Reading Interaction Config ──

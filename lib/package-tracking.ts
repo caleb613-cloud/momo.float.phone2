@@ -61,7 +61,10 @@ export type TrackParcelResult =
 
 const TRACK_TIMEOUT_MS = 70_000;
 
-/** 回來的快照逐欄檢查：少了、型別不對的補空，認不得的狀態當「尚未查詢到」；整份不能用就回 null。 */
+/** 金鑰最長幾個字：存的時候和轉發時用同一個數字，才不會存得進去卻一定查不了 */
+export const PACKAGE_KEY_MAX = 200;
+
+/** 回來的快照逐欄檢查：少了、型別不對的補空，認不得的狀態當「尚未查詢到」；整份不能用（或狀態、事件都沒有）就回 null，舊的那份才不會被空的蓋掉。 */
 export function normalizeSnapshot(raw: unknown, provider: PackageProvider, trackingNumber: string): PackageTrackingSnapshot | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
@@ -73,6 +76,7 @@ export function normalizeSnapshot(raw: unknown, provider: PackageProvider, track
   };
   const events = (Array.isArray(record.events) ? record.events : []).map(event).filter((item): item is PackageEvent => item !== null);
   const status = text(record.status);
+  if (!status && events.length === 0 && !event(record.latestEvent)) return null;
   return {
     provider,
     trackingNumber,

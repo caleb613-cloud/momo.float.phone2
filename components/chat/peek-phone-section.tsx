@@ -1,6 +1,7 @@
 "use client";
 
 // 私聊聊天資訊 → 他查你的手機：預設關閉、逐項勾選來源；手動按下才會執行。本體角色與沒綁私聊 API 的角色不顯示。
+import { ErrorText } from "@/components/ui/error-text";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Smartphone, Lock } from "lucide-react";
@@ -18,14 +19,18 @@ import {
   setPeekPrefs,
   isRemotePeek,
   peekFailLine,
+  type PeekGenResult,
   type PeekRecord,
   type PeekSourceId,
   type PeekStep,
 } from "@/lib/peek-phone";
+import { isGenerationRunning } from "@/lib/generation-runs";
 
 const STEP_MS = 1500;
 
 type SheetState = { steps: PeekStep[]; closing: string; live: boolean; grabbed?: boolean; remote?: boolean };
+/** 誰在看：收尾只寫進他的私聊，不看現在畫面是誰 */
+type OpenSheet = SheetState & { characterId: string };
 
 /** 停在哪一刻：只打開 0、看到 1、說了 2。被搶回的紀錄最後一步可能只播到一半 */
 const lastPhaseOf = (step: PeekStep | undefined): number => !step?.saw ? 0 : !step.says ? 1 : 2;
@@ -122,18 +127,58 @@ function PeekSheet({
 export function PeekPhoneSection({ characterId, accent }: { characterId: string; accent: string }) {
   const [prefs, setPrefs] = useState(() => getPeekPrefs(characterId));
   const [history, setHistory] = useState<PeekRecord[]>(() => loadPeekHistory(characterId));
-  const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // 換人、離開、關掉都加一：晚回來的那次對不上就不顯示
+  const runRef = useRef(0);
+
+  const waitFor = async (job: Promise<PeekGenResult>, mine: boolean) => {
+    const run = ++runRef.current;
+    setBusy(true);
+    setMessage("");
+    const result = await job;
+    const here = run === runRef.current;
+    if (here) setBusy(false);
+    // 等的時候已經關掉：不再打開給他看
+    const now = getPeekPrefs(characterId);
+    if (!now.enabled || (!result.ok && result.reason === "off")) return;
+    if (!result.ok && result.reason === "failed" && mine) pushPeekFailure(characterId);
+    if (!here) return;
+    if (!result.ok) {
+      const line = peekFailLine(characterId);
+      setMessage(result.reason === "empty" ? "勾選的項目目前沒有內容可看" : result.why ? line.replace("（這次沒連上）", `：${result.why}`) : line);
+      return;
+    }
+    // 等的時候取消勾選的不給看；收尾可能提到它，也不留
+    const steps = result.steps.filter(step => now.sources.includes(step.app));
+    const cut = steps.length < result.steps.length;
+    if (cut && !steps.length) return;
+    setSheet({ characterId, steps, closing: cut ? "" : result.closing, live: true, remote: isRemotePeek(characterId) });
+  };
 
   useEffect(() => {
     const refresh = () => {
-      setPrefs(getPeekPrefs(characterId));
+      const next = getPeekPrefs(characterId);
+      setPrefs(next);
       setHistory(loadPeekHistory(characterId));
+      if (next.enabled) return;
+      runRef.current += 1;
+      setBusy(false);
+      setSheet(current => current?.live ? null : current);
     };
+    setBusy(false);
+    setMessage("");
+    setSheet(null);
     refresh();
+    // 離開前遞出去的還在等：接同一次，不再送
+    if (isGenerationRunning(`peek:${characterId}`)) void waitFor(generatePeek(characterId), false);
     window.addEventListener(PEEK_UPDATED_EVENT, refresh);
-    return () => window.removeEventListener(PEEK_UPDATED_EVENT, refresh);
+    return () => {
+      runRef.current += 1;
+      window.removeEventListener(PEEK_UPDATED_EVENT, refresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [characterId]);
 
   if (!canPeek(characterId)) return null;
@@ -144,23 +189,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
     setPeekPrefs(characterId, { ...prefs, sources: next });
   };
 
-  const start = async () => {
-    if (busy) return;
-    setBusy(true);
-    setMessage("");
-    const result = await generatePeek(characterId);
-    setBusy(false);
-    if (!result.ok) {
-      if (result.reason === "empty") {
-        setMessage("勾選的項目目前沒有內容可看");
-      } else {
-        setMessage(peekFailLine(characterId));
-        pushPeekFailure(characterId);
-      }
-      return;
-    }
-    setSheet({ steps: result.steps, closing: result.closing, live: true, remote });
-  };
+  const start = () => busy ? undefined : waitFor(generatePeek(characterId), true);
 
   return (
     <>
@@ -202,7 +231,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
             <div className="menu-item">
               <div className="menu-label-group">
                 <span className="menu-label">{remote ? "分享畫面給他看" : "讓他看看我的手機"}</span>
-                {message && <span className="menu-desc">{message}</span>}
+                {message && <span className="menu-desc"><ErrorText text={message} comeBack /></span>}
               </div>
               <div className="menu-right">
                 <button
@@ -225,7 +254,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
                 key={r.id}
                 type="button"
                 className="menu-item peek-history-item"
-                onClick={() => setSheet({ steps: r.steps, closing: r.grabbed ? "" : r.closing, live: false, grabbed: r.grabbed, remote: r.remote })}
+                onClick={() => setSheet({ characterId, steps: r.steps, closing: r.grabbed ? "" : r.closing, live: false, grabbed: r.grabbed, remote: r.remote })}
               >
                 <div className="menu-label-group">
                   <span className="menu-label">
@@ -248,7 +277,7 @@ export function PeekPhoneSection({ characterId, accent }: { characterId: string;
             setPeekPrefs(characterId, { ...getPeekPrefs(characterId), enabled: false });
             setSheet(null);
           }}
-          onDone={(shown, grabbed) => finishPeek(characterId, shown, sheet.closing, grabbed)}
+          onDone={(shown, grabbed) => finishPeek(sheet.characterId, shown, sheet.closing, grabbed)}
         />
       )}
     </>

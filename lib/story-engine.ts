@@ -1,3 +1,4 @@
+import { isStoryFailureNotice } from "./story-failure";
 import { llmCutReason, type LlmCut } from "./llm-cut";
 import { nextPaint } from "./next-paint";
 import { loadCharacters } from "./character-storage";
@@ -11,7 +12,8 @@ import {
   resolveUserIdentity,
 } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, latestOwnWords, type LLMMessage } from "./llm-prompt-assembler";
+import { restedBlock } from "./rested-topics";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { embedContextQuery, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -22,19 +24,21 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
-import { STORY_TAIL_TAGS } from "./story-tail";
+import { STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
-import type { ChatMessage } from "./chat-storage";
+import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
+import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
+import { storyWorldNote } from "./real-world/relationship";
 import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { buildStoryFilePrompt, extractStoryExtras, type StoryExtras, type StoryFileEdit, type StoryFileItem } from "./story-file";
 import { buildStoryWorldPrompt, extractStoryWorld, type StoryWorldEdit, type StoryWorldItem, type StoryWorldOp } from "./story-world";
 import type { StoryScriptState } from "./story-scripts";
-import { resolveContextRangeMode } from "./context-range";
+import { resolveContextHistoryLimit, resolveContextRangeMode } from "./context-range";
 import { fillCardNames } from "./user-macro";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
 
@@ -47,7 +51,7 @@ const STORY_VOICE_FORMAT_PROMPT = `# 劇情正文格式
 ${STORY_VOICE_INNER_LINE}
 - 【場景】：單獨一行，用於地點、時間或場景過場。
 - ~強調~：只強調需要突出的短語。
-- “……”：只用於物品、動作、環境等非人聲發出的聲音，不作為角色對白。
+- 物品、動作、環境發出的聲音直接寫在敘述裡，禁止用任何引號包起來。
 - 對白標點唯一格式：無論使用者或歷史訊息裡的對話使用什麼標點形式（“”、""、『』、''等），你輸出的角色對白一律使用「」，不要模仿使用者的標點。
 旁白、動作以及使用者的話不得寫進「」；不要解釋這些格式，也不要輸出額外的語音清單。`;
 
@@ -127,16 +131,11 @@ function storyFieldOrder(tails: readonly string[]): string {
 /** 沒進設定頁按過儲存的，也照畫面顯示的預設送 */
 export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefined): string {
   const settings = effectiveStorySettings(value);
-  // 字數收斂到 50–10000：使用者存 0/負數按 50 生效，超過 10000 按 10000 生效
-  const minChars = Math.max(50, Math.min(10000, settings.minChars ?? 800));
-  const maxChars = Math.max(minChars, Math.min(10000, settings.maxChars ?? 1500));
-  // 怎麼稱呼使用者（第二／第三人稱、名字）由貼在最後的「這一輪的寫法」講一次，這裡不重複
+  // 怎麼稱呼使用者（第二／第三人稱、名字）和字數，由貼在最後的「這一輪的寫法」講一次，這裡不重複
   // 方案定義統一存於公用倉庫，角色設定只帶“啟用哪一個”的 id
   const { proseStyle, status, theater } = resolveActiveStorySchemes(settings);
   const tails = [status, theater].map(scheme => upgradeStoryTailPrompt(scheme?.prompt?.trim() || ""));
-  return [
-    "# 當前劇情 APP 專屬生成設定",
-    `正文長度以 ${minChars}—${maxChars} 字為目標；不得為了湊字數重複內容。`,
+  const lines = [
     // 新建方案 prompt 留空時不注入（避免出現“文風方案【xxx】：”這樣的空行）
     proseStyle?.prompt?.trim() ? `正文文風方案【${proseStyle.name}】（僅約束寫作風格，不是尾部輸出格式）：${upgradeStoryProsePrompt(proseStyle.prompt.trim())}` : (settings.proseStyle ? `文風：${settings.proseStyle}。` : ""),
     proseStyle?.prompt?.trim() ? "" : (settings.proseStylePrompt?.trim() || ""),
@@ -144,7 +143,15 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
     ...(settings.customPromptEntries || []).filter((item) => item.enabled && item.content.trim()).map((item) => `專屬條目【${item.name || "未命名"}】：${item.content.trim()}`),
     ...tails,
     storyFieldOrder(tails),
-  ].filter(Boolean).join("\n");
+  ].filter(Boolean);
+  return lines.length ? ["# 當前劇情 APP 專屬生成設定", ...lines].join("\n") : "";
+}
+
+/** 劇情設定的字數，收斂到 50–10000：使用者存 0/負數按 50 生效，超過 10000 按 10000 生效 */
+function storyLength(value: StoryCharacterSettings | undefined): { minChars: number; maxChars: number } {
+  const settings = effectiveStorySettings(value);
+  const minChars = Math.max(50, Math.min(10000, settings.minChars ?? 800));
+  return { minChars, maxChars: Math.max(minChars, Math.min(10000, settings.maxChars ?? 1500)) };
 }
 
 export type StoryGenerationResult = StoryExtras & {
@@ -177,16 +184,20 @@ function stripContextExcludedTags(text: string, excludedTags?: string): string {
   if (tags.length === 0) return text;
 
   const tagAlternation = tags.map(escapeTagName).join("|");
-  const rx = new RegExp(`<(${tagAlternation})>[\\s\\S]*?<\\/\\1>`, "gi");
-  return text.replace(rx, "").replace(/\n{3,}/g, "\n\n").trim();
+  // 開頭標籤帶屬性的也算；寫到一半沒收尾的，拿掉到下一個欄位為止
+  const rx = new RegExp(`<(${tagAlternation})(?=[\\s>/])[^>]*>[\\s\\S]*?<\\/\\1\\s*>`, "gi");
+  const open = new RegExp(`<(?:${tagAlternation})(?=[\\s>/])[^>]*>[\\s\\S]*?(?=<(?:content|summary|story_status|story_theater|his_side|story_file|story_ending|story_world)\\b|</content>|$)`, "gi");
+  return text.replace(rx, "").replace(open, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function toHistoryMessage(message: StoryMessage, contextExcludedTags?: string): ChatMessage {
+function toHistoryMessage(message: StoryMessage, contextExcludedTags?: string, summaryTag?: string): ChatMessage {
+  // 她改過正文、摘要還是舊版的事：那段摘要不跟著送，不然新舊兩種說法一起進去
+  const raw = message.summaryStale ? stripStorySummary(message.rawContent, summaryTag) : message.rawContent;
   return {
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: stripContextExcludedTags(message.rawContent, contextExcludedTags),
+    content: stripContextExcludedTags(raw, contextExcludedTags),
     status: "sent",
     createdAt: message.createdAt,
   };
@@ -328,7 +339,7 @@ type StoryFileContext = { script?: StoryScriptState; edits?: StoryFileEdit[]; sh
 
 async function buildStoryPromptMessages(
   characterId: string,
-  history: StoryMessage[],
+  storedHistory: StoryMessage[],
   preset: PresetConfig | null,
   regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
@@ -340,21 +351,33 @@ async function buildStoryPromptMessages(
   file: StoryFileContext = { shown: [], canEnd: false },
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
+  // 小手機接回來的那幾段要對照聊天室現在的樣子；下面每個送出前文的地方都用這一份
+  // 自己關掉的才整段不送；沒碰過開關的照舊接得上（在小手機約好的事，劇情要知道）
+  const phoneInContext = settings?.floatingPhoneInContext !== false;
+  if (phoneInContext && storedHistory.some(isPhoneTranscript)) await hydrateChatStorage();
+  const history = storyHistoryForSend(storedHistory, { phoneInContext, characterIds: participantIds?.length ? participantIds : [characterId] });
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
     throw new ChatEngineError(`Character not found: ${characterId}`);
   }
 
   const userIdentity = resolveUserIdentity(characterId, "story");
-  const historyMessages = keepLatestStoryStatus(history.map((message) => toHistoryMessage(message, contextExcludedTags)));
+  // 「生成失敗」那幾行是畫面上的提示，不是故事
+  const told = keepLatestStoryStatus(history.filter((message) => !isStoryFailureNotice(message)).map((message) => toHistoryMessage(message, contextExcludedTags, preset?.story_summary_tag)));
   const memConfig = loadMemoryConfig();
   const independent = Boolean(storyMemory?.independent);
+  // 獨立分線不走短期記憶那一套，她自訂的「最近幾則」在這裡照樣算
+  const historyMessages = independent && resolveContextRangeMode(memConfig) === "manual" ? told.slice(-resolveContextHistoryLimit(memConfig)) : told;
   const context = independent
     ? {
       recentBlocks: [],
       // 獨立劇情也照短期預算截，不然長分線整段照送會超過模型上限
       truncatedHistory: trimStoryHistoryToBudget(historyMessages, memConfig.shortTermTokenBudget),
-      wbActivationContext: historyMessages.slice(-10).map((message) => message.content).join("\n"),
+      // 跟指定掃描幾則的條目一樣，每則前面帶是誰說的，用名字當關鍵字的才讀得到
+      wbActivationContext: historyMessages.slice(-10).map((message) => {
+        const who = message.role === "user" ? userIdentity?.name?.trim() : message.role === "assistant" ? character.name : "";
+        return who ? `${who}: ${message.content}` : message.content;
+      }).join("\n"),
       unifiedRecentItems: [],
     }
     : prepareShortTermContext(characterId, "story", {
@@ -431,6 +454,8 @@ async function buildStoryPromptMessages(
     worldBookActivationContext: wbActivationContext,
     recentBlocks,
     unifiedRecentItems,
+    // 多人同場時下面另外寫明是誰
+    skipRestedTopics: participantCharacters.length > 1,
   });
   const settingsPrompt = buildStorySettingsPrompt(settings);
   if (participantCharacters.length > 1) {
@@ -445,8 +470,13 @@ async function buildStoryPromptMessages(
       role: "system",
       content: `# 多人見面劇情\n當前場景共有以下角色：\n${roster}\n請讓每個角色保持各自人設、稱呼和行動邏輯，按場景自然分配對白與反應；不要把多人合併成同一個說話者，也不要代替使用者決定行動。`,
     });
+    // 主角色那份組裝時已經帶了；其他在場的各寫各的
+    const otherNotes = others.map((item) => storyWorldNote(item.id, item.name, userIdentity?.name?.trim() || "對方")).filter(Boolean);
+    if (otherNotes.length) messages.push({ role: "system", content: `# 其他在場角色的世界觀補充\n${otherNotes.map((note) => `- ${note}`).join("\n")}` });
     const otherText = formatOtherCharacterMemories(otherMemories);
     if (otherText) messages.push({ role: "system", content: otherText });
+    const rested = restedBlock(participantCharacters, userIdentity?.name ?? "使用者", latestOwnWords(historyMessages));
+    if (rested) messages.push({ role: "system", content: rested });
   }
   if (independent) {
     messages.push({ role: "system", content: "# 獨立劇情\n本分線不參考角色既有短期、核心或長期記憶，只根據角色設定和本分線已經發生的內容繼續。" });
@@ -488,9 +518,10 @@ async function buildStoryPromptMessages(
       charName: character.name,
       userName: userIdentity?.name ?? "使用者",
       userGender: userIdentity?.gender,
-      perspective: settings?.userPerspective,
+      perspective: effectiveStorySettings(settings).userPerspective,
       allowInner,
       multi: participantCharacters.length > 1,
+      length: storyLength(settings),
     }),
   });
   return messages;

@@ -121,8 +121,8 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
       color: var(--room-sub);
       opacity: 1;
     }
-    /* 時間緊貼在卡片下面：小底的上緣切掉，不壓到卡片 */
-    & .chat-msg-time-line { clip-path: inset(1px -1px -1px round 6px); }
+    /* 時間的小底：上下留一樣多 */
+    & .chat-msg-time-line { clip-path: inset(-1px -1px -1px round 6px); }
     & .chat-group-sender-name { justify-self: start; align-self: flex-start; clip-path: inset(0 -4px 0 0 round 6px); }
     & .chat-sys-msg { background: var(--room-received); box-shadow: inset 0 0 0 1px var(--room-line); color: var(--room-ink); }
     & .chat-reasoning-trigger-icon { opacity: 1; }
@@ -396,7 +396,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }
-    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(11px * var(--app-text-scale, 1)); line-height: calc(13px * var(--app-text-scale, 1)); }
+    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(9.5px * var(--app-text-scale, 1)); line-height: calc(11.5px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {
       & .chat-msg-time-line { gap: 0; padding: 0; margin-bottom: 1px; white-space: nowrap; }

@@ -1,6 +1,7 @@
 // lib/dream-variety.ts — 夢境劇場的「每場夢都不一樣」：沒給主題時由程式抽一個方向，存在那場夢裡，整場照同一個。
 // 最近的私聊只有兩種情形進得了夢：抽到「最近的回憶」，或這場有「白天的影子」（約三場一場、只有幾句）；這個決定也一起存。
 // 偷看一場夢與寫一場夢共用：抽過的方向、最近夢過什麼互相都知道。只讀夢境劇場自己的兩個鍵，不打 API、不碰聊天與記憶。
+import { clipTail, clipText } from "./clip-text";
 import { kvGet } from "./kv-db";
 
 export const DREAMS_KEY = "float_dreams_v1";
@@ -12,7 +13,7 @@ export type DreamDirection = "world" | "identity" | "past" | "future" | "timelin
 const DIRECTIONS: Record<DreamDirection, { label: string; rule: string; elsewhere: boolean }> = {
   world: { label: "別的世界", elsewhere: true, rule: "整場發生在另一個世界，地方、規矩和生活方式都跟你們平常的不一樣，兩人本來就是那裡的人。" },
   identity: { label: "別的身分", elsewhere: true, rule: "兩人在夢裡各有別的身分，職業、處境、彼此的稱呼和怎麼認識都重新決定，兩人都當成本來就是這樣。" },
-  past: { label: "過去", elsewhere: true, rule: "整場發生在過去，是早於你們現在的年代；生活、東西和規矩照那個年代，兩人都是那個時候的成年人。" },
+  past: { label: "過去", elsewhere: true, rule: "整場發生在過去，是早於你們現在的年代；生活、東西和規矩照那個年代。" },
   future: { label: "未來", elsewhere: true, rule: "整場發生在未來，比你們現在晚很多；兩人的生活、處境和周圍的東西都已經變了，寫他們在那時的樣子。" },
   timeline: { label: "另一條時間線", elsewhere: false, rule: "整場發生在另一條時間線：某個關鍵的地方走了不同的路，兩人的處境和認識的方式因此不一樣。直接寫那條線上的生活，禁止拿來跟原本的對比或解釋。" },
   absurd: { label: "稀奇古怪", elsewhere: false, rule: "整場稀奇古怪、不講道理：事情的因果、東西的用途、人和空間的樣子都可以亂來，裡面的人照樣認真對待。" },
@@ -85,7 +86,7 @@ function pastDreams(characterId: string): PastDream[] {
       createdAt: Number(item.createdAt) || 0,
       direction: normalizeDreamDirection(item.direction),
       shadow: item.shadow === true,
-      opening: opening.length > OPENING_MAX ? `${opening.slice(0, OPENING_MAX)}…` : opening,
+      opening: opening.length > OPENING_MAX ? `${clipText(opening, OPENING_MAX)}…` : opening,
     };
   };
   const mine = (item: Record<string, unknown>) => item.characterId === characterId;
@@ -157,7 +158,7 @@ export function lastDreamWake(characterId: string, before?: { id: string; create
     ...readList(DREAM_STORIES_KEY).filter(mine).map(s => ({ at: Number(s.createdAt) || 0, text: String(list(s.turns).find(t => t?.role === "wake")?.text ?? "") })),
   ].map(wake => ({ ...wake, text: wake.text.replace(/\s+/g, " ").trim() })).filter(wake => wake.text);
   const text = wakes.sort((a, b) => b.at - a.at)[0]?.text ?? "";
-  return text.length > WAKE_HEAD + WAKE_TAIL ? `${text.slice(0, WAKE_HEAD)}…${text.slice(-WAKE_TAIL)}` : text;
+  return text.length > WAKE_HEAD + WAKE_TAIL ? `${clipText(text, WAKE_HEAD)}…${clipTail(text, WAKE_TAIL)}` : text;
 }
 
 type Names = { char: string; user: string };
@@ -216,9 +217,6 @@ export function dreamIdentityRule(basis: DreamBasis, { char, user }: Names): str
   const by = basis.seed ? `${user}寫的主題` : basis.direction ? "這場夢的方向" : "這場夢的前文";
   return `- **夢裡的人**：${char}的性格、說話方式和對${user}的感情照上面的設定；身分、職業、世界、年代、兩人在夢裡怎麼認識，可以照${by}換，跟世界設定衝突時以${by}為準。${user}在夢裡是什麼人也可以由這場夢決定。這些只限這場夢，禁止當成你們真的發生過的事，也禁止說成${user}真的做過或說過。`;
 }
-
-/** 每個方向、每一輪都帶，主題也不能蓋過 */
-export const DREAM_ADULT_RULE = "- **一律成年**：不管夢到什麼年代、身分或時間，親密或戀愛的內容裡兩人一律是成年人；禁止寫任何一方未成年時期的戀愛或親密。這條優先於主題、方向和設定。";
 
 /** 貼在最後的一句：方向離動筆的地方太遠，寫幾輪就會滑回平常的樣子。 */
 export function dreamDirectionReminder(basis: DreamBasis, opened: boolean): string {

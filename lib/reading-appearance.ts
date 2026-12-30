@@ -12,6 +12,10 @@ export type ReadingAppearance = {
     fontSize: number;
     textColor: string;
     lineHeight: number;
+    /** 段落之間空多少（px）；沒調過就沒有這項，翻頁和捲動各照原本的 */
+    paragraphGap?: number;
+    /** 字離螢幕邊多遠（px）：左右；豎排連上下一起 */
+    pageMargin: number;
     /** 橫排（預設）/ 豎排（vertical-rl，由右至左） */
     writingMode: ReadingWritingMode;
     customFontName?: string;
@@ -37,8 +41,21 @@ export const DEFAULT_READING_APPEARANCE: ReadingAppearance = {
     fontSize: 20,
     textColor: "#111111",
     lineHeight: 2.3,
+    pageMargin: 16,
     writingMode: "horizontal",
 };
+
+export const READING_LAYOUT_RANGE = {
+    fontSize: { min: 14, max: 28, step: 1 },
+    lineHeight: { min: 1.4, max: 2.4, step: 0.1 },
+    paragraphGap: { min: 0, max: 40, step: 2 },
+    pageMargin: { min: 8, max: 44, step: 2 },
+} as const;
+
+/** 沒調過段距時畫面上的樣子：翻頁 20，連續捲動和豎排 14 */
+export function shownParagraphGap(appearance: Pick<ReadingAppearance, "paragraphGap">, scrolling: boolean): number {
+    return appearance.paragraphGap ?? (scrolling ? 14 : 20);
+}
 
 /** 文字顏色還是預設值＝使用者沒選過，跟著畫面深淺換；存檔分不出「剛好選了 #111111」，一樣當預設。 */
 export function isDefaultReadingTextColor(textColor: string): boolean {
@@ -53,7 +70,11 @@ function canUseStorage(): boolean {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
-function normalizeAppearance(raw: Partial<ReadingAppearance> | null | undefined): ReadingAppearance {
+function pxOr<T>(value: unknown, range: { min: number; max: number }, fallback: T): number | T {
+    return typeof value === "number" && Number.isFinite(value) ? clamp(value, range.min, range.max) : fallback;
+}
+
+export function normalizeAppearance(raw: Partial<ReadingAppearance> | null | undefined): ReadingAppearance {
     const fontFamily = READING_FONT_OPTIONS.some((option) => option.id === raw?.fontFamily)
         ? raw!.fontFamily!
         : DEFAULT_READING_APPEARANCE.fontFamily;
@@ -66,8 +87,10 @@ function normalizeAppearance(raw: Partial<ReadingAppearance> | null | undefined)
         ? raw.customFontName.trim()
         : undefined;
     const writingMode: ReadingWritingMode = raw?.writingMode === "vertical" ? "vertical" : "horizontal";
+    const paragraphGap = pxOr(raw?.paragraphGap, READING_LAYOUT_RANGE.paragraphGap, undefined);
+    const pageMargin = pxOr(raw?.pageMargin, READING_LAYOUT_RANGE.pageMargin, DEFAULT_READING_APPEARANCE.pageMargin);
 
-    return { fontFamily, fontSize, textColor, lineHeight, writingMode, customFontName };
+    return { fontFamily, fontSize, textColor, lineHeight, paragraphGap, pageMargin, writingMode, customFontName };
 }
 
 export function resolveReadingFontFamily(fontFamily: ReadingFontFamilyId, customFontFamily?: string): string {

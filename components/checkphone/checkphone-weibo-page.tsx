@@ -1,25 +1,10 @@
 "use client";
 
-import { Radio as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
+import { AtSign as EmptyMark } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useScrollReturn } from "./use-scroll-return";
-import {
-  Bell,
-  ChevronLeft,
-  House,
-  RotateCcw,
-  Eraser,
-  UserRound,
-  Plus,
-  Search,
-  MessageSquare,
-  Mic,
-  Smile,
-  Star,
-  ThumbsUp,
-  MoreHorizontal,
-  ChevronDown,
-} from "lucide-react";
+import { ChevronLeft, Eraser, Heart, House, MessageCircle, Repeat2, RotateCcw, Search, Send, UserRound, UsersRound } from "lucide-react";
 import { CheckPhoneBilingualText, normalizeCheckPhoneText } from "@/components/checkphone/checkphone-bilingual-text";
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
@@ -29,8 +14,6 @@ import type {
   CheckPhoneWeiboPayload,
   CheckPhoneWeiboPost,
   CheckPhoneWeiboThread,
-  CheckPhoneWeiboTone,
-  CheckPhoneWeiboTopic,
 } from "@/lib/checkphone-config";
 import { generateCheckPhoneWeibo } from "@/lib/checkphone-engine";
 import {
@@ -46,6 +29,7 @@ import {
   takeCheckPhoneFailure,
 } from "@/lib/checkphone-refresh-tracker";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 
 type CheckPhoneWeiboPageProps = {
   character: Character;
@@ -53,19 +37,35 @@ type CheckPhoneWeiboPageProps = {
 };
 
 type WeiboTabId = "home" | "trending" | "messages" | "profile";
+type WeiboComment = CheckPhoneWeiboPost["comments"][number];
 
-const WEIBO_TABS: Array<{ id: WeiboTabId; label: string; icon: any }> = [
-  { id: "home", label: "微博", icon: House },
-  { id: "trending", label: "發現", icon: Search },
-  { id: "messages", label: "訊息", icon: MessageSquare },
-  { id: "profile", label: "我", icon: UserRound },
-];
+const WEIBO_TABS = [
+  { id: "home", label: "首頁", icon: House },
+  { id: "trending", label: "搜尋", icon: Search },
+  { id: "messages", label: "動態", icon: Heart },
+  { id: "profile", label: "個人檔案", icon: UserRound },
+] as const satisfies readonly { id: WeiboTabId; label: string; icon: unknown }[];
 
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
+}
+
+/** 一萬以上寫「1.2萬」，其餘照數字 */
 function formatCount(count: number): string {
   if (count >= 10000)
     return `${(count / 10000).toFixed(count >= 100000 ? 0 : 1).replace(/\.0$/, "")}萬`;
-  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(count);
+  return count.toLocaleString("en-US");
+}
+
+/** 話題後面那個數字：只有數字的寫成幾則討論，其他文字照存的寫 */
+export function formatTopicHeat(label: string): string {
+  const text = label.trim();
+  const plain = text.replace(/[,，\s]/g, "");
+  if (/^\d+$/.test(plain)) return `${formatCount(Number(plain))} 則討論`;
+  return /^\d+(\.\d+)?[萬万億亿kKmM]$/.test(plain) ? `${text} 則討論` : text;
 }
 
 function getThreadPreview(thread: CheckPhoneWeiboThread): string {
@@ -117,7 +117,7 @@ function orderWeiboCommentsForDisplay(
 
   const ordered: CheckPhoneWeiboPost["comments"] = [];
   const visited = new Set<string>();
-  function visit(comment: CheckPhoneWeiboPost["comments"][number]) {
+  function visit(comment: WeiboComment) {
     if (visited.has(comment.id)) return;
     visited.add(comment.id);
     ordered.push(comment);
@@ -129,223 +129,72 @@ function orderWeiboCommentsForDisplay(
   return ordered;
 }
 
-function WeiboMedia({
-  icon,
-  tone,
-}: {
-  icon: string;
-  tone: CheckPhoneWeiboTone;
-}) {
+const isSelf = (name: string, payload: CheckPhoneWeiboPayload, character: Character) =>
+  Boolean(name) && (name === payload.profile.name || name === character.name);
+
+type WeiboActivity = { key: string; post: CheckPhoneWeiboPost } & ({ kind: "like"; count: number } | { kind: "reply"; comment: WeiboComment; toComment: boolean });
+/** 一則串文最多在動態列幾則回覆，其餘點進串文看 */
+const ACTIVITY_REPLIES = 3;
+
+/** 動態通知只從存著的內容整理：別人回他的串文、回他的留言、串文的讚 */
+function buildActivity(payload: CheckPhoneWeiboPayload, character: Character): WeiboActivity[] {
+  const mine = (name: string) => isSelf(name, payload, character);
+  const items: WeiboActivity[] = [];
+  for (const post of payload.myPosts) {
+    for (const comment of post.comments.filter(item => !mine(item.authorName)).slice(0, ACTIVITY_REPLIES)) items.push({ key: comment.id, post, kind: "reply", comment, toComment: false });
+    if (post.likeCount > 0) items.push({ key: `${post.id}_like`, post, kind: "like", count: post.likeCount });
+  }
+  for (const post of payload.homePosts) {
+    const own = new Set(post.comments.filter(item => mine(item.authorName)).map(item => item.id));
+    for (const comment of post.comments) {
+      if (!mine(comment.authorName) && (own.has(comment.replyToCommentId ?? "") || mine(comment.replyTo ?? ""))) items.push({ key: comment.id, post, kind: "reply", comment, toComment: true });
+    }
+  }
+  return items;
+}
+
+/** 頭像跟桌面的 Threads 同一種：細圈、第一個字 */
+function WeiboAvatar({ name, className = "", children }: { name: string; className?: string; children?: ReactNode }) {
+  return <span aria-hidden="true" className={`threads-avatar threads-avatar-fallback cp-weibo-avatar ${className}`.trim()}>{children ?? firstChar(name.trim() || "？")}</span>;
+}
+
+function WeiboActions({ post }: { post: CheckPhoneWeiboPost }) {
+  const count = (value: number) => value > 0 ? <span>{formatCount(value)}</span> : null;
   return (
-    <div className={`cp-weibo-media cp-weibo-media--${tone}`}>
-      <span className="cp-weibo-media-icon">{icon}</span>
+    <div className="cp-weibo-actions">
+      <span aria-label={`${post.likeCount} 個讚`}><Heart size={18} />{count(post.likeCount)}</span>
+      <span aria-label={`${post.commentCount} 則回覆`}><MessageCircle size={18} />{count(post.commentCount)}</span>
+      <span aria-label={`${post.repostCount} 次轉發`}><Repeat2 size={19} />{count(post.repostCount)}</span>
+      <span aria-hidden="true"><Send size={17} /></span>
     </div>
   );
 }
 
-function WeiboRepostIcon({ size = 22 }: { size?: number }) {
+/** 名字、身份、正文、圖和下面那排圖示。貼文沒有存時間，不寫時間。 */
+function WeiboPostMain({ post }: { post: CheckPhoneWeiboPost }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.55"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4.5 5.8h7.8" />
-      <path d="M4.5 5.8v13.7h13.7V11.7" />
-      <path d="M10.8 13.2 18.2 5.8" />
-      <path d="M15.7 5.8h2.5v2.5" />
-    </svg>
+    <div className="cp-weibo-main">
+      <div className="cp-weibo-byline">
+        <strong>{post.authorName}</strong>
+        {post.authorBadge && post.authorBadge !== "本人" ? <span>{post.authorBadge}</span> : null}
+      </div>
+      <p className="threads-text cp-weibo-text"><CheckPhoneBilingualText text={post.body} tone="weibo" /></p>
+      {post.mediaIcon ? <span className="cp-weibo-media" aria-hidden="true">{post.mediaIcon}</span> : null}
+      <WeiboActions post={post} />
+    </div>
   );
 }
 
-function WeiboPostCard({
-  post,
-  onOpen,
-}: {
-  post: CheckPhoneWeiboPost;
-  onOpen: () => void;
-}) {
+function WeiboPostCard({ post, onOpen }: { post: CheckPhoneWeiboPost; onOpen: () => void }) {
+  // 有附回覆的，細線從頭像接到底下回覆的人
+  const people = [...new Map(post.comments.map(comment => [comment.authorName, comment])).values()].slice(0, 2);
   return (
-    <button
-      type="button"
-      className="cp-weibo-post-card"
-      onClick={onOpen}
-      style={{
-        display: "block",
-        width: "calc(100% + 32px)",
-        background: "var(--cp-surface, #fff)",
-        border: "none",
-        borderRadius: 0,
-        boxShadow: "none",
-        textAlign: "left",
-        padding: 0,
-        margin: "0 -16px",
-        overflow: "hidden",
-      }}
-    >
-      <div style={{ padding: "12px 16px" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            marginBottom: "8px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div
-              style={{
-                width: "40px",
-                height: "40px",
-                borderRadius: "50%",
-                background: "var(--cp-control, #f0f0f0)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "calc(16px*var(--app-text-scale,1))",
-                color: "var(--cph-text, #666)",
-                position: "relative",
-              }}
-            >
-              {post.authorName.slice(0, 1)}
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: 0,
-                  right: 0,
-                  width: "14px",
-                  height: "14px",
-                  background: "#f46200",
-                  borderRadius: "50%",
-                  border: "1px solid #fff",
-                  color: "#fff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "calc(9px*var(--app-text-scale,1))",
-                  fontWeight: "bold",
-                }}
-              >
-                v
-              </div>
-            </div>
-            <div
-              style={{ display: "flex", flexDirection: "column", gap: "2px" }}
-            >
-              <div
-                style={{ display: "flex", alignItems: "center", gap: "6px" }}
-              >
-                <strong
-                  style={{
-                    fontSize: "calc(15px*var(--app-text-scale,1))",
-                    color: "#f46200",
-                    fontWeight: "var(--float-weight, 400)",
-                  }}
-                >
-                  {post.authorName}
-                </strong>
-                {post.authorBadge && post.authorBadge !== "本人" && (
-                  <span
-                    style={{
-                      fontSize: "calc(10px*var(--app-text-scale,1))",
-                      background: "var(--cp-control)",
-                      color: "var(--cph-ink)",
-                      padding: "1px 4px",
-                      borderRadius: "2px",
-                      border: "1px solid var(--cph-rule)",
-                    }}
-                  >
-                    {post.authorBadge}
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>來自 {post.tone === "graphite" ? "iPhone客戶端" : "微博"}</div>
-            </div>
-          </div>
-          <ChevronDown size={16} color="#ccc" />
-        </div>
-
-        <p
-          style={{
-            margin: "0 0 8px 0",
-            fontSize: "calc(15px*var(--app-text-scale,1))",
-            color: "var(--cph-ink, #333)",
-            lineHeight: 1.5,
-            wordBreak: "break-word",
-          }}
-        >
-          <CheckPhoneBilingualText text={post.body} tone="weibo" />
-        </p>
-
-        {post.mediaIcon && (
-          <div style={{ marginBottom: "12px" }}>
-            <WeiboMedia icon={post.mediaIcon} tone={post.tone} />
-          </div>
-        )}
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          borderTop: "1px solid var(--cph-rule)",
-          padding: "10px 0",
-        }}
-      >
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px",
-            color: "var(--cph-text, #666)",
-            fontSize: "calc(13px*var(--app-text-scale,1))",
-          }}
-        >
-          <WeiboRepostIcon />
-          <span>
-            {post.repostCount > 0 ? formatCount(post.repostCount) : "轉發"}
-          </span>
-        </div>
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px",
-            color: "var(--cph-text, #666)",
-            fontSize: "calc(13px*var(--app-text-scale,1))",
-            borderLeft: "1px solid var(--cph-rule)",
-            borderRight: "1px solid var(--cph-rule)",
-          }}
-        >
-          <MessageSquare size={16} />
-          <span>
-            {post.commentCount > 0 ? formatCount(post.commentCount) : "評論"}
-          </span>
-        </div>
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px",
-            color: "var(--cph-text, #666)",
-            fontSize: "calc(13px*var(--app-text-scale,1))",
-          }}
-        >
-          <ThumbsUp size={16} />
-          <span>{post.likeCount > 0 ? formatCount(post.likeCount) : "讚"}</span>
-        </div>
-      </div>
+    <button type="button" className="cp-weibo-item" onClick={onOpen}>
+      <span className="cp-weibo-rail" data-line={people.length > 0 || undefined}>
+        <WeiboAvatar name={post.authorName} />
+        {people.length > 0 ? <span className="cp-weibo-faces">{people.map(comment => <WeiboAvatar key={comment.id} name={comment.authorName} />)}</span> : null}
+      </span>
+      <WeiboPostMain post={post} />
     </button>
   );
 }
@@ -357,7 +206,9 @@ export function CheckPhoneWeiboPage({
   const [snapshot, setSnapshot] =
     useState<CheckPhoneSnapshot<CheckPhoneWeiboPayload> | null>(null);
   const [selectedTab, setSelectedTab] = useState<WeiboTabId>("home");
-  const listRef = useScrollReturn(selectedTab);
+  const [inbox, setInbox] = useState<"activity" | "direct">("activity");
+  const [profileTab, setProfileTab] = useState<"posts" | "replies">("posts");
+  const listRef = useScrollReturn(`${selectedTab}:${inbox}:${profileTab}`);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -373,6 +224,9 @@ export function CheckPhoneWeiboPage({
   );
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     const refreshKey = `${character.id}:weibo`;
@@ -384,6 +238,8 @@ export function CheckPhoneWeiboPage({
     setDebugParseError(null);
     setDebugNormalizeError(null);
     setSelectedTab("home");
+    setInbox("activity");
+    setProfileTab("posts");
     setSelectedPostId(null);
     setSelectedThreadId(null);
     // Reflect a refresh that's still running in the background (started before we
@@ -391,12 +247,13 @@ export function CheckPhoneWeiboPage({
     setLoading(isCheckPhoneRefreshing(refreshKey));
     const missed = isCheckPhoneRefreshing(refreshKey) ? null : takeCheckPhoneFailure(refreshKey);
     if (missed) setError(missed);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneWeiboPayload>(
         character.id,
         "weibo",
       );
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -456,6 +313,7 @@ export function CheckPhoneWeiboPage({
           payload,
         };
         await savePhoneSnapshot(nextSnapshot);
+        freshRef.current += 1;
         setSnapshot(nextSnapshot);
         setSelectedPostId(null);
         setSelectedThreadId(null);
@@ -480,6 +338,8 @@ export function CheckPhoneWeiboPage({
     await clearPhoneSnapshot(character.id, "weibo");
     setSnapshot(null);
     setSelectedTab("home");
+    setInbox("activity");
+    setProfileTab("posts");
     setSelectedPostId(null);
     setSelectedThreadId(null);
     setError(null);
@@ -511,323 +371,34 @@ export function CheckPhoneWeiboPage({
       ) ?? null,
     [payload, selectedThreadId],
   );
-
-  const subtitle = activePost
-    ? activePost.authorName
-    : activeThread
-      ? activeThread.tagLabel
-      : selectedTab === "trending"
-        ? "今天值得停留的話題"
-        : selectedTab === "messages"
-          ? "評論、@與站內私信"
-          : selectedTab === "profile"
-            ? payload?.profile.handle || "個人主頁"
-            : payload?.headerSubtitle || "正在重新整理的話題";
+  const activity = useMemo(() => (payload ? buildActivity(payload, character) : []), [payload, character]);
+  /** 他在別人串文底下的留言 */
+  const myReplies = useMemo(
+    () => (payload ? payload.homePosts.flatMap((post) => post.comments.filter((comment) => isSelf(comment.authorName, payload, character)).map((comment) => ({ post, comment }))) : []),
+    [payload, character],
+  );
+  const shownProfileTab = myReplies.length > 0 ? profileTab : "posts";
+  const unreadDirect = payload?.messageThreads.some((thread) => thread.unread) ?? false;
+  const overview = payload
+    ? ([["提及", payload.messageOverview?.mentionsCount], ["回覆", payload.messageOverview?.commentsCount], ["讚", payload.messageOverview?.likesCount]] as const).filter(([, count]) => (count ?? 0) > 0)
+    : [];
 
   const backAction = activePost
     ? () => setSelectedPostId(null)
     : activeThread
       ? () => setSelectedThreadId(null)
       : onBack;
-
-  function renderRootBackButton(color = "#333") {
-    return (
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label="返回"
-        style={{
-          border: "none",
-          background: "transparent",
-          color,
-          padding: 0,
-          boxShadow: "none",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <ChevronLeft size={26} strokeWidth={2} />
-      </button>
-    );
-  }
-
-  function renderRootActions(color = "#333") {
-    return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "16px",
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={loading}
-          aria-label="重新整理"
-          style={{
-            border: "none",
-            background: "transparent",
-            color,
-            padding: 0,
-            boxShadow: "none",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <RotateCcw size={20} strokeWidth={2} className={loading ? "cp-spin" : ""} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirmClearOpen(true)}
-          disabled={loading || !snapshot}
-          aria-label="清除"
-          style={{
-            border: "none",
-            background: "transparent",
-            color,
-            padding: 0,
-            boxShadow: "none",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: loading || !snapshot ? 0.45 : 1,
-          }}
-        >
-          <Eraser size={20} strokeWidth={2} />
-        </button>
-      </div>
-    );
-  }
+  const title = activePost ? "串文" : activeThread ? getWeiboListPlainText(activeThread.name) : selectedTab === "home" ? "Threads" : WEIBO_TABS.find((tab) => tab.id === selectedTab)!.label;
 
   return (
     <div className="cp-weibo-module">
-      <header
-        className={`cp-weibo-appbar${!activePost && !activeThread && selectedTab === "trending" ? " cp-weibo-appbar--hero" : ""}`}
-        style={{
-          background:
-            !activePost && !activeThread && selectedTab === "trending"
-              ? "radial-gradient(circle at 18% 26%, rgba(255, 218, 105, 0.95) 0%, rgba(255, 178, 59, 0.64) 34%, transparent 66%), radial-gradient(circle at 76% 18%, rgba(255, 220, 92, 0.86) 0%, rgba(255, 151, 34, 0.48) 38%, transparent 72%), linear-gradient(150deg, #ffc94d 0%, #ff9829 45%, #f36522 100%)"
-              : "#fff",
-          borderBottom:
-            (!activePost && !activeThread && selectedTab === "trending") ||
-            (!activePost && !activeThread && selectedTab === "profile")
-              ? "none"
-              : "1px solid var(--cph-rule)",
-          padding:
-            !activePost && !activeThread && selectedTab === "trending"
-              ? "calc(var(--cp-appbar-safe-top) + 10px) 16px 16px"
-              : "var(--cp-appbar-safe-top) 16px 10px",
-          minHeight:
-            !activePost && !activeThread && selectedTab === "trending"
-              ? "144px"
-              : undefined,
-          overflow: "hidden",
-        }}
-      >
-        {activePost || activeThread ? (
-          <>
-            <button
-              type="button"
-              className="cp-float-back"
-              onClick={backAction}
-              aria-label="返回"
-              style={{
-                color: "var(--cph-ink, #333)",
-                background: "transparent",
-                boxShadow: "none",
-                padding: 0,
-              }}
-            >
-              <ChevronLeft size={26} strokeWidth={2} />
-            </button>
-            <div
-              className="cp-weibo-header-stack"
-              style={{ maxWidth: "calc(100% - 120px)" }}
-            >
-              <div
-                className="cp-weibo-header-title"
-                style={{
-                  fontSize: "calc(16px*var(--app-text-scale,1))",
-                  color: "var(--cph-ink, #333)",
-                  fontWeight: "var(--float-weight, 400)",
-                  maxWidth: "100%",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {activePost
-                  ? "微博正文"
-                  : activeThread
-                    ? activeThread.name
-                    : "微博"}
-              </div>
-            </div>
-            <div
-              className="cp-appbar-actions"
-              style={{
-                position: "static",
-                gap: "12px",
-                minWidth: "48px",
-                justifyContent: "flex-end",
-              }}
-            >
-              {activeThread ? (
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-                  type="button"
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    padding: 0,
-                    color: "var(--cph-text, #555)",
-                    fontSize: "calc(14px*var(--app-text-scale,1))",
-                    lineHeight: 1,
-                  }}
-                >
-                  設定
-                </button>
-              ) : (
-                <MoreHorizontal size={24} color="#666" />
-              )}
-            </div>
-          </>
-        ) : selectedTab === "home" ? (
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              position: "relative",
-            }}
-          >
-            {renderRootBackButton()}
-            <div className="cp-dead-tab" style={{ display: "flex", gap: "24px", position: "absolute", left: "50%", transform: "translateX(-50%)" }}>
-              <span
-                style={{
-                  fontSize: "calc(16px*var(--app-text-scale,1))",
-                  color: "var(--cph-ink, #333)",
-                  fontWeight: "var(--float-weight, 400)",
-                  position: "relative",
-                }}
-              >
-                推薦
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: "-6px",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    width: "12px",
-                    height: "3px",
-                    background: "#f46200",
-                    borderRadius: "2px",
-                  }}
-                />
-              </span>
-            </div>
-            {renderRootActions()}
-          </div>
-        ) : selectedTab === "trending" ? (
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              flexDirection: "column",
-              gap: "14px",
-              alignSelf: "stretch",
-              alignItems: "center",
-            }}
-          >
-            <div
-              style={{
-                position: "absolute",
-                top: "calc(var(--cp-appbar-safe-top) + 10px)",
-                left: "16px",
-              }}
-            >
-              {renderRootBackButton("#fff")}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                top: "calc(var(--cp-appbar-safe-top) + 10px)",
-                right: "16px",
-              }}
-            >
-              {renderRootActions("#fff")}
-            </div>
-            <div
-              style={{
-                color: "var(--cph-ink, #fff)",
-                fontSize: "calc(30px*var(--app-text-scale,1))",
-                fontWeight: "var(--float-weight, 400)",
-                fontStyle: "italic",
-                lineHeight: 1,
-                letterSpacing: "0",
-                paddingTop: "20px",
-              }}
-            >
-              話題熱搜
-            </div>
-          </div>
-        ) : selectedTab === "messages" ? (
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              position: "relative",
-            }}
-          >
-            {renderRootBackButton()}
-            <div className="cp-dead-tab" style={{ display: "flex", gap: "24px", position: "absolute", left: "50%", transform: "translateX(-50%)" }}>
-              <span
-                style={{ fontSize: "calc(16px*var(--app-text-scale,1))", color: "var(--cph-text, #666)", fontWeight: 400 }}
-              >
-                動態
-              </span>
-              <span
-                style={{
-                  fontSize: "calc(16px*var(--app-text-scale,1))",
-                  color: "var(--cph-ink, #333)",
-                  fontWeight: "var(--float-weight, 400)",
-                  position: "relative",
-                }}
-              >
-                訊息
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: "-6px",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    width: "12px",
-                    height: "3px",
-                    background: "#f46200",
-                    borderRadius: "2px",
-                  }}
-                />
-              </span>
-            </div>
-            {renderRootActions()}
-          </div>
-        ) : (
-          <div
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "18px",
-            }}
-          >
-            {renderRootBackButton()}
-            {renderRootActions()}
+      <header className="cp-weibo-appbar">
+        <button type="button" className="cp-weibo-back" onClick={backAction} aria-label="返回"><ChevronLeft size={26} /></button>
+        <div className="cp-weibo-header-stack"><div className="cp-weibo-header-title">{title}</div></div>
+        {activePost || activeThread ? null : (
+          <div className="cp-weibo-tools">
+            <button type="button" onClick={handleRefresh} disabled={loading} aria-label="重新整理"><RotateCcw size={20} className={loading ? "cp-spin" : ""} /></button>
+            <button type="button" onClick={() => setConfirmClearOpen(true)} disabled={loading || !snapshot} aria-label="清除"><Eraser size={20} /></button>
           </div>
         )}
       </header>
@@ -837,7 +408,7 @@ export function CheckPhoneWeiboPage({
           className="cp-refresh-indicator cp-refresh-indicator--floating"
           aria-live="polite"
         >
-          <span className="cp-refresh-indicator-text">正在重新整理微博</span>
+          <span className="cp-refresh-indicator-text">正在重新整理 Threads</span>
           <span className="cp-refresh-indicator-dots" aria-hidden="true">
             <i></i>
             <i></i>
@@ -852,14 +423,15 @@ export function CheckPhoneWeiboPage({
         {loaded && !payload && !loading && (
           <div className="cp-weibo-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
-            <p>還沒有微博內容</p>
-            <span className="cp-weibo-hint">點重新整理同步首頁熱搜訊息和個人主頁</span>
+            <p>還沒有 Threads 內容</p>
+            <span className="cp-weibo-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
-            title="暫時無法解析微博內容。"
+            onRetry={handleRefresh}
+            title="暫時無法解析 Threads 內容。"
             error={error}
             debugParseMode={debugParseMode}
             debugParseError={debugParseError}
@@ -870,1032 +442,186 @@ export function CheckPhoneWeiboPage({
 
         {payload && !activePost && !activeThread && (
           <>
-            <div
-              ref={listRef}
-              className="cp-weibo-scroll"
-              style={
-                selectedTab === "trending" || selectedTab === "messages"
-                  ? { padding: "0 0 96px", gap: 0 }
-                  : undefined
-              }
-            >
+            <div ref={listRef} className="cp-weibo-scroll">
               {selectedTab === "home" && (
                 <section data-cp-list="" className="cp-weibo-feed">
                   {payload.homePosts.map((post) => (
-                    <WeiboPostCard
-                      key={post.id}
-                      post={post}
-                      onOpen={() => setSelectedPostId(post.id)}
-                    />
+                    <WeiboPostCard key={post.id} post={post} onOpen={() => setSelectedPostId(post.id)} />
                   ))}
+                  {payload.homePosts.length === 0 ? <p className="cp-weibo-none">首頁還沒有串文</p> : null}
                 </section>
               )}
 
               {selectedTab === "trending" && (
-                <section
-                  className="cp-weibo-topic-list"
-                  style={{ background: "var(--cp-surface, #fff)", gap: 0 }}
-                >
-                  <div
-                    style={{
-                      padding: "0 16px",
-                      borderBottom: "1px solid var(--cph-rule)",
-                      display: "flex",
-                      gap: "24px",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "calc(15px*var(--app-text-scale,1))",
-                        color: "var(--cph-ink, #333)",
-                        fontWeight: "var(--float-weight, 400)",
-                        padding: "12px 0",
-                        borderBottom: "2px solid #f46200",
-                      }}
-                    >
-                      我的
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "calc(15px*var(--app-text-scale,1))",
-                        color: "var(--cph-text, #666)",
-                        padding: "12px 0",
-                      }}
-                    >
-                      熱搜
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "calc(15px*var(--app-text-scale,1))",
-                        color: "var(--cph-text, #666)",
-                        padding: "12px 0",
-                      }}
-                    >
-                      社會
-                    </span>
-                    <span
-                      style={{
-                        fontSize: "calc(15px*var(--app-text-scale,1))",
-                        color: "var(--cph-text, #666)",
-                        padding: "12px 0",
-                      }}
-                    >
-                      科技
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      padding: "8px 16px",
-                      fontSize: "calc(12px*var(--app-text-scale,1))",
-                      color: "var(--cph-text, #999)",
-                      background: "var(--cp-control, #f9f9f9)",
-                    }}
-                  >
-                    熱搜雷達，發現你關心的熱點
-                  </div>
-                  {payload.trendingTopics.length === 0 ? <div data-cp-list="" /> : null}
-                  {payload.trendingTopics.map((topic, index) => (
-                    <article
-                      key={topic.id}
-                      className="cp-weibo-topic-card"
-	                      style={{
-	                        display: "flex",
-	                        alignItems: "center",
-	                        padding: "13px 16px",
-	                        borderBottom: "1px solid var(--cph-rule)",
-	                        gap: "10px",
-	                        borderRadius: 0,
-	                        background: "var(--cp-surface, #fff)",
-	                      }}
-	                    >
-                      <div
-                        className="cp-weibo-topic-rank"
-                        style={{
-	                          color: index < 3 ? "#f46200" : "#f46200",
-	                          fontSize: "calc(16px*var(--app-text-scale,1))",
-	                          fontStyle: "italic",
-	                          fontWeight: "bold",
-		                          width: "22px",
-		                          textAlign: "center",
-		                          flex: "0 0 22px",
-		                          height: "auto",
-		                          borderRadius: 0,
-		                          background: "transparent",
-		                        }}
-		                      >
-                        {index + 1}
-                      </div>
-                      <div
-                        className="cp-weibo-topic-body"
-                        style={{
-	                          flex: 1,
-	                          minWidth: 0,
-		                          display: "flex",
-		                          flexDirection: "row",
-		                          alignItems: "center",
-		                          gap: "7px",
-		                          flexWrap: "nowrap",
-	                        }}
-	                      >
-                        <strong
-                          className="cp-weibo-topic-title"
-                          style={{
-	                            color: "var(--cph-ink, #333)",
-	                            flex: "1 1 auto",
-	                            minWidth: 0,
-	                            whiteSpace: "nowrap",
-	                            overflow: "hidden",
-	                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          <CheckPhoneBilingualText text={topic.title} tone="weibo" variant="inline" />
-                        </strong>
-	                        <span style={{ flex: "0 1 auto", maxWidth: "45%", overflow: "hidden", textOverflow: "ellipsis", fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--cph-text, #999)", whiteSpace: "nowrap" }}>
-	                          {topic.heatLabel}
-	                        </span>
-                        {index % 3 === 0 && (
-                          <span
-                            style={{
-                              background: "#ff4d4f",
-	                              color: "#fff",
-	                              fontSize: "calc(10px*var(--app-text-scale,1))",
-	                              padding: "1px 4px",
-	                              borderRadius: "2px",
-	                              transform: "scale(0.9)",
-	                              flex: "0 0 auto",
-	                            }}
-                          >
-                            新
-                          </span>
-                        )}
-                      </div>
+                <section data-cp-list="" className="cp-weibo-topics">
+                  {payload.trendingTopics.map((topic) => (
+                    <article key={topic.id} className="cp-weibo-topic">
+                      <strong><CheckPhoneBilingualText text={topic.title} tone="weibo" variant="inline" /></strong>
+                      {topic.summary ? <p><CheckPhoneBilingualText text={topic.summary} tone="weibo" variant="inline" /></p> : null}
+                      {topic.heatLabel ? <span>{formatTopicHeat(topic.heatLabel)}</span> : null}
                     </article>
                   ))}
+                  {payload.trendingTopics.length === 0 ? <p className="cp-weibo-none">還沒有話題</p> : null}
                 </section>
               )}
 
               {selectedTab === "messages" && (
-                <section
-	                  className="cp-weibo-panel"
-	                  style={{ background: "var(--cp-surface, #fff)", gap: 0, borderRadius: 0 }}
-	                >
-	                  <div
-	                    className="cp-weibo-message-overview"
-	                    style={{
-	                      display: "flex",
-	                      flexDirection: "column",
-	                      padding: 0,
-	                      background: "var(--cp-surface, #fff)",
-	                    }}
-	                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-	                        padding: "8px 0",
-                        borderBottom: "1px solid var(--cph-rule)",
-                        gap: "12px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "44px",
-                          height: "44px",
-                          borderRadius: "50%",
-                          background: "#66a7e0",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#fff",
-                          fontSize: "calc(24px*var(--app-text-scale,1))",
-                          fontWeight: 400,
-                        }}
-                      >
-                        @
-                      </div>
-                      <span
-	                        style={{ fontSize: "calc(15px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", flex: 1 }}
-                      >
-                        @我的
-                      </span>
-                      <ChevronLeft
-                        size={18}
-                        color="#ccc"
-                        style={{ transform: "rotate(180deg)" }}
-                      />
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-	                        padding: "8px 0",
-                        borderBottom: "1px solid var(--cph-rule)",
-                        gap: "12px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "44px",
-                          height: "44px",
-                          borderRadius: "50%",
-                          background: "#75c789",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#fff",
-                        }}
-                      >
-                        <MessageSquare
-                          size={22}
-                          fill="white"
-                          color="#75c789"
-                          strokeWidth={1}
-                        />
-                      </div>
-                      <span
-	                        style={{ fontSize: "calc(15px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", flex: 1 }}
-                      >
-                        評論
-                      </span>
-                      <ChevronLeft
-                        size={18}
-                        color="#ccc"
-                        style={{ transform: "rotate(180deg)" }}
-                      />
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-	                        padding: "8px 0",
-                        borderBottom: "1px solid var(--cph-rule)",
-                        gap: "12px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "44px",
-                          height: "44px",
-                          borderRadius: "50%",
-                          background: "#ff9c3a",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          color: "#fff",
-                        }}
-                      >
-                        <ThumbsUp size={22} />
-                      </div>
-                      <span
-	                        style={{ fontSize: "calc(15px*var(--app-text-scale,1))", color: "var(--cph-ink, #333)", flex: 1 }}
-                      >
-                        讚
-                      </span>
-                      <ChevronLeft
-                        size={18}
-                        color="#ccc"
-                        style={{ transform: "rotate(180deg)" }}
-                      />
-                    </div>
-                  </div>
-                  <div data-cp-list=""
-	                    className="cp-weibo-thread-list"
-	                    style={{ padding: 0, background: "var(--cp-surface, #fff)" }}
-	                  >
-                    {payload.messageThreads.map((thread) => (
-                      <button
-                        key={thread.id}
-                        type="button"
-                        className="cp-weibo-thread-card"
-                        onClick={() => setSelectedThreadId(thread.id)}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-	                          padding: "8px 0",
-                          borderBottom: "1px solid var(--cph-rule)",
-                          gap: "12px",
-                          background: "transparent",
-	                          border: "none",
-	                          borderRadius: 0,
-                          width: "100%",
-                          textAlign: "left",
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: "44px",
-                            height: "44px",
-                            borderRadius: "50%",
-                            background: "#5a97d7",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "#fff",
-	                          }}
-	                        >
-	                          {thread.type === "group" ? (
-	                            <Bell size={20} />
-	                          ) : (
-	                            <span style={{ fontSize: "calc(17px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>
-	                              {thread.name.slice(0, 1)}
-	                            </span>
-	                          )}
-	                        </div>
-                        <div
-                          className="cp-weibo-thread-meta"
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: "4px",
-                          }}
-                        >
-                          <div
-                            className="cp-weibo-thread-top"
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              gap: "10px",
-                              minWidth: 0,
-                            }}
-                          >
-                            <strong
-                              style={{
-	                                fontSize: "calc(15px*var(--app-text-scale,1))",
-                                color: "var(--cph-ink, #333)",
-                                fontWeight: 400,
-                                flex: "1 1 auto",
-                                minWidth: 0,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {getWeiboListPlainText(thread.name)}
-                            </strong>
-	                            <time style={{ flex: "0 0 auto", fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>
-                              {getThreadTime(thread)}
-                            </time>
-                          </div>
-                          <p
-                            style={{
-                              margin: 0,
-	                              fontSize: "calc(12px*var(--app-text-scale,1))",
-                              color: "var(--cph-text, #999)",
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            {getWeiboListPlainText(getThreadPreview(thread))}
-                          </p>
-                        </div>
+                <section>
+                  <div className="cp-weibo-segments" role="group" aria-label="動態和私訊">
+                    {([["activity", "動態"], ["direct", "私訊"]] as const).map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={inbox === id} onClick={() => setInbox(id)}>
+                        {label}{id === "direct" && unreadDirect ? <i className="cp-weibo-dot" role="img" aria-label="有未讀" /> : null}
                       </button>
                     ))}
                   </div>
+                  {inbox === "activity" ? (
+                    <div data-cp-list="" className="cp-weibo-feed">
+                      {overview.length > 0 ? <p className="cp-weibo-overview">新的通知：{overview.map(([label, count]) => `${label} ${formatCount(count ?? 0)}`).join("・")}</p> : null}
+                      {activity.map((item) => (
+                        <button key={item.key} type="button" className="cp-weibo-item" onClick={() => setSelectedPostId(item.post.id)}>
+                          <span className="cp-weibo-rail">
+                            {item.kind === "like" ? <WeiboAvatar name=""><Heart size={16} /></WeiboAvatar> : <WeiboAvatar name={item.comment.authorName} />}
+                          </span>
+                          <div className="cp-weibo-main">
+                            {item.kind === "like" ? (
+                              <div className="cp-weibo-byline"><strong>{formatCount(item.count)} 個讚</strong><span>你的串文</span></div>
+                            ) : (
+                              <>
+                                <div className="cp-weibo-byline"><strong>{item.comment.authorName}</strong><span>{item.toComment ? "回覆了你的留言" : "回覆了你的串文"}</span></div>
+                                <p className="threads-text cp-weibo-text">{getWeiboListPlainText(item.comment.text)}</p>
+                              </>
+                            )}
+                            <p className="cp-weibo-quote">{getWeiboListPlainText(item.post.body)}</p>
+                          </div>
+                        </button>
+                      ))}
+                      {activity.length === 0 ? <p className="cp-weibo-none">還沒有動態</p> : null}
+                    </div>
+                  ) : (
+                    <div data-cp-list="" className="cp-weibo-feed">
+                      {payload.messageThreads.map((thread) => (
+                        <button key={thread.id} type="button" className="cp-weibo-item cp-weibo-direct" data-unread={thread.unread || undefined} onClick={() => setSelectedThreadId(thread.id)}>
+                          <WeiboAvatar name={thread.name}>{thread.type === "group" ? <UsersRound size={18} /> : undefined}</WeiboAvatar>
+                          <div className="cp-weibo-main">
+                            <div className="cp-weibo-byline"><strong>{getWeiboListPlainText(thread.name)}</strong><time>{formatCheckPhoneTimeLabel(getThreadTime(thread))}</time></div>
+                            <p className="cp-weibo-quote">{getWeiboListPlainText(getThreadPreview(thread))}</p>
+                          </div>
+                          {thread.unread ? <i className="cp-weibo-dot" role="img" aria-label="未讀" /> : null}
+                        </button>
+                      ))}
+                      {payload.messageThreads.length === 0 ? <p className="cp-weibo-none">還沒有私訊</p> : null}
+                    </div>
+                  )}
                 </section>
               )}
 
               {selectedTab === "profile" && (
-                <section
-                  className="cp-weibo-profile"
-                  style={{ background: "var(--cp-control, #f5f5f5)", gap: 0 }}
-                >
-                  <div
-                    style={{
-                      width: "calc(100% + 32px)",
-                      margin: "-14px -16px 0",
-                      background: "var(--cp-surface, #fff)",
-                      padding: "22px 0 0",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "12px",
-                        padding: "0 14px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "62px",
-                          height: "62px",
-                          borderRadius: "50%",
-                          background: "#e8e8e8",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: "calc(22px*var(--app-text-scale,1))",
-                          color: "#555",
-                          flex: "0 0 62px",
-                        }}
-                      >
-                        {payload.profile.name.slice(0, 1)}
-                      </div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "6px",
-                            minWidth: 0,
-                          }}
-                        >
-                          <strong
-                            style={{
-                              minWidth: 0,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              fontSize: "calc(16px*var(--app-text-scale,1))",
-                              fontWeight: "var(--float-weight, 400)",
-                              color: "var(--cph-ink, #262626)",
-                              lineHeight: 1.16,
-                            }}
-                          >
-                            {payload.profile.name}
-                          </strong>
-                          <span
-                            style={{
-                              flex: "0 0 auto",
-                              borderRadius: "5px",
-                              background:
-                                "linear-gradient(90deg, #ffdc74 0%, #ff8f2d 100%)",
-                              color: "#fff",
-                              fontSize: "calc(9px*var(--app-text-scale,1))",
-                              fontWeight: "var(--float-weight, 400)",
-                              padding: "2px 4px",
-                              lineHeight: 1,
-                            }}
-                          >
-                            紅包
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            marginTop: "6px",
-                            fontSize: "calc(12px*var(--app-text-scale,1))",
-                            color: "var(--cph-text, #8b8b8b)",
-                            lineHeight: 1.2,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          簡介：<CheckPhoneBilingualText text={payload.profile.bio || "還沒有簡介"} tone="weibo" />
-                        </div>
-                        <div
-                          style={{
-                            marginTop: "8px",
-                            width: "fit-content",
-                            borderRadius: "999px",
-                            background: "#eef8ef",
-                            color: "#63b36b",
-                            padding: "4px 10px",
-                            fontSize: "calc(12px*var(--app-text-scale,1))",
-                            lineHeight: 1,
-                            fontWeight: "var(--float-weight, 400)",
-                          }}
-                        >
-                          線上 ›
-                        </div>
-                      </div>
+                <section>
+                  <div className="cp-weibo-profile">
+                    <div>
+                      <h2>{payload.profile.name || character.name}</h2>
+                      {payload.profile.handle ? <span className="cp-weibo-handle">{payload.profile.handle}</span> : null}
                     </div>
-
-                    <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(4, 1fr)",
-                        padding: "22px 0 14px",
-                        textAlign: "center",
-                      }}
-                    >
-                      {[
-                        ["微博", formatCount(payload.myPosts.length)],
-                        ["影片", "0"],
-                        ["關注", formatCount(payload.profile.followingCount)],
-                        ["粉絲", formatCount(payload.profile.followerCount)],
-                      ].map(([label, value]) => (
-                        <div key={label}>
-                          <div
-                            style={{
-                              fontSize: "calc(16px*var(--app-text-scale,1))",
-                              fontWeight: "var(--float-weight, 400)",
-                              color: "var(--cph-ink, #242424)",
-                              lineHeight: 1,
-                            }}
-                          >
-                            {value}
-                          </div>
-                          <div
-                            style={{
-                              marginTop: "7px",
-                              fontSize: "calc(11px*var(--app-text-scale,1))",
-                              color: "var(--cph-text, #909090)",
-                              lineHeight: 1,
-                            }}
-                          >
-                            {label}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <WeiboAvatar className="cp-weibo-avatar--large" name={payload.profile.name || character.name} />
+                    {payload.profile.bio ? <p className="threads-text cp-weibo-text"><CheckPhoneBilingualText text={payload.profile.bio} tone="weibo" /></p> : null}
+                    <span className="cp-weibo-follow">{formatCount(payload.profile.followerCount)} 位粉絲・追蹤 {formatCount(payload.profile.followingCount)} 人</span>
                   </div>
-                  <div
-                    style={{
-                      width: "calc(100% + 32px)",
-                      margin: "0 -16px",
-                      background: "var(--cp-surface, #fff)",
-                      padding: "14px 16px 10px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        height: "32px",
-                        borderRadius: "999px",
-                        background: "var(--cp-control, #f5f5f5)",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "0 12px",
-                        color: "var(--cph-text, #9a9a9a)",
-                        fontSize: "calc(12px*var(--app-text-scale,1))",
-                      }}
-                    >
-                      <Search size={14} strokeWidth={2} />
-                      <span>搜尋我的微博</span>
-                    </div>
-                  </div>
-                  <div data-cp-list=""
-                    className="cp-weibo-feed"
-                    style={{
-                      background: "var(--cp-control, #f5f5f5)",
-                      display: "flex",
-                      flexDirection: "column",
-                    }}
-                  >
-                    {payload.myPosts.map((post) => (
-                      <WeiboPostCard
-                        key={post.id}
-                        post={post}
-                        onOpen={() => setSelectedPostId(post.id)}
-                      />
+                  <div className="cp-weibo-segments" role="group" aria-label="串文和回覆">
+                    {([["posts", "串文"], ...(myReplies.length > 0 ? [["replies", "回覆"] as const] : [])] as const).map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={shownProfileTab === id} onClick={() => setProfileTab(id)}>{label}</button>
                     ))}
+                  </div>
+                  <div data-cp-list="" className="cp-weibo-feed">
+                    {shownProfileTab === "posts" ? payload.myPosts.map((post) => (
+                      <WeiboPostCard key={post.id} post={post} onOpen={() => setSelectedPostId(post.id)} />
+                    )) : myReplies.map(({ post, comment }) => (
+                      <button key={comment.id} type="button" className="cp-weibo-item cp-weibo-pair" onClick={() => setSelectedPostId(post.id)}>
+                        <span className="cp-weibo-rail" data-line=""><WeiboAvatar name={post.authorName} /></span>
+                        <div className="cp-weibo-main">
+                          <div className="cp-weibo-byline"><strong>{post.authorName}</strong></div>
+                          <p className="threads-text cp-weibo-text">{getWeiboListPlainText(post.body)}</p>
+                        </div>
+                        <span className="cp-weibo-rail"><WeiboAvatar name={comment.authorName} /></span>
+                        <div className="cp-weibo-main">
+                          <div className="cp-weibo-byline"><strong>{comment.authorName}</strong></div>
+                          <p className="threads-text cp-weibo-text">{getWeiboListPlainText(comment.text)}</p>
+                        </div>
+                      </button>
+                    ))}
+                    {shownProfileTab === "posts" && payload.myPosts.length === 0 ? <p className="cp-weibo-none">還沒有串文</p> : null}
                   </div>
                 </section>
               )}
             </div>
 
-            <nav
-              className="cp-weibo-tabbar"
-              aria-label="微博導航"
-              style={{
-                display: "flex",
-                justifyContent: "space-around",
-                background: "#fdfdfd",
-                borderTop: "1px solid var(--cph-rule)",
-                padding: "8px 0 calc(8px + var(--home-bar,0px))",
-              }}
-            >
-              {WEIBO_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = selectedTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={`cp-weibo-tab ${active ? "is-active" : ""}`}
-                    onClick={() => setSelectedTab(tab.id)}
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: "4px",
-                      background: "transparent",
-                      border: "none",
-                      color: active ? "#333" : "#999",
-                      padding: "0 12px",
-                      boxShadow: "none",
-                    }}
-                  >
-	                    <div>
-	                      <Icon
-	                        size={22}
-	                        strokeWidth={active ? 2.5 : 2}
-	                        color="currentColor"
-	                      />
-	                    </div>
-                    <span
-                      style={{
-                        fontSize: "calc(10px*var(--app-text-scale,1))",
-                        fontWeight: active ? 500 : 400,
-                      }}
-                    >
-                      {tab.label}
-                    </span>
-                  </button>
-                );
-              })}
+            <nav className="cp-weibo-tabbar" aria-label="Threads 導覽">
+              {WEIBO_TABS.map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" className={`cp-weibo-tab ${selectedTab === id ? "is-active" : ""}`} aria-label={label} aria-current={selectedTab === id ? "page" : undefined} onClick={() => setSelectedTab(id)}>
+                  <Icon size={25} />
+                  {id === "messages" && unreadDirect ? <i className="cp-weibo-dot" aria-hidden="true" /> : null}
+                </button>
+              ))}
             </nav>
           </>
         )}
 
         {payload && activePost && (
           <div className="cp-weibo-scroll cp-weibo-scroll--detail">
-            <article className="cp-weibo-post-detail">
-              <WeiboPostCard post={activePost} onOpen={() => {}} />
-              <div
-                className="cp-weibo-comment-list"
-                style={{
-                  margin: "0 -16px",
-                  background: "var(--cp-surface, #fff)",
-                  borderTop: "2px solid var(--cph-rule)",
-                  padding: "4px 16px 4px",
-                }}
-              >
-                {activePostComments.length > 0 ? (
-                  activePostComments.map((comment, index) => {
-                    const isReply = Boolean(comment.replyToCommentId);
-                    const previousComment = activePostComments[index - 1];
-                    const followsParent =
-                      isReply && previousComment?.id === comment.replyToCommentId;
-                    const replyTargetName =
-                      comment.replyTo ||
-                      (comment.replyToCommentId
-                        ? activePostComments.find((item) => item.id === comment.replyToCommentId)?.authorName ?? ""
-                        : "");
-                    return (
-                    <div
-                      key={comment.id}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: isReply
-                          ? "24px minmax(0, 1fr)"
-                          : "32px minmax(0, 1fr)",
-                        gap: isReply ? "7px" : "9px",
-                        marginLeft: isReply ? "42px" : 0,
-                        padding: isReply
-                          ? followsParent
-                            ? "2px 0 4px"
-                            : "7px 0 4px"
-                          : "12px 0 6px",
-                        borderTop:
-                          index === 0 || isReply
-                            ? "none"
-                            : "1px solid var(--cph-rule)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: isReply ? "24px" : "32px",
-                          height: isReply ? "24px" : "32px",
-                          borderRadius: "50%",
-                          background: "var(--cp-control, #f0f0f0)",
-                          color: "var(--cph-text, #777)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: isReply ? "11px" : "13px",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {comment.authorName.slice(0, 1)}
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "10px",
-                            marginBottom: "5px",
-                          }}
-                        >
-                          <strong
-                            style={{
-                              minWidth: 0,
-                              overflow: "hidden",
-                              color: index === 0 ? "#f46200" : "var(--cph-text, #5d6470)",
-                              fontSize: isReply ? "12px" : "13px",
-                              fontWeight: "var(--float-weight, 400)",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {comment.authorName}
-                          </strong>
-                          {index === 0 ? (
-                            <span style={{ color: "#ff8a00", fontSize: "calc(11px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)" }}>首評</span>
-                          ) : null}
-                        </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            color: "var(--cph-ink, #222)",
-                            fontSize: isReply ? "13px" : "14px",
-                            lineHeight: 1.48,
-                            whiteSpace: "pre-wrap",
-                          }}
-                        >
-                          {replyTargetName ? `回覆 ${replyTargetName}：` : ""}
-                          <CheckPhoneBilingualText text={comment.text} tone="weibo" variant="inline" />
-                        </p>
-                        <div
-                          style={{
-                            marginTop: isReply ? "6px" : "9px",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "14px",
-                            color: "var(--cph-text, #9a9a9a)",
-                            fontSize: "calc(11px*var(--app-text-scale,1))",
-                          }}
-                        >
-                          <span>來自微博</span>
-                          <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                            <WeiboRepostIcon size={16} />
-                          </span>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                            <MessageSquare size={14} strokeWidth={1.7} />
-                          </span>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                            <ThumbsUp size={14} strokeWidth={1.7} />
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    );
-                  })
-                ) : (
-                  <div
-                    className="cp-weibo-mini-empty"
-                    style={{
-                      borderRadius: 0,
-                      background: "var(--cp-surface, #fff)",
-                      border: "none",
-                      textAlign: "center",
-                      color: "var(--cph-text, #999)",
-                    }}
-                  >
-                    這條微博暫時還沒有評論。
-                  </div>
-                )}
-              </div>
+            <article className="cp-weibo-item">
+              <span className="cp-weibo-rail" data-line={activePostComments.length > 0 || undefined}><WeiboAvatar name={activePost.authorName} /></span>
+              <WeiboPostMain post={activePost} />
             </article>
+            {activePostComments.length > 0 ? (
+              <ul className="cp-weibo-replies">
+                {activePostComments.map((comment, index) => {
+                  const previous = activePostComments[index - 1];
+                  const next = activePostComments[index + 1];
+                  // 緊接在被回覆的那則下面時，細線已經看得出來是回誰
+                  const joined = Boolean(comment.replyToCommentId) && previous?.id === comment.replyToCommentId;
+                  const target = joined ? "" : comment.replyTo || (comment.replyToCommentId ? activePostComments.find((item) => item.id === comment.replyToCommentId)?.authorName ?? "" : "");
+                  return (
+                    <li key={comment.id} className="cp-weibo-item" data-joined={joined || undefined}>
+                      <span className="cp-weibo-rail" data-line={next?.replyToCommentId === comment.id || undefined}><WeiboAvatar name={comment.authorName} /></span>
+                      <div className="cp-weibo-main">
+                        <div className="cp-weibo-byline"><strong>{comment.authorName}</strong>{target ? <span>回覆 {target}</span> : null}</div>
+                        <p className="threads-text cp-weibo-text"><CheckPhoneBilingualText text={comment.text} tone="weibo" variant="inline" /></p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="cp-weibo-mini-empty">{activePost.commentCount > 0 ? "這次沒有附上回覆內容。" : "這則串文暫時還沒有回覆。"}</div>
+            )}
           </div>
         )}
 
         {payload && activeThread && (
-          <div
-            className="cp-weibo-scroll cp-weibo-scroll--detail"
-            style={{ padding: 0, gap: 0, background: "var(--cp-control, #ededee)" }}
-          >
-            <article
-              className="cp-weibo-thread-detail"
-              style={{
-                minHeight: "100%",
-                display: "flex",
-                flexDirection: "column",
-                gap: 0,
-                background: "var(--cp-control, #ededee)",
-              }}
-            >
-              <div
-                style={{
-                  flex: "1 1 auto",
-                  padding: "24px 14px 112px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "13px",
-                }}
-              >
-	                {activeThread.messages.map((message, index) => {
-	                  const isOutgoing = message.direction === "outgoing";
-	                  const showAuthorName = activeThread.type === "group";
-	                  const showTime =
-                    index === 0 ||
-                    message.timeLabel !==
-                      activeThread.messages[index - 1]?.timeLabel;
-                  const avatarLabel = (
-                    isOutgoing ? character.name : message.authorName
-                  ).slice(0, 1);
-
-                  return (
-                    <div key={message.id} style={{ display: "contents" }}>
-                      {showTime && (
-                        <div
-                          style={{
-                            alignSelf: "center",
-                            margin: "2px 0 7px",
-                            color: "var(--cph-text, #9a9a9a)",
-                            fontSize: "calc(12px*var(--app-text-scale,1))",
-                            lineHeight: 1,
-                          }}
-                        >
-                          {message.timeLabel}
-                        </div>
-                      )}
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: isOutgoing ? "flex-end" : "flex-start",
-                          alignItems: "flex-start",
-                          gap: "8px",
-                        }}
-                      >
-                        {!isOutgoing && (
-                          <div
-                            aria-hidden="true"
-                            style={{
-                              width: "36px",
-                              height: "36px",
-                              flex: "0 0 36px",
-                              borderRadius: "50%",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background: "#f08a56",
-                              color: "#fff",
-                              fontSize: "calc(14px*var(--app-text-scale,1))",
-                              fontWeight: "var(--float-weight, 400)",
-                            }}
-                          >
-                            {avatarLabel}
-                          </div>
-                        )}
-	                        <div
-	                          style={{
-	                            maxWidth: "72%",
-	                            display: "flex",
-	                            flexDirection: "column",
-	                            alignItems: isOutgoing ? "flex-end" : "flex-start",
-	                          }}
-	                        >
-	                          {showAuthorName && (
-	                            <div
-	                              style={{
-	                                margin: "0 2px 4px",
-	                                color: "var(--cph-text, #8c8c8c)",
-	                                fontSize: "calc(11px*var(--app-text-scale,1))",
-	                                lineHeight: 1,
-	                              }}
-	                            >
-	                              {message.authorName}
-	                            </div>
-	                          )}
-	                          <div
-	                            style={{
-	                              padding: "9px 12px",
-	                              borderRadius: isOutgoing
-	                                ? "16px 4px 16px 16px"
-	                                : "4px 16px 16px 16px",
-	                              background: isOutgoing ? "#3b9cff" : "#fff",
-	                              color: isOutgoing ? "#fff" : "#222",
-	                              fontSize: "calc(14px*var(--app-text-scale,1))",
-	                              lineHeight: 1.45,
-	                              whiteSpace: "pre-wrap",
-	                              boxShadow: isOutgoing
-	                                ? "none"
-	                                : "0 1px 1px rgba(0, 0, 0, 0.04)",
-	                            }}
-	                          >
-	                            <CheckPhoneBilingualText text={message.text} tone={isOutgoing ? "light" : "weibo"} variant="inline" />
-	                          </div>
-	                        </div>
-                        {isOutgoing && (
-                          <div
-                            aria-hidden="true"
-                            style={{
-                              width: "36px",
-                              height: "36px",
-                              flex: "0 0 36px",
-                              borderRadius: "50%",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              background: "#ff6b9a",
-                              color: "#fff",
-                              fontSize: "calc(14px*var(--app-text-scale,1))",
-                              fontWeight: "var(--float-weight, 400)",
-                            }}
-                          >
-                            {avatarLabel}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div
-                style={{
-                  position: "sticky",
-                  bottom: 0,
-                  background: "#f7f7f7",
-                  borderTop: "1px solid var(--cph-rule)",
-                  padding:
-                    "8px 10px calc(10px + var(--home-bar,0px))",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "8px",
-                    overflowX: "auto",
-                    paddingBottom: "8px",
-                  }}
-                >
-                  {["星願展館", "晚上好", "續火花", "送愛心"].map((label) => (
-                    <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-                      key={label}
-                      type="button"
-                      style={{
-                        flex: "0 0 auto",
-                        border: "1px solid #e0e0e0",
-                        borderRadius: "999px",
-                        background: "var(--cp-surface, #fff)",
-                        padding: "6px 12px",
-                        color: "var(--cph-text, #555)",
-                        fontSize: "calc(12px*var(--app-text-scale,1))",
-                        lineHeight: 1,
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
+          <div className="cp-weibo-scroll cp-weibo-scroll--detail cp-weibo-chat">
+            {activeThread.tagLabel ? <p className="cp-weibo-chat-tag">{activeThread.tagLabel === "私信" ? "私訊" : activeThread.tagLabel}</p> : null}
+            {activeThread.messages.map((message, index) => {
+              const outgoing = message.direction === "outgoing";
+              const showTime = Boolean(message.timeLabel) && message.timeLabel !== activeThread.messages[index - 1]?.timeLabel;
+              return (
+                <div key={message.id} className="cp-weibo-chat-row" data-outgoing={outgoing || undefined}>
+                  {showTime ? <time>{formatCheckPhoneTimeLabel(message.timeLabel)}</time> : null}
+                  {outgoing ? null : <WeiboAvatar name={message.authorName || activeThread.name} />}
+                  <div className="cp-weibo-bubble">
+                    {activeThread.type === "group" && !outgoing ? <span className="cp-weibo-chat-name">{message.authorName}</span> : null}
+                    <p><CheckPhoneBilingualText text={message.text} tone={outgoing ? "light" : "weibo"} variant="inline" /></p>
+                  </div>
                 </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "32px minmax(0, 1fr) 30px 30px 30px",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
-                >
-                  <button aria-hidden="true" tabIndex={-1} data-cp-deco=""
-                    type="button"
-                    aria-label="語音"
-                    style={{
-                      width: "32px",
-                      height: "32px",
-                      border: "none",
-                      borderRadius: "50%",
-                      background: "transparent",
-                      color: "var(--cph-ink, #222)",
-                      display: "grid",
-                      placeItems: "center",
-                      padding: 0,
-                    }}
-                  >
-                    <Mic size={20} strokeWidth={1.9} />
-                  </button>
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      height: "36px",
-                      borderRadius: "999px",
-                      background: "var(--cp-surface, #fff)",
-                      border: "1px solid #ececec",
-                    }}
-                  />
-                  <Smile size={24} color="#222" strokeWidth={1.8} />
-                  <span
-                    style={{
-                      position: "relative",
-                      width: "30px",
-                      height: "30px",
-                      display: "grid",
-                      placeItems: "center",
-                    }}
-                  >
-                    <Star size={24} color="#222" strokeWidth={1.8} />
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        position: "absolute",
-                        top: "2px",
-                        right: "2px",
-                        width: "7px",
-                        height: "7px",
-                        borderRadius: "50%",
-                        background: "#f04444",
-                      }}
-                    />
-                  </span>
-                  <Plus size={26} color="#222" strokeWidth={1.8} />
-                </div>
-              </div>
-            </article>
+              );
+            })}
+            {activeThread.messages.length === 0 ? <p className="cp-weibo-none">這次沒有附上訊息內容</p> : null}
           </div>
         )}
       </div>
 
       {confirmClearOpen && (
         <ConfirmDialog
-          title="清空微博內容？"
-          message="確認後會清空目前微博快取。之後重新整理時，不會再帶入舊微博內容。"
+          title="清空 Threads 內容？"
+          message="確認後會清空目前 Threads 快取。之後重新整理時，不會再帶入舊 Threads 內容。"
           variant="danger"
           confirmLabel="確認清空"
           cancelLabel="取消"

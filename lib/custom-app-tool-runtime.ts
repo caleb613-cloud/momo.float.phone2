@@ -35,6 +35,14 @@ function normalizeToolResult(toolName: string, raw: unknown): ToolResult {
   if (typeof raw === "string") {
     return { name: toolName, success: true, data: raw, userNotice: `✓ ${toolName} 執行成功` };
   }
+  if (raw === false || raw === null) {
+    return {
+      name: toolName,
+      success: false,
+      error: raw === false ? "工具回報沒有成功。" : "工具沒有回傳任何結果。",
+      userNotice: `✗ ${toolName} 沒有成功`,
+    };
+  }
   const record = asRecord(raw);
   const success = record.success === false || record.ok === false ? false : true;
   const data = stringifyToolData(record.data ?? record.result ?? record.text ?? record.message);
@@ -110,7 +118,19 @@ async function executeManifestToolActions(
     if (!actionRecord.type) {
       throw new Error(`自定義 APP 工具「${tool.name}」的 actions 缺少 type。`);
     }
-    results.push(await executeCustomAppHostAction(app, actionRecord as CustomAppHostAction));
+    const result = await executeCustomAppHostAction(app, actionRecord as CustomAppHostAction);
+    const outcome = asRecord(result);
+    // 有一步沒成功（例如餘額不足）就停下，後面的步驟不接著做
+    if (outcome.ok === false || outcome.success === false) {
+      const reason = stringifyToolData(outcome.error) || "動作沒有成功。";
+      return {
+        name: tool.name,
+        success: false,
+        error: results.length > 0 ? `${reason}（前面 ${results.length} 步已經完成，後面的沒有執行）` : reason,
+        userNotice: `✗ ${tool.name} 沒有成功`,
+      };
+    }
+    results.push(result);
   }
   return {
     name: tool.name,
@@ -200,6 +220,15 @@ export async function executeCustomAppToolCall(
         return normalizeToolResult(tool.name, raw);
       } catch (err) {
         backgroundError = errorMessage(err);
+        // handler 跑了但失敗，跟前臺一樣回報錯誤，不拿固定結果頂替
+        if (!isRuntimeHandlerMissing(backgroundError)) {
+          return {
+            name: tool.name,
+            success: false,
+            error: backgroundError,
+            userNotice: `✗ ${tool.name}: APP handler 執行失敗。`,
+          };
+        }
       }
     }
     const actionResult = await executeManifestToolActions(app, tool, call.args, context);
@@ -218,7 +247,7 @@ export async function executeCustomAppToolCall(
       error: backgroundError
         ? `自定義 APP「${app.name}」的「${tool.name}」後臺 handler 執行失敗：${backgroundError}`
         : `自定義 APP「${app.name}」尚未開啟或沒有為「${tool.name}」註冊 handler。`,
-      userNotice: `✗ ${tool.name}: ${backgroundError && !isRuntimeHandlerMissing(backgroundError) ? "APP handler 執行失敗" : "APP handler 未註冊"}。`,
+      userNotice: `✗ ${tool.name}: APP handler 未註冊。`,
     };
   } catch (err) {
     return {

@@ -1,16 +1,18 @@
 "use client";
 
-import { chatDb, dbWriteMessage } from "./chat-db";
-import { updateChatMessage, type ChatMessage } from "./chat-storage";
+import { hydrateKvDb, isKvHydrated } from "./kv-db";
+import { chatDb } from "./chat-db";
+import type { ChatMessage } from "./chat-storage";
 import { estimateValueBytes } from "./data-management/serializers";
 import { collectRoomImageRefs, listDwellingLayouts, saveDwellingLayout } from "./dwelling-storage";
 import {
-  cleanChatImage,
+  cleanChatMedia,
   cleanChatXiaohongshuShareImage,
   cleanupOrphanThemeAssets,
   isChatImageMessage,
   isChatXiaohongshuShareImage,
   listThemeAssetSummaries,
+  mediaRefsStillUsed,
   scanAllStorageStrings,
   scannableSlice,
 } from "./media-maintenance";
@@ -64,6 +66,8 @@ export type StorageCategoryStat = {
 export type StorageClearResult = {
   cleared: number;
   freedBytes: number;
+  /** 沒刪成的有幾項；原本的還在 */
+  failed?: number;
 };
 
 const MEDIA_CACHE_DB = "AiPhoneMediaCacheDB";
@@ -160,8 +164,8 @@ function chatMessageMediaBytes(
   message: ChatMessage,
   themeBytesById: Map<string, number>,
   mediaBytesById: Map<string, number>,
+  seen = new Set<string>(),
 ): number {
-  const seen = new Set<string>();
   let bytes = 0;
   bytes += mediaRefBytes(message.mediaUrl, seen, mediaBytesById);
   bytes += mediaRefBytes(message.mediaData?.imageGenerationMediaRef, seen, mediaBytesById);
@@ -174,7 +178,14 @@ function chatMessageMediaBytes(
 
 const MEDIA_ID_RE = /mc_\d+_[a-z0-9]+/g;
 
+/** 多圖貼文的圖都在陣列裡，第一張另外也存在單圖欄 */
+const noteImageIds = (note: { imageAssetId?: string; imageAssetIds?: string[] }): string[] =>
+  [...new Set([...(note.imageAssetIds ?? []), ...(note.imageAssetId ? [note.imageAssetId] : [])])];
+
 async function collectOrphanMedia(): Promise<Array<{ id: string; bytes: number }>> {
+  // 還沒讀好、或有一個庫打不開，都不能判斷誰沒人在用
+  await hydrateKvDb().catch(() => undefined);
+  if (!isKvHydrated()) throw new Error("手機資料還沒讀完，先不清，等一下再試");
   const summaries = await listMediaCacheSummaries();
   if (summaries.length === 0) return [];
   const known = new Set(summaries.map((item) => item.id));
@@ -212,6 +223,8 @@ export async function scanStorageSpace(onProgress?: (detail: string) => void): P
     voice: { bytes: 0, count: 0 },
     file: { bytes: 0, count: 0 },
   };
+  /** 已經算過的檔案：同一張圖在兩則訊息裡只佔一份空間 */
+  const counted = new Set<string>();
   // 游標逐條：不再 toArray() 把整張訊息表二次搬進記憶體（啟動水合已有一份全量快取，
   // 語音條的 dataURL 音訊動輒數 MB，重度使用者曾因此進資料管理頁即 OOM 閃退）
   await chatDb.messages.each((message) => {
@@ -219,7 +232,9 @@ export async function scanStorageSpace(onProgress?: (detail: string) => void): P
     if (!kind) return;
     const bytes = chatMessageMediaBytes(message, themeBytesById, mediaBytesById);
     if (bytes <= 0) return;
-    chatTotals[kind].bytes += bytes;
+    const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef].filter((ref): ref is string => Boolean(ref) && isMediaStoreRef(ref!));
+    chatTotals[kind].bytes += chatMessageMediaBytes(message, themeBytesById, mediaBytesById, new Set(refs.filter((ref) => counted.has(ref))));
+    refs.forEach((ref) => counted.add(ref));
     chatTotals[kind].count += 1;
   }).catch(() => undefined);
   stats.push(makeStat("chat_images", chatTotals.image.bytes, chatTotals.image.count));
@@ -248,8 +263,7 @@ export async function scanStorageSpace(onProgress?: (detail: string) => void): P
   let xhsBytes = 0;
   let xhsCount = 0;
   for (const note of xhsState.notes) {
-    if (!note.imageAssetId) continue;
-    const bytes = themeBytesById.get(note.imageAssetId) ?? 0;
+    const bytes = noteImageIds(note).reduce((sum, id) => sum + (themeBytesById.get(id) ?? 0), 0);
     if (bytes <= 0) continue;
     xhsBytes += bytes;
     xhsCount += 1;
@@ -284,7 +298,7 @@ export async function scanStorageSpace(onProgress?: (detail: string) => void): P
   stats.push(makeStat("dwelling_images", dwellingBytes, dwellingCount));
 
   onProgress?.("統計閱讀原始檔案…");
-  const deletableRawFiles = await listDeletableRawFiles();
+  const deletableRawFiles = await listDeletableRawFiles().catch(() => []);
   stats.push(makeStat(
     "reading_raw_files",
     deletableRawFiles.reduce((sum, item) => sum + item.bytes, 0),
@@ -314,76 +328,57 @@ function isBeforeCutoff(iso: string | undefined, cutoff: number): boolean {
   if (cutoff === Number.POSITIVE_INFINITY) return true;
   if (!iso) return true; // 沒有時間戳的按最舊算
   const parsed = Date.parse(iso);
-  return !Number.isFinite(parsed) || parsed < cutoff;
-}
-
-/** 語音/影片/檔案訊息：刪掉媒體本體，保留氣泡（時長、檔名等元資訊不動）。 */
-async function cleanChatGenericMedia(message: ChatMessage, nowIso: string): Promise<number> {
-  const seen = new Set<string>();
-  let freedBytes = 0;
-  const ref = message.mediaUrl;
-  if (ref && isMediaStoreRef(ref)) {
-    const stored = await loadMediaBlob(ref).catch(() => null);
-    freedBytes += stored?.blob.size ?? 0;
-    await deleteMediaRef(ref).catch(() => undefined);
-    seen.add(ref);
-  } else if (ref) {
-    freedBytes += estimateValueBytes(ref);
-  }
-  const nextMediaData: ChatMessage["mediaData"] = {
-    ...message.mediaData,
-    mediaCleanedAt: nowIso,
-  };
-  const cached = updateChatMessage(message.id, { mediaUrl: undefined, mediaData: nextMediaData });
-  await dbWriteMessage(cached ?? { ...message, mediaUrl: undefined, mediaData: nextMediaData });
-  return freedBytes;
+  return Number.isFinite(parsed) && parsed <= cutoff; // 時間看不懂的不當成過期
 }
 
 async function clearChatCategory(kind: ChatMediaClass, keepDays?: number): Promise<StorageClearResult> {
   const cutoff = cutoffMs(keepDays);
   const nowIso = new Date().toISOString();
-  const messages = await chatDb.messages.toArray().catch(() => [] as ChatMessage[]);
+  const messages = await chatDb.messages.toArray();
+  const chosen = (message: ChatMessage) => chatMediaClass(message) === kind && isBeforeCutoff(message.createdAt, cutoff);
+  const stillUsed = mediaRefsStillUsed(messages, chosen);
+  let failed = 0;
   let cleared = 0;
   let freedBytes = 0;
   let strippedThemeAssetRefs = false;
   for (const message of messages) {
-    if (chatMediaClass(message) !== kind) continue;
-    if (!isBeforeCutoff(message.createdAt, cutoff)) continue;
-    if (kind === "image") {
-      if (isChatXiaohongshuShareImage(message)) {
-        freedBytes += await cleanChatXiaohongshuShareImage(message, nowIso).catch(() => 0);
-        strippedThemeAssetRefs = true;
-      } else {
-        freedBytes += await cleanChatImage(message, nowIso).catch(() => 0);
-      }
-    } else {
-      freedBytes += await cleanChatGenericMedia(message, nowIso).catch(() => 0);
+    if (!chosen(message)) continue;
+    try {
+      const shared = kind === "image" && isChatXiaohongshuShareImage(message);
+      const freed = shared ? await cleanChatXiaohongshuShareImage(message, nowIso) : await cleanChatMedia(message, nowIso, stillUsed);
+      if (shared) strippedThemeAssetRefs = true;
+      if (freed === null) continue;
+      freedBytes += freed;
+      cleared += 1;
+    } catch {
+      failed += 1;
     }
-    cleared += 1;
   }
   // 小紅書分享圖存在主題素材庫裡，剝掉引用後立刻回收孤兒素材，讓釋放真實發生。
   if (strippedThemeAssetRefs) {
     const orphan = await cleanupOrphanThemeAssets().catch(() => ({ deletedAssets: 0, freedBytes: 0 }));
     freedBytes += orphan.freedBytes;
   }
-  return { cleared, freedBytes };
+  return { cleared, freedBytes, failed };
 }
 
 async function clearMomentsImages(keepDays?: number): Promise<StorageClearResult> {
   const cutoff = cutoffMs(keepDays);
   const nowIso = new Date().toISOString();
   await hydrateMomentsStorage().catch(() => undefined);
-  const posts = await momentsDb.posts.toArray().catch(() => []);
+  const posts = await momentsDb.posts.toArray();
+  let failed = 0;
   let cleared = 0;
   let freedBytes = 0;
   let strippedThemeAssetRefs = false;
   for (const post of posts) {
     if (!post.photoUrl) continue;
     if (!isBeforeCutoff(post.createdAt, cutoff)) continue;
+    const updated = updateMomentPost(post.id, { photoUrl: undefined, photoCleanedAt: nowIso });
+    if (!updated) continue;
+    try { await momentsDb.posts.put(updated); } catch { failed += 1; continue; }
     if (themeAssetIdFromUrl(post.photoUrl)) strippedThemeAssetRefs = true;
     else freedBytes += estimateValueBytes(post.photoUrl);
-    const updated = updateMomentPost(post.id, { photoUrl: undefined, photoCleanedAt: nowIso });
-    if (updated) await momentsDb.posts.put(updated);
     cleared += 1;
   }
   if (strippedThemeAssetRefs) {
@@ -393,7 +388,7 @@ async function clearMomentsImages(keepDays?: number): Promise<StorageClearResult
   if (cleared > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("moments-updated"));
   }
-  return { cleared, freedBytes };
+  return { cleared, freedBytes, failed };
 }
 
 async function clearXiaohongshuImages(keepDays?: number): Promise<StorageClearResult> {
@@ -402,12 +397,12 @@ async function clearXiaohongshuImages(keepDays?: number): Promise<StorageClearRe
   let state = loadXiaohongshuState();
   let cleared = 0;
   for (const note of state.notes) {
-    if (!note.imageAssetId) continue;
+    if (noteImageIds(note).length === 0) continue;
     if (!isBeforeCutoff(note.createdAt, cutoff)) continue;
     state = {
       ...state,
       notes: state.notes.map((item) => (item.id === note.id
-        ? { ...item, imageAssetId: undefined, imageCleanedAt: nowIso, updatedAt: nowIso }
+        ? { ...item, imageAssetId: undefined, imageAssetIds: undefined, imageCleanedAt: nowIso, updatedAt: nowIso }
         : item)),
     };
     cleared += 1;
@@ -424,43 +419,47 @@ async function clearXiaohongshuImages(keepDays?: number): Promise<StorageClearRe
 
 async function clearLocalMusic(keepDays?: number): Promise<StorageClearResult> {
   const cutoff = cutoffMs(keepDays);
-  const tracks = await loadAllTracks().catch(() => []);
+  const tracks = await loadAllTracks();
+  let failed = 0;
   let cleared = 0;
   let freedBytes = 0;
   for (const track of tracks) {
     if (track.id.startsWith("netease_")) continue;
     if (!isBeforeCutoff(track.lastPlayedAt || track.addedAt, cutoff)) continue;
     const blob = await getAudioBlob(track.id).catch(() => null);
-    await deleteTrack(track.id).catch(() => undefined);
+    try { await deleteTrack(track.id); } catch { failed += 1; continue; }
     cleared += 1;
     freedBytes += blob?.size ?? 0;
   }
   if (cleared > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("music-library-updated"));
   }
-  return { cleared, freedBytes };
+  return { cleared, freedBytes, failed };
 }
 
 async function clearDwellingImages(): Promise<StorageClearResult> {
   const layouts = await listDwellingLayouts();
+  let failed = 0;
   let cleared = 0;
   let freedBytes = 0;
   for (const { characterId, layout } of layouts) {
     const refs = collectRoomImageRefs(layout);
     if (refs.length === 0) continue;
+    const gone = new Set<string>();
     for (const ref of refs) {
       const stored = await loadMediaBlob(ref).catch(() => null);
+      try { await deleteMediaRef(ref); } catch { failed += 1; continue; }
       freedBytes += stored?.blob.size ?? 0;
-      await deleteMediaRef(ref).catch(() => undefined);
+      gone.add(ref);
       cleared += 1;
     }
     const nextLayout = {
       ...layout,
-      rooms: layout.rooms.map((room) => (room.imageAssetId ? { ...room, imageAssetId: undefined } : room)),
+      rooms: layout.rooms.map((room) => (room.imageAssetId && gone.has(room.imageAssetId) ? { ...room, imageAssetId: undefined } : room)),
     };
     await saveDwellingLayout(characterId, nextLayout);
   }
-  return { cleared, freedBytes };
+  return { cleared, freedBytes, failed };
 }
 
 /** 可刪除的原始檔案 = 非 PDF 書的原件（TXT/EPUB 章節已入庫）+ 書已刪除的孤兒原件。
@@ -468,7 +467,7 @@ async function clearDwellingImages(): Promise<StorageClearResult> {
 async function listDeletableRawFiles(): Promise<Array<{ bookId: string; bytes: number }>> {
   const [summaries] = await Promise.all([
     listRawFileSummaries(),
-    hydrateReadingStorage().catch(() => undefined),
+    hydrateReadingStorage(), // 書目讀不出來就丟錯：不知道哪些是 PDF，不能刪
   ]);
   if (summaries.length === 0) return [];
   const pdfBookIds = new Set(loadBooks().filter((book) => book.format === "pdf").map((book) => book.id));

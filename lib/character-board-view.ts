@@ -27,7 +27,7 @@ function boundsOf(points: BoardPoint[]) {
 function fitAll(size: BoardSize, points: BoardPoint[]): BoardView | null {
   if (points.length === 0) return null;
   const { minX, minY, maxX, maxY } = boundsOf(points);
-  const usableH = Math.max(200, size.height - TOOLBAR_H);
+  const usableH = size.height - TOOLBAR_H;
   const zoom = Math.min(1, size.width / (maxX - minX), usableH / (maxY - minY));
   if (zoom < MIN_ZOOM) return null;
   return { x: size.width / 2 - zoom * ((minX + maxX) / 2), y: usableH / 2 - zoom * ((minY + maxY) / 2), zoom };

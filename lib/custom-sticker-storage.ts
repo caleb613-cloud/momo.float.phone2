@@ -12,6 +12,9 @@ import {
     checkAnimatedAssetSize,
 } from "./theme-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { clipText } from "./clip-text";
+import { normalizeScriptForMatch } from "./simplified-normalizer";
+import { isUnclearStickerName, listStickerNames } from "./sticker-rule";
 
 const PACKS_KEY = "ai_phone_sticker_packs_v1";
 const ASSIGN_KEY = "ai_phone_sticker_assign_v1";
@@ -79,11 +82,11 @@ export const STICKER_PACK_NAME_MAX = 40;
 export const STICKER_PACK_NOTE_MAX = 500;
 
 function cleanPackName(value: string): string {
-    return value.trim().slice(0, STICKER_PACK_NAME_MAX);
+    return clipText(value.trim(), STICKER_PACK_NAME_MAX);
 }
 
 function cleanPackNote(value: string): string {
-    return value.trim().slice(0, STICKER_PACK_NOTE_MAX);
+    return clipText(value.trim(), STICKER_PACK_NOTE_MAX);
 }
 
 export function createStickerPack(name: string, note = ""): StickerPack {
@@ -102,20 +105,37 @@ export function createStickerPack(name: string, note = ""): StickerPack {
     return pack;
 }
 
+/** 圖刪不掉只是多佔一點空間，不擋後面的事 */
+async function dropAsset(assetId: string): Promise<void> {
+    try { await deleteThemeAsset(assetId); } catch (error) { console.warn("[Stickers] 圖沒刪掉:", error); }
+}
+
+/** 圖存好後才放進圖集：重讀最新的一份再加，等的時候別處改的不會被蓋掉。圖集已經刪掉就把圖也收掉 */
+async function appendStickers(packId: string, items: StickerItem[]): Promise<boolean> {
+    const packs = readPacks();
+    const pack = packs.find(p => p.id === packId);
+    if (pack) {
+        pack.stickers.push(...items);
+        writePacks(packs);
+        return true;
+    }
+    for (const item of items) await dropAsset(item.assetId);
+    return false;
+}
+
 export async function deleteStickerPack(packId: string): Promise<void> {
     const packs = readPacks();
     const idx = packs.findIndex(p => p.id === packId);
     if (idx === -1) return;
     const [removed] = packs.splice(idx, 1);
     writePacks(packs);
-    // Remove all sticker assets
-    for (const s of removed.stickers) {
-        await deleteThemeAsset(s.assetId);
-    }
-    // Remove assignments
+    // 先解除綁定：後面有圖刪不掉時，角色也不會還綁著已經不在的圖集
     const assignments = readAssignments();
     delete assignments[packId];
     writeAssignments(assignments);
+    for (const s of removed.stickers) {
+        if (s.assetId) await dropAsset(s.assetId);
+    }
 }
 
 export function renameStickerPack(packId: string, newName: string): void {
@@ -144,9 +164,7 @@ export function updateStickerPackInfo(packId: string, info: { name?: string; not
 
 /** GIF 原樣保留(不經 canvas 重編碼,避免動圖變靜幀);其餘圖片走壓縮。 */
 export async function addStickerToPack(packId: string, name: string, imageBlob: Blob): Promise<StickerItem | null> {
-    const packs = readPacks();
-    const pack = packs.find(p => p.id === packId);
-    if (!pack) return null;
+    if (!readPacks().some(p => p.id === packId)) return null;
     const prepared = isAnimatedImageBlob(imageBlob) ? imageBlob : await compressStickerImage(imageBlob);
     const assetId = await saveThemeAssetFromBlob(prepared, "sticker");
     const item: StickerItem = {
@@ -154,9 +172,7 @@ export async function addStickerToPack(packId: string, name: string, imageBlob: 
         name,
         assetId,
     };
-    pack.stickers.push(item);
-    writePacks(packs);
-    return item;
+    return await appendStickers(packId, [item]) ? item : null;
 }
 
 /**
@@ -168,30 +184,28 @@ export async function addStickersToPack(
     packId: string,
     items: { name: string; blob: Blob }[],
     onProgress?: (done: number, total: number) => void,
-): Promise<{ added: number; failed: number }> {
-    const packs = readPacks();
-    const pack = packs.find(p => p.id === packId);
-    if (!pack) return { added: 0, failed: items.length };
-    let added = 0;
-    let failed = 0;
+): Promise<{ added: number; failed: number; /** 沒加進去的是第幾張 */ failedAt: number[] }> {
+    const none = () => ({ added: 0, failed: items.length, failedAt: items.map((_, i) => i) });
+    if (!readPacks().some(p => p.id === packId)) return none();
+    const saved: StickerItem[] = [];
+    const failedAt: number[] = [];
     for (let i = 0; i < items.length; i++) {
         try {
             const src = items[i].blob;
             const prepared = isAnimatedImageBlob(src) ? src : await compressStickerImage(src);
             const assetId = await saveThemeAssetFromBlob(prepared, "sticker");
-            pack.stickers.push({
+            saved.push({
                 id: `stk_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
                 name: items[i].name,
                 assetId,
             });
-            added++;
         } catch {
-            failed++;
+            failedAt.push(i);
         }
         onProgress?.(i + 1, items.length);
     }
-    writePacks(packs);
-    return { added, failed };
+    if (saved.length > 0 && !(await appendStickers(packId, saved))) return none();
+    return { added: saved.length, failed: failedAt.length, failedAt };
 }
 
 /** 上傳前預檢：通過返回 null，否則返回給使用者看的錯誤文案（目前只有動圖體積限制）。 */
@@ -294,7 +308,7 @@ export function loadCustomStickers(characterId: string): StickerItem[] {
 export function getCustomStickerNames(characterId: string): string {
     const stickers = loadCustomStickers(characterId);
     if (stickers.length === 0) return "無可用表情包，該功能不可用";
-    return stickers.map(s => s.name).join("，");
+    return listStickerNames(stickers.map(s => s.name));
 }
 
 /** Get first sticker formatted as [表情包:name], or empty string. */
@@ -306,8 +320,21 @@ export function getCustomStickerExample(characterId: string): string {
 
 /** Find a custom sticker by name for a given character. */
 export function findCustomStickerByName(characterId: string, name: string): StickerItem | undefined {
-    return loadCustomStickers(characterId).find(s => s.name === name);
+    const stickers = loadCustomStickers(characterId);
+    const exact = stickers.find(s => s.name === name || s.name.trim() === name.trim());
+    if (exact) return exact;
+    // 他常漏空白、標點，或寫成全形、簡體、多一個副檔名：只差這些就算同一張
+    const key = stickerNameKey(name);
+    return key ? stickers.find(s => stickerNameKey(s.name) === key) : undefined;
 }
+
+function stickerNameKey(name: string): string {
+    const plain = normalizeScriptForMatch(name.normalize("NFKC")).toLowerCase().trim().replace(/\.(?:png|jpe?g|gif|webp)$/, "");
+    return plain.replace(/[^\p{L}\p{N}\p{Extended_Pictographic}]/gu, "");
+}
+
+/** 名字看不出是什麼圖，角色就不知道什麼時候用 */
+export const needsBetterName = (name: string): boolean => isUnclearStickerName(name, normalizeScriptForMatch);
 
 /** Resolve a single sticker's image URL from IndexedDB. */
 export async function resolveCustomStickerUrl(assetId: string): Promise<string | null> {
@@ -329,6 +356,13 @@ export async function resolveCustomStickerMap(characterId: string): Promise<Reco
         }
     }
     return result;
+}
+
+/** 一包裡每一張各自的圖（照編號）：同名的兩張也分得開 */
+export async function resolvePackStickerUrls(pack: StickerPack): Promise<Record<string, string>> {
+    const assetIds = pack.stickers.filter(s => s.assetId).map(s => s.assetId);
+    const assetMap = assetIds.length > 0 ? await getThemeAssetMap(assetIds) : {};
+    return Object.fromEntries(pack.stickers.map(s => [s.id, s.externalUrl || assetMap[s.assetId]]).filter(([, url]) => url));
 }
 
 /** Resolve all sticker URLs for a pack → { name: dataUrl }. */

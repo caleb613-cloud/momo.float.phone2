@@ -26,7 +26,7 @@ function setup(id: string) {
 
 test("沒勾：記憶全部留著，也不留備份", async () => {
     const { db, log, deps } = setup("x1");
-    assert.equal(await cleanupDeletedCharacter({ id: "x1", name: "甲" }, false, deps), 0);
+    assert.deepEqual(await cleanupDeletedCharacter({ id: "x1", name: "甲" }, false, deps), { memories: 0, phone: false });
     assert.equal(db.size, 3);
     assert.deepEqual(log, ["cleanup"]);
     assert.equal(loadDeleteRecords("x1").length, 0);
@@ -34,7 +34,7 @@ test("沒勾：記憶全部留著，也不留備份", async () => {
 
 test("勾了：先備份再刪，只刪他自己的；角色不在了也找得到、放得回去", async () => {
     const { db, log, deps, entries } = setup("x2");
-    assert.equal(await cleanupDeletedCharacter({ id: "x2", name: "甲" }, true, deps), 2);
+    assert.deepEqual(await cleanupDeletedCharacter({ id: "x2", name: "甲" }, true, deps), { memories: 2, phone: false });
     assert.deepEqual(log, ["backup", "remove2", "cleanup"]);
     assert.deepEqual([...db.values()].map(entry => entry.content), ["群聊裡別人的"]);
     const [item] = listDeletedCharacterMemories(new Set(["other"]));

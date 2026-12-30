@@ -8,6 +8,7 @@ import { textOf, type Captured } from "./helpers/her-setup";
 import "./helpers/fake-idb";
 import { adaptPresetFactoryText } from "../../lib/preset-factory-compat";
 import { upgradeDMPrompt } from "../../lib/map-prompt-compat";
+import { TONE_RULE } from "../../lib/tone-rule-text";
 import { upgradeMixFactoryText, createBuiltinBase, createBuiltinGlass } from "../../lib/mixology/builtin";
 import { assembleMixPrompt } from "../../lib/mixology/assembler";
 
@@ -168,6 +169,35 @@ test("閱讀：舊批註不寫成輸出格式；陪讀聊天剛說的話只送�
     const chat = await run(() => rd.generateReadingChat(session, book, { chapterTitle: "第一章", chapterContent: "[1] 港口的燈還沒有熄。", annotations: [] } as never, CHAR));
     assert.equal(chat.split("這盞燈像不像你那邊的").length - 1, 1);
     assert.equal(chat.split("我今天買了向日葵").length - 1, 1);
+});
+
+test("閱讀：反應跟著書走、不爆雷、不損她；批註和討論都有，只有一次；改過的預設不蓋掉", async () => {
+    const rd = await import("../../lib/reading-engine");
+    const mood = await import("../../lib/reading-mood");
+    const { createBuiltinPreset } = await import("../../lib/builtin-preset");
+    const book = { id: "b1", title: "海邊的日子", format: "txt", totalChapters: 1, createdAt: at(100) } as never;
+    const chapter = { id: "c0", bookId: "b1", index: 0, title: "第一章", paragraphs: ["港口的燈還沒有熄。", "信是昨天到的。"] } as never;
+    const session = { id: "rs2", contactId: CHAR, isGroup: false, unreadCount: 0, isPinned: false, updatedAt: "" } as never;
+    const annotate = await run(() => rd.generateAnnotations(book, chapter, [], CHAR));
+    const chat = await run(() => rd.generateReadingChat(session, book, { chapterTitle: "第一章", chapterContent: "[1] 港口的燈還沒有熄。", annotations: [] } as never, CHAR));
+    for (const [name, text] of [["批註", annotate], ["討論", chat]] as const) {
+        assert.equal(text.split(TONE_RULE).length - 1, 1, `${name}：口氣規則一次`);
+        for (const rule of ["心情跟著書走", "禁止爆雷", "禁止拿書裡的事貶低", "禁止編造", "本來就知道這本書的，也禁止講出或暗示"]) assert.equal(text.split(rule).length - 1, 1, `${name}：${rule}`);
+        assert.match(text, /禁止用星號（\*）或括號包裹動作描寫、神態描寫或旁白/);
+    }
+    assert.match(annotate, /只能根據那一段和它前面的內容/);
+    assert.match(annotate, /用 \[批註:段落序號\]評論內容\[\/批註\] 格式輸出/);
+    assert.match(chat, /只能講到.+目前讀到的段落/);
+    assert.doesNotMatch(annotate + chat, /可以吐槽、感嘆/);
+    for (const [id, old, fresh] of [["reading_annotation", mood.LEGACY_ANNOTATION_REACT_RULE, mood.ANNOTATION_REACT_RULE], ["reading_discuss", mood.LEGACY_DISCUSS_FOCUS_LINE, mood.DISCUSS_FOCUS_LINE]] as const) {
+        const now = createBuiltinPreset().prompts.find(p => p.identifier === id)!.content;
+        const before = now.replace(fresh, old);
+        assert.notEqual(before, now);
+        assert.equal(adaptPresetFactoryText(before), now, `${id} 沒改過的舊副本換新`);
+        assert.equal(adaptPresetFactoryText(now), now, `${id} 不會重複換`);
+        const mine = before.replace(old, `${old}我自己加的`);
+        assert.equal(adaptPresetFactoryText(mine), mine, `${id} 改過的留著`);
+    }
 });
 
 test("共創：沒有章節時說先建章，照做真的建得出來；沒填的副題不送；歸檔與總結要繁體", async () => {

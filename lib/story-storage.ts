@@ -1,3 +1,6 @@
+import { currentDefaultName } from "./old-default-names";
+import { clipText } from "./clip-text";
+import { compareTime } from "./time-order";
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
 import Dexie from "dexie";
 import { currentSummary, storyProseOf } from "./story-continuity";
@@ -134,7 +137,9 @@ export type StorySchemeRepository = {
 // 內心／動作只是描寫的側重，不是禁令（Amber 2026-12）
 const STORY_INNER_EMPHASIS = "側重內心：貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
 const STORY_ACTION_EMPHASIS = "側重看得見的：以動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫（可以用 *心聲*），只是比重少一些、點到為止，不大段剖白。";
-const STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。";
+const STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂就好，禁止一步一步交代。";
+/** 上一版出廠的開頭：會把動作一筆一筆交代 */
+const PREV_STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。";
 export const STORY_NOVEL_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
   { id: "style-novel-inner", name: "小說・內心", prompt: `${STORY_NOVEL_BASE}${STORY_INNER_EMPHASIS}` },
   { id: "style-novel-action", name: "小說・動作", prompt: `${STORY_NOVEL_BASE}${STORY_ACTION_EMPHASIS}` },
@@ -154,7 +159,14 @@ export function upgradeStoryProsePrompt(prompt: string): string {
   // 整段仍是舊出廠的才換
   const factory = LEGACY_FACTORY_PROSE[prompt.trim()];
   if (factory) return STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(scheme => scheme.id === factory)?.prompt ?? prompt;
-  return prompt.split(LEGACY_STORY_ACTION).join(STORY_ACTION_EMPHASIS).split(LEGACY_STORY_INNER).join(STORY_INNER_EMPHASIS);
+  // 舊出廠的那段一定在最後；她在自己的提示詞中間引用（例如當反例）的不動
+  const text = prompt.trimEnd();
+  // 整段都是出廠的小說筆法：開頭和後面那段一起換
+  const novel = text.startsWith(PREV_STORY_NOVEL_BASE) ? text.slice(PREV_STORY_NOVEL_BASE.length) : "";
+  if ([STORY_INNER_EMPHASIS, LEGACY_STORY_INNER].includes(novel)) return STORY_NOVEL_BASE + STORY_INNER_EMPHASIS;
+  if ([STORY_ACTION_EMPHASIS, LEGACY_STORY_ACTION].includes(novel)) return STORY_NOVEL_BASE + STORY_ACTION_EMPHASIS;
+  for (const [old, now] of [[LEGACY_STORY_ACTION, STORY_ACTION_EMPHASIS], [LEGACY_STORY_INNER, STORY_INNER_EMPHASIS]]) if (text.endsWith(old)) return text.slice(0, -old.length) + now;
+  return prompt;
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
 export function upgradeStoryTailPrompt(prompt: string): string {
@@ -221,7 +233,7 @@ function sanitizeProseStyleScheme(raw: unknown): StoryProseStyleScheme | null {
   // 新建方案時 prompt 留空是正常狀態（等使用者填寫），不能因此丟棄整個方案。
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名文風",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名文風",
     prompt: typeof item.prompt === "string" ? item.prompt : "",
   };
 }
@@ -232,7 +244,7 @@ function sanitizeTailScheme(raw: unknown): StoryTailScheme | null {
   if (typeof item.id !== "string" || !item.id.trim()) return null;
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名方案",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名方案",
     prompt: typeof item.prompt === "string" ? item.prompt : "",
     renderHtml: typeof item.renderHtml === "string" ? item.renderHtml : "",
     preview: typeof item.preview === "string" ? item.preview : "",
@@ -248,7 +260,7 @@ function sanitizeQuickInputScheme(raw: unknown): StoryQuickInputScheme | null {
   const cursor = item.cursor === "left" || item.cursor === "right" ? item.cursor : "middle";
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名方案",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名方案",
     options,
     cursor,
   };
@@ -302,6 +314,11 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
 
 /** 儲存公用方案倉庫並廣播變更事件。 */
 export function saveStorySchemeRepository(repo: StorySchemeRepository): void {
+  // 第一次存：畫面上已經列出全部預設，她拿掉的就是不要，之後不再補回來
+  if (kvGet(STORY_SCHEME_REPO_KEY) === null) {
+    kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
+    kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+  }
   kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify(repo));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(STORY_SCHEME_REPO_EVENT));
@@ -327,10 +344,10 @@ export function effectiveStorySettings(value: StoryCharacterSettings | undefined
   const known = (id: string | undefined, shared: { id: string }[], own?: { id: string }[]) => !!id && [...shared, ...(own ?? [])].some((item) => item.id === id);
   return {
     ...settings,
-    presetName: settings.presetName || "預設劇情",
+    presetName: currentDefaultName(settings.presetName || "預設劇情"),
     minChars: settings.minChars ?? 800,
     maxChars: settings.maxChars ?? 1500,
-    userPerspective: settings.userPerspective || "second",
+    userPerspective: settings.userPerspective || "username",
     // 啟用選擇超出倉庫範圍時回落：舊 id → 按舊文風名匹配 → 首個方案
     activeProseStyleSchemeId: known(settings.activeProseStyleSchemeId, proseSchemesFor(settings, repo.proseStyleSchemes), settings.proseStyleSchemes)
       ? settings.activeProseStyleSchemeId
@@ -456,6 +473,8 @@ export type StorySession = {
   storyAvatar?: string;
   /** 邀請或快捷新建後，首次進入時由角色自動開啟劇情。 */
   autoStartPrompt?: string;
+  /** 自動開場沒寫成：留著那次的開場提示，她按「續寫」時照原本的再開一次 */
+  autoStartRetry?: string;
   autoStartRequestedAt?: string;
   /** 獨立劇情結束後可顯式併入角色記憶。 */
   endedAt?: string;
@@ -504,7 +523,15 @@ export type StoryMessage = {
   ending?: StoryEnding;
   /** 這一段讓世界狀態變了什麼 */
   worldOps?: StoryWorldOp[];
+  /** 失敗訊息：那次原本在做什麼，重新生成照同樣的方式再做（舊的沒有） */
+  retry?: StoryRetry;
+  /** 小手機聊完接回來的逐字稿：每一句是聊天室的哪一則（舊的沒有） */
+  phone?: StoryPhoneSource;
 };
+/** content：接回來當時那則的原文；text：逐字稿裡的那一句 */
+export type StoryPhoneSource = { sessionId: string; lines: { id: string; content: string; text: string }[] };
+/** auto：自動開場；其他是哪一段、保留它接著寫還是重寫、是不是從斷點接 */
+export type StoryRetry = { auto: true } | { msgId: string; keepSelf: boolean; resumeCut: boolean };
 
 export type StoryProjectionEntry = {
   id: string;
@@ -539,6 +566,9 @@ export const loadStoryHideSpoilers = (): boolean => kvGet(STORY_HIDE_SPOILERS_KE
 export const saveStoryHideSpoilers = (hide: boolean): void => kvSet(STORY_HIDE_SPOILERS_KEY, hide ? "1" : "");
 
 let _hydrated = false;
+/** 上一次沒讀出來：先不開新主線，免得把原本的擠掉 */
+let _loadFailed = false;
+export const STORY_LOAD_FAILED_MESSAGE = "劇情沒讀出來，再試一次";
 let _sessionsCache: StorySession[] = [];
 let _messagesCache: StoryMessage[] = [];
 
@@ -560,6 +590,10 @@ function getStorySessionActivityTime(session: StorySession): number {
 }
 
 function isPreferredStorySession(candidate: StorySession, current: StorySession): boolean {
+  // 有寫過內容的優先：剛新開的空主線不能把原本那條擠掉
+  const written = (session: StorySession) => _messagesCache.some((message) => message.sessionId === session.id);
+  const mine = written(candidate);
+  if (mine !== written(current)) return mine;
   const candidateTime = getStorySessionActivityTime(candidate);
   const currentTime = getStorySessionActivityTime(current);
   if (candidateTime !== currentTime) return candidateTime > currentTime;
@@ -584,7 +618,7 @@ function normalizeStorySessions(sessions: StorySession[]): { items: StorySession
     const ownerType: StoryOwnerType = session.ownerType === "group" ? "group" : "single";
     const ownerId = session.ownerId?.trim() || characterId;
     const branchId = session.branchId?.trim() || "main";
-    const branchName = session.branchName?.trim() || (branchId === "main" ? "主線劇情" : session.title?.trim() || "分線劇情");
+    const branchName = currentDefaultName(session.branchName?.trim() || "") || (branchId === "main" ? "主線劇情" : session.title?.trim() || "分線劇情");
     const createdAt = session.createdAt || session.updatedAt || new Date().toISOString();
     const participantIds = ownerType === "group"
       ? Array.from(new Set((session.participantIds || [characterId]).map((value) => value.trim()).filter(Boolean)))
@@ -604,7 +638,7 @@ function normalizeStorySessions(sessions: StorySession[]): { items: StorySession
     };
     if (
       id !== session.id || characterId !== session.characterId || ownerType !== session.ownerType
-      || ownerId !== session.ownerId || branchId !== session.branchId || branchName !== session.branchName
+      || ownerId !== session.ownerId || branchId !== session.branchId || branchName !== currentDefaultName(session.branchName || "")
       || createdAt !== session.createdAt || branchOrder !== session.branchOrder
       || participantIds.join("\u0000") !== (session.participantIds || []).join("\u0000")
     ) changed = true;
@@ -780,9 +814,11 @@ export async function hydrateStoryStorage(): Promise<void> {
     ]));
   } catch (error) {
     console.warn("[StoryStorage] hydration failed, will retry on next call:", error);
+    _loadFailed = true;
     return;
   }
   if (_hydrated) return;
+  _loadFailed = false;
   _messagesCache = messages;
   const normalized = normalizeStorySessions(sessions);
   _sessionsCache = normalized.items;
@@ -800,13 +836,13 @@ export function loadStorySessions(): StorySession[] {
   const normalized = normalizeStorySessions(_sessionsCache);
   if (normalized.changed) _sessionsCache = normalized.items;
   // 空值安全：舊版本/異常匯入的資料可能缺 updatedAt，排序不能讓頁面崩潰
-  return [..._sessionsCache].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  return [..._sessionsCache].sort((a, b) => compareTime(b.updatedAt || "", a.updatedAt || ""));
 }
 
 export function loadStoryMessages(sessionId: string): StoryMessage[] {
   return _messagesCache
     .filter((message) => message.sessionId === sessionId)
-    .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+    .sort((a, b) => compareTime(a.createdAt || "", b.createdAt || ""));
 }
 
 /** 線上私聊銜接用：該角色最近一次「使用者有參與」的見面劇情的尾段訊息（只讀記憶體快取，不連網）。
@@ -879,6 +915,7 @@ export function createOrGetStorySession(characterId: string, options: CreateStor
     && (session.branchId || "main") === branchId
   ));
   if (existing) return existing;
+  if (_loadFailed) throw new Error(STORY_LOAD_FAILED_MESSAGE);
 
   const now = new Date().toISOString();
   const base = options.baseSession;
@@ -938,7 +975,7 @@ function sanitizeStoryGroup(raw: unknown): StoryGroup | null {
   const now = new Date().toISOString();
   return {
     id,
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "多人劇情",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "多人劇情",
     characterIds,
     createdAt: typeof item.createdAt === "string" ? item.createdAt : now,
     updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : now,
@@ -961,7 +998,7 @@ export function saveStoryGroups(groups: StoryGroup[]): void {
 }
 
 export function createStoryGroup(characterIds: string[], name?: string): StoryGroup {
-  const ids = Array.from(new Set(characterIds.filter(Boolean)));
+  const ids = Array.from(new Set(characterIds.map((id) => id.trim()).filter(Boolean)));
   if (ids.length < 2) throw new Error("多人劇情至少需要選擇兩個角色");
   const now = new Date().toISOString();
   const group: StoryGroup = {
@@ -1023,7 +1060,8 @@ export function updateStorySession(sessionId: string, updates: Partial<StorySess
   return next;
 }
 
-const storyPreview = (message: StoryMessage) => (message.renderedContent || message.rawContent).replace(/\s+/g, " ").trim().slice(0, 64);
+const storyPreview = (message: StoryMessage) => clipText(storyPreviewText(message), 64);
+const storyPreviewText = (message: StoryMessage) => (message.renderedContent || message.rawContent).replace(/\s+/g, " ").trim();
 
 /** 刪掉、改掉最後一則以後，會話記的「最後一則」跟著換；不動更新時間，清單的先後不變 */
 function syncLastStoryMessage(sessionId: string): void {
@@ -1111,6 +1149,31 @@ function dropsWordsOf(summary: string, before: string, after: string): boolean {
     return [...pairs(summary)].some(pair => old.has(pair) && !now.has(pair));
 }
 
+/** 前面被「不、沒、未、別」擋掉的字詞（「沒有正式答應」的「答應」） */
+function deniedPairs(text: string): Set<string> {
+    const plain = text.replace(/有沒有|是不是|會不會|能不能|要不要|不得不|忍不住|不過|不但|不只|不久|不小心|差別|特別|個別|分別|別人/g, "");
+    return new Set([...plain.matchAll(/[不沒未別](?:有|能|肯|想|要|會|再|辦法|打算|正式|真的|馬上|當場|完全|直接)*(?=([\p{L}\p{N}]{2}))/gu)].map(hit => hit[1]));
+}
+/** 同一個字詞，一邊有「沒」一邊沒有：意思反過來了（只看 words 裡寫到、兩邊都還在的） */
+function flipsWordsOf(words: string, before: string, after: string): boolean {
+    const a = deniedPairs(before), b = deniedPairs(after), old = pairs(before), now = pairs(after);
+    return [...pairs(words)].some(pair => old.has(pair) && now.has(pair) && a.has(pair) !== b.has(pair));
+}
+/**
+ * 她改了正文：故事檔案、世界狀態裡這一段記下的事，有一半以上的字詞被改掉、或意思反過來，就標成不算數（不刪）；
+ * 改回來就照常。只改幾個字、或本來就不是照正文字面寫的，照舊。
+ */
+function recheckOp<T extends { stale?: true }>(op: T, text: string, before: string, after: string): T {
+    const words = [...pairs(text)], old = pairs(before), now = pairs(after);
+    if (!words.length) return op;
+    const stale = op.stale
+        ? words.filter(pair => !now.has(pair)).length * 2 >= words.length || flipsWordsOf(text, text, after)
+        : words.filter(pair => old.has(pair) && !now.has(pair)).length * 2 >= words.length || flipsWordsOf(text, before, after);
+    if (stale === Boolean(op.stale)) return op;
+    const { stale: _was, ...rest } = op;
+    return (stale ? { ...rest, stale: true } : rest) as T;
+}
+
 /** Edit a story message's rawContent (renderedContent will be rebuilt by cache invalidation) */
 export function editStoryMessage(messageId: string, newRawContent: string): void {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
@@ -1119,10 +1182,13 @@ export function editStoryMessage(messageId: string, newRawContent: string): void
     // 改掉的字摘要裡也有（紅磚改成白榕）：存著的摘要是舊版的事，先標起來。改錯字、潤句子不影響。
     // 標過的一直標著，重新摘要才拿掉：再改一次不會讓舊摘要又算數
     const summary = before.storySummary?.trim() ?? "";
+    const was = storyProseOf(before.rawContent), next = storyProseOf(newRawContent);
     const stale = before.role === "assistant" && Boolean(summary) && (before.summaryStale || (newRawContent !== before.rawContent
-        && dropsWordsOf(summary, storyProseOf(before.rawContent), storyProseOf(newRawContent))));
+        && (dropsWordsOf(summary, was, next) || flipsWordsOf(summary, was, next))));
     _messagesCache[idx] = {
         ...before,
+        ...(before.fileOps ? { fileOps: before.fileOps.map(op => op.t === "done" ? op : recheckOp(op, op.text, was, next)) } : {}),
+        ...(before.worldOps ? { worldOps: before.worldOps.map(op => op.t !== "set" ? op : recheckOp(op, op.kind === "secret" || op.kind === "open" ? op.who : op.text, was, next)) } : {}),
         summaryStale: stale || undefined,
         rawContent: newRawContent,
         renderedContent: undefined,
@@ -1140,6 +1206,7 @@ export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]
     .map((message) => message.id);
   _messagesCache = _messagesCache.filter((message) => message.sessionId !== sessionId);
   _messagesCache.push(...messages);
+  syncLastStoryMessage(sessionId);
   // 先寫新的、寫成了才刪多的：以前先整段刪掉再寫，寫不進去時整段劇情就沒了
   messageWrites.putMany(messages)
     .then(() => messageWrites.deleteMany(removedIds))
@@ -1174,7 +1241,7 @@ export function loadStoryProjectionEntries(
   for (let i = 0; i < messages.length; i++) {
     const current = messages[i];
     if (current.role !== "assistant") continue;
-    if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
+    if (options?.afterTimestamp && compareTime(current.createdAt, options.afterTimestamp) <= 0 && !options.lateIds?.has(`story_projection_${current.id}`)) continue;
 
     if (!current.storySummary) continue;
     const summaryText = compactProjectionText(currentSummary(current), ROUND_SUMMARY_MAX);

@@ -8,6 +8,7 @@ import { saveChatImageToIndexedDB } from "../../lib/chat-asset-storage";
 import { pushChatMessage, saveChatSessions } from "../../lib/chat-storage";
 import { generateDiaryPhoto } from "../../lib/diary-photo";
 import type { DiaryEntry } from "../../lib/diary-entry-types";
+import { saveDiaryEntries } from "../../lib/diary-entry-storage";
 import { createPendingChatGeneratedImageData, generateAndApplyChatGeneratedImage, retryChatGeneratedImage, retryMomentGeneratedPhoto } from "../../lib/generated-image-retry";
 import { googleAspectRatio, isGoogleImageBaseUrl } from "../../lib/google-image-api";
 import { generateImageFromConfiguredApi } from "../../lib/image-generation-service";
@@ -239,6 +240,7 @@ test("每個入口：私聊、群聊、重新生成、朋友圈、日記，Googl
         saveMomentPosts([post]);
         await retryMomentGeneratedPhoto(post);
         assert.equal(loadMomentPosts()[0].photoGenerationStatus, "generated");
+        saveDiaryEntries([diary]);
         assert.equal(await generateDiaryPhoto(diary), null);
         const kind = calls.map(call => call.url.includes(":generateContent") ? "native" : call.url.split("/").at(-1));
         const ref = google ? "native" : "edits";

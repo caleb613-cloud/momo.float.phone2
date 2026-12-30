@@ -1,17 +1,21 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
-// 綁了「20-文風校正」世界書時，內建的第一、二部分不送，其他照送。
-import { TONE_RULE } from "./tone-rule-text";
+// 綁了「文風校正」世界書時，書裡一字不差寫過的那幾條不再送一次，其他照送：書的內容會改，不假設書裡一定有哪一條。
+import { swapWholeLines } from "./whole-line";
+import type { WorldBookEntry, WorldBookScene } from "./settings-types";
+import { entryInScenes } from "./worldbook-scenes";
+import { withoutToneLines } from "./tone-rule-text";
+import { PLAIN_PERSON_LINES } from "./writing-habits";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
-import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
+import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 
 /** story 線下、劇情、攻略本、黑市小劇場、漫卷；dream 夢境（沒有「重要的時刻」）；first 時光信；diary 日記；interview 專訪；cocreate 共創；base 其他長文（冒險、特調） */
 export type HouseProseKind = "base" | "story" | "dream" | "first" | "diary" | "interview" | "cocreate";
 
-/** 這本世界書就是同一套文風：綁了就不再送內建的第一、二部分 */
+/** 這本世界書就是同一套文風（舊的固定 id，見 isProseBook） */
 export const PROSE_BOOK_ID = "wb-float-20";
-export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先。使用者在 App 裡選的文風或寫法，在節奏、內心和動作的比重、對白多寡、輕重上優先。跟下面衝突時照它們的；但下面每一條「禁止」、禁用套話、禁用 AI 腔、不代寫使用者、不重複比喻，選了哪種寫法都照樣有效。";
+export const HOUSE_PROSE_LEAD = "【內建文風】角色設定、世界設定、使用者自己寫的提示詞，和上下文規定的輸出格式、篇幅、人稱都優先。使用者在 App 裡選的文風或寫法，在節奏、內心和動作的比重、對白多寡、輕重上優先。跟下面衝突時照它們的；但下面每一條「禁止」、禁用套話、禁用 AI 腔、不代寫使用者、不重複比喻，選了哪種寫法都照樣有效。使用者的世界書、角色卡明寫了不同做法時，只有那一條照它們，其他的禁止照舊有效。";
 
 const STYLE_NOVEL = "像台灣出版的小說或散文";
 /** 日記：正面的引導換成寫給自己，底下的禁止照舊 */
@@ -19,47 +23,98 @@ const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的�
 /** 信：同樣只換正面的引導 */
 const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意的小事取，長短和口氣照他平常的習慣";
 
+const COMMON_LINES = {
+  weight: "- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。禁止連續三段寫同一種東西，禁止每句對話都配一句形容語氣的話，禁止把五感逐一列一遍。",
+  stock: "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了、那一刻、終於明白、這才意識到；拿「女人」代稱使用者。",
+  comfort: "- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛、單獨一句「我在」（對方真的問在不在時才說）。要安慰，就說這個人此刻會說的話，或直接做一件事。",
+  abstract: "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。禁止替他解說心事的旁白：只有他自己知道、他甚至……、無時無刻不在提醒他……、這份溫柔底下藏著……。禁止提醒讀者：他沒注意到、他不知道的是。",
+  image: "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。禁止拿網、火焰、潮水、電流當通用比喻。",
+  repeat: "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。",
+  mainland: "- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒、實打實。",
+  detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。禁止用說明書口吻交代力道和分寸，寫動作的結果。",
+  forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。",
+  dark: "- 禁止為了文學感或顯得複雜，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
+  adverbs: "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用；輕輕、微微、故意這類詞一輪用超過一次。",
+  reaction: "- 禁止用現成的身體反應起筆或交代情緒：攥緊手、瞪大眼、瞳孔一縮、倒抽一口氣、身體一僵、眉頭一皺。改寫這個人此刻才有的反應。",
+  reply: "- 禁止先肯定、打分數、捧場再回應：說得對、問得好、很棒。也禁止簽收式的話：收下了、記在心裡了。說這個人自己的感受、喜好或意見；真心欣賞照個性說。",
+  flip: "- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……、這不叫……這叫……、你不是……你只是……。直接寫是什麼。",
+  contrast: "- 禁止硬湊對比來評角色：嘴上……倒是……、剛才還……這會兒……、更／最／真正／令人……的是……、說不清是……還是……。只寫他說了什麼、做了什麼；嘴硬心軟這類反差，讓讀的人自己看出來。",
+  turn: "- 禁止拿倒是、反倒、偏偏、居然硬做轉折；事情真的出乎意料才用。",
+  opening: "- 禁止第一句先替整段下結論。開頭從他的新反應、動作或直接回話切進去，讓事情往前走一點。",
+  ends: "- 禁止在段尾補一句點題、昇華、總結或預告。停在一個具體的動作、眼前的細節或順口的一句上，可以沒說完。",
+  vows: "- 禁止習慣性用表態、承諾、宣誓收尾，禁止用好不好、行不行收尾，禁止每次都擺出等對方回話的樣子。真的有事要問照樣問；到了需要使用者回應的時刻照樣停。",
+  dash: "- 禁止用破折號製造停頓。",
+  explain: "- 對白禁止像說明書，把前因後果和自己的動機解釋一遍。對白帶著當下的顧慮、掩飾、試探或偏心，可以欲言又止。",
+  accuse: "- 禁止用「是誰……」「到底是誰……」這種句型追究以前的事、逼人承認。有火氣或想追究，從眼前的東西、沉默或平實的一句話切入，照個性來。",
+  mold: "- 禁止套霸總、高冷、深情的通用樣板，禁止把人設的形容詞直接念出來，禁止寫久了變成另一個人。設定裡的不同面都用得到，看當下這件事露出哪一面；禁止每次都是同一種反應。",
+};
+/** 後來加的整行：存過舊版的人送出時補上（見 withAddedLines） */
+const ADDED_COMMON: readonly string[] = [
+  "- 段落長短要有變化，禁止每段一樣長，禁止每段都照總說、分點、總結寫。",
+  ...PLAIN_PERSON_LINES,
+];
+/** 當面說話才用得到：日記、信、專訪不送 */
+const FACE_TO_FACE = new Set([COMMON_LINES.explain, COMMON_LINES.accuse]);
+const FICTION_LINES = {
+  mind: "- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析，禁止旁白解釋動機。念頭寫完就往下走，禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。",
+  knows: "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。",
+  others: "- 場上其他人照自己的身分和要辦的事反應，會插話、走開、打斷他，帶正事來的會把話說完；禁止為了回到兩人世界，就讓他們莫名離開。",
+  pose: "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。",
+};
+
+const COMMON_HEAD = "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
+const ENDINGS = [COMMON_LINES.opening, COMMON_LINES.ends, COMMON_LINES.vows, COMMON_LINES.dash, COMMON_LINES.explain, COMMON_LINES.accuse, COMMON_LINES.mold].join("\n");
 const COMMON = [
   `【文風】寫得細膩、具體、有畫面，${STYLE_NOVEL}。只管文字，不改角色的性格、口吻和關係。`,
-  "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。",
-  "- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。",
-  "- 內容要往下走，禁止把上一段換句話再說一次。",
-  "- 禁止為了文學感，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
+  COMMON_LINES.detail,
+  COMMON_LINES.weight,
+  COMMON_LINES.forward,
+  COMMON_LINES.dark,
   "【禁用套話】以下寫法一律禁止，換了詞但意思一樣也算：",
-  "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖。",
+  COMMON_LINES.stock,
   "- 「不容拒絕」「不容置疑」等「不容……」的任何變體；直接貼上「強勢」「霸道」「佔有慾」的標籤；揉進骨血、烙印在神經上這類佔有說法。要表現強勢，就寫他實際做了什麼。",
-  "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用。",
-  "【禁用 AI 腔】敘述和對白都一樣：",
-  "- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛。要安慰，就說這個人此刻會說的話，或直接做一件事。",
-  "- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。",
+  COMMON_LINES.adverbs,
+  COMMON_LINES.reaction,
+  COMMON_HEAD,
+  COMMON_LINES.comfort,
+  COMMON_LINES.reply,
+  COMMON_LINES.flip,
+  COMMON_LINES.contrast,
+  COMMON_LINES.turn,
   "- 禁止對仗宣言、三個一組的排比、「一半是……一半是……」。",
-  "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。",
-  "- 禁止在段尾補一句點題、昇華、總結或預告，禁止用破折號製造停頓。",
+  COMMON_LINES.abstract,
+  COMMON_LINES.opening,
+  COMMON_LINES.ends,
+  COMMON_LINES.vows,
+  COMMON_LINES.dash,
+  COMMON_LINES.explain,
+  COMMON_LINES.accuse,
+  COMMON_LINES.mold,
+  ...ADDED_COMMON,
   "【比喻與重複】",
-  "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。",
-  "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。",
+  COMMON_LINES.image,
+  COMMON_LINES.repeat,
   "- 角色的職業、能力、外貌特徵、過去的創傷，一場最多點到一次，而且要讓事情因此有變化才寫。",
   "- 例外：角色固定的稱呼、口頭禪，和使用者要求照唸的話，可以重複。",
   "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。",
-  "- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞。",
-  `- ${TONE_RULE}`,
+  COMMON_LINES.mainland,
   "- 禁止網文腔：驚濤駭浪、萬劫不復、悶哼出聲、渾身一顫、欺身而上、一把撈進懷裡、小傢伙、寵溺地、腦子裡轟的一聲。",
   "- 一個準確的動詞勝過三個形容詞。",
 ].join("\n");
 
 const FICTION = [
   "【貼著人寫】一段只跟著一個人的感受走，人稱照當下指定的。",
-  "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事。",
+  FICTION_LINES.knows,
   "- 別人的心情只能從說的話、表情、動作看出來。他可以猜，也可以猜錯，禁止旁白替他確認答案。",
   "- 場景需要換到別人的視角時，另起一段，讓人看得出是誰的感受；角色只知道他看到、聽到或合理推測的，禁止知道別人沒說出口的心思。",
   "- 禁止代寫使用者的想法、決定和沒說過的話。",
   "- 敘述帶著他的口氣和偏心，讓人認得出是他。他想岔了，也照他相信的寫。",
-  "- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析，禁止旁白解釋動機。",
-  "- 場上其他人有自己的事，會插話、走開、打斷他。",
+  FICTION_LINES.mind,
+  FICTION_LINES.others,
   "- 預設只寫現在。禁止由氣味、觸感或物品固定帶出回憶，劇情需要或使用者提起時才寫。",
   "【角色帶著劇情走】",
   "- 他此刻想要什麼、在意什麼，就照自己的個性去做、去說、去要，不是等使用者安排。",
-  "- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。",
+  FICTION_LINES.pose,
 ].join("\n");
 
 const RHYTHM = [
@@ -67,26 +122,28 @@ const RHYTHM = [
   "- 句子有長有短：感受和場景用連貫的長句，動作急的時候用短句。禁止整段都是碎短句。",
   "- 一句話單獨成段，一場最多一次；對白另起一段不算。",
   "- 禁止每一輪都照鋪陳、升溫、高潮、收尾走一遍。",
-  "- 結尾停在一個畫面、一個動作或一句話上。",
 ].join("\n");
 
-// 下面三段文風世界書裡沒有，綁了書也照送
+const PEOPLE_FIGHT = "- 吵架照他的個性吵，禁止突然講道理、像諮商師分析雙方、草草道歉或一秒變溫柔，也禁止每次都是同一套。誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。";
+const PEOPLE_BUSY_ONLY = "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。";
+const PEOPLE_BUSY = `${PEOPLE_BUSY_ONLY}在同一個地方原地打轉時，讓工作、朋友、外面的事自然進來；禁止固定隔幾輪來一次，禁止打斷重要的場面。怎麼發展不限。`;
 const PEOPLE = [
   "【像真的人】",
   "- 他可以吃醋、嘴硬、不甘心、說反話、想岔、逃避，也可以一時想不通。照他的個性來，禁止每次都成熟體面、說得剛剛好。",
   "- 情緒要有過程：生氣不會因為一句話就好，心結不會因為一次道歉就解開。態度要變，得先發生讓他改變的事。",
   "- 個性不能突然翻轉：高傲的人放下自尊、克制的人變直接，都要有鋪陳。",
-  "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。",
+  PEOPLE_BUSY,
   "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來，禁止說教。",
-  "- 誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。",
+  PEOPLE_FIGHT,
   "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
   "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
 ].join("\n");
 
+const SENSE_REAL = "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。發生過的事禁止當成沒發生，前後說法要一致。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。";
 const SENSE_BASE = [
   "【合常理】",
   "- 說的話、給的理由、前因後果都要符合現實邏輯：東西的用途、身體的感覺、天氣、時間、距離，照真實生活的常理。禁止編不成立的因果，逗人、撩人時也一樣，要逗就用說得通的話逗。",
-  "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。",
+  SENSE_REAL,
   `- ${WHO_DOES_WHAT_RULE}`,
 ].join("\n");
 const SENSE_TALK = [
@@ -102,8 +159,8 @@ const SENSE_DREAM = [
   "- 場景、地點和身分照這裡的規矩變。人說的話、給的理由和反應要說得通：東西的用途、身體的感覺照平常的道理，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
-/** 每一種長文都帶，綁了文風世界書也帶 */
-export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。";
+/** 每一種長文都帶 */
+export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。吃的、喝的、禮物、隨身物品也照他的習慣、季節和場合選，禁止幾輪都用同一種。";
 const CLOTHES = `【穿著】\n${CLOTHES_RULE}`;
 
 // 日記、信、專訪：不是當面一來一往，跟使用者互動的那幾條不放
@@ -112,7 +169,7 @@ const PEOPLE_ALONE = [
   "- 他有自己的工作、朋友和計畫，會忙、會有別的打算。",
 ].join("\n");
 
-const ONCE = "- 第一次見面、第一次知道某件事、第一次做某件事，只發生一次。前面發生過的，禁止再寫成第一次。";
+const ONCE = "- 第一次見面、第一次知道某件事、第一次做某件事，只發生一次。前面發生過的，禁止再寫成第一次。約好的時間還沒到，禁止自己跳過去；使用者要求跳，或這一場真的結束了才跳。";
 /** 一次寫完、沒有輸入回覆的（攻略本結局、圍觀群）不放這條 */
 const WAIT = "- 告白、質問、攤牌、和好這類需要使用者回應的時刻，寫到那裡就停，禁止替使用者回答，也禁止跳過或一句話帶過。";
 
@@ -142,8 +199,8 @@ const MOMENTS = ["【重要的時刻】", ONCE, WAIT].join("\n");
 
 export type ProseSection = "common" | "fiction" | "first" | "interview" | "cocreate";
 export const PROSE_SECTIONS: ReadonlyArray<{ id: ProseSection; label: string; where: string; note?: string }> = [
-  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「20-文風校正」世界書時，只送「穿著」「像真的人」和「合常理」。" },
-  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「20-文風校正」世界書時，只送「重要的時刻」。" },
+  { id: "common", label: "共用", where: "每個長文 App 都帶", note: "日記、信和專訪不是當面一來一往，「像真的人」只帶前半，「合常理」只帶前三行；共創、冒險和特調不帶這兩段。綁了「文風校正」世界書時，書裡寫過一樣的那幾條不重複送，其他照送。" },
+  { id: "fiction", label: "線下和劇情", where: "線下、劇情、夢境、攻略本、黑市小劇場、漫卷", note: "夢境不帶「重要的時刻」。綁了「文風校正」世界書時同樣只去掉重複的。" },
   { id: "first", label: "日記和信", where: "日記、時光信" },
   { id: "interview", label: "專訪", where: "在場" },
   { id: "cocreate", label: "共創", where: "一起寫的作品正文" },
@@ -153,6 +210,76 @@ export const PROSE_DEFAULTS: Record<ProseSection, string> = {
   fiction: [FICTION, MOMENTS, RHYTHM].join("\n"),
   first: FIRST, interview: INTERVIEW, cocreate: COCREATE,
 };
+
+/** 改過的那一段裡，跟以前出廠一字不差的整行，送出時換成現在的（存著的不動）；她自己改過的行對不上，照原樣 */
+const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string, string]>>> = {
+  common: [
+    // 上一版：補進她文風書裡點名、內建還沒寫的那些之前
+    ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。", COMMON_LINES.detail],
+    ["- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。", COMMON_LINES.weight],
+    ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖。", COMMON_LINES.stock],
+    ["- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛。要安慰，就說這個人此刻會說的話，或直接做一件事。", COMMON_LINES.comfort],
+    ["- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。", COMMON_LINES.abstract],
+    ["- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。", COMMON_LINES.image],
+    // 上一版：這不叫……這叫……、那一刻這些還沒併進來
+    ["- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……。直接寫是什麼。", COMMON_LINES.flip],
+    ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了；拿「女人」代稱使用者。", COMMON_LINES.stock],
+    // 上一版：詞不能重複、「記住了」「乖乖的」還禁止的時候
+    ["- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。同一個實詞在一段回覆裡禁止重複用，也禁止沿用前幾輪的；名字、代稱、虛詞、劇情一直在用的東西不算，禁止為了避開就硬換詞。", COMMON_LINES.repeat],
+    ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了；拿「女人」代稱使用者，拿「乖乖的」形容使用者。", COMMON_LINES.stock],
+    ["- 禁止先肯定、打分數、捧場再回應：說得對、問得好、很棒。也禁止簽收式的話：收下了、記在心裡了、記住了。說這個人自己的感受、喜好或意見；真心欣賞照個性說。", COMMON_LINES.reply],
+    ["- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞。", COMMON_LINES.mainland],
+    ["- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒。", COMMON_LINES.mainland],
+    ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。", COMMON_LINES.detail],
+    ["- 內容要往下走，禁止把上一段換句話再說一次。", COMMON_LINES.forward],
+    ["- 禁止為了文學感，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。", COMMON_LINES.dark],
+    ["- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用。", COMMON_LINES.adverbs + "\n" + COMMON_LINES.reaction],
+    ["【禁用 AI 腔】敘述和對白都一樣：", COMMON_HEAD],
+    // 先否定再翻轉、硬湊對比那一行：最早的版本、上一版
+    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，直接寫是什麼。", COMMON_LINES.reply + "\n" + COMMON_LINES.flip + "\n" + COMMON_LINES.contrast + "\n" + COMMON_LINES.turn],
+    ["- 禁止「不是……，而是……」「與其說……不如說……」這種先否定再翻轉的句子，也禁止旁白硬湊對比來評角色（嘴上……倒是……、剛才還……這會兒……、更……的是……）。直接寫是什麼、說了什麼、做了什麼。", COMMON_LINES.flip + "\n" + COMMON_LINES.contrast + "\n" + COMMON_LINES.turn],
+    ["- 禁止先肯定、打分數、捧場再回應，也禁止「收下了」「記在心裡了」這類簽收的話。說這個人自己的感受、喜好或意見；真心欣賞照個性說。", COMMON_LINES.reply],
+    ["- 禁止在段尾補一句點題、昇華、總結或預告，禁止用破折號製造停頓。", ENDINGS],
+    ["- 禁止第一句先替整段下結論，禁止在段尾補一句點題、昇華、總結或預告，禁止習慣性用表態、承諾、宣誓收尾，禁止用破折號製造停頓。", ENDINGS],
+    ["- 誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。", PEOPLE_FIGHT],
+    [PEOPLE_BUSY_ONLY, PEOPLE_BUSY],
+    ["- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。", SENSE_REAL],
+    ["- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。", SENSE_REAL],
+    ["- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。", CLOTHES_RULE],
+  ],
+  fiction: [
+    // 上一版：還管每段的動作和「他感覺到」的時候
+    ["- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。直接寫那樣東西，禁止標「他感覺到」「她聽見」，少用「他看見」開頭。", FICTION_LINES.knows],
+    ["- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
+    ["- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析，禁止旁白解釋動機。", FICTION_LINES.mind],
+    ["- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事。", FICTION_LINES.knows],
+    ["- 場上其他人有自己的事，會插話、走開、打斷他。", FICTION_LINES.others],
+    ["- 場上其他人有自己的事要辦，會插話、走開、打斷他；禁止為了回到兩人世界，就讓他們莫名離開。", FICTION_LINES.others],
+    ["- 第一次見面、第一次知道某件事、第一次做某件事，只發生一次。前面發生過的，禁止再寫成第一次。", ONCE],
+    ["- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
+  ],
+};
+/** 存著的共用段還是加這幾行之前的：接在【禁用 AI 腔】最後。只要有一行是這版才有的，就是看過新版再改的，少了哪行都是她自己拿掉；整段都是她自己寫的也不補 */
+function withAddedLines(saved: string, sent: string): string {
+  const has = new Set(saved.split(/\r?\n/).map(line => line.trim())), old = new Set((LINE_UPGRADES.common ?? []).map(([from]) => from));
+  const factory = PROSE_DEFAULTS.common.split("\n");
+  if ([...ADDED_COMMON, COMMON_LINES.flip, COMMON_LINES.stock].some(line => has.has(line)) || ![...has].some(line => line.startsWith("- ") && (old.has(line) || factory.includes(line)))) return sent;
+  const lines = sent.split("\n"), head = lines.findIndex(line => line.startsWith("【禁用 AI 腔】"));
+  if (head < 0) return [...lines, COMMON_HEAD, ...ADDED_COMMON].join("\n");
+  const next = lines.findIndex((line, i) => i > head && line.startsWith("【"));
+  let end = next < 0 ? lines.length : next;
+  while (end > 0 && !lines[end - 1].trim()) end -= 1;
+  lines.splice(end, 0, ...ADDED_COMMON);
+  return lines.join("\n");
+}
+/** 真的要送出去的那一段 */
+function sentProse(section: ProseSection): string {
+  const saved = editedProse(section);
+  if (saved === undefined) return PROSE_DEFAULTS[section];
+  const text = (LINE_UPGRADES[section] ?? []).reduce((out, [from, to]) => swapWholeLines(out, from, to), saved);
+  return section === "common" ? withAddedLines(saved, text) : text;
+}
+
 
 /** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
 export function editedProse(section: ProseSection): string | undefined {
@@ -186,40 +313,62 @@ export function houseProseEnabled(): boolean {
   return loadChatAppSettings().houseProse !== false;
 }
 
-type Book = { id: string };
-/** 第一部分（和小說類的第二部分）會不會送 */
-export function sendsHouseBase(books: readonly Book[] = []): boolean {
-  return houseProseEnabled() && !books.some(book => book.id === PROSE_BOOK_ID);
+/** 只用得到這幾欄；有的呼叫端只給 id */
+type Book = { id: string; name?: string; entries?: ReadonlyArray<Pick<WorldBookEntry, "content" | "constant" | "disable" | "scenes" | "useProbability" | "probability">> };
+
+/** 她的文風世界書：舊的 id 照認；匯入時 id 會重給，所以也認書名。前面的編號、符號不看（她會改號） */
+export const isProseBook = (book: Pick<Book, "id" | "name">): boolean => book.id === PROSE_BOOK_ID
+  || (book.name ?? "").normalize("NFKC").replace(/^[\d\s\p{P}\p{S}]+/u, "").trim() === "文風校正";
+
+/** 只留字，標點、空白、項目符號不看 */
+const lettersOnly = (text: string): string => text.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
+/** 文風世界書這次一定會送出去的內容：停用的、不是這個場合的、要抽機率或等關鍵字的都不算 */
+function proseBookText(books: readonly Book[], scenes?: readonly WorldBookScene[]): string {
+  return lettersOnly(books.filter(isProseBook).flatMap(book => book.entries ?? [])
+    .filter(entry => entry.constant && !entry.disable && (!scenes || entryInScenes(entry, [...scenes])) && !(entry.useProbability && (entry.probability ?? 100) < 100))
+    .map(entry => entry.content ?? "").join("\n"));
+}
+/** 書裡一字不差寫過的那幾行不再送一次；其他照送，書裡沒寫到的禁止一條都不會少 */
+function withoutBookLines(block: string, book: string): string {
+  if (!book) return block;
+  const [head, ...rest] = block.split("\n"), inBook = (line: string) => { const text = lettersOnly(line); return text.length > 0 && book.includes(text); };
+  const left = rest.filter(line => !inBook(line));
+  // 標題後面還有字的（【文風】寫得細膩……）自己也是一條
+  const own = head.replace(/^【[^】]+】/, "").trim();
+  return left.length ? [head, ...left].join("\n") : own && !inBook(own) ? head : "";
 }
 
-/** 這種長文要帶的內建文風；關掉、或綁了那本世界書又沒有其他部分時是空字串。books：這次請求真的會送出的世界書 */
-export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true }: { canReply?: boolean } = {}): string {
+/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合 */
+export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes }: { canReply?: boolean; scenes?: readonly WorldBookScene[] } = {}): string {
   if (!houseProseEnabled()) return "";
-  const base = sendsHouseBase(books);
+  const book = proseBookText(books, scenes);
   const fiction = kind === "story" || kind === "dream", diary = kind === "diary", alone = kind === "first" || diary || kind === "interview";
   const defaults = DEFAULT_BLOCKS();
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
+    if (alone && block.head === "禁用 AI 腔") return block.text.split("\n").filter(line => !FACE_TO_FACE.has(line)).join("\n");
     if (block.text !== defaults.get(block.head)) return canReply ? block.text : block.text.split("\n").filter(line => line !== WAIT).join("\n");
     if (block.head === "文風" && (diary || kind === "first")) return block.text.replace(STYLE_NOVEL, diary ? STYLE_DIARY : STYLE_LETTER);
     if (block.head === "像真的人" && alone) return PEOPLE_ALONE;
+    // 夢境的場面照那邊的規矩走
+    if (block.head === "像真的人" && kind === "dream") return block.text.replace(PEOPLE_BUSY, PEOPLE_BUSY_ONLY);
     if (block.head === "合常理") return kind === "dream" ? `${SENSE_DREAM}\n${SENSE_TALK}` : alone ? SENSE_BASE : block.text;
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
     return block.text;
   };
   const people = new Set(["像真的人", "合常理"]), wear = (block: { head: string }) => block.head === "穿著";
-  const common = blocks(proseText("common"));
-  const story = fiction ? blocks(proseText("fiction")) : [];
+  const common = blocks(sentProse("common"));
+  const story = fiction ? blocks(sentProse("fiction")) : [];
   const parts = [
-    ...common.filter(block => base && !people.has(block.head) && !wear(block)),
-    ...story.filter(block => base && block.head !== "重要的時刻" && block.head !== "節奏"),
+    ...common.filter(block => !people.has(block.head) && !wear(block)),
+    ...story.filter(block => block.head !== "重要的時刻" && block.head !== "節奏"),
     ...common.filter(wear),
     ...common.filter(block => people.has(block.head) && (fiction || alone)),
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
-    ...story.filter(block => base && block.head === "節奏"),
+    ...story.filter(block => block.head === "節奏"),
     ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
-  ].map(variant).filter(text => text.trim());
-  return parts.length ? [HOUSE_PROSE_LEAD, ...parts].join("\n") : "";
+  ].map(variant).map(text => withoutBookLines(text, book)).filter(text => text.trim());
+  return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n") : "";
 }
 
 /** 走預設組提示詞的 App：從標籤認出是哪一種；線上聊天、通話、短內容回 null */
@@ -241,6 +390,7 @@ const merges = (): ReadonlyArray<readonly [ProseSection, string, string]> => [
   ["common", OFFLINE_WRITING_RULES[2], ""],
   ["common", OFFLINE_CONCRETE_RULE, ""],
   ["fiction", OFFLINE_NOVEL_RULES[1], OFFLINE_NOVEL_RULES[1].replace("**節奏**：動作用短句推，情緒落下時句子放長、停一拍；", "**場面連貫**：")],
+  ["common", `${offlineProseRules()[2]}\n`, ""],
   ["fiction", "每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。", "念頭混在動作和對白裡寫，嘴上說的和心裡想的可以不一樣。"],
   ["fiction", "，每個動作與對白都帶出他心裡的那一層。", "，混在動作和對白裡寫。"],
 ];

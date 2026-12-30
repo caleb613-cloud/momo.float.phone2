@@ -258,6 +258,8 @@ export function expandToolNameMacros(name: string, context?: ToolNameMacroContex
 export function toolNameMatches(configuredName: string, requestedName: string, context?: ToolNameMacroContext): boolean {
     if (configuredName === requestedName) return true;
     if (!configuredName.includes("{{")) return false;
+    // 查手機的動作改叫 LINE 了：角色照著以前的對話喊舊名字也認得
+    if (requestedName.includes("微信") && expandToolNameMacros(configuredName, context) === requestedName.replace("微信", "LINE")) return true;
     return expandToolNameMacros(configuredName, context) === requestedName;
 }
 
@@ -600,13 +602,13 @@ const BUILTIN_WEB_READER: RestToolConfig = {
 const BUILTIN_WEB_SEARCH: RestToolConfig = {
     id: "builtin_web_search",
     name: "網頁搜尋",
-    description: "依關鍵詞/ID/暱稱搜尋網際網路（免 API Key），返回標題、連結與摘要。當使用者要你去看他/某人的外部帳號（如小紅書、IG、微博）、貼文或任何網頁內容，而你手邊沒有連結時，必須先用本工具搜尋（例如 query 用「小紅書 Amber919 晨昏線的另一側」），再用「檢視網頁」打開相關連結讀取，之後才回覆。禁止沒搜尋沒讀取就假裝看過或編造內容；搜不到或打不開就誠實說看不到，請使用者貼連結或截圖。",
+    description: "依關鍵詞/ID/暱稱搜尋網際網路（免 API Key），返回標題、連結與摘要。當使用者要你去看他/某人的外部帳號（如小紅書、IG、微博）、貼文或任何網頁內容，而你手邊沒有連結時，必須先用本工具搜尋（例如 query 用「平台名稱 帳號ID 暱稱或貼文標題」），再用「檢視網頁」打開相關連結讀取，之後才回覆。禁止沒搜尋沒讀取就假裝看過或編造內容；搜不到或打不開就誠實說看不到，請使用者貼連結或截圖。",
     endpoint: "https://html.duckduckgo.com/html/?q={{query}}",
     method: "GET",
     parameterSchema: JSON.stringify({
         type: "object",
         properties: {
-            query: { type: "string", description: "搜尋關鍵詞。查外部帳號時把平台+ID+暱稱一起放，例如「小紅書 Amber919」" },
+            query: { type: "string", description: "搜尋關鍵詞。查外部帳號時把平台+ID+暱稱一起放，例如「平台名稱 帳號ID 暱稱」" },
         },
         required: ["query"],
     }),

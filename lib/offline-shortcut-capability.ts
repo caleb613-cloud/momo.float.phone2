@@ -147,7 +147,7 @@ export function maybeAppendWeixinChannel(llmMessages: LLMMessage[], characterId:
     role: "system",
     content: "（可選能力：對方現在沒有在看你們的聊天，這條訊息TA可能不會馬上看到。"
       + "你和TA在現實中的真實微信上也有聯絡——如果你更想把這條訊息發到TA的真實微信"
-      + "（注意：是TA現實裡的微信 App，不是你們這臺手機裡的微信），"
+      + "（注意：是TA現實裡的微信 App，不是你們這臺手機裡的 LINE），"
       + "就在回覆的第一行單獨輸出【發到微信】，從第二行開始照常寫正文。"
       + "不合適就不要輸出，也不要提及本條說明。）",
   });
@@ -160,9 +160,10 @@ function describeActionParameters(action: BridgeShortcutAction): string {
   const properties = schema && typeof schema.properties === "object" && schema.properties !== null
     ? schema.properties as Record<string, unknown>
     : null;
-  const names = properties ? Object.keys(properties).slice(0, 8) : [];
-  if (names.length === 0) return "";
   const required = new Set(Array.isArray(schema?.required) ? schema.required.map(item => String(item)) : []);
+  // 選填的最多列到第 8 個；必填的一個都不能漏
+  const names = properties ? Object.keys(properties).filter((name, index) => index < 8 || required.has(name)) : [];
+  if (names.length === 0) return "";
   return `［參數：${names.map(name => required.has(name) ? `${name}（必填）` : name).join("、")}］`;
 }
 
@@ -186,7 +187,7 @@ export function maybeAppendShortcutCapability(
   const described = actions.map(action => ({ action, parameters: describeActionParameters(action) }));
   const menu = described
     .map(({ action, parameters }) => {
-      const description = action.description ? `（${action.description.slice(0, 40)}）` : "";
+      const description = action.description ? `（${Array.from(action.description).slice(0, 200).join("")}）` : "";
       // 郵件送達由 iOS 自動化無確認執行，推送送達要對方點一下通知——差別會
       // 影響角色怎麼措辭（"我去看一眼" vs "幫我點一下"），所以逐條標出來。
       const channel = action.deliveryMode === "email" ? "〔自動執行〕" : "〔需對方點確認〕";

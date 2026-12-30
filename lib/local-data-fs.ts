@@ -1,6 +1,7 @@
 import { DATA_MODULES } from "./data-management/modules";
 import { HAND_FONTS_KEY } from "./hand-fonts";
 import { openExistingIndexedDb } from "./idb-open";
+import { isSecretField, maskSecretText, SECRET_MASK, settingName } from "./local-data-secrets";
 import type { DataModuleDefinition, IndexedDbSource, KvSource, LocalStorageSource } from "./data-management/types";
 
 export type LocalDataListInput = {
@@ -245,32 +246,42 @@ function tryParseJson(value: string): unknown {
     try { return JSON.parse(value); } catch { return value; }
 }
 
-function isSensitiveKey(key: string): boolean {
-    return /api[_-]?key|token|authorization|password|secret|cookie|bearer/i.test(key);
-}
-
-function sanitizeValue(value: unknown, keyHint = "", depth = 0): unknown {
-    if (depth > 8) return "[max depth omitted]";
+/** trail：這個值是從哪個檔、哪些欄位走到的，用來判斷要不要遮（lib/local-data-secrets.ts） */
+function sanitizeValue(value: unknown, trail: readonly string[] = [], depth = 0, maxDepth = 8): unknown {
+    if (depth > maxDepth) return "[max depth omitted]";
     if (value instanceof Blob) {
         return { type: "Blob", mimeType: value.type || "application/octet-stream", size: value.size };
     }
     if (typeof value === "string") {
-        if (isSensitiveKey(keyHint) && value.trim()) return "***";
+        if (value.trim() && isSecretField(trail)) return SECRET_MASK;
         if (/^data:(image|audio|video|application|font)\//i.test(value)) {
             const mime = value.slice(5, value.indexOf(";") > 0 ? value.indexOf(";") : Math.min(value.length, 80));
             return `[data URL omitted: ${mime || "unknown"}, ${value.length} chars]`;
         }
-        if (value.length > MAX_STRING_LENGTH) return `${value.slice(0, MAX_STRING_LENGTH)}\n...(${value.length - MAX_STRING_LENGTH} chars truncated)`;
-        return value;
+        // 先遮再截：多看一段，剛好切在截斷處的金鑰才認得出來
+        const text = maskSecretText(value.slice(0, MAX_STRING_LENGTH + 2000));
+        if (value.length > MAX_STRING_LENGTH) return `${text.slice(0, MAX_STRING_LENGTH)}\n...(${value.length - MAX_STRING_LENGTH} chars truncated)`;
+        return text;
     }
     if (typeof value !== "object" || value === null) return value;
-    if (Array.isArray(value)) return value.map(item => sanitizeValue(item, keyHint, depth + 1));
+    if (Array.isArray(value)) return value.map(item => sanitizeValue(item, trail, depth + 1, maxDepth));
 
     const output: Record<string, unknown> = {};
+    const named = settingName(value as Record<string, unknown>);
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        output[key] = sanitizeValue(child, key, depth + 1);
+        output[key] = sanitizeValue(child, [...trail, key === "value" && named ? named : key], depth + 1, maxDepth);
     }
     return output;
+}
+
+/** 收回的訊息：給模型看的只剩「收回了」，正文、附件、翻譯都不帶（聊天畫面和提示詞本來就不顯示原文） */
+function withoutRetracted(value: unknown): unknown {
+    if (!value || typeof value !== "object" || value instanceof Blob) return value;
+    const row = value as Record<string, unknown>;
+    if (row.isRetracted !== true) return value;
+    const kept: Record<string, unknown> = {};
+    for (const key of ["id", "sessionId", "role", "order", "createdAt", "senderCharacterId", "senderName"]) if (row[key] !== undefined) kept[key] = row[key];
+    return { ...kept, isRetracted: true, content: "[已收回]" };
 }
 
 function normalizeFields(input?: { fields?: string[]; select?: string[] }): string[] {
@@ -317,13 +328,15 @@ function setProjectedValue(target: Record<string, unknown>, fieldPath: string, v
     current[parts[parts.length - 1]] = value;
 }
 
-function projectValue(value: unknown, fields: string[]): unknown {
-    if (fields.length === 0) return sanitizeValue(value);
-    if (Array.isArray(value)) return value.map(item => projectValue(item, fields));
+function projectValue(value: unknown, fields: string[], trail: readonly string[] = []): unknown {
+    if (fields.length === 0) return sanitizeValue(value, trail);
+    if (Array.isArray(value)) return value.map(item => projectValue(item, fields, trail));
     const target: Record<string, unknown> = {};
+    // 整筆先遮好再挑欄位：只挑某一格也看不到原文
+    const safe = sanitizeValue(value, trail, 0, 24);
     for (const field of fields) {
-        const selected = getFieldValue(value, field);
-        if (selected !== undefined) setProjectedValue(target, field, sanitizeValue(selected, field));
+        const selected = getFieldValue(safe, field);
+        if (selected !== undefined) setProjectedValue(target, field, selected);
     }
     return target;
 }
@@ -373,16 +386,18 @@ function fieldValueType(value: unknown): string {
     return typeof value;
 }
 
+/** safe：同一份遮過的，預覽用它；型別照原本的 */
 function collectFieldStats(
     value: unknown,
+    safe: unknown,
     stats: Map<string, { types: Set<string>; count: number; preview?: string }>,
     prefix = "",
     depth = 0,
 ): void {
     if (depth > 4 || value === null || value === undefined) return;
     if (Array.isArray(value)) {
-        for (const item of value.slice(0, 3)) {
-            collectFieldStats(item, stats, prefix, depth + 1);
+        for (const [index, item] of value.slice(0, 3).entries()) {
+            collectFieldStats(item, Array.isArray(safe) ? safe[index] : undefined, stats, prefix, depth + 1);
         }
         return;
     }
@@ -390,14 +405,14 @@ function collectFieldStats(
 
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
         const path = prefix ? `${prefix}.${key}` : key;
-        const sanitized = sanitizeValue(child, key);
+        const sanitized = safe && typeof safe === "object" ? (safe as Record<string, unknown>)[key] : SECRET_MASK;
         const existing = stats.get(path) || { types: new Set<string>(), count: 0, preview: undefined };
         existing.types.add(fieldValueType(child));
         existing.count += 1;
         if (existing.preview === undefined) existing.preview = preview(sanitized);
         stats.set(path, existing);
         if (typeof child === "object" && child !== null && !Array.isArray(child) && !(child instanceof Blob)) {
-            collectFieldStats(child, stats, path, depth + 1);
+            collectFieldStats(child, sanitized, stats, path, depth + 1);
         }
     }
 }
@@ -440,7 +455,7 @@ async function readIndexedDbSample(path: Extract<SourcePath, { kind: "indexeddbS
                     resolve();
                     return;
                 }
-                values.push(cursor.value);
+                values.push(withoutRetracted(cursor.value));
                 cursor.continue();
             };
             request.onerror = () => reject(request.error);
@@ -467,11 +482,13 @@ async function readIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbSt
         const store = transaction.objectStore(path.storeName);
         const records: Array<{ key: string; value: unknown }> = [];
         let skipped = 0;
+        let more = false;
         const request = store.openCursor();
         await new Promise<void>((resolve, reject) => {
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor || records.length >= limit) {
+                    more = Boolean(cursor);
                     resolve();
                     return;
                 }
@@ -482,7 +499,7 @@ async function readIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbSt
                 }
                 records.push({
                     key: keyToText(cursor.primaryKey),
-                    value: projectValue(cursor.value, fields),
+                    value: projectValue(withoutRetracted(cursor.value), fields),
                 });
                 cursor.continue();
             };
@@ -497,17 +514,17 @@ async function readIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbSt
             limit,
             fields: fields.length > 0 ? fields : undefined,
             records,
-            nextOffset: records.length === limit ? offset + records.length : null,
+            nextOffset: more ? offset + records.length : null,
         };
     } finally {
         db.close();
     }
 }
 
-function paginateArray(items: unknown[], limit: number, offset: number, fields: string[]): { value: unknown[]; nextOffset: number | null; total: number } {
+function paginateArray(items: unknown[], limit: number, offset: number, fields: string[], trail: readonly string[]): { value: unknown[]; nextOffset: number | null; total: number } {
     const sliced = items.slice(offset, offset + limit);
     return {
-        value: sliced.map(item => projectValue(item, fields)),
+        value: sliced.map(item => projectValue(item, fields, trail)),
         nextOffset: offset + sliced.length < items.length ? offset + sliced.length : null,
         total: items.length,
     };
@@ -520,7 +537,7 @@ async function readKeyValueFile(kind: "kv" | "localStorage", key: string, raw: s
     const offset = normalizeOffset(input.offset);
     const fields = normalizeFields(input);
     if (Array.isArray(parsed)) {
-        const paged = paginateArray(parsed, limit, offset, fields);
+        const paged = paginateArray(parsed, limit, offset, fields, [key]);
         return {
             path: normalizePath(input.path),
             type: kind,
@@ -538,16 +555,20 @@ async function readKeyValueFile(kind: "kv" | "localStorage", key: string, raw: s
         type: kind,
         key,
         fields: fields.length > 0 ? fields : undefined,
-        value: projectValue(parsed, fields),
+        value: projectValue(parsed, fields, [key]),
     };
 }
 
-async function searchIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbStore" }>, input: LocalDataSearchInput) {
-    const limit = normalizeLimit(input.limit);
+/** limit 由外面算好（頁數已經加進去），這裡不再壓到 200 */
+async function searchIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbStore" }>, input: LocalDataSearchInput & { limit: number }) {
+    const limit = Math.max(1, input.limit);
     const offset = normalizeOffset(input.offset);
     const fields = normalizeFields(input);
-    const db = await openDb(path.dbName);
-    if (!db) return [];
+    const { db, missing } = hasIndexedDb() ? await openExistingIndexedDb(path.dbName) : { db: null, missing: true };
+    if (!db) {
+        if (missing) return [];
+        throw new Error(`無法開啟 IndexedDB：${path.dbName}`);
+    }
     if (!Array.from(db.objectStoreNames).includes(path.storeName)) {
         db.close();
         return [];
@@ -568,17 +589,18 @@ async function searchIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddb
                     return;
                 }
                 scanned += 1;
-                const sanitized = sanitizeValue(cursor.value);
-                if (valueMatchesQuery(sanitized, input.query)) {
+                const row = withoutRetracted(cursor.value);
+                if (valueMatchesQuery(sanitizeValue(row), input.query)) {
                     if (matchedBeforeOffset < offset) {
                         matchedBeforeOffset += 1;
                     } else {
+                        const value = projectValue(row, fields);
                         records.push({
                             source: `${path.dbName}.${path.storeName}`,
                             path: normalizePath(input.path),
                             key: keyToText(cursor.primaryKey),
-                            preview: preview(sanitized),
-                            value: projectValue(cursor.value, fields),
+                            preview: preview(value),
+                            value,
                         });
                     }
                 }
@@ -605,28 +627,30 @@ function searchKeyValueRecord(
     const results: Array<{ source: string; path: string; key: string; index?: number; preview: string; value: unknown }> = [];
     if (Array.isArray(parsed)) {
         for (let index = 0; index < parsed.length && results.length < limit; index += 1) {
-            const sanitized = sanitizeValue(parsed[index]);
+            const sanitized = sanitizeValue(parsed[index], [key]);
             if (!valueMatchesQuery(sanitized, query)) continue;
+            const value = projectValue(parsed[index], fields, [key]);
             results.push({
                 source: sourceLabel,
                 path: `${basePath}/${jsonFileName(key)}`,
                 key,
                 index,
-                preview: preview(sanitized),
-                value: projectValue(parsed[index], fields),
+                preview: preview(value),
+                value,
             });
         }
         return results;
     }
 
-    const sanitized = sanitizeValue(parsed, key);
+    const sanitized = sanitizeValue(parsed, [key]);
     if (valueMatchesQuery(sanitized, query)) {
+        const value = fields.length > 0 ? projectValue(parsed, fields, [key]) : sanitized;
         results.push({
             source: sourceLabel,
             path: `${basePath}/${jsonFileName(key)}`,
             key,
-            preview: preview(sanitized),
-            value: projectValue(parsed, fields),
+            preview: preview(value),
+            value,
         });
     }
     return results;
@@ -653,6 +677,16 @@ async function listIndexedDbStores(module: DataModuleDefinition, source: Indexed
 }
 
 export async function listLocalDataDirectory(input: LocalDataListInput = {}): Promise<unknown> {
+    const listed = await listDirectory(input);
+    const { entries } = listed as { entries?: unknown[] };
+    const asked = Number.isFinite(input.limit) || Number.isFinite(input.offset);
+    // 資料表那一層自己分好頁了；其他的有指定數量才分
+    if (!asked || !Array.isArray(entries) || "nextOffset" in (listed as object)) return listed;
+    const offset = normalizeOffset(input.offset), limit = Number.isFinite(input.limit) ? normalizeLimit(input.limit) : entries.length;
+    return { ...(listed as object), entries: entries.slice(offset, offset + limit), total: entries.length, nextOffset: offset + limit < entries.length ? offset + limit : null };
+}
+
+async function listDirectory(input: LocalDataListInput = {}): Promise<unknown> {
     const path = parseSourcePath(input.path);
     if (path.kind === "missing") throw new Error(path.message);
 
@@ -698,7 +732,7 @@ export async function listLocalDataDirectory(input: LocalDataListInput = {}): Pr
                     name: `${record.key}.json`,
                     path: `/${path.module.id}/kv/${jsonFileName(record.key)}`,
                     kind: "file" as const,
-                    preview: preview(sanitizeValue(tryParseJson(record.value), record.key)),
+                    preview: preview(sanitizeValue(tryParseJson(record.value), [record.key])),
                 })),
             };
         }
@@ -711,7 +745,7 @@ export async function listLocalDataDirectory(input: LocalDataListInput = {}): Pr
                 name: `${record.key}.json`,
                 path: `/${path.module.id}/localStorage/${jsonFileName(record.key)}`,
                 kind: "file" as const,
-                preview: preview(sanitizeValue(tryParseJson(record.value), record.key)),
+                preview: preview(sanitizeValue(tryParseJson(record.value), [record.key])),
             })),
         };
     }
@@ -792,7 +826,12 @@ export async function readLocalDataRecord(input: LocalDataRecordInput): Promise<
     const fields = normalizeFields(input);
     try {
         const transaction = db.transaction(path.storeName, "readonly");
-        const value = await runRequest(transaction.objectStore(path.storeName).get(parseRecordKey(input.key)));
+        const objectStore = transaction.objectStore(path.storeName);
+        // 列出來的鍵都是文字：先照數字或陣列找，找不到再當成原樣的文字找一次
+        const parsedKey = parseRecordKey(input.key);
+        let value = await runRequest(objectStore.get(parsedKey));
+        if (value === undefined && parsedKey !== input.key) value = await runRequest(objectStore.get(input.key));
+        value = withoutRetracted(value);
         if (value === undefined) throw new Error(`記錄不存在：${input.key}`);
         return {
             path: normalizePath(input.path),
@@ -829,11 +868,11 @@ export async function inspectLocalDataFields(input: LocalDataFieldsInput): Promi
         throw new Error("檢視資料欄位需要指定 KV/localStorage JSON 檔案或 IndexedDB store 路徑。");
     }
 
-    for (const value of sampleValues) collectFieldStats(value, stats);
+    for (const value of sampleValues) collectFieldStats(value, sanitizeValue(value, path.kind === "indexeddbStore" ? [] : [path.key]), stats);
     return formatFieldStats(input.path, sampleValues.length, stats);
 }
 
-async function searchPath(path: SourcePath, input: LocalDataSearchInput, remaining: number) {
+async function searchPath(path: SourcePath, input: LocalDataSearchInput, remaining: number, unreadable: string[]) {
     if (remaining <= 0) return [];
     const fields = normalizeFields(input);
     if (path.kind === "indexeddbStore") return searchIndexedDbStore(path, { ...input, limit: remaining, offset: 0 });
@@ -875,8 +914,12 @@ async function searchPath(path: SourcePath, input: LocalDataSearchInput, remaini
                     results.push(...searchKeyValueRecord("localStorage", `/${module.id}/localStorage`, record.key, record.value, input.query, remaining - results.length, fields));
                 }
             } else if (source.type === "indexeddb") {
-                const db = await openDb(source.dbName);
-                if (!db) continue;
+                // 還沒用過的 App 本來就沒有庫；有庫卻打不開的才算沒讀到
+                const { db, missing } = hasIndexedDb() ? await openExistingIndexedDb(source.dbName) : { db: null, missing: true };
+                if (!db) {
+                    if (!missing) unreadable.push(source.dbName);
+                    continue;
+                }
                 try {
                     const storeNames = Array.from(db.objectStoreNames)
                         .filter(storeName => !source.stores || source.stores.includes(storeName));
@@ -911,7 +954,9 @@ export async function searchLocalDataRecords(input: LocalDataSearchInput): Promi
     const offset = normalizeOffset(input.offset);
     const path = parseSourcePath(input.path);
     if (path.kind === "missing") throw new Error(path.message);
-    const results = await searchPath(path, { ...input, limit: limit + offset }, limit + offset);
+    const unreadable: string[] = [];
+    // 多找一筆，才知道後面還有沒有
+    const results = await searchPath(path, input, limit + offset + 1, unreadable);
     return {
         path: normalizePath(input.path),
         query: input.query,
@@ -919,5 +964,6 @@ export async function searchLocalDataRecords(input: LocalDataSearchInput): Promi
         limit,
         results: results.slice(offset, offset + limit),
         nextOffset: offset + limit < results.length ? offset + limit : null,
+        ...(unreadable.length > 0 ? { unreadable, note: "這幾個資料庫沒有打開，結果不完整" } : {}),
     };
 }

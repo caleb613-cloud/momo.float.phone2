@@ -3,13 +3,14 @@
 import { withoutSecrets } from "@/lib/plain-error";
 import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
+import { clipText } from "@/lib/clip-text";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, List } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { ApiConfig } from "@/lib/settings-types";
 import { commitDraft } from "@/lib/settings-drafts";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
-import { ensureGlobalBindingDefaults, loadApiConfigs, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
+import { apiConfigsUnreadable, ensureGlobalBindingDefaults, loadApiConfigs, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
 import { generateEmbedding, isEmbeddingModelName } from "@/lib/memory-embedding";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
@@ -17,6 +18,12 @@ import { Alert } from "@/components/ui/feedback";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
 import { UsageLogPanel } from "./usage-log-panel";
 import { explainProviderError } from "@/lib/provider-error-text";
+
+function omit<T>(all: Record<string, T>, id: string): Record<string, T> {
+    const rest = { ...all };
+    delete rest[id];
+    return rest;
+}
 
 const DEFAULT_CONFIGS: ApiConfig[] = [
     {
@@ -73,6 +80,14 @@ export function ApiSettings() {
     const [testResult, setTestResult] = useState<Record<string, { success: boolean; notice?: boolean; message: string }>>({});
     const [braveSearchKey, setBraveSearchKey] = useState("");
     const [braveKeySaved, setBraveKeySaved] = useState(false);
+    const [braveKeyError, setBraveKeyError] = useState(false);
+    /** 編輯視窗現在的內容：測試、抓模型回來時，對得上送出時的那份才算數 */
+    const draftRef = useRef<ApiConfig | null>(null);
+    draftRef.current = draft;
+    const stillSame = (sent: ApiConfig, withModel: boolean): boolean => {
+        const now = draftRef.current?.id === sent.id ? draftRef.current : loadApiConfigs().find(item => item.id === sent.id);
+        return Boolean(now) && now!.provider === sent.provider && now!.apiKey === sent.apiKey && (now!.baseUrl || "") === (sent.baseUrl || "") && (!withModel || now!.defaultModel === sent.defaultModel);
+    };
 
     // Load from localStorage on mount
     useEffect(() => {
@@ -81,7 +96,8 @@ export function ApiSettings() {
             setConfigs(loaded);
         } else {
             setConfigs(DEFAULT_CONFIGS);
-            saveApiConfigs(DEFAULT_CONFIGS);
+            // 存著的那份讀不懂時不蓋掉，等她自己存了才換
+            if (!apiConfigsUnreadable()) saveApiConfigs(DEFAULT_CONFIGS);
         }
         try {
             setBraveSearchKey(localStorage.getItem("float_brave_search_api_key") || "");
@@ -94,8 +110,9 @@ export function ApiSettings() {
         setBraveKeySaved(false);
         try {
             localStorage.setItem("float_brave_search_api_key", value.trim());
+            setBraveKeyError(false);
             setBraveKeySaved(true);
-        } catch { /* ignore */ }
+        } catch { setBraveKeyError(true); }
     }, []);
 
     const persist = useCallback((newConfigs: ApiConfig[]) => {
@@ -121,7 +138,10 @@ export function ApiSettings() {
         setDraft(newConfig);
     }, []);
 
+    /** 打開時這組真的存在：之後不見了就是在別處被刪 */
+    const openedStoredRef = useRef(false);
     const openEditor = (config: ApiConfig) => {
+        openedStoredRef.current = loadApiConfigs().some(item => item.id === config.id);
         setIsNewConfig(false);
         setDraftHint("");
         setManualModel(false);
@@ -143,6 +163,11 @@ export function ApiSettings() {
 
     const updateConfig = (id: string, updates: Partial<ApiConfig>) => {
         setDraftHint("");
+        // 換了網址或金鑰，剛抓的清單、測試結果就不是這一組的了
+        const moved = "baseUrl" in updates || "apiKey" in updates || "provider" in updates;
+        if (moved) setFetchedModels(prev => omit(prev, id));
+        if (moved || "defaultModel" in updates) setTestResult(prev => omit(prev, id));
+        if (draftRef.current?.id === id) draftRef.current = { ...draftRef.current, ...updates };
         setDraft(prev => prev?.id === id ? { ...prev, ...updates } : prev);
     };
 
@@ -160,7 +185,12 @@ export function ApiSettings() {
         setTestResult(newTestResults);
     };
 
-    const closeEditor = () => {
+    /** saved：打勾存起來的。取消時，改過又測過的結果不留給原本那組 */
+    const closeEditor = (saved = false) => {
+        if (!saved && draft && JSON.stringify(draft) !== JSON.stringify(loadApiConfigs().find(item => item.id === draft.id))) {
+            setFetchedModels(prev => omit(prev, draft.id));
+            setTestResult(prev => omit(prev, draft.id));
+        }
         setIsNewConfig(false);
         setDraft(null);
         setDraftHint("");
@@ -176,9 +206,15 @@ export function ApiSettings() {
                 return;
             }
         }
-        persist(commitDraft(loadApiConfigs(), draft));
+        const latest = loadApiConfigs();
+        // 編輯到一半，這組在別處被刪掉了：先說一聲，不直接帶著金鑰放回去
+        if (!isNewConfig && !draftHint && openedStoredRef.current && !latest.some(item => item.id === draft.id)) {
+            setDraftHint("這組已經在別的地方刪掉了。要重新存回來就再按一次右上角打勾");
+            return;
+        }
+        persist(commitDraft(latest, { ...draft, defaultModel: draft.defaultModel.trim() }));
         ensureGlobalBindingDefaults();
-        closeEditor();
+        closeEditor(true);
     };
 
     // Use unified determineBaseUrl from api-helpers
@@ -218,12 +254,14 @@ export function ApiSettings() {
             let modelNames: string[] = [];
             if (isGoogleNative && Array.isArray(data?.models)) {
                 // Gemini 原生：name 可能是 "models/gemini-2.5-pro" 或純名字
-                modelNames = data.models.map((m: { name: string }) => (m.name || "").replace(/^models\//, ""));
+                modelNames = data.models.map((m: { name?: string } | null) => (m?.name || "").replace(/^models\//, ""));
             } else if (Array.isArray(data?.data)) {
-                modelNames = data.data.map((m: { id: string }) => m.id);
+                modelNames = data.data.map((m: { id: string } | null) => m?.id ?? "");
             } else {
                 throw new Error("服務商沒有給模型清單，直接輸入模型名稱就好");
             }
+            modelNames = [...new Set(modelNames.map(name => typeof name === "string" ? name.trim() : "").filter(Boolean))];
+            if (!stillSame(config, false)) return;
             setFetchedModels(prev => ({ ...prev, [config.id]: modelNames }));
             setTestResult(prev => ({ ...prev, [config.id]: { success: modelNames.length > 0, notice: modelNames.length > 0 && Boolean(config.defaultModel) && !modelNames.includes(config.defaultModel), message: modelNames.length === 0
                 ? "服務商沒有給模型清單，直接輸入模型名稱就好"
@@ -231,6 +269,7 @@ export function ApiSettings() {
                     ? `拿到 ${modelNames.length} 個模型，但「${config.defaultModel}」不在裡面，請重選`
                     : `拿到 ${modelNames.length} 個模型，從上面選一個` } }));
         } catch (error: unknown) {
+            if (!stillSame(config, false)) return;
             setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
             setFetchedModels(prev => ({ ...prev, [config.id]: [] }));
         } finally {
@@ -245,6 +284,8 @@ export function ApiSettings() {
             return;
         }
 
+        // 儲存時會去掉模型名稱前後的空白：測的要跟存的一樣
+        const asSaved = { ...config, defaultModel: config.defaultModel.trim() };
         setIsTesting(prev => ({ ...prev, [config.id]: true }));
         setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: "" } }));
 
@@ -252,8 +293,9 @@ export function ApiSettings() {
             // 向量模型配置：測 /embeddings 端點。原來一律測 /chat/completions，
             // 導致 embedding 配置永遠 404「測試失敗」。
             if (isEmbeddingModelName(config.defaultModel)) {
-                const embedding = await generateEmbedding("你好", config, { throwOnError: true });
+                const embedding = await generateEmbedding("你好", asSaved, { throwOnError: true });
                 if (!embedding) throw new Error("模型沒給向量資料，確認這是不是向量模型");
+                if (!stillSame(config, true)) return;
                 setTestResult(prev => ({
                     ...prev,
                     [config.id]: { success: true, message: `可以用了。向量模型，維度 ${embedding.length}` },
@@ -261,7 +303,7 @@ export function ApiSettings() {
                 return;
             }
             const result = await simpleLLMCall(
-                config,
+                asSaved,
                 [{ role: "user", content: "你好" }],
                 // Cap (not spend): reasoning models (deepseek-reasoner / gemini-pro 等) burn
                 // tokens on hidden reasoning first, so a tiny cap leaves the visible
@@ -272,13 +314,15 @@ export function ApiSettings() {
             if (result.error || !result.content) {
                 throw new Error(result.rawError || result.error || "模型回了空內容");
             }
+            if (!stillSame(config, true)) return;
             const reply = result.content.replace(/\s+/g, " ").trim();
-            const preview = reply.length > 80 ? `${reply.slice(0, 80)}...` : reply;
+            const preview = reply.length > 80 ? `${clipText(reply, 80)}...` : reply;
             setTestResult(prev => ({
                 ...prev,
                 [config.id]: { success: true, message: `可以用了，模型回：${preview}` },
             }));
         } catch (error: unknown) {
+            if (!stillSame(config, true)) return;
             setTestResult(prev => ({ ...prev, [config.id]: { success: false, message: formErrorText(error, config.apiKey) } }));
         } finally {
             setIsTesting(prev => ({ ...prev, [config.id]: false }));
@@ -372,6 +416,7 @@ export function ApiSettings() {
                     />
                 </div>
                 {braveKeySaved && braveSearchKey && <span className="menu-desc">已儲存</span>}
+                {braveKeyError && <span className="menu-desc" role="alert">沒有存起來，手機空間可能滿了，清出空間再填一次</span>}
             </div>
 
             <UsageLogPanel />
@@ -380,7 +425,7 @@ export function ApiSettings() {
                 <div className="modal-overlay modal-overlay-bottom">
                     <div className="modal-sheet" data-ui="modal-sheet">
                         <div className="modal-header" data-ui="modal-header">
-                            <button onClick={closeEditor} className="modal-header-btn modal-header-btn-muted" aria-label="取消"><X size={18} /></button>
+                            <button onClick={() => closeEditor()} className="modal-header-btn modal-header-btn-muted" aria-label="取消"><X size={18} /></button>
                             <span className="modal-header-title">{isNewConfig ? "新增設定" : "編輯設定"}</span>
                             <button onClick={saveDraft} className="modal-header-btn modal-header-btn-action" aria-label="儲存"><Check size={18} /></button>
                         </div>

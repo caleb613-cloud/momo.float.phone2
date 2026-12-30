@@ -1,7 +1,8 @@
 "use client";
 
 import { settleChatMemory } from "@/lib/chat-memory-settle";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { isCallEndMarker, isCallStartMarker } from "@/lib/call-marker";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
@@ -12,6 +13,7 @@ import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engi
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -109,7 +111,12 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     usePhotoTone(rootRef, photo, CALL_PHOTO);
     const callStartRef = useRef<number>(0);
     const pausedAtRef = useRef<number | null>(null);
+    /** 結束記號寫過了（掛斷、拒絕、取消，或離開時補的） */
+    const endMarkerWrittenRef = useRef(false);
     const minimizedRef = useRef(false);
+    /** 現在還要不要自動聽：靜音、改打字、縮小時都不聽 */
+    const canListenRef = useRef(true);
+    canListenRef.current = inputMode === "voice" && !isMuted && !minimized;
     const stateRef = useRef<string>("CONNECTING");
     const interimTextRef = useRef<string>("");
     const sttWarningShownRef = useRef(false);
@@ -128,7 +135,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     // 縮小為懸浮窗：凍結通話——停止監聽、打斷在播放的語音（攝像頭繼續保留，方便恢復時不用重新申請許可權）
     useEffect(() => {
         if (!minimized) return;
-        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
+        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; if (stateRef.current === "USER_SPEAKING") setCallState("IDLE"); }
         setInterimText("");
         if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -190,7 +197,10 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         return () => window.clearTimeout(timer);
     }, [cameraError]);
 
+    /** 第幾次開鏡頭：關掉、離開、又開了一次之後，前面那次晚到的馬上放掉 */
+    const cameraRequestRef = useRef(0);
     const stopCameraStream = useCallback(() => {
+        cameraRequestRef.current += 1;
         const stream = cameraStreamRef.current;
         if (stream) {
             stream.getTracks().forEach((track) => track.stop());
@@ -201,7 +211,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     }, []);
 
-    const startCameraStream = useCallback(async (facingMode: "user" | "environment") => {
+    /** 開好了回 true，開不了回 false；等的時候已經不要這次的了回 null */
+    const startCameraStream = useCallback(async (facingMode: "user" | "environment"): Promise<boolean | null> => {
         if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
             setCameraError("目前的環境不支援鏡頭");
             return false;
@@ -209,6 +220,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         // 安卓必須先釋放舊流：攝像頭被舊 track 佔用時，請求另一顆攝像頭會失敗，
         // 或在 ideal 模式下被靜默降級回前置（看起來"切不動"）。
         stopCameraStream();
+        const request = cameraRequestRef.current;
+        const stale = () => request !== cameraRequestRef.current;
         try {
             let stream: MediaStream;
             try {
@@ -218,11 +231,13 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     audio: false,
                 });
             } catch {
+                if (stale()) return null;
                 stream = await navigator.mediaDevices.getUserMedia({
                     video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
                     audio: false,
                 });
             }
+            if (stale()) { stream.getTracks().forEach(track => track.stop()); return null; }
             cameraStreamRef.current = stream;
             if (videoElRef.current) {
                 videoElRef.current.srcObject = stream;
@@ -230,6 +245,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             }
             return true;
         } catch (err) {
+            if (stale()) return null;
             console.warn("[VideoCall] getUserMedia failed:", err);
             setCameraError("無法使用鏡頭");
             return false;
@@ -253,7 +269,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
         const next: "user" | "environment" = cameraFacingMode === "user" ? "environment" : "user";
         const ok = await startCameraStream(next);
-        if (ok) setCameraFacingMode(next);
+        if (ok === null) return;
+        // 沒有另一顆鏡頭時手機會照樣給原本那顆：不能記成已經換過去
+        const facing = ok ? cameraStreamRef.current?.getVideoTracks()[0]?.getSettings?.().facingMode : undefined;
+        if (facing && facing !== next) setCameraError("無法切換鏡頭");
+        else if (ok) setCameraFacingMode(next);
         else {
             setCameraError("無法切換鏡頭");
             await startCameraStream(cameraFacingMode);
@@ -335,7 +355,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
         const lastMsg = messagesRef.current[messagesRef.current.length - 1];
         const initRole = initiator === "character" ? "assistant" : "user";
-        if (!lastMsg || !(lastMsg.content.includes("發起了視訊通話") || lastMsg.content.includes("发起了视频通话"))) {
+        if (!lastMsg || !isCallStartMarker(lastMsg.content, "視訊")) {
             const callMsg = initiator === "character"
                 ? `[我向${userNameRef.current}發起了視訊通話]`
                 : `[我向${character.name}發起了視訊通話]`;
@@ -375,10 +395,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
     };
 
+    const hasVoice = useMemo(() => Boolean(resolveVoiceConfig(session.contactId)), [session.contactId]);
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
-            case "IDLE": return isMuted ? "已靜音" : "視訊通話中";
+            case "IDLE": return isMuted ? "已靜音" : callIdleLabel({ spoken: subtitles.length > 0, typing: inputMode === "text", normal: "視訊通話中" });
             case "USER_SPEAKING": return "正在聆聽...";
             case "PROCESSING": return "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
@@ -480,7 +501,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 try {
                     const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
                     if (stateRef.current === "ENDED") return;
-                    if (audioBlob && !isSpeakerMutedRef.current) {
+                    // 合成的時候縮小了：字已經留著，不出聲
+                    if (audioBlob && !isSpeakerMutedRef.current && !minimizedRef.current) {
                         const { promise, abort } = playCallAudio(audioBlob);
                         audioAbortRef.current = abort;
                         await promise;
@@ -528,7 +550,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 sttRef.current = null;
                 showSttCompatibilityWarning();
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
-                    setTimeout(() => { if (stateRef.current === "IDLE") startListening(); }, 300);
+                    setTimeout(() => { if (stateRef.current === "IDLE" && canListenRef.current && !sttRef.current) startListening(); }, 300);
                 }
             },
             onEnd: () => {
@@ -560,7 +582,11 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             const timer = setTimeout(() => { if (stateRef.current === "IDLE" && !minimizedRef.current) startListening(); }, 500);
             return () => clearTimeout(timer);
         }
-        if (isMuted && sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
+        if (isMuted && sttRef.current) {
+            sttRef.current.abort(); sttRef.current = null;
+            setInterimText("");
+            if (stateRef.current === "USER_SPEAKING") setCallState("IDLE"); // 解除靜音才接得回來
+        }
     }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening]);
 
     const handleInputModeToggle = useCallback(() => {
@@ -600,6 +626,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        isActive: () => stateRef.current !== "ENDED",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -607,7 +634,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void runConversationTurn(text); },
+        onTranscript: (text) => { if (stateRef.current !== "ENDED") void runConversationTurn(text); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -619,6 +646,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     const handleHangup = useCallback(() => {
         setCallState("ENDED");
+        stateRef.current = "ENDED"; // 還在辨識、合成的馬上知道掛斷了
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
         stopCameraStream();
@@ -629,6 +657,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             content: `[我結束通話了視訊通話]`,
             mediaData: { callDuration: formatTime(callDuration) },
         });
+        endMarkerWrittenRef.current = true;
         messagesRef.current = [...messagesRef.current, endMsg];
         setTimeout(() => onEnd(), 1500);
     }, [session.id, callDuration, onEnd, stopCameraStream]);
@@ -638,10 +667,24 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
     useEffect(() => {
         setCallAudioSessionActive(true);
         return () => {
+            const connecting = stateRef.current === "CONNECTING";
             stateRef.current = "ENDED";
             if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
             if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
             setCallAudioSessionActive(false);
+            // 沒按掛斷就離開：補上結束記號，聊天裡才收得成一通（跟語音通話一樣）
+            const last = messagesRef.current[messagesRef.current.length - 1];
+            if (endMarkerWrittenRef.current || (last && isCallEndMarker(last.content))) return;
+            endMarkerWrittenRef.current = true;
+            const now = Date.now();
+            const elapsed = callStartRef.current ? now - callStartRef.current - (pausedAtRef.current === null ? 0 : now - pausedAtRef.current) : 0;
+            const seconds = Math.max(0, Math.floor(elapsed / 1000));
+            const mediaData = { callDuration: `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}` };
+            pushChatMessage({
+                sessionId: session.id, role: "user",
+                content: connecting ? "[我取消了視訊通話]" : "[我結束通話了視訊通話]",
+                ...(connecting ? {} : { mediaData }),
+            });
         };
     }, []);
 
@@ -791,6 +834,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                 ref={subtitlesScrollRef}
                 className="call-subtitles-log"
             >
+                {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                 {subtitles.map((sub) => (
                     <div
                         key={sub.id}
@@ -1073,6 +1117,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     <>
                         <button
                             onClick={() => {
+                                endMarkerWrittenRef.current = true;
                                 pushChatMessage({ sessionId: session.id, role: "user", content: `[我拒絕了視訊通話]` });
                                 onEnd();
                             }}
@@ -1096,6 +1141,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     /* User-initiated: show cancel only */
                     <button
                         onClick={() => {
+                            endMarkerWrittenRef.current = true;
                             pushChatMessage({ sessionId: session.id, role: "user", content: `[我取消了視訊通話]` });
                             onEnd();
                         }}

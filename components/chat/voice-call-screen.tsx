@@ -1,7 +1,8 @@
 "use client";
 
 import { settleChatMemory } from "@/lib/chat-memory-settle";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { isCallEndMarker, isCallStartMarker } from "@/lib/call-marker";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
@@ -12,6 +13,7 @@ import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -105,6 +107,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const callStartRef = useRef<number>(0);
     const pausedAtRef = useRef<number | null>(null);
     const minimizedRef = useRef(false);
+    /** 現在還要不要自動聽：靜音、改打字、縮小時都不聽 */
+    const canListenRef = useRef(true);
+    canListenRef.current = inputMode === "voice" && !isMuted && !minimized;
     const stateRef = useRef<string>("CONNECTING");
     // 結束標記是否已寫（掛斷／拒絕／取消鍵或卸載兜底寫過一次即不再補寫）
     const endMarkerWrittenRef = useRef(false);
@@ -127,7 +132,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     // 縮小為懸浮窗：凍結通話——停止監聽、打斷在播放的語音
     useEffect(() => {
         if (!minimized) return;
-        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
+        if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; if (stateRef.current === "USER_SPEAKING") setCallState("IDLE"); }
         setInterimText("");
         if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -170,7 +175,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             // 會踩 TDZ——它定義在這個 effect 之後。）
             if (!endMarkerWrittenRef.current) {
                 const last = messagesRef.current[messagesRef.current.length - 1];
-                const alreadyEnded = !!last && /結束通話了|拒絕了|取消了/.test(last.content);
+                const alreadyEnded = !!last && isCallEndMarker(last.content);
                 if (!alreadyEnded) {
                     endMarkerWrittenRef.current = true;
                     if (stateAtExit === "CONNECTING") {
@@ -285,7 +290,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         // Insert system message (skip if already exists from strict mode remount)
         const lastMsg = messagesRef.current[messagesRef.current.length - 1];
         const initRole = initiator === "character" ? "assistant" : "user";
-        if (!lastMsg || !(lastMsg.content.includes("發起了語音通話") || lastMsg.content.includes("发起了语音通话"))) {
+        if (!lastMsg || !isCallStartMarker(lastMsg.content, "語音")) {
             const callMsg = initiator === "character"
                 ? `[我向${userNameRef.current}發起了語音通話]`
                 : `[我向${character.name}發起了語音通話]`;
@@ -330,10 +335,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── State label ─────────────────────────────────
 
+    const hasVoice = useMemo(() => Boolean(resolveVoiceConfig(session.contactId)), [session.contactId]);
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
-            case "IDLE": return isMuted ? "已靜音" : "通話中";
+            case "IDLE": return isMuted ? "已靜音" : callIdleLabel({ spoken: subtitles.length > 0, typing: inputMode === "text", normal: "通話中" });
             case "USER_SPEAKING": return "正在聆聽...";
             case "PROCESSING": return "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
@@ -458,7 +464,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
                     if (stateRef.current === "ENDED") return;
 
-                    if (audioBlob) {
+                    // 合成的時候縮小了：字已經留著，不出聲
+                    if (audioBlob && !minimizedRef.current) {
                         const { promise, abort } = playCallAudio(audioBlob);
                         audioAbortRef.current = abort;
                         // #48 watchdog：播放 promise 沒有超時兜底。解碼卡住／
@@ -556,7 +563,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
                     // 短暫延遲後重啟，避免快速迴圈
                     setTimeout(() => {
-                        if (stateRef.current === "IDLE") {
+                        if (stateRef.current === "IDLE" && canListenRef.current && !sttRef.current) {
                             startListening();
                         }
                     }, 300);
@@ -608,6 +615,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         if (isMuted && sttRef.current) {
             sttRef.current.abort();
             sttRef.current = null;
+            setInterimText("");
+            if (stateRef.current === "USER_SPEAKING") setCallState("IDLE"); // 解除靜音才接得回來
         }
     }, [androidTextInputOnly, holdToTalk, callState, isMuted, inputMode, minimized, startListening]);
 
@@ -660,6 +669,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const holdInput = useHoldToTalk({
         characterId: session.contactId,
         canStart: () => stateRef.current === "IDLE",
+        isActive: () => stateRef.current !== "ENDED",
         onRecordingStart: () => {
             setInterimText("");
             if (stateRef.current === "IDLE") setCallState("USER_SPEAKING");
@@ -667,7 +677,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         onTranscribeStart: () => {
             if (stateRef.current === "USER_SPEAKING") setCallState("PROCESSING");
         },
-        onTranscript: (text) => { void runConversationTurn(text); },
+        onTranscript: (text) => { if (stateRef.current !== "ENDED") void runConversationTurn(text); },
         onError: () => {
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -679,6 +689,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     const handleHangup = useCallback(() => {
         setCallState("ENDED");
+        stateRef.current = "ENDED"; // 還在辨識、合成的馬上知道掛斷了
 
         // Stop any ongoing STT
         if (sttRef.current) {
@@ -821,6 +832,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                     className="voicecall-subtitle-mask flex-1 min-h-0 overflow-auto px-5 py-[10px] flex flex-col gap-2 relative"
                     {...(inputMode === "text" && callState !== "CONNECTING" && callState !== "ENDED" ? { "data-text-input": "" } : {})}
                 >
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div
                             key={sub.id}

@@ -496,7 +496,8 @@
 .freq-list-item:last-child {
   border-bottom: none;
 }
-.freq-list-item:active {
+.freq-list-failed { cursor: default; }
+.freq-list-item:not(.freq-list-failed):active {
   background: var(--c-input);
 }
 .freq-avatar {
@@ -926,6 +927,11 @@
   opacity: 0.55;
 }
 
+.chat-offline-intro { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; text-wrap: balance; }
+.chat-offline-intro p { margin: 0; }
+.chat-offline-intro p > span { display: inline-block; }
+.chat-offline-intro svg { display: inline; margin-inline: 4px; vertical-align: -2px; }
+
 .chat-offline-time {
   align-self: center;
   padding: 2px 0;
@@ -1170,7 +1176,7 @@
 .ctx-menu {
   background: var(--ctx-menu-bg, #2c2c2c);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  box-shadow: var(--ctx-menu-shadow, 0 4px 12px rgba(0,0,0,0.15));
   z-index: 50;
   white-space: nowrap;
 }
@@ -1199,7 +1205,7 @@
 .ctx-menu-btn {
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--ctx-menu-ink, #fff);
   padding: 0 12px;
   font-size: calc(12.6px*var(--app-text-scale,1));
   cursor: pointer;
@@ -1211,7 +1217,7 @@
   color: color-mix(in srgb, var(--ui-light) 78%, var(--ctx-menu-bg, #2c2c2c));
 }
 .ctx-menu-btn:not(:last-of-type) {
-  border-right: 1px solid rgba(255,255,255,0.1);
+  border-right: 1px solid var(--ctx-menu-line, rgba(255,255,255,0.1));
 }
 .ctx-menu-triangle {
   border-left: 6px solid transparent;
@@ -1391,6 +1397,10 @@
   -webkit-user-select: none;
 }
 .chat-msg-rejected-note[data-side="self"] { text-align: end; padding-inline: 0 var(--room-trail, 8px); align-self: flex-end; }
+/* 新手提示：最後一則下面一顆系統提示，靠右對齊她的泡泡。他開始回的時候只藏起來、位置留著，畫面才不會跳 */
+.chat-star-hint { display: flex; justify-content: flex-end; margin: -8px 0 calc(6px + 16px * (var(--app-text-scale, 1) - 1)); padding-inline-end: var(--room-trail, 8px); }
+.chat-star-hint > .chat-sys-msg { cursor: default; }
+.chat-star-hint[data-quiet] { visibility: hidden; }
 .chat-msg-usage-note {
   align-self: flex-start;
   margin-left: 46px; /* 對齊角色頭像右緣 */
@@ -4259,15 +4269,21 @@
 .reading-annotation-interactive {
   position: relative;
 }
+/* 選單掛在閱讀畫面最外層，位置由 reading-annotation-menu.tsx 算；直排的書也維持橫排 */
 .reading-annotation-menu {
-  display: none;
   position: absolute;
-  left: 0;
-  bottom: -40px;
-  padding: 4px 0;
-}
-.reading-annotation-interactive .reading-annotation-menu {
+  z-index: 60;
   display: flex;
+  padding: 4px 0;
+  writing-mode: horizontal-tb;
+  touch-action: manipulation;
+}
+.reading-annotation-menu .ctx-menu-btn { min-height: 36px; }
+/* 長按是叫選單，不選字 */
+.reading-annotation-interactive, .reading-ann-pin, .reading-annotation-menu {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .reading-annotation-name {
   font-size: calc(9.9px*var(--app-text-scale,1));
@@ -4315,13 +4331,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.reading-ann-pin-body .reading-annotation-menu[data-open="true"] {
-  display: flex;
-  position: static;
-  margin-top: 6px;
-  padding: 4px 0;
-  align-self: flex-start;
 }
 .reading-annotation-text {
   font-family: var(--reading-font-family, var(--app-font-family));
@@ -4400,6 +4409,10 @@
   background: none;
   width: 100%;
 }
+.reading-header-mark svg { transition: fill .15s; }
+.reading-header--immersive .reading-header-mark { opacity: 0; pointer-events: none; }
+/* 夾著書籤的那段，工具列收起來也看得到 */
+.reading-header--immersive .reading-header-mark[aria-pressed="true"] { opacity: .85; }
 .reading-header-right-group {
   margin-left: auto;
   display: flex;
@@ -4521,6 +4534,9 @@
 .reading-chat-launch:active {
   transform: scale(0.92);
 }
+/* 工具列收起來時陪讀頭像和收合的聊天條一起收，不蓋住正文；底下的字照常能點、能選、能翻頁 */
+:is(.reading-chat-launch, .reading-chat-float)[data-tucked] { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { :is(.reading-chat-launch, .reading-chat-float) { transition: none !important; } }
 .reading-chat-float {
   position: absolute;
   left: 12px;
@@ -4579,6 +4595,7 @@
 .reading-chat-send-btn {
   touch-action: manipulation;
 }
+.reading-chat-float-compact > button { touch-action: none; }
 .reading-chat-float-close {
   border: none;
   background: transparent;
@@ -4783,6 +4800,13 @@
   z-index: 10;
   transition: opacity 0.25s ease-out;
 }
+.reading-app-surface .reading-header-top > .reading-immersive-page {
+  left: auto;
+  right: 24px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
 .reading-footer-actions {
   width: 100%;
   display: flex;
@@ -4963,6 +4987,17 @@
   text-align-last: justify;
   text-justify: inter-character;
 }
+/* 選字由閱讀器自己做，系統的選字選單才不會疊上來 */
+.reading-line[data-line] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.reading-hl { color: inherit; background: none; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.reading-hl[data-color="apricot"] { background: var(--rd-hl-apricot); }
+.reading-hl[data-color="sage"] { background: var(--rd-hl-sage); }
+.reading-hl[data-color="sky"] { background: var(--rd-hl-sky); }
+.reading-hl[data-color="rose"] { background: var(--rd-hl-rose); }
+/* 只寫批註沒劃線的：字旁一條虛線，知道批的是哪幾個字 */
+.reading-hl:not([data-color]) { text-decoration: underline dotted 1.5px var(--rd-pill, currentColor); text-underline-offset: .28em; }
+.reading-annotation[data-own] { background: var(--rd-fiber), var(--rd-slip-own); }
+:where(html[data-float-theme="dark"][data-float-dark]) .reading-annotation[data-own] { background: var(--rd-fiber), color-mix(in srgb, var(--rd-slip-own) 55%, var(--rd-slip)); }
 .reading-line-indent {
   text-indent: 2em;
 }
@@ -4970,7 +5005,7 @@
   text-align-last: left;
 }
 .reading-line-gap {
-  height: 20px;
+  height: var(--reading-paragraph-gap, 20px);
   flex: 0 0 auto;
 }
 .reading-page-container {
@@ -5257,8 +5292,10 @@
   touch-action: pan-y;
 }
 .reading-scroll-block {
-  margin-bottom: 14px;
+  margin-bottom: var(--reading-paragraph-gap, 14px);
 }
+/* 內容變動時由閱讀器照字放回原位，瀏覽器不要再補一次 */
+.reading-page-margin { padding-inline: var(--reading-page-margin, 16px); overflow-anchor: none; }
 
 .chat-bilingual-prompt-dialog {
   width: min(520px, 88vw);
@@ -6312,6 +6349,17 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* 展開後的說明：整行，左邊對齊上面那一列的名稱（列內距 20＋圖示 20＋間隔 12，扣掉面板內距 16） */
+.compose-panel-note {
+  grid-column: 1 / -1;
+  max-width: none;
+  padding-inline-start: 36px;
+  white-space: normal;
+}
+/* 一行放不下時從逗號後面換，不把「聯絡人」拆開 */
+.compose-panel-note > span {
+  display: inline-block;
 }
 .compose-nav-chevron {
   color: var(--c-icon);
@@ -7551,8 +7599,8 @@
   height: 32px;
   border-radius: 50%;
 }
-/* One avatar per run. Its column keeps the original double-tap gesture. */
-.chat-room-wrapper .chat-msg-wrapper[data-follow-up] > .chat-msg-avatar:not(:active) { opacity: 0; }
+/* One avatar per run. Its column keeps the original double-tap gesture, but the hidden face never shows, not even while pressed. */
+.chat-room-wrapper .chat-msg-wrapper[data-follow-up] > .chat-msg-avatar { opacity: 0; -webkit-tap-highlight-color: transparent; }
 .chat-room-wrapper .chat-msg-content-wrap { position: relative; max-width: 76%; }
 .chat-room-wrapper .chat-group-sender-name {
   color: var(--c-text);
@@ -7880,19 +7928,30 @@
   writing-mode: var(--reading-writing-mode, vertical-rl);
   height: 100%;
   min-height: 0;
-  padding: 6px 12px;
+  padding: max(6px, calc(var(--reading-page-margin, 16px) - 10px)) 12px; /* 上下不再縮，字才不會更靠近底部橫條 */
   touch-action: pan-x;
 }
 .reading-vertical .reading-scroll-block {
   margin-bottom: 0;
-  margin-left: 14px;
+  margin-left: var(--reading-paragraph-gap, 14px);
 }
 .reading-vertical .reading-line {
   text-align: start;
   text-align-last: start;
 }
+/* 紙條跟著字的多少高低，靠上；字多才往左多一行 */
 .reading-vertical .reading-annotation {
+  height: fit-content;
+  max-height: min(72%, 460px);
+  margin: 8px 10px 4px 14px;
+  padding: 16px 12px 14px;
+}
+/* 以前整頁高的排法，只在換算舊的閱讀位置時量一下 */
+.reading-vertical .reading-slips-full .reading-annotation {
+  height: auto;
+  max-height: none;
   margin: 4px 10px 4px 14px;
+  padding: 12px 14px 12px 16px;
 }
 .reading-footnote-ref {
   color: var(--reading-warm-brown, #8a5a2b);

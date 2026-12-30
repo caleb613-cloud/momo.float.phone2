@@ -8,6 +8,7 @@ import { assembleGroupPromptPayload, assemblePromptPayload } from "../../lib/llm
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptPresetFactoryText, GROUP_SPECTATOR_ADVANCE_RULE, PREV_GROUP_SPECTATOR_ADVANCE_RULE } from "../../lib/preset-factory-compat";
 import { hasPlainTalk, PLAIN_TALK_RULE } from "../../lib/plain-talk";
+import { plainTalkAndRested } from "../../lib/rested-topics";
 import { storyTurnNotes } from "../../lib/story-continuity";
 import { dreamProseReminder } from "../../lib/dream-story";
 
@@ -93,7 +94,9 @@ test("其他自己寫提示詞的檔案都接了共用規則", () => {
   const EXPECT: Record<string, number> = { "lib/dream-story.ts": 1, "lib/dream-theatre.ts": 2, "lib/float-invites.ts": 1, "lib/focus.ts": 1, "lib/now-moment.ts": 1, "lib/peek-phone.ts": 1, "lib/threads-reply-engine.ts": 1, "lib/map-rpg-engine.ts": 3, "lib/mixology/engine.ts": 1, "lib/future-letters.ts": 2, "components/chat/chat-settings-panel.tsx": 1 };
   for (const [file, times] of Object.entries(EXPECT)) {
     const source = readFileSync(file, "utf8").replace(/^import .*$/gm, "");
-    assert.equal(source.split("PLAIN_TALK_RULE").length - 1, times, file);
+    // plainTalkAndRested、shortTalkAndRested 就是這條規則加上她說過不要再提的事
+    assert.equal(source.split(/PLAIN_TALK_RULE|TalkAndRested\(/).length - 1, times, file);
   }
   assert.ok(hasPlainTalk(PLAIN_TALK_RULE));
+  assert.equal(plainTalkAndRested("nobody", "小滿"), PLAIN_TALK_RULE);
 });

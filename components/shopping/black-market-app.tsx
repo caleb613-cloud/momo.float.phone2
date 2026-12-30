@@ -45,15 +45,16 @@ import {
   startBlackMarketSceneSession,
   syncBlackMarketWallet,
   syncOwnedBlackMarketTheaterSnapshot,
-  trimBlackMarketSceneMessagesFrom,
   updateBlackMarketSceneMessageAndTrimAfter,
 } from "@/lib/black-market-storage";
 import {
   expandBlackMarketMacros,
   generateBlackMarketSceneReply,
   summarizeAndRecordBlackMarketScene,
+  withCurrentNames,
 } from "@/lib/black-market-scene-engine";
 import {
+  BlackMarketRequestError,
   checkInBlackMarketCloud,
   deleteBlackMarketTheater,
   fetchBlackMarketTheater,
@@ -71,10 +72,12 @@ import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { resolveUserIdentity } from "@/lib/settings-storage";
-import type { BlackMarketOwnedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
+import type { BlackMarketOwnedTheater, BlackMarketPurchasedTheater, BlackMarketRenderRule, BlackMarketSceneSession, BlackMarketState, BlackMarketTheaterProjectionEntry, BlackMarketTheaterTemplate } from "@/lib/black-market-types";
 import { IFRAME_ERROR_CAPTURE_SCRIPT } from "@/lib/qa-iframe-error-bridge";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { connectionErrorText } from "@/lib/connection-error-text";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
 
 type BlackMarketAppProps = {
   onClose: () => void;
@@ -173,6 +176,8 @@ function formatBlackMarketDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString("zh-CN", {
+    // 不是今年的寫出年份，才分得出是哪一年
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }),
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -602,13 +607,15 @@ function renderSceneMessageHtml(content: string, template?: BlackMarketTheaterTe
         const captures = args.slice(1, captureEnd).map(value => String(value ?? ""));
         const namedGroups = hasNamedGroups ? args[args.length - 1] as Record<string, unknown> : null;
         let output = rule.template || "<span>$&</span>";
-        output = output.replace(/\$&/g, preserveRenderedHtmlSegment(full));
-        captures.forEach((capture, index) => {
-          output = output.replace(new RegExp(`\\$${index + 1}`, "g"), preserveRenderedHtmlSegment(capture));
+        // 一次換完：角色回覆裡自己寫的「$2」不再被當成欄位，$10 也不會被當成 $1 加一個 0
+        output = output.replace(/\$(?:&|<([^>]+)>|(\d{1,2}))/g, (token, name: string | undefined, digits: string | undefined) => {
+          if (token === "$&") return preserveRenderedHtmlSegment(full);
+          if (name !== undefined) return namedGroups ? preserveRenderedHtmlSegment(String(namedGroups[name] ?? "")) : token;
+          for (const key of [digits!, digits!.slice(0, 1)]) {
+            if (Number(key) >= 1 && Number(key) <= captures.length) return preserveRenderedHtmlSegment(captures[Number(key) - 1]) + digits!.slice(key.length);
+          }
+          return token;
         });
-        if (namedGroups) {
-          output = output.replace(/\$<([^>]+)>/g, (_match, name: string) => preserveRenderedHtmlSegment(String(namedGroups[name] ?? "")));
-        }
         const marker = `\uE000BM_RENDER_${renderedSegments.length}\uE000`;
         renderedSegments.push({ marker, html: sanitizeRenderHtml(output) });
         return marker;
@@ -855,7 +862,8 @@ function loadBlackMarketStudioDrafts(): BlackMarketStudioDraft[] {
 }
 
 function saveBlackMarketStudioDrafts(items: BlackMarketStudioDraft[]): BlackMarketStudioDraft[] {
-  const next = items.slice(0, 80).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  // 不設上限：以前存第 81 份時會悄悄丟掉最舊的草稿
+  const next = [...items].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   if (typeof window !== "undefined") {
     kvSet(BLACK_MARKET_STUDIO_DRAFTS_KEY, JSON.stringify(next));
   }
@@ -891,11 +899,17 @@ function parseDraftRenderRules(source: string): BlackMarketRenderRule[] {
     const id = String(record.id ?? "").trim();
     const pattern = String(record.pattern ?? "").trim();
     if (!id || !pattern) throw new Error(`第 ${index + 1} 條渲染規則缺少 id 或 pattern。`);
+    const flags = String(record.flags ?? "g").trim().slice(0, 12) || "g";
+    try {
+      new RegExp(pattern, normalizeRegexFlags(flags));
+    } catch {
+      throw new Error(`第 ${index + 1} 條渲染規則的 pattern 寫錯了，套用不到畫面上。`);
+    }
     return {
       id,
       name: String(record.name ?? "渲染規則").trim().slice(0, 80),
       pattern,
-      flags: String(record.flags ?? "g").trim().slice(0, 12) || "g",
+      flags,
       className: String(record.className ?? "bm-render-rule").trim().slice(0, 120) || "bm-render-rule",
       template: String(record.template ?? "<span>$&</span>").trim().slice(0, 2000) || "<span>$&</span>",
     };
@@ -931,6 +945,21 @@ function createDraftPreviewTemplate(draft: TheaterDraft, renderRules: BlackMarke
     rating: 0,
     createdAt: "",
     updatedAt: "",
+  };
+}
+
+/** 暫存或返回時還沒送出的那句，照場次記著，繼續時放回輸入框；只留在這次開啟期間 */
+const sceneDrafts = new Map<string, string>();
+
+/** 還在等的那幾場（回覆或總結）：離開再進來看得到還在寫，不會再送一次 */
+const sceneJobs = new Map<string, { kind: "reply" | "summary"; done: Promise<void> }>();
+function beginSceneJob(sessionId: string, kind: "reply" | "summary"): () => void {
+  let finish!: () => void;
+  const job = { kind, done: new Promise<void>(resolve => { finish = resolve; }) };
+  sceneJobs.set(sessionId, job);
+  return () => {
+    if (sceneJobs.get(sessionId) === job) sceneJobs.delete(sessionId);
+    finish();
   };
 }
 
@@ -971,6 +1000,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   const [sceneInput, setSceneInput] = useState("");
   const [editingSceneMessageId, setEditingSceneMessageId] = useState<string | null>(null);
   const [sceneBusy, setSceneBusy] = useState<BlackMarketSceneBusy>(null);
+  /** 上一次沒寫成的原因；messageId 是重寫哪一則沒寫成（她送出的那句不用記） */
+  const [sceneFailure, setSceneFailure] = useState<{ sessionId: string; text: string; messageId?: string } | null>(null);
   const [studioTestUserMessage, setStudioTestUserMessage] = useState(BLACK_MARKET_STUDIO_TEST_USER_SAMPLE);
   const [studioTestAssistantMessage, setStudioTestAssistantMessage] = useState(BLACK_MARKET_STUDIO_TEST_ASSISTANT_SAMPLE);
   const fullTheaterRequestsRef = useRef<Record<string, Promise<BlackMarketTheaterTemplate>>>({});
@@ -993,9 +1024,13 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     [account.id, communityTheaters],
   );
   const selectedTemplate = useMemo(
-    () => catalog.find(item => item.id === selectedTemplateId) ?? null,
-    [catalog, selectedTemplateId],
+    // 下架了、或只在本機的：看暗櫃裡存著的那一份
+    () => catalog.find(item => item.id === selectedTemplateId)
+      ?? state.ownedTheaters.find(item => item.remoteTemplateId === selectedTemplateId)?.templateSnapshot ?? null,
+    [catalog, selectedTemplateId, state.ownedTheaters],
   );
+  /** 畫面上的名字照現在的：演到一半改了名，標籤和畫布裡的都跟著 */
+  const sceneNames = useMemo(() => activeScene && withCurrentNames(activeScene), [activeScene]);
   const launchOwnedTheater = useMemo(
     () => state.ownedTheaters.find(item => item.localId === launchOwnedId) ?? null,
     [launchOwnedId, state.ownedTheaters],
@@ -1142,6 +1177,11 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     return () => window.removeEventListener("message", handleMessage);
   }, [activeScene, sceneBusy, sceneInput]);
 
+  /** 每次從最新的存檔改起：畫面上那份可能是舊的，整個存回去會蓋掉別處剛存的 */
+  function changeStudioDrafts(change: (latest: BlackMarketStudioDraft[]) => BlackMarketStudioDraft[]): void {
+    setStudioDrafts(saveBlackMarketStudioDrafts(change(loadBlackMarketStudioDrafts())));
+  }
+
   function showNotice(tone: BlackMarketNotice["tone"], text: string): void {
     setNotice({ id: Date.now(), tone, text });
   }
@@ -1163,12 +1203,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     return fullTemplate;
   }
 
-  function copyPurchasedTheatersToVault(theaters: BlackMarketTheaterTemplate[]): number {
+  function copyPurchasedTheatersToVault(theaters: BlackMarketPurchasedTheater[]): number {
     const known = new Set(loadBlackMarketState().ownedTheaters.map(item => item.remoteTemplateId));
     let added = 0;
     for (const theater of theaters) {
       if (known.has(theater.id)) continue;
-      const result = copyBlackMarketTheaterToVault(theater);
+      const result = copyBlackMarketTheaterToVault(theater, theater.purchasedAt);
       if (result.ok) {
         known.add(theater.id);
         added += 1;
@@ -1236,16 +1276,31 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       session.localTheaterId === item.localId && session.status === "active"
     );
     setLaunchOwnedId(item.localId);
-    setLaunchCharacterId((existing && visibleIdIn("blackmarket", existing.characterId, characters)) || pickDefaultCharacterId(pickable));
+    // 那場的角色已經刪掉的：照平常預選
+    const partner = existing && characters.some(item => item.id === existing.characterId) ? existing.characterId : "";
+    setLaunchCharacterId((partner && visibleIdIn("blackmarket", partner, characters)) || pickDefaultCharacterId(pickable));
     setExternalCanvasAllowed(false);
     setExternalCanvasRequest(null);
     setActiveScene(null);
     setSceneInput("");
+    setEditingSceneMessageId(null);
     setSelectedTemplateId(null);
     setSelectedTemplateMode("info");
   }
 
+  /** 現在這一輪等待：離開或換場之後，舊的那輪回來不動畫面 */
+  const sceneRunRef = useRef(0);
+  /** 晚到的結果只更新同一場；已經離開或換到別場就不切回去 */
+  const showSceneIfSame = (session: BlackMarketSceneSession) => setActiveScene(current => current?.id === session.id ? session : current);
+
   function closeSceneLayer(): void {
+    sceneRunRef.current += 1;
+    if (activeScene) {
+      // 正在改舊的那句不算：那句本來就在劇情裡
+      const unsent = activeScene.status === "active" && !editingSceneMessageId ? sceneInput : "";
+      if (unsent.trim()) sceneDrafts.set(activeScene.id, unsent);
+      else sceneDrafts.delete(activeScene.id);
+    }
     setLaunchOwnedId(null);
     setActiveScene(null);
     setExternalCanvasAllowed(false);
@@ -1334,8 +1389,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function expandForScene(text: string): string {
-    const characterName = activeScene?.characterName || launchCharacter?.name || "角色";
-    const userName = activeScene?.userName || resolveSceneUserName(launchCharacter);
+    const characterName = sceneNames?.characterName || launchCharacter?.name || "角色";
+    const userName = sceneNames?.userName || resolveSceneUserName(launchCharacter);
     return expandBlackMarketMacros(text, characterName, userName);
   }
 
@@ -1346,7 +1401,20 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       return;
     }
     if (resumableLaunchScene) {
-      setActiveScene(resumableLaunchScene);
+      const scene = getBlackMarketSceneSession(resumableLaunchScene.id) ?? resumableLaunchScene;
+      setActiveScene(scene);
+      setSceneInput(sceneDrafts.get(scene.id) ?? "");
+      const job = sceneJobs.get(scene.id);
+      if (job) {
+        const run = ++sceneRunRef.current;
+        setSceneBusy(job.kind);
+        void job.done.then(() => {
+          if (run !== sceneRunRef.current) return;
+          setSceneBusy(null);
+          const latest = getBlackMarketSceneSession(scene.id);
+          if (latest) showSceneIfSame(latest);
+        });
+      }
       showNotice("info", "已繼續未結束的小劇場");
       return;
     }
@@ -1406,20 +1474,35 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     showNotice("info", "編輯後傳送，將重寫這條後面的劇情。");
   }
 
-  async function requestSceneReply(submittedSessionId: string, content: string): Promise<void> {
+  async function requestSceneReply(submittedSessionId: string, content: string, replaceFrom?: string): Promise<void> {
+    if (sceneJobs.has(submittedSessionId)) return;
+    const run = ++sceneRunRef.current;
+    const endJob = beginSceneJob(submittedSessionId, "reply");
     setSceneBusy("reply");
+    setSceneFailure(null);
     setSceneInput("");
     try {
-      const result = await generateBlackMarketSceneReply(submittedSessionId, content);
-      setActiveScene(result.session);
+      const result = await generateBlackMarketSceneReply(submittedSessionId, content, { replaceFrom });
+      showSceneIfSame(result.session);
     } catch (err) {
-      showNotice("error", failureText(err, "劇情生成失敗"));
+      // 原因留在最後那句下面，按得到重新生成
+      if (run === sceneRunRef.current) setSceneFailure({ sessionId: submittedSessionId, text: failureText(err, "劇情生成失敗"), messageId: replaceFrom });
       const restored = getBlackMarketSceneSession(submittedSessionId);
-      if (restored) setActiveScene(restored);
+      if (restored) showSceneIfSame(restored);
     } finally {
-      setSceneBusy(null);
+      endJob();
+      if (run === sceneRunRef.current) setSceneBusy(null);
     }
   }
+
+  /** 最後那句沒有回應、或上次重寫沒成：原因和重新生成放在劇情最後 */
+  const unwrittenScene = (() => {
+    if (!activeScene || activeScene.status !== "active" || sceneBusy || editingSceneMessageId) return null;
+    const failure = sceneFailure?.sessionId === activeScene.id ? sceneFailure : null;
+    const last = activeScene.messages[activeScene.messages.length - 1];
+    const message = failure?.messageId ? activeScene.messages.find(item => item.id === failure.messageId) : last?.role === "user" ? last : undefined;
+    return message ? { message, reason: failure?.text } : null;
+  })();
 
   // 自己送出時捲到新訊息；回覆來時人還在底部才跟著捲，往上翻舊的不拉走
   const sceneFlowRef = useRef<HTMLDivElement>(null);
@@ -1465,10 +1548,10 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       showNotice("error", "找不到可用於重試的行動。");
       return;
     }
-    const trimmed = trimBlackMarketSceneMessagesFrom(activeScene.id, message.id);
-    if (trimmed) setActiveScene(trimmed);
+    // 只有畫面先收起來；存檔等新的回覆寫得進去才換，失敗時後面的劇情都還在
+    setActiveScene({ ...activeScene, messages: activeScene.messages.slice(0, targetIndex) });
     setEditingSceneMessageId(null);
-    await requestSceneReply(activeScene.id, previousUser.content);
+    await requestSceneReply(activeScene.id, previousUser.content, message.id);
   }
 
   async function retrySceneFromUserMessage(message: BlackMarketSceneSession["messages"][number]): Promise<void> {
@@ -1482,16 +1565,19 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   async function handleSceneSummary(): Promise<void> {
-    if (!activeScene || sceneBusy) return;
+    if (!activeScene || sceneBusy || sceneJobs.has(activeScene.id)) return;
+    const run = ++sceneRunRef.current;
+    const endJob = beginSceneJob(activeScene.id, "summary");
     setSceneBusy("summary");
     try {
       const result = await summarizeAndRecordBlackMarketScene(activeScene.id);
-      setActiveScene(result.session);
+      showSceneIfSame(result.session);
       showNotice("success", "小劇場總結已寫入短期記憶");
     } catch (err) {
-      showNotice("error", failureText(err, "記憶總結失敗"));
+      if (run === sceneRunRef.current) showNotice("error", failureText(err, "記憶總結失敗"));
     } finally {
-      setSceneBusy(null);
+      endJob();
+      if (run === sceneRunRef.current) setSceneBusy(null);
     }
   }
 
@@ -1499,14 +1585,17 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     if (!activeScene || sceneBusy || activeScene.status === "ended") return;
     const previous = activeScene;
     const discarded = discardBlackMarketSceneSession(previous.id);
+    // 新的一場照現在的名字和身分，不沿用舊場的
+    const character = characters.find(item => item.id === previous.characterId);
     const result = startBlackMarketSceneSession({
       localTheaterId: previous.localTheaterId,
       characterId: previous.characterId,
-      characterName: previous.characterName,
-      userName: previous.userName,
+      characterName: character?.name || previous.characterName,
+      userName: character ? resolveSceneUserName(character) : previous.userName,
     });
     setState(result.state || discarded.state);
     setSceneInput("");
+    setEditingSceneMessageId(null);
     setSceneBusy(null);
     if (!result.ok || !result.session) {
       setActiveScene(null);
@@ -1559,11 +1648,20 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     setDeleteTarget(null);
   }
 
+  /** 這次開著的時候自己發布、修改（theater）或刪除（null）過的：較早送出的清單晚回來時補上 */
+  const ownChangesRef = useRef<{ id: string; theater: BlackMarketTheaterTemplate | null }[]>([]);
+  const communityRunRef = useRef(0);
+
   async function loadCommunityTheaters(showResult = false): Promise<void> {
     setCommunityLoading(true);
     setCommunityError(null);
+    const seen = ownChangesRef.current.length, run = ++communityRunRef.current;
     try {
-      const theaters = await fetchBlackMarketTheaters();
+      const fetched = await fetchBlackMarketTheaters();
+      if (run !== communityRunRef.current) return;
+      const theaters = ownChangesRef.current.slice(seen).reduce((list, change) => [
+        ...(change.theater ? [change.theater] : []), ...list.filter(item => item.id !== change.id),
+      ], fetched).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       setCommunityTheaters(theaters);
       if (showResult) showNotice("success", theaters.length > 0 ? `同步 ${theaters.length} 份夜間檔案` : "共享市場暫時為空");
     } catch (err) {
@@ -1590,13 +1688,17 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     }
   }
 
+  /** 要付信用點的等錢包同步、簽到完；免費的不用等 */
+  const purchaseBlocked = (template: BlackMarketTheaterTemplate) => walletBusy === "purchase" || (template.source === "community" && walletBusy !== null);
+
   async function handlePurchase(template: BlackMarketTheaterTemplate): Promise<void> {
-    if (walletBusy) return;
+    if (purchaseBlocked(template)) return;
     if (state.ownedTheaters.some(item => item.remoteTemplateId === template.id)) {
       showNotice("info", "已經收入暗櫃。");
       return;
     }
-    setWalletBusy("purchase");
+    const otherWork = walletBusy;
+    if (!otherWork) setWalletBusy("purchase");
     try {
       const fullTemplate = await ensureFullTheaterTemplate(template);
       // Built-in / local theaters are not in the cloud catalog (the cloud
@@ -1618,32 +1720,29 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         ...fullTemplate,
         purchaseCount: fullTemplate.purchaseCount + 1,
       });
-      const next = syncBlackMarketWallet(result.wallet);
-      setState(next);
+      setState(result.wallet ? syncBlackMarketWallet(result.wallet) : loadBlackMarketState());
       if (copied.ok) {
         setCommunityTheaters(current => current.map(item => item.id === template.id ? { ...item, purchaseCount: item.purchaseCount + 1 } : item));
       }
       setSelectedTab("vault");
-      showNotice("success", "已複製進暗櫃");
+      showNotice("success", result.wallet ? "已複製進暗櫃" : "已複製進暗櫃，餘額這次沒更新到");
       return;
     } catch (err) {
       const message = failureText(err, "購買失敗");
       if (message.includes("已經收入暗櫃")) {
-        let restored = 0;
         try {
-          restored = await restorePurchasedTheatersFromCloud();
-        } catch {
-          restored = 0;
-        }
+          await restorePurchasedTheatersFromCloud();
+        } catch { /* 清單讀不到：下面用手上的內容補 */ }
         const fullTemplate = await ensureFullTheaterTemplate(template);
-        const copied = restored > 0 ? { ok: true, state: loadBlackMarketState() } : copyBlackMarketTheaterToVault(fullTemplate);
+        // 補回來的可能只有別份：這一份不在暗櫃就用手上的內容補（已經在的不會重複）
+        const copied = copyBlackMarketTheaterToVault(fullTemplate);
         try {
           const wallet = await fetchBlackMarketWallet();
           setState(syncBlackMarketWallet(wallet));
         } catch {
           setState(copied.state);
         }
-        if (copied.ok || restored > 0) {
+        if (copied.ok) {
           setSelectedTab("vault");
           showNotice("info", "已從購買記錄恢復到暗櫃。");
           return;
@@ -1651,7 +1750,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       }
       showNotice("error", message);
     } finally {
-      setWalletBusy(null);
+      if (!otherWork) setWalletBusy(null);
     }
   }
 
@@ -1688,9 +1787,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   // 改了還沒存草稿；離開黑市前要先問
   const draftTouchedRef = useRef(false);
+  /** 正在編輯的內容換過、改過幾次：慢慢載入的舊內容回來時不蓋掉 */
+  const draftSeqRef = useRef(0);
 
   function updateDraft<K extends keyof TheaterDraft>(key: K, value: TheaterDraft[K]): void {
     draftTouchedRef.current = true;
+    draftSeqRef.current += 1;
     setDraft(current => ({ ...current, [key]: value }));
   }
 
@@ -1711,6 +1813,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   function updateDraftDescription(value: string): void {
     draftTouchedRef.current = true;
+    draftSeqRef.current += 1;
     setDraft(current => ({
       ...current,
       synopsis: value.trim().slice(0, 180),
@@ -1720,6 +1823,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   function resetDraft(): void {
     draftTouchedRef.current = false;
+    draftSeqRef.current += 1;
     setEditingTemplateId(null);
     setEditingDraftId(null);
     setEditingImportedFrom(null);
@@ -1729,12 +1833,14 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
   async function beginEditPublished(template: BlackMarketTheaterTemplate): Promise<void> {
     let fullTemplate = template;
+    const seq = ++draftSeqRef.current;
     try {
       fullTemplate = await ensureFullTheaterTemplate(template);
     } catch (err) {
       showNotice("error", failureText(err, "夜間檔案詳情載入失敗"));
       return;
     }
+    if (seq !== draftSeqRef.current) return;
     setEditingTemplateId(fullTemplate.id);
     setEditingDraftId(null);
     setEditingImportedFrom(null);
@@ -1745,6 +1851,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   function beginEditStudioDraft(item: BlackMarketStudioDraft): void {
+    draftSeqRef.current += 1;
     setEditingTemplateId(null);
     setEditingDraftId(item.id);
     setEditingImportedFrom(item.importedFrom || null);
@@ -1762,9 +1869,9 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     const existingDraft = editingDraftId ? studioDrafts.find(item => item.id === editingDraftId) : null;
     const sourceTemplateId = editingTemplate?.id || existingDraft?.sourceTemplateId;
     const sourceTemplateTitle = editingTemplate?.title || existingDraft?.sourceTemplateTitle;
-    setStudioDrafts(current => {
+    changeStudioDrafts(current => {
       const existing = current.find(item => item.id === id);
-      return saveBlackMarketStudioDrafts([
+      return [
         {
           id,
           title,
@@ -1779,17 +1886,16 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
           updatedAt: now,
         },
         ...current.filter(item => item.id !== id),
-      ]);
+      ];
     });
-    if (editingTemplate?.id) {
-      setEditingTemplateId(null);
-      setEditingDraftId(id);
-    }
+    // 之後再存、再發布都是同一份，不會多出一張
+    setEditingTemplateId(null);
+    setEditingDraftId(id);
     showNotice("success", "草稿已儲存");
   }
 
   function handleDeleteStudioDraft(id: string): void {
-    setStudioDrafts(current => saveBlackMarketStudioDrafts(current.filter(item => item.id !== id)));
+    changeStudioDrafts(current => current.filter(item => item.id !== id));
     if (editingDraftId === id) {
       setEditingDraftId(null);
     }
@@ -1828,16 +1934,24 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
   }
 
   // 匯入草稿 JSON：整張建立表單自動填好（入口在「建立釋出」表單頂部）
+  const importRunRef = useRef(0);
   async function importStudioDraftFile(file: File): Promise<void> {
+    const run = ++importRunRef.current, seq = draftSeqRef.current;
     try {
       const payload = JSON.parse(await file.text()) as { type?: string; draft?: unknown; title?: string; importedFrom?: unknown };
-      if (payload?.type !== "ai-phone-theater-draft" || !payload.draft || typeof payload.draft !== "object") {
+      if (run !== importRunRef.current) return; // 又選了另一份：用後來那份
+      if (seq !== draftSeqRef.current) {
+        showNotice("info", "讀檔的時候內容改過了，所以沒有匯入，要匯入再選一次。");
+        return;
+      }
+      if (payload?.type !== "ai-phone-theater-draft" || !payload.draft || typeof payload.draft !== "object" || Array.isArray(payload.draft)) {
         throw new Error("不是有效的劇場草稿檔案（需要從草稿箱「EXPORT」生成）");
       }
       const importedFrom = typeof payload.importedFrom === "string" && payload.importedFrom.trim()
         ? payload.importedFrom.trim().slice(0, 400)
         : null;
       const importedDraft = normalizeStudioDraftPayload(payload.draft);
+      draftSeqRef.current += 1;
       setEditingDraftId(null);
       setEditingImportedFrom(importedFrom);
       setEditingTemplateId(null);
@@ -1858,6 +1972,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     if (!title) throw new Error("商品標題不能為空。");
     if (!openingHtml) throw new Error("開場畫布不能為空。");
     if (!aiInstruction) throw new Error("劇情指令不能為空。");
+    // 空著是免費；看不懂的、負的不當成免費
+    if (draft.price.trim() && !((readNumber(draft.price) ?? -1) >= 0)) throw new Error("定價看不懂，寫成 120 或 1,200 都可以");
     const now = new Date().toISOString();
     return {
       id: existing?.id || `bm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1875,7 +1991,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       authorName: draft.authorName.trim() || account.displayName || "匿名賣家",
       source: "community",
       version: existing ? existing.version + 1 : 1,
-      durationTurns: 8,
+      durationTurns: existing?.durationTurns ?? 8,
       allowExternalControl: draft.allowExternalControl,
       openingHtml,
       aiInstruction,
@@ -1900,10 +2016,15 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         const now = new Date().toISOString();
         const title = draft.title.trim() || "未命名草稿";
         setEditingDraftId(draftId);
-        setStudioDrafts(current => saveBlackMarketStudioDrafts([
-          { id: draftId as string, title, draft, createdAt: now, updatedAt: now },
+        // 集市來的作品自動存成草稿也要帶著出處，不然重開就能上架
+        changeStudioDrafts(current => [
+          {
+            id: draftId as string, title, draft, importedFrom: editingImportedFrom || undefined, createdAt: now, updatedAt: now,
+            // 從已發布的作品改來的：跟「存草稿」一樣記著是哪一份
+            ...(editingTemplate ? { sourceTemplateId: editingTemplate.id, sourceTemplateTitle: editingTemplate.title, hasUnpublishedChanges: true } : {}),
+          },
           ...current.filter(item => item.id !== draftId),
-        ]));
+        ]);
       }
       const result = upsertLocalTestTheater(draftId, template);
       if (!result.ok || !result.ownedTheater) {
@@ -1924,6 +2045,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       return;
     }
     setPublishing(true);
+    const seq = draftSeqRef.current;
     try {
       // 關聯釋出：修改已釋出模式用該檔案；否則草稿帶關聯時解析出原檔案 → 同步更新同一條目
       let existingTemplate = editingTemplate;
@@ -1932,8 +2054,10 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         try {
           const known = communityTheaters.find(item => item.id === linkedId);
           existingTemplate = known ? await ensureFullTheaterTemplate(known) : await fetchBlackMarketTheater(linkedId);
-        } catch {
-          existingTemplate = null; // 原檔案已不存在：退化為釋出新檔案，成功後改寫關聯
+        } catch (err) {
+          // 原檔案已不存在：退化為釋出新檔案，成功後改寫關聯。只是連不上的不能當成不存在，會多出一份
+          if (!(err instanceof BlackMarketRequestError) || err.status !== 404) throw err;
+          existingTemplate = null;
         }
       }
       const template = buildDraftTemplate(existingTemplate);
@@ -1949,7 +2073,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
       // 釋出後保留草稿並寫入關聯：標籤變「已釋出」，下次釋出即同步更新，不產生新檔案
       if (editingDraftId) {
         const now = new Date().toISOString();
-        setStudioDrafts(current => saveBlackMarketStudioDrafts(current.map(item =>
+        changeStudioDrafts(current => current.map(item =>
           item.id === editingDraftId
             ? {
                 ...item,
@@ -1961,15 +2085,21 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                 updatedAt: now,
               }
             : item,
-        )));
-        setEditingDraftId(null);
+        ));
       }
+      ownChangesRef.current.push({ id: published.id, theater: published });
       setCommunityTheaters(current => [published, ...current.filter(item => item.id !== published.id)]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
       setSelectedTab("studio");
       setSelectedTemplateId(published.id);
-      draftTouchedRef.current = false;
-      setEditingTemplateId(null);
+      if (seq === draftSeqRef.current) {
+        draftTouchedRef.current = false;
+        setEditingDraftId(null);
+        setEditingTemplateId(null);
+      } else if (!editingDraftId) {
+        // 等的時候又改了：那些還沒存，離開前照樣提醒；再發布就更新這一份
+        setEditingTemplateId(published.id);
+      }
       setStudioMode("published");
       showNotice(
         "success",
@@ -1991,13 +2121,14 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
     setDeletingTemplateId(template.id);
     try {
       await deleteBlackMarketTheater({ id: template.id, authorId: template.authorId });
+      ownChangesRef.current.push({ id: template.id, theater: null });
       setCommunityTheaters(current => current.filter(item => item.id !== template.id));
       // 清掉指向該檔案的草稿關聯：標籤回「未釋出」，之後釋出會作為新檔案
-      setStudioDrafts(current => current.some(item => item.sourceTemplateId === template.id)
-        ? saveBlackMarketStudioDrafts(current.map(item => item.sourceTemplateId === template.id
+      if (loadBlackMarketStudioDrafts().some(item => item.sourceTemplateId === template.id)) {
+        changeStudioDrafts(current => current.map(item => item.sourceTemplateId === template.id
           ? { ...item, sourceTemplateId: undefined, sourceTemplateTitle: undefined, hasUnpublishedChanges: undefined }
-          : item))
-        : current);
+          : item));
+      }
       if (selectedTemplateId === template.id) setSelectedTemplateId(null);
       if (editingTemplateId === template.id) resetDraft();
       setDeleteTarget(null);
@@ -2037,7 +2168,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             type="button"
             className="is-primary"
             onClick={() => own ? void handleOwnTemplateUnseal(template) : void handlePurchase(template)}
-            disabled={(owned && !own) || walletBusy === "purchase"}
+            disabled={!own && (owned || purchaseBlocked(template))}
           >
             {own ? <Play size={15} /> : owned ? <Check size={15} /> : <Copy size={15} />}
             {own ? "啟封" : owned ? "已擁有" : template.source === "community" ? `購買 · ${formatShadowCredits(template.price)}` : "免費"}
@@ -2190,7 +2321,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
             <strong>{formatShadowCredits(state.wallet.balance)}</strong>
             <em>SHADOW CREDITS · ENCRYPTED ✓</em>
           </div>
-          <button type="button" onClick={() => void handleCheckin()} disabled={walletBusy === "sync" || walletBusy === "checkin"}>
+          <button type="button" onClick={() => void handleCheckin()} disabled={walletBusy !== null}>
             {walletBusy === "sync" ? "同步中" : walletBusy === "checkin" ? "簽到中" : `簽到 +${BLACK_MARKET_DAILY_CHECKIN_CREDITS}`}
           </button>
         </section>
@@ -2209,7 +2340,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
         </nav>
 
         <div className="cp-black-market-inventory-head">
-          <span>──[ INVENTORY · {selectedTab === "market" ? catalog.length : selectedTab === "vault" ? state.ownedTheaters.length : selectedTab === "ledger" ? state.wallet.transactions.length : 1} ENTRIES ]</span>
+          <span>──[ INVENTORY · {selectedTab === "market" ? catalog.length : selectedTab === "vault" ? state.ownedTheaters.length : selectedTab === "ledger" ? state.wallet.transactions.length : studioMode === "published" ? publishedTheaters.length : studioMode === "drafts" ? studioDrafts.length : 1} ENTRIES ]</span>
           <b>[{selectedTab.toUpperCase()}]</b>
         </div>
 
@@ -2436,7 +2567,6 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       value={draft.authorName}
                       maxLength={40}
                       placeholder="例如 匿名賣家 / 夜間檔案員"
-                      onFocus={() => clearDraftSampleOnFocus("authorName")}
                       onChange={event => updateDraft("authorName", event.target.value)}
                     />
                   </label>
@@ -2455,7 +2585,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     </label>
                     <label>
                       價格
-                      <input inputMode="numeric" value={draft.price} onFocus={() => clearDraftSampleOnFocus("price")} onChange={event => updateDraft("price", event.target.value)} />
+                      <input inputMode="numeric" value={draft.price} onChange={event => updateDraft("price", event.target.value)} />
                     </label>
                   </div>
                 </div>
@@ -2751,7 +2881,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       type="button"
                       className="is-primary"
                       onClick={() => selectedOwnedTheater ? openSceneLauncher(selectedOwnedTheater) : void handleTemplatePrimaryAction(selectedTemplate)}
-                      disabled={!selectedOwnedTheater && !isOwnPublishedTemplate(selectedTemplate) && walletBusy === "purchase"}
+                      disabled={!selectedOwnedTheater && !isOwnPublishedTemplate(selectedTemplate) && purchaseBlocked(selectedTemplate)}
                     >
                       {selectedOwnedTheater || isOwnPublishedTemplate(selectedTemplate) ? "啟封檔案" : selectedTemplate.source === "community" ? `購買 · ${formatShadowCredits(selectedTemplate.price)}` : "免費領取"}
                     </button>
@@ -2767,7 +2897,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                 <button
                   type="button"
                   className="is-primary"
-                  disabled={(ownedTemplateIds.has(selectedTemplate.id) && !isOwnPublishedTemplate(selectedTemplate)) || walletBusy === "purchase"}
+                  disabled={!isOwnPublishedTemplate(selectedTemplate) && (ownedTemplateIds.has(selectedTemplate.id) || purchaseBlocked(selectedTemplate))}
                   onClick={() => void handleTemplatePrimaryAction(selectedTemplate)}
                 >
                   {isOwnPublishedTemplate(selectedTemplate) ? "啟封檔案" : ownedTemplateIds.has(selectedTemplate.id) ? "已擁有" : selectedTemplate.source === "community" ? `購買 · ${formatShadowCredits(selectedTemplate.price)}` : "免費領取"}
@@ -2879,7 +3009,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                       return (
                         <article key={message.id} className={`cp-black-market-scene-message is-${message.role}`}>
                           <div className="cp-black-market-scene-message-head">
-                            <span>{message.role === "assistant" ? activeScene.characterName : activeScene.userName}</span>
+                            <span>{message.role === "assistant" ? (sceneNames ?? activeScene).characterName : (sceneNames ?? activeScene).userName}</span>
                             <span className="cp-black-market-scene-message-actions" aria-label="訊息操作">
                               <button
                                 type="button"
@@ -2925,8 +3055,8 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                           <BlackMarketSceneMessageContent
                             content={message.content}
                             template={launchOwnedTheater.templateSnapshot}
-                            characterName={activeScene.characterName}
-                            userName={activeScene.userName}
+                            characterName={(sceneNames ?? activeScene).characterName}
+                            userName={(sceneNames ?? activeScene).userName}
                             messageId={message.id}
                             allowExternalControl={externalCanvasAllowed && launchOwnedTheater.templateSnapshot.allowExternalControl}
                           />
@@ -2935,7 +3065,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                     })}
                     {sceneBusy === "reply" ? (
                       <article className="cp-black-market-scene-message is-assistant is-thinking" aria-live="polite">
-                        <span>{activeScene.characterName}</span>
+                        <span>{(sceneNames ?? activeScene).characterName}</span>
                         <div className="cp-black-market-thinking-text">
                           正在思考中
                           <i aria-hidden="true" />
@@ -2943,6 +3073,12 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                           <i aria-hidden="true" />
                         </div>
                       </article>
+                    ) : null}
+                    {unwrittenScene ? (
+                      <p className="cp-black-market-scene-empty" role="status">
+                        {unwrittenScene.reason ? <>沒寫成：<ErrorText text={unwrittenScene.reason} comeBack /></> : "這句還沒有回應。"}
+                        <RegenerateButton onClick={() => void (unwrittenScene.message.role === "user" ? retrySceneFromUserMessage : retrySceneFromAssistantMessage)(unwrittenScene.message)} />
+                      </p>
                     ) : null}
                   </div>
                   {activeScene.summary ? (

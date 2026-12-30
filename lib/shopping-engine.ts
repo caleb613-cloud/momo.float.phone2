@@ -1,4 +1,5 @@
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
+import { clipText } from "./clip-text";
 import { nothingFoundText } from "./generate-error";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 import type { CheckPhoneShoppingProduct, CheckPhoneShoppingTone } from "./checkphone-config";
@@ -145,8 +146,11 @@ function resolveShoppingApiConfig(): ApiConfig | null {
 }
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
+
+/** 送出去的搜尋詞最多這麼長；預覽也照這個 */
+const SEARCH_QUERY_MAX = 80;
 
 function hashString(value: string): string {
   let hash = 0;
@@ -189,6 +193,8 @@ const SIMPLIFIED_TO_TRADITIONAL: Array<[string, string]> = [
   ["穿搭配饰", "穿搭配飾"],
   ["美妆个护", "美妝個護"],
   ["食品饮品", "食品飲品"],
+  ["食品饮料", "食品飲料"],
+  ["美妆保养", "美妝保養"],
   ["文具兴趣", "文具興趣"],
 ];
 
@@ -376,11 +382,10 @@ function parseShoppingSearchResult(rawOutput: string, query: string): CheckPhone
 
 function applySearchPromptTemplate(prompt: string, query: string): string {
   const template = prompt || DEFAULT_SHOPPING_SEARCH_PROMPT;
-  const filled = template
-    .replaceAll("{{query}}", query)
-    .replaceAll("{{搜尋詞}}", query)
-    .replaceAll("{{keyword}}", query);
-  return withShoppingCurrency(filled.includes(query)
+  const slots = /\{\{(?:query|搜尋詞|keyword)\}\}/g;
+  const filled = template.replace(slots, () => query);
+  // 看有沒有留位置，不看字有沒有剛好出現過（搜「2」遇到「搜尋 12 款」）
+  return withShoppingCurrency(filled !== template
     ? filled
     : `${filled}\n\n當前搜尋詞：${query}`, template);
 }
@@ -427,7 +432,7 @@ function saysNothingFound(rawOutput: string): boolean {
 }
 
 export async function generateShoppingSearchResults(query: string, searchPrompt: string): Promise<ShoppingSearchResponse> {
-  const normalizedQuery = cleanText(query, 80);
+  const normalizedQuery = cleanText(query, SEARCH_QUERY_MAX);
   if (!normalizedQuery) {
     return { result: null, error: "請輸入搜尋詞", rawOutput: "" };
   }
@@ -480,7 +485,7 @@ export async function previewShoppingPromptPayload(
   const apiConfig = resolveShoppingApiConfig();
   if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const prompt = mode === "search"
-    ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, params?.query?.trim() || "禮物")
+    ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, cleanText(params?.query, SEARCH_QUERY_MAX) || "禮物")
     : withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
   const messages = [{ role: "user" as const, content: prompt, _debugMeta: { marker: mode === "search" ? "shopping_search" : "shopping_catalog" } }];
   return {

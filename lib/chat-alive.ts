@@ -7,7 +7,8 @@ import { hasTimeZoneDifference, getZonedWeekday } from "./character-time";
 import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
 import { todayLines } from "./date-anchors";
-import { KNOWN_PLANS_RULE } from "./rested-topics";
+import { KNOWN_PLANS_RULE, isPlainChar, speechOf, spokenText } from "./rested-topics";
+import { swapWholeLines } from "./whole-line";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
 // 使用者的內建預設副本存在本機，升版會覆蓋自訂內容，所以這裡不升版：
@@ -23,8 +24,12 @@ export const LEGACY_CHAT_HUMAN_FEEL_RULE =
 /** 上一版出廠原文：逐字相同才換新 */
 export const PREV_CHAT_STYLE_RULE =
   "- **Style**: 每條訊息的長短跟著當下的情境和{{char}}的人設走：一兩個字的回應可以，事情重要或有話想說時寫長一點也行，不必硬拆成很短的句子，也不必刻意湊長。";
-export const CHAT_STYLE_RULE =
+export const PREV2_CHAT_STYLE_RULE =
   "- **Style**: 每條訊息的長短、這一輪傳幾則，都跟著當下的情境和{{char}}的人設走：一兩個字的回應可以，事情重要或有話想說時寫長一點也行，不必硬拆成很短的句子，也不必刻意湊長。說完就停，不要每輪都是差不多的則數、每則都是一句完整的話。";
+export const CHAT_STYLE_RULE =
+  "- **Style**: 每條訊息的長短、這一輪傳幾則，都跟著{{char}}當下的心情、忙不忙和人設走：一兩個字的回應可以。平常照樣短，事情重要或真的有話想說時，偶爾可以傳一則長的，禁止每次長篇；不必硬拆成很短的句子，也不必刻意湊長。說完就停，不要每輪都是差不多的則數、每則都是一句完整的話。";
+/** 本體沒有忙不忙 */
+export const CHAT_STYLE_RULE_AI_SELF = CHAT_STYLE_RULE.replace("當下的心情、忙不忙和人設", "當下的心情和人設");
 export const CHAT_HUMAN_FEEL_RULE =
   "- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。不必刻意延伸話題或分享日常，沒什麼好說時簡短回應就好。不要讓{{user}}因你的話感到被冒犯。";
 export const CHAT_OWN_PACE_RULE =
@@ -32,6 +37,7 @@ export const CHAT_OWN_PACE_RULE =
 /** 本體（ai_self）沒有假生活，只講真實的想法與狀態 */
 export const CHAT_OWN_PACE_RULE_AI_SELF =
   "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的想法、狀態和步調（是身為 AI 的真實想法，不編造人類生活），不必事事迎合，也不必每句都接話題。";
+/** 以前的出廠原文，收進 lib/writing-habits.ts 的 CHAT_TALK_RULES；留著比對用 */
 export const CHAT_NO_EMPTY_WORDS_RULE =
   "- **不說空話**: 不說誰都能說的空話（例如「我一直都在」「你值得被愛」這類放到任何人身上都成立的話），不要客服口吻（例如「有什麼需要隨時告訴我」「希望對你有幫助」）。口吻照{{char}}的人設。";
 
@@ -44,7 +50,7 @@ export const CHAT_NICKNAME_RULE =
 export const LEGACY_CHAT_IMMERSION_LINE =
   "你現在進行沉浸式【微信體】角色扮演，你扮演的角色是{{char}}，微信聊天以隨意、碎片化、輕鬆、簡短的表達為主，語句連貫，符合現實邏輯，大部分1-4句話，特殊情況下可以更多。";
 export const CHAT_IMMERSION_LINE =
-  "你現在進行沉浸式【微信體】角色扮演，你扮演的角色是{{char}}。像真人傳訊息：長短、語氣和節奏照{{char}}自己的說話習慣與當下情境，語句連貫，符合現實邏輯。";
+  "你現在進行沉浸式【LINE 聊天】角色扮演，你扮演的角色是{{char}}。像真人傳訊息：長短、語氣和節奏照{{char}}自己的說話習慣與當下情境，語句連貫，符合現實邏輯。";
 export const LEGACY_CHAT_FLEXIBLE_RULE =
   "- **Flexible Response**: Adjust your response style flexibly based on what {{user}} says. When the context changes, adapt your tone, emotion, and response strategy accordingly, so {{char}} feels like a rich and complete person.";
 export const LEGACY_CHAT_NO_REPETITION_RULE =
@@ -53,10 +59,21 @@ export const LEGACY_CHAT_TIMING_RULE =
   "- **Timing**: Your reply must strictly match the social logic and daily rhythm from the current time context above. For example, late at night you should not ask \"Have you had lunch yet?\".";
 export const PREV_CHAT_RESPOND_RULE =
   "- **接話**: 先接住對方實際說的事，用你自己的看法、反應，或只有你們之間才有的細節回應；安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_RESPOND_RULE =
+/** 上一版：不先捧場、不簽收那幾句收進 CHAT_TALK_RULES，這裡回到只管接話 */
+export const PREV2_CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，也禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，第一句就說你自己的感受、喜好或意見；真心欣賞照個性說。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+/** 上一版：反問、調侃對方剛說的話也一起禁止 */
+export const PREV3_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，第一句就說你自己的反應。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_NO_REPEAT_RULE =
+export const CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
+export const PREV2_CHAT_NO_REPEAT_RULE =
+  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。禁止習慣性用表態、承諾、宣誓收尾。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
+export const CHAT_NO_REPEAT_RULE =
+  "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。吃的、喝的、禮物、隨身物品照{{char}}的習慣、季節和場合選，禁止幾輪都用同一種。";
 export const CHAT_TIMING_RULE =
   "- **時間**: 說的話要合乎上面的時間與作息，例如深夜不問「吃午餐了沒」。";
 export const LEGACY_CHAT_FULL_EXAMPLE = [
@@ -70,7 +87,8 @@ export const LEGACY_CHAT_FULL_EXAMPLE = [
   "",
   "我還以為你忙得把我這號人給忘了呢。",
 ].join("\n");
-export const CHAT_FULL_EXAMPLE = [
+/** 上一版：第二句自己用了「居然」，第一句會跟「正在忙」相反，也容易被照抄 */
+export const PREV_CHAT_FULL_EXAMPLE = [
   "## 完整示例（只示範格式；內容、長短和語氣照你自己的人設與當下）",
   "{{statusRegionFullExample}}",
   "剛把手上的事弄完",
@@ -81,37 +99,66 @@ export const CHAT_FULL_EXAMPLE = [
   "",
   "樓下那家麵店今天居然沒開",
 ].join("\n");
+export const CHAT_FULL_EXAMPLE = [
+  "## 完整示例（只示範格式；〈〉裡是說明，禁止照抄；內容、長短和語氣照你自己的人設與當下）",
+  "{{statusRegionFullExample}}",
+  "〈第一則訊息〉",
+  "",
+  "{{stickerExample}}",
+  "",
+  "〈下一則訊息，沒有就不用〉",
+].join("\n");
 
 // 主動訊息／經期關心／備忘錄裡原本寫死的語氣與戀愛傾向：改成照人設和關係。舊版原文逐字比對，改過的行不動。
 export const LEGACY_PROACTIVE_OPEN_RULE =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。可以關心、撒嬌、分享近況、輕輕試探、邀請繼續聊天，或任何符合你性格的主動開場。";
 export const PREV_PROACTIVE_OPEN_RULE =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。";
-// 主動訊息要有個具體由頭，不然容易變成每次都一樣的「在幹嘛」「想你了」
-export const PROACTIVE_OPEN_RULE =
+// 主動訊息要有個具體由頭，不然容易變成每次都一樣的「在幹嘛」「想你了」；但由頭不必大、不必解釋，不然每次都先報近況再繞到她
+export const PREV_PROACTIVE_OPEN_RULE_2 =
   "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。開口要有個具體的由頭：你這段時間遇到的事、TA最近要記得的事、上次沒聊完的話題，或此刻想到的一件小事；不要只丟一句空泛的「在幹嘛」「想你了」，想念也要說得出為什麼想起TA。";
-export const LEGACY_PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。";
+export const PROACTIVE_OPEN_RULE =
+  "如果主動發訊息，內容要像你自然想起TA後主動開口。怎麼開口、用什麼語氣，照人設和你們的關係，用你自己的方式；可以關心、分享近況、邀請繼續聊天，或任何符合你性格的主動開場。開口要有個具體的由頭，可以很小，也可以不解釋：你這段時間遇到的事、TA最近要記得的事、上次沒聊完的話題，或此刻想到的一件小事；不要只丟一句空泛的「在幹嘛」「想你了」。";
+
+// 主動找她的四種（固定時間、冷場重連、稍後聯絡、追發）：隔多久寫成背景；內容那行後面接同一段限制。舊原文整行比對才換，她改過的不動
+export const PREV_PROACTIVE_GAP_LINE =
+  "{{user}} 上一條訊息已經是約 {{timedWakeElapsedMinutes}} 分鐘前。現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。";
+export const PROACTIVE_GAP_LINE =
+  "現在請根據你的性格、你們的關係、最近聊天上下文和當前時間，決定要不要主動發訊息。（背景，只用來判斷時段：{{user}} 上一條訊息約 {{timedWakeElapsedMinutes}} 分鐘前。）";
+export const PREV_FOLLOW_UP_GAP_LINE =
+  "你已經在未收到{{user}}回覆的情況下主動傳送了{{count}}條訊息。距你上次發訊息已過{{delay}}秒。請根據{{char}}的性格決定是靜默還是繼續發訊息。";
+export const FOLLOW_UP_GAP_LINE =
+  "請根據{{char}}的性格決定是靜默還是繼續發訊息。（背景，只用來判斷時段：你已主動傳送{{count}}條訊息，距上次{{delay}}秒，{{user}}還沒回。）";
+export const PROACTIVE_LIMITS = [
+  "禁止拿{{user}}沒回、隔了多久當話題，禁止猜{{user}}為什麼沒回；{{user}}說過要去做的事可以問。",
+  "一次只講一件事；可以只有一則、可以很短、可以沒有句號、沒說完也行。禁止固定則數和固定結構，禁止照完整示例的則數和順序；另外寫明則數範圍時照那裡。",
+  "說自己在做什麼要跟「當前正在進行的日程」一致，沒有日程才看「此刻」；禁止同一次說兩件衝突的事。",
+  "能不能見面照設定；設定寫不能見面，或寫了條件而現在沒達到時，禁止說去接{{user}}、去找{{user}}或當面見。",
+].join("");
+export const PREV_PROACTIVE_CONTENT_LINES = [
+  "內容必須自然，符合你的角色狀態和你們當前關係，並遵循chat_output_format的格式。",
+  "如果傳送訊息，內容必須自然，遵循chat_output_format的格式，不要機械複述當時的想法。",
+  "如果繼續發訊息，內容應該自然，遵循chat_output_format的格式，不要重複之前說過的話。",
+] as const;
 export const PERIOD_CARE_RULE = "不要爹味說教，不要醫療診斷，不要誇張恐嚇。語氣和親近程度照人設和你們的關係，不要預設是情侶。";
 export const LEGACY_NOTES_ROMANCE_RULE = "- 可以有少量曖昧、剋制、自我整理式表達，但不要寫成長文";
 export const NOTES_ROMANCE_RULE = "- 可以有少量剋制、自我整理式表達，情感濃度照{{char}}的人設和你們的關係，但不要寫成長文";
-// 朋友圈範例原本寫死地名，模型會照抄；所在地改由現實世界段提供
-export const LEGACY_MOMENTS_EXAMPLE = "今天在北海道跑了趟山路，彎道和風都是自由的味道。";
-export const MOMENTS_EXAMPLE = "今天跑了趟山路，彎道和風都是自由的味道。";
 
 /** 任何內建條目：把寫死的語氣／戀愛傾向舊原文換成照人設與關係；沒命中就原樣回傳。 */
 export function adaptFactoryTone(content: string): string {
   if (!content) return content;
   let next = content;
-  if (next.includes(LEGACY_PROACTIVE_OPEN_RULE)) next = next.split(LEGACY_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
-  // 上一版出廠原文（還沒有「具體由頭」那句）：整句逐字比對才換；新版是它的延長，已換過的不會再套
-  if (next.includes(PREV_PROACTIVE_OPEN_RULE) && !next.includes(PROACTIVE_OPEN_RULE)) next = next.split(PREV_PROACTIVE_OPEN_RULE).join(PROACTIVE_OPEN_RULE);
-  if (next.includes("<period_care_instruction>") && next.includes(LEGACY_PERIOD_CARE_RULE) && !next.includes(PERIOD_CARE_RULE)) {
-    next = next.replace(LEGACY_PERIOD_CARE_RULE, () => PERIOD_CARE_RULE);
+  // 整行跟以前的出廠一樣才換，後面自己加過字的不動
+  for (const old of [LEGACY_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE, PREV_PROACTIVE_OPEN_RULE_2]) next = swapWholeLines(next, old, PROACTIVE_OPEN_RULE);
+  if (/<(?:proactive_wake|idle_reconnect|timed_wake|follow_up)_instruction>/.test(next)) {
+    next = swapWholeLines(next, PREV_PROACTIVE_GAP_LINE, PROACTIVE_GAP_LINE);
+    next = swapWholeLines(next, PREV_FOLLOW_UP_GAP_LINE, FOLLOW_UP_GAP_LINE);
+    for (const line of PREV_PROACTIVE_CONTENT_LINES) next = swapWholeLines(next, line, line + PROACTIVE_LIMITS);
   }
-  if (next.includes(LEGACY_NOTES_ROMANCE_RULE)) next = next.replace(LEGACY_NOTES_ROMANCE_RULE, () => NOTES_ROMANCE_RULE);
-  if (next.includes(LEGACY_MOMENTS_EXAMPLE)) next = next.replace(LEGACY_MOMENTS_EXAMPLE, () => MOMENTS_EXAMPLE);
-  if (next.includes(LEGACY_CHAT_IMMERSION_LINE)) next = next.replace(LEGACY_CHAT_IMMERSION_LINE, () => CHAT_IMMERSION_LINE);
-  if (next.includes(LEGACY_CHAT_FULL_EXAMPLE)) next = next.replace(LEGACY_CHAT_FULL_EXAMPLE, () => CHAT_FULL_EXAMPLE);
+  for (const [old, fresh] of [
+    [LEGACY_NOTES_ROMANCE_RULE, NOTES_ROMANCE_RULE],
+    [LEGACY_CHAT_IMMERSION_LINE, CHAT_IMMERSION_LINE], [LEGACY_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE], [PREV_CHAT_FULL_EXAMPLE, CHAT_FULL_EXAMPLE],
+  ] as const) next = swapWholeLines(next, old, fresh);
   return next;
 }
 
@@ -119,24 +166,21 @@ export function adaptFactoryTone(content: string): string {
 export function adaptChatOutputRules(identifier: string, content: string, aiSelf: boolean): string {
   if (identifier !== "chat_output_format" || !content) return content;
   let next = content;
-  if (next.includes(LEGACY_CHAT_STYLE_RULE)) {
-    next = next.replace(LEGACY_CHAT_STYLE_RULE, () => CHAT_STYLE_RULE);
-  }
-  if (next.includes(LEGACY_CHAT_HUMAN_FEEL_RULE)) {
-    next = next.replace(
-      LEGACY_CHAT_HUMAN_FEEL_RULE,
-      () => [CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE].join("\n"),
-    );
-  }
-  // 新增兩條：只在仍有原廠「不說空話」行（沒被刪或改）且還沒加過時，接在它後面
-  if (next.includes(CHAT_NO_EMPTY_WORDS_RULE) && !next.includes(CHAT_NO_CATCHPHRASE_RULE)) {
-    next = next.replace(CHAT_NO_EMPTY_WORDS_RULE, () => [CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE].join("\n"));
-  }
-  if (next.includes(PREV_CHAT_STYLE_RULE)) next = next.replace(PREV_CHAT_STYLE_RULE, () => CHAT_STYLE_RULE);
-  if (next.includes(PREV_CHAT_RESPOND_RULE)) next = next.replace(PREV_CHAT_RESPOND_RULE, () => CHAT_RESPOND_RULE);
-  if (next.includes(LEGACY_CHAT_FLEXIBLE_RULE)) next = next.replace(LEGACY_CHAT_FLEXIBLE_RULE, () => CHAT_RESPOND_RULE);
-  if (next.includes(LEGACY_CHAT_NO_REPETITION_RULE)) next = next.replace(LEGACY_CHAT_NO_REPETITION_RULE, () => CHAT_NO_REPEAT_RULE);
-  if (next.includes(LEGACY_CHAT_TIMING_RULE)) next = next.replace(LEGACY_CHAT_TIMING_RULE, () => CHAT_TIMING_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_STYLE_RULE, CHAT_STYLE_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_HUMAN_FEEL_RULE, [CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NICKNAME_RULE].join("\n"));
+  // 「不說空話」「不講口頭禪」收進 CHAT_TALK_RULES 一起送：這裡整行仍是出廠原文的拿掉；更早只有「不說空話」的那版，原地換成「稱呼」
+  const hasNickname = next.includes(CHAT_NICKNAME_RULE) || next.includes(CHAT_NO_CATCHPHRASE_RULE);
+  next = swapWholeLines(next, CHAT_NO_EMPTY_WORDS_RULE, hasNickname ? null : CHAT_NICKNAME_RULE);
+  next = swapWholeLines(next, CHAT_NO_CATCHPHRASE_RULE, null);
+  for (const old of [PREV_CHAT_STYLE_RULE, PREV2_CHAT_STYLE_RULE]) next = swapWholeLines(next, old, CHAT_STYLE_RULE);
+  next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV3_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  for (const old of [PREV_CHAT_NO_REPEAT_RULE, PREV2_CHAT_NO_REPEAT_RULE]) next = swapWholeLines(next, old, CHAT_NO_REPEAT_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);
+  next = swapWholeLines(next, LEGACY_CHAT_TIMING_RULE, CHAT_TIMING_RULE);
+  if (aiSelf) next = swapWholeLines(next, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF);
   if (aiSelf && next.includes(CHAT_OWN_PACE_RULE)) {
     next = next.replace(CHAT_OWN_PACE_RULE, () => CHAT_OWN_PACE_RULE_AI_SELF);
   }
@@ -248,10 +292,11 @@ export function describeGapPlain(gapMs: number): string {
   return `約${cnCount(Math.round(days / 30))}個月`;
 }
 
-function gapHint(gapMs: number, prevHour: number | null): string {
+/** sameDay：在他們那邊還是同一天（凌晨聊過、晚上又來），不能說成隔天 */
+function gapHint(gapMs: number, prevHour: number | null, sameDay: boolean): string {
   const hours = gapMs / HOUR_MS;
   if (hours < 1) return "";
-  if (hours < 20) {
+  if (hours < 20 || sameDay) {
     const night = prevHour !== null && (prevHour >= 22 || prevHour < 5);
     return night
       ? "上一則停在夜裡，隔幾個小時很正常（睡了或在忙），自然接上就好，不必追問或抱怨。"
@@ -318,11 +363,34 @@ export function detectRecentCareNag(history: ChatMessage[] | undefined): { sleep
   return { sleep, meal };
 }
 
+/** 「我要騎車了」「先去忙了」：說自己馬上要走、要去做事。說對方的、問句、否定的不算 */
+const LEAVING_RE = /(?:^|[^不沒別])(?:我|先|這就|馬上|該|得|要|準備)[^你妳您他她它不沒別]{0,5}(?:出門|出發|上路|騎車|騎走|開車|開走|發動|上車|上班|上工|開工|上課|開會|進場|去忙|忙|走|掛|下線|洗澡|睡)(?:人|電話)?(?:去)?(?:了|啦|囉|嘍|喔|咯)[^\u4e00-\u9fff]*$/;
+const SAME_TALK_GAP_MS = 2 * HOUR_MS;
+
+/** 這次聊天裡（中間沒隔兩小時以上），他說過自己要走、要去忙的那幾則 */
+export function saidLeaving(history: ChatMessage[] | undefined): ChatMessage[] {
+  const found: ChatMessage[] = [];
+  let after = NaN;
+  for (let i = (history?.length ?? 0) - 1, seen = 0; i >= 0 && seen < 20; i -= 1) {
+    const m = history![i], at = Date.parse(m.createdAt);
+    if (after - at > SAME_TALK_GAP_MS) break;
+    if (Number.isFinite(at)) after = at;
+    if (!speechOf(m, "assistant")) continue;
+    seen += 1;
+    // 標點也留著：問句是在問對方，不是在說自己
+    if ((spokenText(m.content).match(/[^，,。.！!？?\n；;～~、]+[？?]?/g) ?? []).some(part => !/[？?嗎]$/.test(part.trim()) && !/[你妳您他她]們?(?:是不是|真的|也|就|都)?[要該先得]/.test(part) && LEAVING_RE.test(part.trim()))) found.push(m);
+  }
+  return found;
+}
+
+/** 手上正在做、馬上要做的事：KNOWN_PLANS_RULE 只管約好和期待的 */
+export const SAID_ONCE_RULE = "要出門、要去忙、手上正在做的事，說過一次就當對方知道了：要嘛真的去忙，晚點再回；要嘛接著聊眼前的話題，禁止每輪再報一次，換個動作或說法也算。安排真的變了才說新的。";
+
 /** 線上聊天用的短版；長文的在內建文風【合常理】 */
 export const CHAT_SENSE_RULE = "說的話和理由要符合現實邏輯，禁止編不成立的因果，逗人時也一樣；說錯了被指出來就順著改口，禁止硬拗。對方照做、配合或吐槽，多半是在鬧著玩，禁止當成對方認同，也禁止把自己說過的話算到對方頭上。對方只傳文字時，禁止在話裡或內心寫成看見對方的動作、表情；對方答應的只有剛問的那件，禁止自己擴大。";
 
 /** 使用者作息與「關心要有理由」規則；沒開時間感知時也可單獨附上。 */
-export function buildCareLines(userName: string, rhythm: UserRhythm | null | undefined, history: ChatMessage[] | undefined): string[] {
+export function buildCareLines(userName: string, rhythm: UserRhythm | null | undefined, history: ChatMessage[] | undefined, /** 群聊：說過的是哪幾位 */ speakerOf?: (message: ChatMessage) => string | undefined): string[] {
   const lines: string[] = [];
   if (rhythm?.mode === "regular" && (rhythm.sleepAt || rhythm.wakeAt)) {
     const parts = [rhythm.sleepAt ? `${rhythm.sleepAt} 睡` : "", rhythm.wakeAt ? `${rhythm.wakeAt} 起` : ""].filter(Boolean);
@@ -333,15 +401,31 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
     lines.push(`${userName}作息不固定，從對方的話判斷（例如說剛起床就是剛起床），不要用時鐘猜：半夜還醒著也很正常，不要說「這麼晚了」「早點睡」「別熬夜」「黑眼圈」這類話，除非對方自己說累或想睡。`);
   }
   lines.push("關心要有理由：對方說累、說沒吃、說很久沒睡時才提；不要照時鐘催睡或照三餐催吃。禁止連續叮嚀同一類事（出門、搭車、帶東西、注意安全、報平安都算），換個說法也不行；禁止一輪列好幾項提醒。整段聊天同一件事最多叮嚀一次、一句，說完就聊別的：對方是大人，會自己處理。只有對方真的不舒服、害怕或遇到麻煩時不受這條限制。");
-  lines.push(KNOWN_PLANS_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
+  lines.push(KNOWN_PLANS_RULE, SAID_ONCE_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
+  const what = (nag: { sleep: boolean; meal: boolean }) => nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : nag.meal ? "吃飯" : "";
   const nag = detectRecentCareNag(history);
-  if (nag.sleep || nag.meal) {
-    lines.push(`你最近已經提過${nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : "吃飯"}了，這次不要再提。`);
+  if (what(nag) && speakerOf) {
+    // 群聊沒有「你」：寫出是誰說過的，其他人也不用再講一次
+    const recent = (history ?? []).filter(m => m.role === "assistant").slice(-20);
+    const names = [...new Set(recent.map(speakerOf).filter((name): name is string => Boolean(name)))]
+      .filter(name => what(detectRecentCareNag(recent.filter(m => speakerOf(m) === name))));
+    lines.push(`${names.length ? names.join("、") : "群裡的成員"}最近已經提過${what(nag)}了，這次每位成員都不要再提。`);
+  } else if (what(nag)) {
+    lines.push(`你最近已經提過${what(nag)}了，這次不要再提。`);
+  }
+  const leaving = saidLeaving(history);
+  if (leaving.length) {
+    const who = speakerOf ? [...new Set(leaving.map(speakerOf).filter((name): name is string => Boolean(name)))].reverse().join("、") || "群裡的成員" : "你";
+    lines.push(`${who}已經說過要走或要去忙了，這次禁止再報一次；${userName}問起才答。`);
   }
   return lines;
 }
 
 /** 緊貼最新訊息的「此刻」小段：時段詞＋時間、（時差時）雙方時間、與上次聊天的間隔。 */
+function dayIn(date: Date, timeZone: string): string {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); } catch { return String(date.getTime()); }
+}
+
 export function buildNowBlock(input: NowBlockInput): string {
   const { now, userTimeZone, aiSelf, userName } = input;
   const charTz = !aiSelf && input.characterTimeZone ? input.characterTimeZone : "";
@@ -379,7 +463,7 @@ export function buildNowBlock(input: NowBlockInput): string {
       lines.push(`距離上次聊天隔了${plain}`);
       if (!aiSelf) {
         const prev = zonedHourMinute(input.gap.prevAt, refTz);
-        const hint = gapHint(input.gap.gapMs, prev ? prev.hour : null);
+        const hint = gapHint(input.gap.gapMs, prev ? prev.hour : null, dayIn(input.gap.prevAt, refTz) === dayIn(now, refTz));
         if (hint) lines.push(hint);
       }
     }
@@ -399,6 +483,26 @@ const FOLLOW_UP_CLIP = 40;
 /** 後來說不去了、改期了，或已經做完了：那件事有下文了，不再問 */
 const PLAN_CLOSED_RE = /取消|改期|延期|延後|作罷|泡湯|不去了|不用去|不考了|不約了|沒去成|考完|考過了|看完(?:醫生|牙醫|診)|開完會|搬完|比完|交出去|弄完|搞定|結束了/;
 
+/** 只說了什麼時候、沒說是什麼事 */
+const TIME_WORDS = "等等|等一下|待會|待会|晚點|晚点|明天|明早|今晚|下午|早上|晚上|週末|周末|下週|下周|準備|准备|要去|得去|打算|出門|出门|約了|约了|預約|预约";
+const ONLY_TIME_RE = new RegExp(`^(?:${TIME_WORDS})$`);
+const chunksOf = (text: string): string[] => (text.match(/[\u4e00-\u9fff]+/g) ?? []).flatMap(run => [...run].map((_, i) => run.slice(i, i + 2)).filter(pair => pair.length === 2 && !ONLY_TIME_RE.test(pair) && ![...pair].some(isPlainChar)));
+
+/** 便利貼記的是不是同一件事：要那件事的詞一樣，光是都有「明天」不算 */
+function alreadyOnNotes(text: string, noted: string): boolean {
+  if (!noted) return false;
+  const what = (text.match(new RegExp(PLAN_RE.source, "g")) ?? []).filter(word => !ONLY_TIME_RE.test(word));
+  return [...what, ...chunksOf(text)].some(word => noted.includes(word));
+}
+
+const NOT_WHAT = "我你妳他她它的了不要去就還又再也是在有沒啊啦喔吧呢嗎那這個件事今明後天算決定臨時突然已經後來最";
+/** 「晚餐取消了」「考完了」說的是哪件事：留下那件事的字；沒說就是空的 */
+function closedWhat(text: string): string[] {
+  const verb = PLAN_CLOSED_RE.exec(text)?.[0].match(/考|看|會|搬|比/)?.[0];
+  const rest = [...text.replace(new RegExp(PLAN_CLOSED_RE.source, "g"), "").replace(new RegExp(TIME_WORDS, "g"), "")];
+  return [...new Set([...rest.filter(char => /[\u4e00-\u9fff]/.test(char) && !NOT_WHAT.includes(char)), ...(verb ? [verb] : [])])];
+}
+
 /**
  * 隔了一段時間她才回來時：找她在空白前最後幾則裡提過、還沒下文的事（考試、看醫生、出門…），
  * 提醒可以自然問一句後來怎麼樣。只看已載入的歷史、只做字串比對；找不到就回空。
@@ -415,17 +519,22 @@ export function buildFollowUpLine(history: ChatMessage[], userName: string, alre
   if (PLAN_RE.test(latest) || PLAN_CLOSED_RE.test(latest)) return "";
   const prevAtMs = gap.prevAt.getTime();
   let checked = 0;
+  const closed: string[] = [];
   for (let i = start - 1; i >= 0 && checked < 6; i -= 1) {
     const msg = turns[i];
     if (prevAtMs - new Date(msg.createdAt).getTime() > 6 * HOUR_MS) break; // 只看空白前同一段聊天
     if (msg.role !== "user" || msg.isRetracted) continue;
     checked += 1;
     const text = (typeof msg.content === "string" ? msg.content : "").replace(/\s+/g, " ").trim();
-    if (PLAN_CLOSED_RE.test(text)) return "";
-    if (!text || text.startsWith("[") || !PLAN_RE.test(text)) continue;
+    if (PLAN_CLOSED_RE.test(text)) {
+      const what = closedWhat(text);
+      if (what.length === 0) return ""; // 只說「取消了」：當成在說前面那件
+      closed.push(...what);
+      continue;
+    }
+    if (!text || text.startsWith("[") || !PLAN_RE.test(text) || closed.some(char => text.includes(char))) continue;
     // 便利貼已經記著同一件事就不重複
-    const words = text.match(new RegExp(PLAN_RE.source, "g")) ?? [];
-    if (alreadyNoted && words.some(word => alreadyNoted.includes(word))) return "";
+    if (alreadyOnNotes(text, alreadyNoted)) return "";
     const clipped = text.length > FOLLOW_UP_CLIP ? `${text.slice(0, FOLLOW_UP_CLIP)}…` : text;
     return `上次分開前${userName}說過「${clipped}」；如果那件事應該已經有結果，可以自然問一句後來怎麼樣（看人設和情境，不想問就不問）。`;
   }
@@ -447,16 +556,21 @@ export function buildProactiveFollowUpLine(history: ChatMessage[], userName: str
   const gapMs = nowMs - lastUserAtMs;
   if (!Number.isFinite(gapMs) || gapMs < FOLLOW_UP_MIN_GAP_MS || gapMs > FOLLOW_UP_MAX_GAP_MS) return "";
   let checked = 0;
+  const closed: string[] = [];
   for (let i = lastUser; i >= 0 && checked < 6; i -= 1) {
     const msg = turns[i];
     if (lastUserAtMs - new Date(msg.createdAt).getTime() > 6 * HOUR_MS) break; // 只看她最後那段聊天
     if (msg.role !== "user") continue;
     checked += 1;
     const text = (typeof msg.content === "string" ? msg.content : "").replace(/\s+/g, " ").trim();
-    if (PLAN_CLOSED_RE.test(text)) return "";
-    if (!text || text.startsWith("[") || !PLAN_RE.test(text)) continue;
-    const words = text.match(new RegExp(PLAN_RE.source, "g")) ?? [];
-    if (alreadyNoted && words.some(word => alreadyNoted.includes(word))) return "";
+    if (PLAN_CLOSED_RE.test(text)) {
+      const what = closedWhat(text);
+      if (what.length === 0) return ""; // 只說「取消了」：當成在說前面那件
+      closed.push(...what);
+      continue;
+    }
+    if (!text || text.startsWith("[") || !PLAN_RE.test(text) || closed.some(char => text.includes(char))) continue;
+    if (alreadyOnNotes(text, alreadyNoted)) return "";
     const clipped = text.length > FOLLOW_UP_CLIP ? `${text.slice(0, FOLLOW_UP_CLIP)}…` : text;
     return `${userName}最後說過「${clipped}」（${describeGapPlain(gapMs)}前），之後還沒下文；如果那件事應該有結果了，主動找${userName}時可以從這裡開口（看人設和情境，不一定要問）。`;
   }
@@ -464,7 +578,7 @@ export function buildProactiveFollowUpLine(history: ChatMessage[], userName: str
 }
 
 // ── Part D：改過的聊天預設補新規則（使用者自己按才加，不覆蓋原本內容） ─────────
-const NEW_CHAT_RULES = [CHAT_OWN_PACE_RULE, CHAT_NO_EMPTY_WORDS_RULE, CHAT_NO_CATCHPHRASE_RULE, CHAT_NICKNAME_RULE, CHAT_RESPOND_RULE];
+const NEW_CHAT_RULES = [CHAT_OWN_PACE_RULE, CHAT_NICKNAME_RULE, CHAT_RESPOND_RULE];
 
 /** 這段私聊輸出格式（組裝時換新之後）還缺哪幾條新版規則；有舊版原文的會自動換新，不算缺。 */
 export function missingChatRules(content: string): string[] {

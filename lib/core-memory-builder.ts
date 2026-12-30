@@ -98,7 +98,8 @@ async function runCoreMemoryPipelineInner(
 ): Promise<{ success: boolean; error?: string; rebuiltCount?: number; nothing?: boolean }> {
     const config = loadMemoryConfig();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿來寫核心
-    const allEntries = withoutRetracted(await loadMemoryEntries(characterId, { strict: true }), changedMessages(characterId));
+    const storedEntries = await loadMemoryEntries(characterId, { strict: true });
+    const allEntries = withoutRetracted(storedEntries, changedMessages(characterId));
     // 事件盒是盒裡記憶的整合，不重複算
     const allLongTermEntries = allEntries.filter(entry => entry.type === "long_term" && !isBox(entry));
     const coreEntries = allEntries.filter(entry => entry.type === "core");
@@ -144,11 +145,11 @@ async function runCoreMemoryPipelineInner(
     // 每條附上是哪一天的事（角色那邊的日子），才分得出先後、哪個是最新狀態；常駐認知那份照舊不附
     const timeZone = normalizeTimeZone(loadCharacters().find(item => item.id === characterId)?.timeZone) ?? getSystemTimeZone();
     const byId = new Map(allLongTermEntries.map(entry => [entry.id, entry]));
-    const dayOf = (id: string) => {
-        const entry = byId.get(id)!;
+    const dayOfEntry = (entry: MemoryEntry) => {
         // 搬來、原文沒寫日期的：建立時間是搬家那天，不是事情發生那天
         return entry.metadata?.origin === "import" && !entry.metadata.timeSpan && !entry.metadata.eventAt ? "" : memoryEventDateKey(entry, timeZone);
     };
+    const dayOf = (id: string) => dayOfEntry(byId.get(id)!);
     const days = entries.map(entry => dayOf(entry.id)).filter(Boolean).sort();
     const datedText = `${CORE_DATE_NOTE}\n${entries.map(entry => `- ${dayOf(entry.id) || "以前（沒寫日期）"}：${entry.shown}`).join("\n")}`;
     const previousText = previousCoreText(coreEntries);
@@ -178,11 +179,15 @@ async function runCoreMemoryPipelineInner(
 
     if (!entries.length || !prompt.includes(datedText)) return { success: false, error: NO_MATERIAL_MESSAGE };
 
-    // 寫的這段時間她刪掉或改過內容的：這版是照舊的寫的，不能存
-    const outdated = async () => {
-        const latest = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry.content]));
-        return entries.some(entry => latest.get(entry.id) !== entry.content);
+    // 寫的這段時間她刪掉、改過內容或日期的：這版是照舊的寫的，不能存
+    const changedMeanwhile = (latest: MemoryEntry[]) => {
+        const now = new Map(latest.map(entry => [entry.id, entry]));
+        return entries.some(entry => {
+            const kept = now.get(entry.id);
+            return !kept || kept.content !== entry.content || dayOfEntry(kept) !== dayOf(entry.id);
+        });
     };
+    const outdated = async () => changedMeanwhile(await loadMemoryEntries(characterId, { strict: true }));
     const result = await simpleLLMCall(
         apiConfig,
         [{ role: "user", content: prompt }],
@@ -197,7 +202,10 @@ async function runCoreMemoryPipelineInner(
         return { success: false, error: "核心記憶總結結果疑似被截斷，已取消入庫，請稍後重試" };
     }
 
-    if (await outdated()) return { success: false, nothing: true, error: "記憶剛被改過，這次寫的沒有存，下次再整理" };
+    const coreTextOf = (list: MemoryEntry[]) => previousCoreText(list.filter(entry => entry.type === "core"));
+    const latestEntries = await loadMemoryEntries(characterId, { strict: true });
+    // 目前這版核心也可能剛被她改過、刪掉：存了就會把她改的蓋過去
+    if (changedMeanwhile(latestEntries) || coreTextOf(latestEntries) !== coreTextOf(storedEntries)) return { success: false, nothing: true, error: "記憶剛被改過，這次寫的沒有存，下次再整理" };
 
     // 整份包在 ``` 裡的先拆掉；拆完是空的就不動舊版
     const written = unwrapModelFence(result.content).trim();
@@ -244,7 +252,8 @@ async function runCoreMemoryPipelineInner(
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!(await saveMemoryEntry(coreEntry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
     // 新版本取代舊版：只留最近幾版可回看；手動、改過的與舊資料不動。
-    await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry]));
+    // 新版已經存好了：舊版刪不掉就留到下次，進度照走，不然會再打一次 API
+    try { await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry])); } catch (error) { console.warn("[CoreMemory] prune skipped:", error); }
 
     const handled = new Set(retracted.map(item => item.id));
     updateCoreRetracted(characterId, item => handled.has(item.id) ? { ...item, coreDone: true } : item);

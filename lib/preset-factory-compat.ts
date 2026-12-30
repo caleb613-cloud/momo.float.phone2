@@ -3,7 +3,9 @@
 // 組裝時若副本裡的行仍與舊版出廠原文逐字相同，才在記憶體中換成新版；
 // 改過的行對不上就原樣保留，也不回寫儲存資料。新使用者直接拿到新原文（builtin-preset 引用這裡的常數）。
 import { LEGACY_ROUND_SUMMARY_RULES } from "./round-summary";
+import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE, LEGACY_ANNOTATION_REACT_RULE, LEGACY_DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { loadImageGenerationSettings } from "./settings-storage";
+import { swapWholeLines } from "./whole-line";
 
 // ── 朋友圈留言：照設定的關係，同群、同世界的人算認識 ──────────────────────
 export const LEGACY_MOMENTS_COMMENT_RELATION_LINE =
@@ -11,7 +13,11 @@ export const LEGACY_MOMENTS_COMMENT_RELATION_LINE =
 export const MOMENTS_COMMENT_RELATION_LINE =
     "照你和{{user}}的關係互動。評論區裡可能有其他人的評論：你認識的人（同一個群、同一個世界、你的聯絡人）就照你們的交情互動；不認識的就是{{user}}的其他朋友。";
 export const LEGACY_MOMENTS_COMMENT_TONE_RULE = "- 像跟朋友互動一樣，親切自然，符合你和{{user}}的關係";
-export const MOMENTS_COMMENT_TONE_RULE = "- 自然不做作，語氣和親近程度照你和{{user}}的關係";
+/** 上一版出廠原文：逐字相同才換新 */
+const PREV_MOMENTS_COMMENT_TONE_RULE = "- 自然不做作，語氣和親近程度照你和{{user}}的關係";
+/** 不先捧場收進 SHORT_TALK_RULE */
+export const MOMENTS_COMMENT_TONE_RULE = PREV_MOMENTS_COMMENT_TONE_RULE;
+const PREV2_MOMENTS_COMMENT_TONE_RULE = `${PREV_MOMENTS_COMMENT_TONE_RULE}；禁止先肯定、打分數、捧場，直接說你自己的感受或意見`;
 export const LEGACY_MOMENTS_COMMENT_STRANGER_RULE = "- 看到不認識的人的評論可以忽略，也可以就內容接話，但不要假裝認識";
 export const MOMENTS_COMMENT_STRANGER_RULE = "- 認識的人照認識的方式接話；不認識的人的評論可以忽略，也可以就內容接話，但不要假裝認識";
 
@@ -34,13 +40,40 @@ export const PREV_GROUP_ORDER_VARY_RULE = "- **連續輪次的發言順序不得
 export const GROUP_ORDER_VARY_RULE = `${PREV_GROUP_ORDER_VARY_RULE.replace(/。$/, "；")}例外：{{user}}點名的人，或只有一個人看得到、聽得到、答得出來時，就由那個人接著回，可以連續幾輪都先開口，也可以整輪只有那個人說話，這時不必為了換順序找別人插話。`;
 export const PREV_GROUP_QUESTION_RULE = "- 當{{user}}丟擲問題的時候，不要所有人都回應，有人回應，有人接話/諷刺/調侃/捧場。";
 export const GROUP_QUESTION_RULE = "- {{user}}問問題時，不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。";
-export const GROUP_LENGTH_RULE =
+/** 上一版出廠原文：逐字相同才換新 */
+export const PREV_GROUP_LENGTH_RULE =
     "- 每則訊息的長短照當下情境和各自的人設：群聊裡短訊息常見，一兩個字也可以；有話要說時寫長一點也行，不必硬拆成很短的句子，也不必刻意湊長。";
-export const GROUP_REALISTIC_RULE = "- 貼近角色真實的樣子：不要油膩霸總、不要生硬做作，互動要像真實生活裡會發生的。";
+export const GROUP_LENGTH_RULE =
+    "- 每則訊息的長短、每個人傳幾則，照各自當下的心情、忙不忙和人設：群聊裡短訊息常見，一兩個字也可以；事情重要或真的有話要說時，偶爾可以有一則長的，禁止每次長篇；不必硬拆成很短的句子，也不必刻意湊長。";
+/** 上一版出廠原文：逐字相同才換新 */
+const PREV_GROUP_REALISTIC_RULE = "- 貼近角色真實的樣子：不要油膩霸總、不要生硬做作，互動要像真實生活裡會發生的。";
+export const GROUP_REALISTIC_RULE = `${PREV_GROUP_REALISTIC_RULE}吃的、喝的、禮物、隨身物品照各自的習慣、季節和場合選，禁止幾輪都用同一種。`;
 export const GROUP_FORMAT_STRICT_RULE = "- 下面的輸出項目可以自由選用，但格式必須完全照寫，否則系統認不出來。";
 export const GROUP_PAYMENT_REPLY_RULE = "- {{user}}或角色發出轉賬、紅包或代付請求後，要適時用對應的領取或退回指令回應。";
 export const GROUP_NO_TIME_RULE = "- 不要輸出時間，系統會自動顯示。";
-export const GROUP_TONE_RULE = "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗";
+/** 上一版出廠原文：逐字相同才換新 */
+const PREV_GROUP_MIX_SPEAKERS_RULE = "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言，每次輸出前必須自檢，否則作廢**";
+export const GROUP_MIX_SPEAKERS_RULE = "- **順序不可機械化，角色的發言必須穿插回復，嚴禁機械順序發言；每次輸出前必須在心裡自檢，不合就重排**（這一輪只有一個人說話時不適用）";
+const PREV_GROUP_DRIFT_RULE = "- 話題自然延伸互動，聊天的主題可能是發散、拓展、非線形的，話題可以隨意穿插，體現群聊中多人互動的思維跳躍性。";
+export const GROUP_DRIFT_RULE = `${PREV_GROUP_DRIFT_RULE}一句就答得完的問題或邀約除外，答了就好。`;
+const PREV_GROUP_EACH_OTHER_RULE = "- 去{{user}}中心化，可以表現出對{{user}}的關注，但不應僅以回應{{user}}為目標，互相之間應該接話、展開話題";
+export const GROUP_EACH_OTHER_RULE = `${PREV_GROUP_EACH_OTHER_RULE}；真的有話接才接`;
+/** 上一版出廠原文：逐字相同才換新 */
+const PREV_GROUP_TONE_RULE = "- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗";
+const PREV2_GROUP_TONE_RULE = `${PREV_GROUP_TONE_RULE}；禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，直接說各自的感受、喜好或意見，真心欣賞照個性說；禁止習慣性用表態、承諾、宣誓收尾`;
+/** 不先捧場、不宣誓收尾收進 lib/writing-habits.ts 的 CHAT_TALK_RULES */
+export const GROUP_TONE_RULE = PREV_GROUP_TONE_RULE;
+// 通話：上一版在這幾行後面接了「不先捧場」，收進 CHAT_TALK_RULES 之後拿掉；存著上一版的照樣換回來
+const CALL_OWN_REACTION = "；禁止先肯定、打分數、捧場或用簽收的話開頭，直接說自己的感受或意見";
+export const VOICE_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處時段和情境";
+export const VIDEO_CALL_MOOD_RULE = "- 必須符合 {{char}} 當下的心情、所處場景和視訊通話情境";
+/** 上一版：不管什麼個性都是同一種撒嬌口氣，還是大陸句式 */
+const PREV_CALL_EXAMPLE_LINES = ["正確示例（單段，不換行）：今天怎麼想起來給我打電話啦~怎麼了，是不是想我了？", "錯誤示例（換行拆成兩行，禁止）：今天怎麼想起來給我打電話啦~\\n怎麼了，是不是想我了？"];
+export const CALL_EXAMPLE_LINES = ["正確示例（單段，不換行；〈〉裡是說明，禁止照抄）：〈說出口的話，一段講完〉", "錯誤示例（換行拆成兩行，禁止）：〈第一句〉\\n〈第二句〉"];
+const PREV_VOICE_CALL_MOOD_RULE = VOICE_CALL_MOOD_RULE + CALL_OWN_REACTION;
+const PREV_VIDEO_CALL_MOOD_RULE = VIDEO_CALL_MOOD_RULE + CALL_OWN_REACTION;
+export const GROUP_CALL_VOICE_RULE = "- 每個角色的語氣、資訊邊界和情緒都必須符合自己的 <member name> 內容；不要讓角色知道自己不該知道的資訊。";
+const PREV2_GROUP_CALL_VOICE_RULE = GROUP_CALL_VOICE_RULE.replace(/。$/, CALL_OWN_REACTION + "。");
 export const GROUP_PHOTO_EXAMPLE =
     "【示例】（A 換成實際成員名）[A]: [照片:使用參考圖:雨夜計程車後座，A側臉貼著車窗，霓虹燈光在車窗玻璃上暈開紅藍光斑，近景特寫，昏暗氛圍]";
 export const GROUP_FULL_EXAMPLE = [
@@ -138,7 +171,8 @@ export const LEGACY_MOMENTS_DM_EXAMPLE = [
 
 // ── 群語音、群視訊、群聊線下的示例：名字改 A、B，模型不再照抄成員以外的名字 ──────────
 const EXAMPLE_NAMES_NOTE = "（以下名字僅為格式示意，請用實際成員名）";
-export const GROUP_VOICE_CALL_EXAMPLE = [
+/** 上一版：每位成員都被帶成同一種熱絡口氣 */
+const PREV_GROUP_VOICE_CALL_EXAMPLE = [
     `## 正確示例${EXAMPLE_NAMES_NOTE}`,
     "[A]: 今天怎麼想起來給群裡打電話啦~怎麼了，是不是想我們了？",
     "",
@@ -149,7 +183,7 @@ export const GROUP_VOICE_CALL_EXAMPLE = [
     "## 錯誤示例",
     "[A]: 今天怎麼想起來給群裡打電話啦~\\n怎麼了，是不是想我們了？",
 ].join("\n");
-export const GROUP_VIDEO_CALL_EXAMPLE = [
+const PREV_GROUP_VIDEO_CALL_EXAMPLE = [
     `## 正確示例${EXAMPLE_NAMES_NOTE}`,
     "[A]: 今天怎麼想起來給群裡打視訊啦~怎麼了，是不是想我們了？",
     "",
@@ -160,10 +194,29 @@ export const GROUP_VIDEO_CALL_EXAMPLE = [
     "## 錯誤示例",
     "[A]: 今天怎麼想起來給群裡打視訊啦~\\n怎麼了，是不是想我們了？",
 ].join("\n");
-export const GROUP_OFFLINE_EXAMPLE = [
+/** 語音、視訊同一份：只示範格式，不留口氣 */
+export const GROUP_VOICE_CALL_EXAMPLE = [
+    `## 正確示例${EXAMPLE_NAMES_NOTE}（〈〉裡是說明，禁止照抄）`,
+    "[A]: 〈A 說出口的話，一段講完〉",
+    "",
+    "[B]: 〈B 接的話〉",
+    "",
+    "[A]: 〈A 再接一次〉",
+    "",
+    "## 錯誤示例",
+    "[A]: 〈第一句〉\\n〈第二句〉",
+].join("\n");
+export const GROUP_VIDEO_CALL_EXAMPLE = GROUP_VOICE_CALL_EXAMPLE;
+/** 上一版：示範了替人解說心事和「氣氛安靜下來」這類內建禁止的寫法 */
+const PREV_GROUP_OFFLINE_EXAMPLE = [
     `## 輸出示例${EXAMPLE_NAMES_NOTE}`,
     "<content>走廊盡頭的燈閃了一下，B 先停住腳步，像是終於忍不住，把剛才在群裡壓下去的那句話低聲問了出來。A 原本跟在後面，聽見這句後只是抬了抬眼，沒有立刻插話。氣氛一下子安靜下來，注意力自然落回了{{user}}身上。</content>",
     "<{{offlineSummaryTag}}>B 在線下追問群裡沒說透的話題，A 暫時旁觀，氣氛變得緊張。</{{offlineSummaryTag}}>",
+].join("\n");
+export const GROUP_OFFLINE_EXAMPLE = [
+    `## 輸出示例${EXAMPLE_NAMES_NOTE}（只示範格式；〈〉裡是說明，禁止照抄）`,
+    "<content>〈這一輪的正文：A、B 的動作、對白和場景，分成幾個段落，篇幅照上面的要求〉</content>",
+    "<{{offlineSummaryTag}}>〈這一輪發生了什麼，照上面摘要的寫法〉</{{offlineSummaryTag}}>",
 ].join("\n");
 
 /** 舊版出廠原文（必須逐字不變，用來比對）→ 新原文；null 表示整行拿掉 */
@@ -180,6 +233,16 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
     ["- Do not output the time. The system will handle time display automatically.", GROUP_NO_TIME_RULE],
     ["- 輕鬆、幽默、有趣、有梗，碎片化、口語化", GROUP_TONE_RULE],
     [PREV_GROUP_TENSION_RULE, GROUP_TENSION_RULE],
+    [PREV_GROUP_LENGTH_RULE, GROUP_LENGTH_RULE],
+    [PREV_GROUP_MIX_SPEAKERS_RULE, GROUP_MIX_SPEAKERS_RULE],
+    [PREV_GROUP_DRIFT_RULE, GROUP_DRIFT_RULE],
+    [PREV_GROUP_EACH_OTHER_RULE, GROUP_EACH_OTHER_RULE],
+    [PREV_GROUP_VOICE_CALL_EXAMPLE, GROUP_VOICE_CALL_EXAMPLE],
+    [PREV_GROUP_VIDEO_CALL_EXAMPLE, GROUP_VIDEO_CALL_EXAMPLE],
+    [PREV_GROUP_OFFLINE_EXAMPLE, GROUP_OFFLINE_EXAMPLE],
+    [PREV_GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE],
+    [PREV2_GROUP_TONE_RULE, GROUP_TONE_RULE],
+    [PREV2_GROUP_CALL_VOICE_RULE, GROUP_CALL_VOICE_RULE],
     [PREV_GROUP_SPECTATOR_ADVANCE_RULE, GROUP_SPECTATOR_ADVANCE_RULE],
     [PREV_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
     [PREV2_GROUP_WHO_SPEAKS_RULE, GROUP_WHO_SPEAKS_RULE],
@@ -241,21 +304,26 @@ const LEGACY_GROUP_RULES: ReadonlyArray<readonly [string, string | null]> = [
 const LEGACY_MOMENTS_RULES: ReadonlyArray<readonly [string, string]> = [
     [LEGACY_MOMENTS_COMMENT_RELATION_LINE, MOMENTS_COMMENT_RELATION_LINE],
     [LEGACY_MOMENTS_COMMENT_TONE_RULE, MOMENTS_COMMENT_TONE_RULE],
+    [PREV2_MOMENTS_COMMENT_TONE_RULE, MOMENTS_COMMENT_TONE_RULE],
     [LEGACY_MOMENTS_COMMENT_STRANGER_RULE, MOMENTS_COMMENT_STRANGER_RULE],
 ];
 
-function swap(content: string, legacy: string, next: string | null): string {
-    if (!content.includes(legacy)) return content;
-    if (next !== null) return content.split(legacy).join(next);
-    // 整行拿掉：連同前面的換行一起拿，不留空行
-    return content.split(`\n${legacy}`).join("").split(legacy).join("");
+/** 圍觀群的線下：她不在場，鏡頭照群成員走（其餘規則不變） */
+const SPECTATOR_OFFLINE_WORDS: ReadonlyArray<readonly [string, string]> = [
+    ["而是以 {{user}} 為中心、有鏡頭焦點的群像小說片段。", "而是以群成員之間的互動為中心、有鏡頭焦點的群像小說片段。"],
+    ["- 每輪先根據 {{user}} 的輸入、當前衝突、關係張力", "- 每輪先根據當前衝突、關係張力"],
+    ["鏡頭可以跟隨 {{user}} 和當前最相關的角色", "鏡頭可以跟隨當前最相關的角色"],
+    ["注意力自然落回了{{user}}身上。", "注意力自然落回了 B 身上。"],
+];
+export function adaptSpectatorOfflineText(content: string): string {
+    return content.includes("<group_chat_offline_format>") ? SPECTATOR_OFFLINE_WORDS.reduce((text, [from, to]) => text.split(from).join(to), content) : content;
 }
 
 /** 朋友圈留言條目：舊出廠原文的行換成照關係的新原文；改過的行不動。 */
 export function adaptMomentsCommentFactoryText(content: string): string {
     if (!content || !content.includes("<moments_comment_instruction>")) return content;
     let next = content;
-    for (const [legacy, fresh] of LEGACY_MOMENTS_RULES) next = swap(next, legacy, fresh);
+    for (const [legacy, fresh] of LEGACY_MOMENTS_RULES) next = swapWholeLines(next, legacy, fresh);
     return next;
 }
 
@@ -263,7 +331,7 @@ export function adaptMomentsCommentFactoryText(content: string): string {
 export function adaptGroupChatFactoryText(content: string): string {
     if (!content) return content;
     let next = content;
-    for (const [legacy, fresh] of LEGACY_GROUP_RULES) next = swap(next, legacy, fresh);
+    for (const [legacy, fresh] of LEGACY_GROUP_RULES) next = swapWholeLines(next, legacy, fresh);
     return next;
 }
 
@@ -340,6 +408,35 @@ export function adaptPhotoFactoryText(content: string): string {
     if (!content || !content.includes("參考圖")) return content;
     const text = content.split("\n").map(line => LEGACY_PHOTO_LINES.get(line) ?? line).join("\n");
     return usesNovelAi() ? text.split(PHOTO_SCENE_RULE).join("") : text;
+}
+
+// ── 語音條：說話要像在錄音，不寫成書面句子 ──────────
+const LEGACY_PRIVATE_VOICE_FORMAT = "【格式】[語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
+const LEGACY_GROUP_VOICE_FORMAT = "【格式】[角色名]: [語音條:語音內容文字]（只寫說出口的話，禁止任何形式的動作描寫）";
+const PREV_PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
+const PREV_GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
+/** 照電話的講法：同一個聲音唸連著講的口語才自然，單獨一句打字的短句唸起來是平的 */
+const voiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：一口氣連著講的純口語，想到哪說到哪，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性。長短照${self}的個性和當下心情，沒什麼好說就短，有話要說就連著說幾句；禁止每則都一樣長，禁止為了湊長度重複。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
+export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}${voiceRule("{{user}}", "{{char}}")}`;
+export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}${voiceRule("群裡的人", "這個角色")}`;
+const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
+    [LEGACY_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
+    [PREV_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
+    [LEGACY_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
+    [PREV_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],
+]);
+const CALL_MOOD_RULES: ReadonlyArray<readonly [string, string]> = [
+    [PREV_VOICE_CALL_MOOD_RULE, VOICE_CALL_MOOD_RULE],
+    [PREV_VIDEO_CALL_MOOD_RULE, VIDEO_CALL_MOOD_RULE],
+    [PREV_CALL_EXAMPLE_LINES[0], CALL_EXAMPLE_LINES[0]],
+    [PREV_CALL_EXAMPLE_LINES[1], CALL_EXAMPLE_LINES[1]],
+];
+/** 語音條、通話的說明：整行仍是舊出廠原文才換；改過的行不動 */
+export function adaptVoiceFactoryText(content: string): string {
+    if (!content) return content;
+    if (/<(?:voice|video)_call_format>/.test(content)) return CALL_MOOD_RULES.reduce((text, [legacy, fresh]) => swapWholeLines(text, legacy, fresh), content);
+    if (!content.includes("[語音條:")) return content;
+    return content.split("\n").map(line => LEGACY_VOICE_LINES.get(line) ?? line).join("\n");
 }
 
 // ── 小紅書用字：「點贊」→「點讚」、「回覆物件」→「回覆對象」──────────
@@ -452,7 +549,14 @@ export function adaptXiaohongshuFactoryText(content: string): string {
 }
 
 // ── 劇情、漫卷、冒險、閱讀：錯字、大陸用語、前後打架的幾行 ──────────
+const SPOKEN_DIALOGUE_RULE = "對白要像真的說出口的話，語氣詞、停頓、長短照說話的人的人設和當下情緒；禁止把旁白的文學句子放進對白";
+const LEGACY_STORY_DIALOGUE_LINE = "- 允許人物對白和敘述混排，但整體必須保持自然流暢";
+const LEGACY_VN_DIALOGUE_LINE = "- 允許動作描寫、環境描寫、神態描寫作為旁白幀";
+export const STORY_DIALOGUE_LINE = `${LEGACY_STORY_DIALOGUE_LINE}；${SPOKEN_DIALOGUE_RULE}`;
+export const VN_DIALOGUE_LINE = `${LEGACY_VN_DIALOGUE_LINE}；${SPOKEN_DIALOGUE_RULE}`;
 const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
+    [LEGACY_STORY_DIALOGUE_LINE, STORY_DIALOGUE_LINE],
+    [LEGACY_VN_DIALOGUE_LINE, VN_DIALOGUE_LINE],
     ["- <content> 中寫劇情正文，不要拆成多條微信短訊息", "- <content> 中寫劇情正文，不要拆成多條手機短訊息"],
     ["- 禁止輸出紅包、轉賬、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令", "- 禁止輸出紅包、轉帳、表情包、拍一拍、名片、語音通話、視訊通話等聊天協議指令"],
     ["- 禁止把回覆寫成微信聊天那種一行一條的即時訊息格式", "- 禁止把回覆寫成手機聊天那種一行一條的即時訊息格式"],
@@ -470,6 +574,8 @@ const STORY_APP_FIXES: ReadonlyMap<string, string> = new Map([
     ["回覆簡短自然，像朋友間的討論，不要寫長文分析。", "像聊天一樣回，1 到 3 句；{{user}}想深聊時可以多寫。"],
     ["請以{{char}}的口吻對其中你覺得有趣的段落髮表評論。", "請以{{char}}的口吻對其中你覺得有趣的段落發表評論。"],
     ["- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出", "- <options>\"選項A\"|\"選項B\"</options> 需要使用者選擇時輸出；選項裡說出口的話用「」包住，動作直接寫，不加「」"],
+    [LEGACY_ANNOTATION_REACT_RULE, ANNOTATION_REACT_RULE],
+    [LEGACY_DISCUSS_FOCUS_LINE, DISCUSS_FOCUS_LINE],
 ]);
 const STORY_APP_BLOCK = /<(?:story_output_format|vn_output_format|adventure_instruction|reading_instruction)>/;
 const VN_TEMPLATE_NOTE = "【模板】（只示範格式；場景、立繪換成上面清單裡的）";
@@ -484,6 +590,6 @@ export function adaptStoryAppFactoryText(content: string): string {
 /** 組裝時對任何條目呼叫：只換仍與舊版出廠原文逐字相同的部分，沒命中原樣回傳。 */
 export function adaptPresetFactoryText(raw: string): string {
     let content = raw;
-    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swap(content, legacy, fresh);
-    return swap(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content)))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
+    for (const [legacy, fresh] of LEGACY_ROUND_SUMMARY_RULES) content = swapWholeLines(content, legacy, fresh);
+    return swapWholeLines(adaptDiaryFactoryText(adaptStoryAppFactoryText(adaptXiaohongshuFactoryText(adaptVoiceFactoryText(adaptPhotoFactoryText(adaptTurnTypoFactoryText(adaptCalendarFactoryText(adaptGroupChatFactoryText(adaptMomentsCommentFactoryText(content))))))))), LEGACY_MOMENTS_DM_EXAMPLE, MOMENTS_DM_EXAMPLE);
 }

@@ -4,8 +4,9 @@
 
 import type { Character } from "./character-types";
 import { buildCharLanguageLine } from "./char-language";
-import { buildRelationshipLine, describeMeetMode, getMeetMode } from "./real-world/relationship";
+import { buildRelationshipLine, describeMeetMode, getMeetMode, meetNoteTail } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
+import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
@@ -20,8 +21,11 @@ const TO_OTHERS = /(?:對|跟|和|向|面對|在)[^，,；;]{0,6}(?:陌生人|�
 /** 只在某種時候才那樣說話：平常不是，拿來提醒會帶偏 */
 const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會就才也都]|說話|講話|語氣|$)|^(?:如果|一旦|只有|當)/;
 
+/** 只有吵架、生氣時才那樣對使用者說話：排在平常的後面 */
+const ONLY_ANGRY = /(?:吵架|吵起來|爭執|冷戰|生氣|發火|動怒|氣頭上)[^，,。]{0,3}(?:時|才)/;
+
 function fillMacros(text: string, charName: string, userName: string): string {
-    return text.replace(/\{\{\s*char\s*\}\}/gi, charName).replace(/\{\{\s*user\s*\}\}/gi, userName);
+    return text.replace(/\{\{\s*char\s*\}\}/gi, () => charName).replace(/\{\{\s*user\s*\}\}/gi, () => userName);
 }
 
 /** 截到上限內最後一個句末；找不到句末就硬截加「…」。 */
@@ -51,7 +55,8 @@ function styleLine(character: Character, userName: string, who: string): string 
     const usual = sentences.filter(line => !toUser.includes(line) && !TO_OTHERS.test(line) && !ONLY_WHEN.test(line));
     // 怎麼對使用者說話的排前面；整句放得下才放，不切半句
     const picked: string[] = [];
-    for (const line of [...new Set([...toUser.slice(0, 2), ...usual.slice(0, 2)])]) {
+    const calm = toUser.filter(line => !ONLY_ANGRY.test(line));
+    for (const line of [...new Set([...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
         if (!picked.length) picked.push(clip(line, STYLE_MAX));
         else if ([...picked, line].join("。").length <= STYLE_MAX) picked.push(line);
     }
@@ -59,6 +64,10 @@ function styleLine(character: Character, userName: string, who: string): string 
     const lang = buildCharLanguageLine(character.id);
     if (lang) parts.push(lang.split("。")[0] + "。");
     return parts.join(" ");
+}
+
+function cfgOf(characterId: string) {
+    try { return loadRealWorldSettings().characters[characterId]; } catch { return undefined; }
 }
 
 function worldLine(characterId: string): string {
@@ -73,7 +82,7 @@ function worldLine(characterId: string): string {
 }
 
 /** 吵架、對方在氣頭上，或他最近一直在認錯時才加：照人設反應，不連發道歉、不附和、不說空話。 */
-export const CONFLICT_ANCHOR_LINE = "現在在吵架或對方在氣頭上：照你的人設反應——可能堅持自己的看法、講道理、冷下來、嘴硬，或真心道歉；要道歉就只說一次、講清楚自己哪裡錯，不要連發認錯，不要一味附和（例如「你說得一點都沒錯」「我確實過分」一句接一句），不要卑微討好，也不要說「我就在這裡」「有氣就全發出來」這類空話。";
+export const CONFLICT_ANCHOR_LINE = "現在在吵架或對方在氣頭上：照你的人設反應——可能堅持自己的看法、冷下來、嘴硬，或真心道歉；要道歉就只說一次、講清楚自己哪裡錯，不要連發認錯，不要一味附和（例如「你說得一點都沒錯」「我確實過分」一句接一句），不要卑微討好，也不要說「我就在這裡」「有氣就全發出來」這類空話。";
 
 const APOLOGY_RE = /對不起|抱歉|我錯了|是我不好|我的錯|我確實|你說得對|說得沒錯|一點都沒錯|都是我/;
 
@@ -94,7 +103,7 @@ export function countRecentApologies(history: Array<{ role: string; content?: st
  * alreadySaid：同一輪裡緊挨著的「現實世界」段。那裡已經寫了關係、世界觀、能不能見面時，這裡不再重複一次
  * （同樣的話隔幾則講兩遍只是佔位置；那段的寫法比這裡的標籤更完整）。
  */
-export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string }): string {
+export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string; /** 語音、視訊通話 */ call?: boolean; /** 有指派表情包時才有（lib/sticker-rule.ts） */ stickers?: string }): string {
     const { character, userName, aiSelf } = input;
     const said = input.alreadySaid ?? "";
     const lines: string[] = [];
@@ -113,11 +122,13 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
         if (world && !said.includes("世界觀：")) lines.push(`世界觀：${world}`);
         const meet = describeMeetMode(getMeetMode(character.id));
         if (meet && !said.includes(meet)) lines.push(`見面：${meet}`);
-        lines.push(WORLD_SETTING_PRIORITY_LINE);
+        lines.push(meetNoteTail(cfgOf(character.id)) ? `${WORLD_SETTING_PRIORITY_LINE}「世界觀補充」又優先於這些。` : WORLD_SETTING_PRIORITY_LINE);
     }
     if (input.conflict) lines.push(CONFLICT_ANCHOR_LINE);
     lines.push(aiSelf
         ? "回到你自己，照你的人設回應。"
         : "回到你自己：句式、停頓和反應都是你的，就算遮住名字，熟悉你的人也認得出是你。不必每句都端著，閒聊可以隨口，沒話時應一聲就好。");
+    lines.push("這一輪照做：", ...(input.call ? CALL_TURN_LINES : aiSelf ? AI_SELF_TURN_LINES : CHAT_TURN_LINES));
+    if (input.stickers && !input.call) lines.push(input.stickers);
     return `【回話前的提醒】\n${lines.join("\n")}`;
 }

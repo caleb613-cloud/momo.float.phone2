@@ -60,12 +60,15 @@ export function WorldTabStrip({
 /** 卷宗編輯：改名 / 世界觀描述 / 刪除（角色並回預設世界） */
 export function WorldCaseSheet({
   group,
+  homeName,
   onRename,
   onUpdateDescription,
   onDelete,
   onClose,
 }: {
   group: CharacterWorldGroup;
+  /** 預設世界現在的名字：刪掉別的世界時角色回到那裡 */
+  homeName: string;
   onRename: (name: string) => void;
   onUpdateDescription: (description: string) => void;
   onDelete: () => void;
@@ -92,9 +95,8 @@ export function WorldCaseSheet({
           value={name}
           onChange={e => setName(e.target.value)}
           placeholder="世界名稱"
-          disabled={isDefault}
         />
-        {isDefault && <p className="wt-paper-hint">預設世界不可改名或刪除，刪除其他世界時角色會回到這裡。</p>}
+        {isDefault && <p className="wt-paper-hint">這個世界不能刪除，刪除其他世界時角色會回到這裡。</p>}
         <label className="wt-paper-label">世界觀描述（會注入該世界所有角色的上下文）</label>
         <textarea
           className="wt-paper-textarea"
@@ -106,7 +108,7 @@ export function WorldCaseSheet({
           {!isDefault && (
             confirmDelete ? (
               <>
-                <span className="wt-paper-confirm">確認刪除？角色會移回預設世界</span>
+                <span className="wt-paper-confirm">確認刪除？角色和關係線會移回「{homeName}」</span>
                 <button type="button" className="wt-btn wt-btn-danger" onClick={onDelete}>刪除</button>
                 <button type="button" className="wt-btn" onClick={() => setConfirmDelete(false)}>取消</button>
               </>

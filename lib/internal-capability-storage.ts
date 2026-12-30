@@ -1255,7 +1255,7 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         id: TOOLBOX_MANAGEMENT_CAPABILITY_ID,
         name: "工具箱管理",
         description: "建立、更新、啟用、停用和刪除 AI 自己建立的 REST 工具、REST 套件、組合工具和組合工具套件；不會修改使用者手動建立或內建內容。",
-        enabled: true,
+        enabled: false,
         mode: "auto",
         createdAt: 0,
         updatedAt: 0,
@@ -1271,12 +1271,16 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
     },
 ];
 
+/** 只有寫入記憶會真的等她按同意；其他能力一直都是直接做，沒有「執行前確認」 */
+export const canAskFirst = (id: string): boolean => id === MEMORY_WRITE_CAPABILITY_ID;
+
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
     if (typeof window === "undefined") return BUILTIN_INTERNAL_CAPABILITIES.map(item => ({ ...item }));
     try {
         const raw = kvGet(INTERNAL_CAPABILITIES_KEY);
         const items: InternalCapabilityConfig[] = raw ? JSON.parse(raw) : [];
-        return ensureBuiltinInternalCapabilities(items);
+        // 以前選過「執行前確認」的照實際行為當成自動
+        return ensureBuiltinInternalCapabilities(items).map(item => item.mode === "confirm" && !canAskFirst(item.id) ? { ...item, mode: "auto" } : item);
     } catch {
         return ensureBuiltinInternalCapabilities([]);
     }
@@ -1297,6 +1301,8 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
         if (!item.enabled || item.mode === "off") return false;
         // 便籤牆這一版沒有開放：設定留著，不送給模型
         if (item.id === NOTE_WALL_CAPABILITY_ID && !NOTE_WALL_UI_ENABLED) return false;
+        // 稍後主動聯絡只有私聊能用，群聊裡叫了一定失敗
+        if (item.id === TIMED_WAKE_CAPABILITY_ID && appId !== "chat") return false;
         // 角色電腦是可插拔模組：沒連線就不注入，模型完全看不見
         if (item.id === AGENT_COMPUTER_CAPABILITY_ID && !isAgentComputerConfigured()) return false;
         return true;
@@ -1526,6 +1532,11 @@ function ensureBuiltinInternalCapabilities(items: InternalCapabilityConfig[]): I
         } else if (existing.name !== builtin.name || existing.description !== builtin.description) {
             existing.name = builtin.name;
             existing.description = builtin.description;
+            changed = true;
+        }
+        // 工具箱管理以前預設開著：自己按過開關的會記時間，沒按過的跟著新的預設關掉
+        if (existing?.id === TOOLBOX_MANAGEMENT_CAPABILITY_ID && existing.enabled && !existing.updatedAt) {
+            existing.enabled = false;
             changed = true;
         }
     }

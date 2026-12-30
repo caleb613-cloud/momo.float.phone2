@@ -3,6 +3,8 @@
 import { DELETED_PREVIEW } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
+import { moveReplaced } from "./replaced-replies";
+import { clearReplyVersions, forgetReplyVersions, syncVersionQuotes } from "./reply-versions-store";
 import {
     chatDb,
     initChatDb,
@@ -182,6 +184,7 @@ export type ChatMessage = {
         recipientName?: string;   // 轉賬收款人顯示名
         claimedBy?: string[];     // 群紅包已領取人名列表
         declinedBy?: string[];    // 群紅包退回的人名：他不能再領，其他人照樣可以
+        handledIds?: string[];    // 領過或退過的人的編號（使用者是 "user"）；舊的沒有，照名字認
         claimedAmounts?: Record<string, number>; // 拼手氣紅包：每人領取金額
         walletTransactionId?: string; // 傳送紅包/轉賬時扣款流水
         walletRefundTransactionId?: string; // 被拒收/退回時退款流水
@@ -245,7 +248,7 @@ export type ChatMessage = {
         callDuration?: string;    // 通話時長（如 05:23）
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
-        synthesizedEmotion?: string; // 語音條當前音訊合成時用的情緒（MiniMax emotion；缺失表示 neutral 舊音訊，下次點播時重合成一次）
+        synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
         memoryCharacterId?: string;    // 誰想記的（群聊）
         memoryCharacterName?: string;
@@ -277,6 +280,7 @@ export type ChatMessage = {
         mediaCompressedAt?: string;
         mediaCleanedAt?: string;
         readingBookTitle?: string; // 閱讀討論所屬書名，用於 prompt 短期記憶邊界
+        readingBookId?: string; // 是哪一本（同名的書分得開）；舊訊息沒有
         appId?: string;
         appName?: string;
         appCardTitle?: string;
@@ -315,6 +319,8 @@ export type ChatMessage = {
     // [] = 本輪明確沒輸出（內心卡片不顯示狀態面板）。stateValues 仍存合併快照供狀態鏈讀取。
     freshStateValues?: StateValue[];
     followUpIndex?: number; // which follow-up round produced this message (1 = first follow-up)
+    /** 他先開口的那一次（固定時間、冷場重連、稍後聯絡）：同一次的每則都一樣。追發看 followUpIndex；沒有就是不知道，舊訊息不補 */
+    proactiveId?: string;
     nativeToolCalls?: NativeToolCallRecord[]; // assistant native function/tool calls for prompt replay
     nativeToolResult?: NativeToolResultRecord; // tool result paired with an assistant native tool call
     nativeToolReasoning?: string; // provider reasoning content required by some tool APIs
@@ -539,6 +545,7 @@ function resolvePendingAvatarRecommendation(message: ChatMessage): void {
         item.sessionId === message.sessionId
         && item.role === "user"
         && item.mediaType === "image"
+        && !item.isRetracted
         && item.mediaData?.avatarRecommendationForCharacterId === session.contactId
         && item.mediaData?.avatarRecommendationStatus === "pending"
         && Boolean(item.mediaUrl),
@@ -552,8 +559,9 @@ function resolvePendingAvatarRecommendation(message: ChatMessage): void {
     const inferredDecision = !explicitAccepted && !explicitDeclined
         ? inferAvatarDecisionFromReply(`${message.rawResponseText}\n${message.content}`)
         : null;
-    const accepted = explicitAccepted || inferredDecision === "accepted";
+    // 兩種標記都有時當成拒絕，跟 inferAvatarDecisionFromReply 一樣
     const declined = explicitDeclined || inferredDecision === "declined";
+    const accepted = !declined && (explicitAccepted || inferredDecision === "accepted");
     if (!accepted && !declined) return;
 
     recommendation.mediaData = {
@@ -1082,6 +1090,13 @@ function normalizeChatSessions(sessions: ChatSession[]): NormalizedSessionList {
         }
     }
 
+    // 三份以上重複時，前面讓給的那份可能後來也讓出去了：一路指到最後留下的那份
+    for (const [from, to] of redirects) {
+        let last = to;
+        for (let next = redirects.get(last); next && next !== from; next = redirects.get(last)) last = next;
+        if (last !== to) redirects.set(from, last);
+    }
+
     return { items: normalized, changed, redirects };
 }
 
@@ -1351,7 +1366,8 @@ function refreshSessionPreviewMetadata(sessions: ChatSession[]): NormalizedList<
         const lastMsg = lastVisible.get(session.id) || null;
         const nextLastMessageId = lastMsg?.id;
         const nextPreview = lastMsg ? getChatMessagePreview(lastMsg) : "";
-        const nextUpdatedAt = lastMsg?.createdAt || session.updatedAt;
+        // 補送的信照送達的時刻記，可能比最後一次聊天早：清單的時間不倒退
+        const nextUpdatedAt = !lastMsg || (lastMsg.mediaData?.letterEvent && session.updatedAt > lastMsg.createdAt) ? session.updatedAt : lastMsg.createdAt;
         if (
             session.lastMessageId === nextLastMessageId
             && (session.lastMessagePreview || "") === nextPreview
@@ -1392,6 +1408,31 @@ export function repairMessageShape(message: ChatMessage): ChatMessage {
     return Object.keys(fix).length > 0 ? { ...message, ...fix } as ChatMessage : message;
 }
 
+/** 還在讀的時候就已經存進來的（會話、好友、訊息）：讀出來的可能是更早的樣子，不能把它們蓋掉 */
+function withEarlyWrites(data: { messages: ChatMessage[]; sessions: ChatSession[]; contacts: ChatContact[] }): typeof data {
+    if (_messagesCache.length + _sessionsCache.length + _contactsCache.length === 0) return data;
+    const merge = <T extends { id: string }>(read: T[], early: T[]): T[] => {
+        if (early.length === 0) return read;
+        const newer = new Set(early.map(item => item.id));
+        return [...read.filter(item => !newer.has(item.id)), ...early];
+    };
+    // 那時還不知道前面有幾則，順序是從 0 排的：接到讀出來的後面
+    const ids = new Set(_messagesCache.map(message => message.id));
+    const next = new Map<string, number>();
+    if (ids.size) for (const message of data.messages) {
+        if (!ids.has(message.id) && typeof message.order === "number") next.set(message.sessionId, Math.max(next.get(message.sessionId) ?? 0, message.order + 1));
+    }
+    const early = [..._messagesCache].sort(compareChatMessages).map(message => {
+        const order = next.get(message.sessionId);
+        if (order === undefined || typeof message.order !== "number" || message.order >= order) return message;
+        next.set(message.sessionId, order + 1);
+        const moved = { ...message, order };
+        dbPutMessage(moved);
+        return moved;
+    });
+    return { messages: merge(data.messages, early), sessions: merge(data.sessions, _sessionsCache), contacts: merge(data.contacts, _contactsCache) };
+}
+
 /**
  * Hydrate in-memory caches from IndexedDB. Must be awaited once at app startup
  * before any chat data is accessed. Concurrent calls share the same promise;
@@ -1400,7 +1441,8 @@ export function repairMessageShape(message: ChatMessage): ChatMessage {
 export function hydrateChatStorage(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return Promise.resolve();
     if (_hydratePromise) return _hydratePromise;
-    _hydratePromise = initChatDb().then(data => {
+    _hydratePromise = initChatDb().then(loaded => {
+        const data = withEarlyWrites(loaded);
         const normalizedToolHistory = normalizeLegacyTextToolHistory(data.messages.map(repairMessageShape));
         _messagesCache = normalizedToolHistory.items;
         if (normalizedToolHistory.changedMessages.length > 0) {
@@ -1555,12 +1597,19 @@ export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
     return new Set(_messagesCache.filter(message => wanted.has(message.id)).map(message => message.id));
 }
 
+/** 這幾則現在的字（收回的是 null）；整理記憶時用來看等模型的這段時間有沒有被改過 */
+export function chatMessageTexts(ids: Iterable<string>): Map<string, string | null> {
+    const wanted = new Set(ids);
+    return new Map(_messagesCache.filter(message => wanted.has(message.id)).map(message => [message.id, message.isRetracted ? null : message.content ?? ""]));
+}
+
 export function deleteChatSession(sessionId: string) {
     _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();
     const filtered = sessions.filter(s => s.id !== sessionId);
     saveChatSessions(filtered);
     dbDeleteSession(sessionId);
+    clearReplyVersions(sessionId);
     clearChatSessionMessages(sessionId); // Cleanup associated messages
     // 群聊的公共話題盒一起刪；順便清掉已不存在的群留下的
     removeGroupTopics(sessionId, filtered.map(s => s.id));
@@ -1570,6 +1619,8 @@ export function deleteChatSession(sessionId: string) {
 // 兩邊的 order 序號各自從 0 起，直接混排會串位，挪完後按時間重排目標會話。
 export function reassignChatSessionMessages(fromSessionId: string, toSessionId: string): number {
     if (fromSessionId === toSessionId) return 0;
+    moveReplaced(fromSessionId, toSessionId);
+    clearReplyVersions(fromSessionId);
     const changed: ChatMessage[] = [];
     _messagesCache = _messagesCache.map(message => {
         if (message.sessionId !== fromSessionId) return message;
@@ -1638,6 +1689,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     status?: ChatMessageStatus;
     createdAt?: string;
 }): ChatMessage {
+    // 固定編號的那則已經在了：不再存一份，也不再多算未讀和整理的則數
+    const same = msg.id ? getSessionMessagesInCacheOrder(msg.sessionId).find(item => item.id === msg.id) : undefined;
+    if (same) return same;
     let newMsg: ChatMessage = {
         ...msg,
         id: msg.id || createMessageId(),
@@ -2037,12 +2091,19 @@ function expandToolExecutionDeleteSet(messages: ChatMessage[]): ChatMessage[] {
     return expanded;
 }
 
+/** 這一則和畫面上排在它後面的：照畫面真的那個先後切，不另外兩兩比（新舊格式混在一起時，比出來的會跟畫面不一樣） */
+function messagesFromHere(target: ChatMessage): ChatMessage[] {
+    const shown = loadChatMessages(target.sessionId);
+    const at = shown.findIndex(m => m.id === target.id);
+    return at < 0 ? [target] : shown.slice(at);
+}
+
 /** 刪除前確認用：列出「刪除」（below=false）或「刪除以下」（below=true）實際會刪掉的訊息，範圍與下面兩個刪除函式相同。 */
 export function listChatMessagesToDelete(messageId: string, below: boolean): ChatMessage[] {
     const targetMsg = _messagesCache.find(m => m.id === messageId);
     if (!targetMsg) return [];
     return expandToolExecutionDeleteSet(below
-        ? _messagesCache.filter(m => m.sessionId === targetMsg.sessionId && compareChatMessages(m, targetMsg) >= 0)
+        ? messagesFromHere(targetMsg)
         : [targetMsg]);
 }
 
@@ -2070,10 +2131,13 @@ export function deleteChatMessage(messageId: string) {
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }
 
+    forgetReplyVersions(sessionId, deletedMessages);
+    syncDeletedQuotes(sessionId, [...deletedIds]);
     dispatchDeletedMessages(deletedMessages);
 }
 
@@ -2084,6 +2148,8 @@ export function restoreChatMessages(removed: readonly ChatMessage[]): void {
     const back = removed.filter(m => !have.has(m.id));
     if (back.length === 0) return;
     const sessionId = back[0].sessionId;
+    // 等的時候聊天室被刪了：不寫回去
+    if (isChatSessionGone(sessionId)) return;
     const orders = back.map(m => m.order).filter((order): order is number => typeof order === "number");
     if (orders.length) {
         const first = Math.min(...orders), shift = Math.max(...orders) - first + 1;
@@ -2115,7 +2181,7 @@ export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
     const sessionId = targetMsg.sessionId;
 
     const deletedMessages = expandToolExecutionDeleteSet(
-        _messagesCache.filter(m => m.sessionId === sessionId && compareChatMessages(m, targetMsg) >= 0),
+        messagesFromHere(targetMsg),
     );
     const deletedIds = deletedMessages.map(m => m.id);
     const deletedIdSet = new Set(deletedIds);
@@ -2136,13 +2202,37 @@ export function deleteChatMessagesFrom(messageId: string): ChatMessage[] {
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }
 
     syncDeletedQuotes(sessionId, deletedIds);
+    forgetReplyVersions(sessionId, deletedMessages);
     dispatchDeletedMessages(deletedMessages);
     return deletedMessages;
+}
+
+/** 重新生成的版本切換：拿掉 removeIds，換上 add，接在同一個位置（都在最後一輪）。內容沒有新增，不算未讀、不通知。 */
+export function swapChatMessages(sessionId: string, removeIds: readonly string[], add: readonly ChatMessage[]): void {
+    const incoming = new Set(add.map(m => m.id));
+    const leaving = new Set(removeIds);
+    const kept = new Map(_messagesCache.filter(m => incoming.has(m.id) && !leaving.has(m.id)).map(m => [m.id, m.order]));
+    _messagesCache = _messagesCache.filter(m => !incoming.has(m.id) && !(m.sessionId === sessionId && leaving.has(m.id)));
+    let order = getNextMessageOrder(sessionId);
+    const placed = [...add].sort(compareChatMessages).map(m => ({ ...m, sessionId, order: kept.get(m.id) ?? order++ }));
+    _messagesCache = [..._messagesCache, ...placed];
+    markMessagesChanged();
+    dbPutMessages(placed);
+    dbDeleteMessagesByIds(removeIds.filter(id => !incoming.has(id)));
+    const lastMsg = getLastVisibleSessionMessage(sessionId);
+    const sessions = loadChatSessions();
+    const session = sessions.find(s => s.id === sessionId);
+    if (session && lastMsg) {
+        session.lastMessageId = lastMsg.id;
+        session.lastMessagePreview = getChatMessagePreview(lastMsg);
+        saveChatSessions(sessions);
+    }
 }
 
 export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
@@ -2172,11 +2262,13 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }
 
     syncDeletedQuotes(sessionId, deletedIds);
+    forgetReplyVersions(sessionId, deletedMessages);
     dispatchDeletedMessages(deletedMessages);
     return deletedIds.length;
 }
@@ -2184,11 +2276,13 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
 /** 原訊息刪掉了：引用框裡也不留原文，提示詞才不會還帶著刪掉的那句 */
 function syncDeletedQuotes(sessionId: string, ids: readonly string[]): void {
     const gone = new Set(ids);
+    syncVersionQuotes(sessionId, gone, DELETED_PREVIEW);
     for (const id of new Set(_messagesCache.filter(m => m.sessionId === sessionId && m.mediaData?.quoteMessageId && gone.has(m.mediaData.quoteMessageId)).map(m => m.mediaData!.quoteMessageId!))) syncQuotesOf(sessionId, id, DELETED_PREVIEW);
 }
 
 /** 引用了這則的訊息：引用框裡的字跟著改，不然畫面和提示詞都還留著改掉、收回前的原文 */
 function syncQuotesOf(sessionId: string, messageId: string, preview: string): void {
+    syncVersionQuotes(sessionId, new Set([messageId]), preview);
     let changed = false;
     _messagesCache.forEach((msg, i) => {
         if (msg.sessionId !== sessionId || msg.mediaData?.quoteMessageId !== messageId || msg.mediaData.quotePreview === preview) return;
@@ -2250,10 +2344,12 @@ export function retractChatMessage(messageId: string, { maybeSent = false }: { m
 
 /** 「清空線上聊天記錄」：只清普通聊天，共讀的討論留著（在那本書裡看得到） */
 export function clearOnlineChatMessages(sessionId: string): number {
+    clearReplyVersions(sessionId);
     return deleteChatMessagesByIds(sessionId, _messagesCache.filter(m => m.sessionId === sessionId && !isReadingDiscussMessage(m)).map(m => m.id));
 }
 
 export function clearChatSessionMessages(sessionId: string) {
+    clearReplyVersions(sessionId);
     const deletedMessages = _messagesCache.filter(m => m.sessionId === sessionId);
     _messagesCache = _messagesCache.filter(m => m.sessionId !== sessionId);
     dbDeleteMessagesBySession(sessionId, deletedMessages.map(m => m.id));
@@ -2264,6 +2360,7 @@ export function clearChatSessionMessages(sessionId: string) {
     if (sessIdx !== -1) {
         sessions[sessIdx].lastMessageId = undefined;
         sessions[sessIdx].lastMessagePreview = "";
+        sessions[sessIdx].unreadCount = 0;
         saveChatSessions(sessions);
     }
 
@@ -2361,6 +2458,7 @@ export function clearChatSessionToolHistory(sessionId: string): ClearChatSession
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }
@@ -2467,14 +2565,13 @@ export async function persistMessageVoiceAudio(
     messageId: string,
     mediaUrl: string,
     synthesizedFromText: string,
-    synthesizedEmotion?: string,
 ): Promise<void> {
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx !== -1) {
         const next = {
             ..._messagesCache[idx],
             mediaUrl,
-            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText, ...(synthesizedEmotion ? { synthesizedEmotion } : {}) },
+            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText },
         };
         _messagesCache[idx] = next;
         markMessagesChanged();
@@ -2487,12 +2584,19 @@ export async function persistMessageVoiceAudio(
             await dbWriteMessage({
                 ...stored,
                 mediaUrl,
-                mediaData: { ...stored.mediaData, synthesizedFromText, ...(synthesizedEmotion ? { synthesizedEmotion } : {}) },
+                mediaData: { ...stored.mediaData, synthesizedFromText },
             });
         }
     } catch (err) {
         console.warn("[ChatDB] persist voice audio failed:", err);
     }
+}
+
+/** 這則訊息現在的樣子；已經刪掉就是 null。等圖片、等清理之後要寫回前先看一次 */
+export async function getCurrentChatMessage(messageId: string): Promise<ChatMessage | null> {
+    const cached = _messagesCache.find(message => message.id === messageId);
+    if (cached || _hydrated) return cached ?? null;
+    return await chatDb.messages.get(messageId) ?? null;
 }
 
 export function updateChatMessage(
@@ -2643,6 +2747,7 @@ export function replaceMessageWithParts(
             stateValues: i === 0 ? original.stateValues : undefined,
             freshStateValues: i === 0 ? original.freshStateValues : undefined,
             followUpIndex: original.followUpIndex,
+            ...(original.proactiveId ? { proactiveId: original.proactiveId } : {}),
             senderCharacterId: original.senderCharacterId,
             senderName: original.senderName,
         };
@@ -2716,6 +2821,7 @@ export function replaceResponseBatchWithParts(
         stateValues: index === (options?.metaPartIndex ?? 0) ? options?.stateValues : undefined,
         freshStateValues: index === (options?.metaPartIndex ?? 0) ? options?.freshStateValues : undefined,
         followUpIndex: firstMessage.followUpIndex,
+        ...(firstMessage.proactiveId ? { proactiveId: firstMessage.proactiveId } : {}),
         senderCharacterId: firstMessage.senderCharacterId,
         senderName: firstMessage.senderName,
     }));
@@ -2757,6 +2863,7 @@ export function replaceResponseBatchWithParts(
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }
@@ -2837,6 +2944,7 @@ export function replaceGroupResponseRound(
         stateValues: msg.stateValues,
         freshStateValues: msg.freshStateValues,
         followUpIndex: firstMessage.followUpIndex,
+        ...(firstMessage.proactiveId ? { proactiveId: firstMessage.proactiveId } : {}),
         senderCharacterId: msg.senderCharacterId,
         senderName: msg.senderName,
     }));
@@ -2857,6 +2965,7 @@ export function replaceGroupResponseRound(
         } else {
             sessions[sessIdx].lastMessageId = undefined;
             sessions[sessIdx].lastMessagePreview = "";
+            sessions[sessIdx].unreadCount = 0;
         }
         saveChatSessions(sessions);
     }

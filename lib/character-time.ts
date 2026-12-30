@@ -36,6 +36,7 @@ function userConfiguredTimeZone(): string | undefined {
     const raw = kvGet(REAL_WORLD_KEY);
     if (raw !== cachedRealWorldRaw) {
       cachedRealWorldRaw = raw;
+      cachedUserTimeZone = undefined; // 讀壞了就當沒設，不接著用上一次的
       cachedUserTimeZone = raw ? normalizeTimeZone(JSON.parse(raw)?.user?.timeZone) : undefined;
     }
     return cachedUserTimeZone;
@@ -44,7 +45,8 @@ function userConfiguredTimeZone(): string | undefined {
   }
 }
 
-function readTimeZone(): string {
+/** 手機本身的時區 */
+export function readTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   } catch {
@@ -109,6 +111,15 @@ function getDateParts(date: Date, timeZone: string): DateParts {
     minute: values.minute || "00",
     second: values.second || "00",
   };
+}
+
+/** 那個時區牆上的時間，放在 UTC 欄位裡（用 getUTC… 讀）；就是手機本身的時區時直接取手機的，結果和以前一樣 */
+export function zonedWallClock(date: Date, timeZone: string): Date {
+  if (timeZone === readTimeZone()) {
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()));
+  }
+  const parts = getDateParts(date, timeZone);
+  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second)));
 }
 
 export function formatZonedPromptTimestamp(date: Date, timeZone: string, includeTimeZone = false): string {

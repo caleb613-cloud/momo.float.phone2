@@ -3,13 +3,25 @@
 // 微信雲函式沒有可靠的遠端探測介面，以「中央流程部署成功時打標 + 雲端
 // 心跳」雙訊號判斷；輪詢開關同理記錄最後一次成功設定的狀態。
 
-import { kvGet, kvSet } from "./kv-db";
+import { kvGet, kvRemove, kvSet } from "./kv-db";
 
 const WEIXIN_DEPLOYED_KEY = "ai_phone_weixin_cloud_deployed_v1";
 const WEIXIN_SCHEDULED_KEY = "ai_phone_weixin_cloud_scheduled_v1";
 
 export function markWeixinCloudDeployed(): void {
     kvSet(WEIXIN_DEPLOYED_KEY, new Date().toISOString());
+}
+
+/** 換到另一個專案、那邊沒有部署：上一個專案的標記不能留著 */
+export function clearWeixinCloudDeployed(): void {
+    kvRemove(WEIXIN_DEPLOYED_KEY);
+    kvRemove(WEIXIN_SCHEDULED_KEY);
+}
+
+/** 這台手機有沒有記過定時開關；沒記過回 null */
+export function savedWeixinCloudScheduled(): boolean | null {
+    const saved = kvGet(WEIXIN_SCHEDULED_KEY);
+    return saved === null ? null : saved === "1";
 }
 
 export function getWeixinCloudDeployedAt(): string | null {

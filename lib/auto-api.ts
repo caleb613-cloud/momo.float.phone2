@@ -19,6 +19,7 @@ import { getMoodState, setMoodTrackEnabled } from "./mood-tracker";
 import { loadCloudDailyCap, saveCloudDailyCap } from "./push-cloud-cap";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadFollowUpConfig } from "./settings-storage";
+import { isSaidWakeOn, setSaidWakeOn } from "./said-wake-store";
 import { loadTimedWakeSchedules } from "./timed-wake-storage";
 
 export { isAutoApiPaused, setAutoApiPaused } from "./auto-api-pause";
@@ -80,8 +81,10 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const cares = people(id => care.periodCareEnabled && care.periodCareCharacterIds.includes(id) ? 1 : 0);
   const aftertalks = people(id => isAftertalkOn(id) ? 1 : 0), aftertalkCap = getAftertalkCap(), aftertalkUsed = aftertalkUsedLately(7);
   const calendar = loadCalendarConfig();
-  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled).length;
-  const tasks = loadCustomAppTasks().length;
+  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled && item.source !== "said").length;
+  const saids = people(id => isSaidWakeOn(id) ? 1 : 0);
+  // 取消、做完的不會再執行，不算
+  const tasks = loadCustomAppTasks().filter(task => task.status === "pending" || task.status === "running").length;
   const cap = loadCloudDailyCap();
   const followUp = loadFollowUpConfig();
   const inviteTimes = invites.reduce((sum, p) => sum + (p.value ? 7 / p.value : 0), 0);
@@ -92,6 +95,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
     { id: "letter", group: "reach", name: "主動寫信", desc: "想寫的時候，跟著回覆一起寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => { if (value > 0) setHisLetterDays(id, value); setHisLettersOn(id, value > 0); }, days: { max: HIS_LETTER_DAYS_MAX, preset: HIS_LETTER_DAYS, keep: getHisLetterDays } },
     { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", where: "聊天 › 主頁 › 追發規則與延遲控制" },
     { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, where: "聊天 › 主頁 › 離線推送與定時訊息" },
+    { id: "said", group: "reach", name: "說了晚點就會來", desc: "他說忙完再找你，時間到真的來", ...each(saids), cost: saids.some(p => p.value) ? "來一次用 1 次 API" : none, people: saids, setPerson: (id, value) => { setSaidWakeOn(id, value > 0); if (!value) void import("./said-wake").then(mod => mod.dropSaidWakesOf(id)).catch(() => undefined); } },
     { id: "aftertalk", group: "reach", name: "群聊完私下找你", desc: "群裡聊得夠多，停下來後才可能", ...each(aftertalks), cost: `${aftertalks.some(p => p.value) ? `一次用 1 次，一天最多 ${aftertalkCap} 次` : none}。最近 7 天用了 ${aftertalkUsed} 次`, people: aftertalks, setPerson: (id, value) => setAftertalkOn(id, value > 0), number: { label: "一天最多", unit: "次", value: aftertalkCap, min: 1, max: AFTERTALK_CAP_MAX, set: setAftertalkCap } },
     { id: "care", group: "reach", name: "經期關心", desc: "快來、正在來、結束時問候你", ...each(cares), cost: cares.some(p => p.value) ? "每次週期每位最多 3 次" : none, people: cares, setPerson: (id, value) => {
       const now = loadMenstrualConfig();

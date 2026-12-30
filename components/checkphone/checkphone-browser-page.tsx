@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Globe as EmptyMark } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Search, Trash2, Clock, Bookmark, Globe } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -24,6 +25,8 @@ type CheckPhoneBrowserPageProps = {
 export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneBrowserPayload> | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "browser", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -48,8 +51,9 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
     setDebugParseMode(null);
     setDebugParseError(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneBrowserPayload>(character.id, "browser");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -86,8 +90,10 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
+      setExpandedId(null);
     }
     setError(nextError ?? null);
     setDebugRawOutput(nextDebugRawOutput ?? null);
@@ -182,12 +188,13 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
           <div className="cp-browser-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有瀏覽內容</p>
-            <span className="cp-browser-hint">點重新整理同步歷史記錄和收藏夾</span>
+            <span className="cp-browser-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析瀏覽器內容。"
             error={error}
             debugParseMode={debugParseMode}

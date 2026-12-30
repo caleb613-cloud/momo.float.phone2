@@ -3,6 +3,8 @@
 // 聊天裡長按角色訊息可以查看、當場修改、刪除或調重要度。
 // 只存最近 MAX_RECORDS 筆，寫入是一次 kv 設定，不在回覆的路上做其他事。
 
+import { localDateKey } from "./memory-event-time";
+import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
 import { recordRecall } from "./memory-dynamics";
@@ -47,11 +49,17 @@ function toItem(entry: MemoryEntry): MemoryUsageItem {
   return {
     id: entry.id,
     type: entry.type,
-    preview: text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}…` : text,
+    preview: text.length > PREVIEW_CHARS ? `${clipText(text, PREVIEW_CHARS)}…` : text,
   };
 }
 
-/** 記下一次回覆注入的記憶。沒有記憶就不記；失敗不影響回覆。 */
+/** 算進「被想起過」；一起被想起的連結變強：今天各自記過、但還沒一起算過的那幾對也加一次 */
+function countRecall(characterId: string, ids: string[], at: number): void {
+  const fresh = recordRecall(characterId, ids, at);
+  recordCoRecall(characterId, ids, { day: localDateKey(at), onlyNew: !fresh });
+}
+
+/** 記下一次回覆注入的記憶；失敗不影響回覆。 */
 export function recordMemoryUsage(
   sessionId: string,
   characterId: string,
@@ -69,11 +77,13 @@ export function recordMemoryUsage(
     const items = [...expanded, ...(longTerm ?? [])]
       .filter(entry => entry && typeof entry.id === "string")
       .map(toItem);
-    if (!sessionId || !characterId || items.length === 0) return;
+    if (!sessionId || !characterId) return;
+    // 這次沒用到：剛剛有上一輪的紀錄才記，免得這則回覆對到上一輪的記憶
+    if (items.length === 0 && !nearestRecord(sessionId, at, characterId)?.items.length) return;
     // 衰減晉升：長期記憶記下今天被想起過（一天只算一次）
     const longTermIds = (longTerm ?? []).filter(entry => entry?.type === "long_term").map(entry => entry.id);
     // 一起被想起的記憶連結變強；同一天同一批不重複算
-    if (recordRecall(characterId, longTermIds, at)) recordCoRecall(characterId, longTermIds);
+    countRecall(characterId, longTermIds, at);
     const record: MemoryUsageRecord = {
       id: `mu_${at}_${Math.random().toString(36).slice(2, 7)}`,
       sessionId,
@@ -96,10 +106,21 @@ export function recordAppRecall(characterId: string, longTerm: MemoryEntry[] | n
   try {
     const ids = (longTerm ?? []).filter(entry => entry?.type === "long_term" && typeof entry.id === "string").map(entry => entry.id);
     if (!characterId || ids.length === 0) return;
-    if (recordRecall(characterId, ids, at)) recordCoRecall(characterId, ids);
+    countRecall(characterId, ids, at);
   } catch {
     // 紀錄失敗不影響生成
   }
+}
+
+/** 不晚於 at、相差在 MATCH_WINDOW_MS 內最近的一筆（紀錄可能晚寫，不能只看寫入的先後） */
+function nearestRecord(sessionId: string, at: number, characterId?: string): MemoryUsageRecord | null {
+  let best: MemoryUsageRecord | null = null;
+  for (const record of readAll()) {
+    if (record.sessionId !== sessionId || (characterId && record.characterId !== characterId)) continue;
+    if (record.at > at || at - record.at > MATCH_WINDOW_MS) continue;
+    if (!best || record.at >= best.at) best = record;
+  }
+  return best;
 }
 
 /**
@@ -113,16 +134,7 @@ export function findMemoryUsageForMessage(
 ): MemoryUsageRecord | null {
   const createdMs = Date.parse(messageCreatedAt);
   if (!Number.isFinite(createdMs)) return null;
-  const records = readAll();
-  for (let i = records.length - 1; i >= 0; i--) {
-    const record = records[i];
-    if (record.sessionId !== sessionId) continue;
-    if (characterId && record.characterId !== characterId) continue;
-    if (record.at > createdMs) continue;
-    if (createdMs - record.at > MATCH_WINDOW_MS) return null;
-    return record;
-  }
-  return null;
+  return nearestRecord(sessionId, createdMs, characterId);
 }
 
 /** 常駐認知是合成出來的條目（一個區塊一則），不能在這裡逐則改，只能到記憶庫改。 */

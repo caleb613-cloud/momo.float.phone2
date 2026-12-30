@@ -1,4 +1,7 @@
+import { currentDefaultName } from "./old-default-names";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { roundMoney } from "./number-draft";
+import { clipText } from "./clip-text";
 import { keepUnreadableSave } from "./keep-unreadable";
 import { formatCurrencyAmount, resolveUserCurrency, type CurrencyInfo } from "./currency";
 import type { WalletAccountType, WalletCard, WalletPaymentInput, WalletPaymentResult, WalletState, WalletTransaction } from "./wallet-types";
@@ -14,21 +17,30 @@ export const WALLET_UPDATED_EVENT = "wallet-state-updated";
 registerKvMigration(WALLET_STATE_KEY);
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
+/** 存著的金額；逗號位置不對的（1,2,3）不猜，算讀不懂 */
+function readStoredMoney(value: unknown): number {
+  if (typeof value === "number") return value;
+  const text = String(value ?? "").replace(/[¥￥元\s]/g, "");
+  return text.includes(",") && !/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(text) ? Number.NaN : Number(text.replace(/,/g, ""));
+}
+/** 有寫字、但不是看得懂的金額 */
+const isGarbledMoney = (value: unknown): boolean => typeof value === "string" && !Number.isFinite(readStoredMoney(value));
+
 function normalizeMoney(value: unknown): number {
-  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
+  const amount = readStoredMoney(value);
   // 換成分會變無限大的也不收，不然存回來是 0
   if (!Number.isFinite(amount * 100)) return 0;
-  return Math.max(0, Math.round(amount * 100) / 100);
+  return Math.max(0, roundMoney(amount));
 }
 
 function normalizeSignedMoney(value: unknown): number {
-  const amount = typeof value === "number" ? value : Number(String(value ?? "").replace(/[¥￥元,\s]/g, ""));
+  const amount = readStoredMoney(value);
   // 換成分會變無限大的也不收，不然存回來是 0
   if (!Number.isFinite(amount * 100)) return 0;
-  return Math.round(amount * 100) / 100;
+  return roundMoney(amount);
 }
 
 function generateWalletId(prefix: string): string {
@@ -65,7 +77,8 @@ function normalizeCard(value: unknown): WalletCard | null {
   const id = cleanText(record.id, 120);
   const title = cleanText(record.title, 80);
   if (!id || !title) return null;
-  const normalizedTitle = title === "備用餘額卡" ? "儲蓄卡" : title;
+  // 只改系統自己開的那張舊名字，她自己取一樣的名字照留
+  const normalizedTitle = title === "備用餘額卡" && id === DEFAULT_WALLET_BANK_CARD_ID ? "儲蓄卡" : currentDefaultName(title);
   const rawStyle = cleanText(record.cardStyle, 40);
   const cardStyle = rawStyle === "graphite" || rawStyle === "silver" ? rawStyle : "obsidian";
   const now = new Date().toISOString();
@@ -76,8 +89,8 @@ function normalizeCard(value: unknown): WalletCard | null {
     maskedNumber: cleanText(record.maskedNumber, 40) || "**** **** **** 0000",
     cardStyle,
     balance: normalizeMoney(record.balance),
-    note: cleanText(record.note, 240),
-    accentLabel: cleanText(record.accentLabel, 24) || "儲蓄",
+    note: currentDefaultName(cleanText(record.note, 240)),
+    accentLabel: currentDefaultName(cleanText(record.accentLabel, 24)) || "儲蓄",
     isDefault: record.isDefault === true,
     createdAt: cleanText(record.createdAt, 80) || now,
     updatedAt: cleanText(record.updatedAt, 80) || now,
@@ -90,12 +103,13 @@ function normalizeTransaction(value: unknown): WalletTransaction | null {
   const id = cleanText(record.id, 120);
   const rawCardId = cleanText(record.cardId, 120);
   const cardId = rawCardId === LEGACY_DEFAULT_WALLET_CARD_ID ? WALLET_BALANCE_ACCOUNT_ID : rawCardId;
-  const title = cleanText(record.title, 120);
+  // 以前有存成空白標題的：錢已經動過，明細不能不見
+  const title = currentDefaultName(cleanText(record.title, 120)) || "交易";
   const rawKind = cleanText(record.kind, 40);
   const kind = rawKind === "payment" || rawKind === "adjustment" || rawKind === "transfer_out" || rawKind === "refund"
     ? rawKind
     : "transfer_in";
-  if (!id || !cardId || !title) return null;
+  if (!id || !cardId) return null;
   const rawAccountType = cleanText(record.accountType, 40);
   return {
     id,
@@ -104,18 +118,34 @@ function normalizeTransaction(value: unknown): WalletTransaction | null {
     title,
     amount: normalizeSignedMoney(record.amount),
     kind,
-    category: cleanText(record.category, 80) || "餘額",
-    createdAt: cleanText(record.createdAt, 80) || new Date().toISOString(),
-    detail: cleanText(record.detail, 400),
+    category: currentDefaultName(cleanText(record.category, 80)) || "餘額",
+    createdAt: cleanText(record.createdAt, 80),
+    detail: currentDefaultName(cleanText(record.detail, 400)),
     balanceAfter: normalizeMoney(record.balanceAfter),
     relatedOrderId: cleanText(record.relatedOrderId, 120) || undefined,
   };
+}
+
+const TRANSACTIONS_MAX = 300;
+/** 退款、代付：同一個編號只能動一次錢 */
+const isOnceOnly = (item: WalletTransaction) => Boolean(item.relatedOrderId) && (item.relatedOrderId!.startsWith("refund:") || (item.kind === "payment" && item.category === "代付"));
+
+/** 這個編號退過、付過的那筆交易；明細只留最近的，擠掉的也查得到 */
+export function findSettledOrder(relatedOrderId: string): string | undefined {
+  const id = cleanText(relatedOrderId, 120), state = loadWalletState();
+  if (!id) return undefined;
+  return state.transactions.find(item => item.relatedOrderId === id && isOnceOnly(item))?.id
+    ?? (Object.hasOwn(state.settledOrders ?? {}, id) ? state.settledOrders![id] : undefined);
 }
 
 function normalizeWalletState(state: WalletState): WalletState {
   const now = new Date().toISOString();
   const cards = state.cards.length > 0 ? state.cards : [createDefaultWalletCard(now)];
   const defaultCardId = cards.some(card => card.id === state.defaultCardId) ? state.defaultCardId : cards[0].id;
+  const settled = [
+    ...Object.entries(state.settledOrders ?? {}),
+    ...state.transactions.slice(TRANSACTIONS_MAX).filter(isOnceOnly).map(item => [item.relatedOrderId!, item.id]),
+  ];
   return {
     balance: normalizeMoney(state.balance),
     cards: cards.map(card => ({
@@ -123,9 +153,10 @@ function normalizeWalletState(state: WalletState): WalletState {
       isDefault: card.id === defaultCardId,
       balance: normalizeMoney(card.balance),
     })),
-    transactions: state.transactions.slice(0, 300),
+    transactions: state.transactions.slice(0, TRANSACTIONS_MAX),
     defaultCardId,
     updatedAt: state.updatedAt || now,
+    ...(settled.length > 0 ? { settledOrders: Object.fromEntries(settled) } : {}),
   };
 }
 
@@ -152,29 +183,53 @@ export function createDefaultWalletState(): WalletState {
   };
 }
 
+/** 編號重複、或撞到餘額帳戶編號的卡，後面那張換一個編號：一次只動得到一張卡 */
+function withOwnIds(cards: WalletCard[]): WalletCard[] {
+  const used = new Set<string>([WALLET_BALANCE_ACCOUNT_ID, LEGACY_DEFAULT_WALLET_CARD_ID]);
+  const all = new Set(cards.map(card => card.id));
+  return cards.map(card => {
+    let id = card.id;
+    for (let n = 2; used.has(id) || (id !== card.id && all.has(id)); n += 1) id = `${card.id}#${n}`;
+    used.add(id);
+    return id === card.id ? card : { ...card, id };
+  });
+}
+
 function migrateLegacyParsedState(parsed: Record<string, unknown>): WalletState {
   const now = new Date().toISOString();
   const rawCards = Array.isArray(parsed.cards)
     ? parsed.cards.map(normalizeCard).filter((card): card is WalletCard => Boolean(card))
     : [];
-  const legacyBalanceCard = rawCards.find(card => card.id === LEGACY_DEFAULT_WALLET_CARD_ID || card.title === "預設餘額卡");
-  const explicitBalance = normalizeMoney(parsed.balance);
-  const balance = typeof parsed.balance === "number" || typeof parsed.balance === "string"
-    ? explicitBalance
+  // 沒有主餘額的是最早的存法，那時餘額放在「預設餘額卡」裡；有主餘額之後，叫這個名字的就是她自己開的卡
+  const oldShape = parsed.balance === undefined || parsed.balance === null || (typeof parsed.balance === "string" && !parsed.balance.trim());
+  const isLegacyBalanceCard = (card: WalletCard) => card.id === LEGACY_DEFAULT_WALLET_CARD_ID || (oldShape && card.title === "預設餘額卡");
+  const legacyBalanceCard = rawCards.find(isLegacyBalanceCard);
+  const balance = typeof parsed.balance === "number" || (typeof parsed.balance === "string" && !oldShape)
+    ? normalizeMoney(parsed.balance)
     : normalizeMoney(legacyBalanceCard?.balance ?? 0);
-  const cards = rawCards.filter(card => card.id !== LEGACY_DEFAULT_WALLET_CARD_ID && card.title !== "預設餘額卡");
+  const cards = withOwnIds(rawCards.filter(card => !isLegacyBalanceCard(card)));
   const normalizedCards = cards.length > 0 ? cards : [createDefaultWalletCard(now)];
   const transactions = Array.isArray(parsed.transactions)
     ? parsed.transactions.map(normalizeTransaction).filter((transaction): transaction is WalletTransaction => Boolean(transaction))
     : [];
   const defaultCardId = cleanText(parsed.defaultCardId, 120);
+  const settled = parsed.settledOrders && typeof parsed.settledOrders === "object" ? Object.entries(parsed.settledOrders).filter((row): row is [string, string] => typeof row[1] === "string") : [];
   return normalizeWalletState({
     balance,
     cards: normalizedCards,
     transactions,
     defaultCardId: normalizedCards.some(card => card.id === defaultCardId) ? defaultCardId : normalizedCards[0].id,
     updatedAt: cleanText(parsed.updatedAt, 80) || now,
+    settledOrders: Object.fromEntries(settled),
   });
+}
+
+/** 有讀不懂的卡、明細或金額：畫面照讀得懂的來，原文另存一份，之後存新的才不會弄丟 */
+function hasUnreadable(parsed: Record<string, unknown>): boolean {
+  const rows = (value: unknown, ok: (row: unknown) => boolean) => value !== undefined && (!Array.isArray(value) || !value.every(ok));
+  return isGarbledMoney(parsed.balance)
+    || rows(parsed.cards, row => Boolean(normalizeCard(row)) && !isGarbledMoney((row as { balance?: unknown }).balance))
+    || rows(parsed.transactions, row => Boolean(normalizeTransaction(row)) && !isGarbledMoney((row as { amount?: unknown }).amount) && !isGarbledMoney((row as { balanceAfter?: unknown }).balanceAfter));
 }
 
 export function loadWalletState(): WalletState {
@@ -188,6 +243,7 @@ export function loadWalletState(): WalletState {
     }
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const next = migrateLegacyParsedState(parsed);
+    if (hasUnreadable(parsed)) keepUnreadableSave(WALLET_STATE_KEY);
     if (!("balance" in parsed) || next.cards.length === 0) saveWalletState(next);
     return next;
   } catch {
@@ -217,7 +273,7 @@ export function getWalletBalance(state: WalletState): number {
 }
 
 export function getWalletTotalBalance(state: WalletState): number {
-  return normalizeMoney(state.balance) + state.cards.reduce((sum, card) => sum + normalizeMoney(card.balance), 0);
+  return roundMoney(normalizeMoney(state.balance) + state.cards.reduce((sum, card) => sum + normalizeMoney(card.balance), 0));
 }
 
 export function createWalletCard(input?: Partial<Pick<WalletCard, "title" | "bankLabel" | "maskedNumber" | "cardStyle" | "balance" | "note" | "accentLabel">>): WalletState {
@@ -281,7 +337,7 @@ function createTransaction(input: {
     id: generateWalletId("wallet_tx"),
     cardId: input.accountId,
     accountType: input.accountType,
-    title: cleanText(input.title, 120),
+    title: cleanText(input.title, 120) || "交易",
     amount: normalizeSignedMoney(input.amount),
     kind: input.kind,
     category: cleanText(input.category, 80),
@@ -292,6 +348,17 @@ function createTransaction(input: {
   };
 }
 
+/** 付款時錢不夠，畫面上接著說要去哪裡加。給角色和工具看的錯誤訊息照舊 */
+export const PAY_SHORT_HELP = {
+  balance: "餘額不夠。先到聊天的「主頁」→「餘額管理」按「轉入」；卡片也沒錢時，要先按卡片下面的「轉入帳戶」。",
+  card: "這張卡的錢不夠。先到聊天的「主頁」→「餘額管理」，按卡片下面的「轉入帳戶」。",
+};
+const BALANCE_SHORT = "餘額不足，無法完成付款。", CARD_SHORT = "該銀行卡餘額不足，無法完成付款。";
+export const payErrorHelp = (error: string | undefined): string | undefined => error === BALANCE_SHORT ? PAY_SHORT_HELP.balance : error === CARD_SHORT ? PAY_SHORT_HELP.card : error;
+
+/** 餘額大到差這一點點算不出來：不能說扣了卻沒少 */
+const TOO_BIG_TO_SPEND = "餘額太大，這筆算不準，沒有動到錢。";
+
 export function transferCardToWalletBalance(cardId: string, amount: number): { ok: boolean; state: WalletState; transactions?: WalletTransaction[]; error?: string } {
   const current = loadWalletState();
   const transferAmount = normalizeMoney(amount);
@@ -299,12 +366,13 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
   const card = current.cards.find(item => item.id === cardId);
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   if (normalizeMoney(card.balance) < transferAmount) {
-    return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉入餘額。" };
+    return { ok: false, state: current, error: "這張卡的錢不夠。先按卡片下面的「轉入帳戶」，再按上面的「轉入」。" };
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance + transferAmount);
   if (balanceAfter <= current.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const cardBalanceAfter = normalizeMoney(card.balance - transferAmount);
+  if (cardBalanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const balanceTransaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
@@ -312,7 +380,8 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
     amount: transferAmount,
     kind: "transfer_in",
     category: "轉入",
-    detail: `${card.title} 轉入餘額 ${formatWalletAmount(transferAmount)}`,
+    // 金額看右邊那欄；寫死在字裡，換了所在地會跟右邊的符號對不上
+    detail: `${card.title} 轉入餘額`,
     balanceAfter,
   });
   const cardTransaction = createTransaction({
@@ -322,7 +391,7 @@ export function transferCardToWalletBalance(cardId: string, amount: number): { o
     amount: -transferAmount,
     kind: "transfer_out",
     category: "轉入餘額",
-    detail: `轉入餘額 ${formatWalletAmount(transferAmount)}`,
+    detail: "轉入餘額",
     balanceAfter: cardBalanceAfter,
   });
   const next = saveWalletState({
@@ -345,6 +414,7 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
   }
   const now = new Date().toISOString();
   const balanceAfter = normalizeMoney(current.balance - transferAmount);
+  if (balanceAfter >= current.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const cardBalanceAfter = normalizeMoney(card.balance + transferAmount);
   if (cardBalanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   const balanceTransaction = createTransaction({
@@ -354,7 +424,7 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
     amount: -transferAmount,
     kind: "transfer_out",
     category: "提現",
-    detail: `提領到 ${card.title} ${formatWalletAmount(transferAmount)}`,
+    detail: `提領到 ${card.title}`,
     balanceAfter,
   });
   const cardTransaction = createTransaction({
@@ -364,7 +434,7 @@ export function transferWalletBalanceToCard(cardId: string, amount: number): { o
     amount: transferAmount,
     kind: "transfer_in",
     category: "提現",
-    detail: `餘額提領入帳 ${formatWalletAmount(transferAmount)}`,
+    detail: "餘額提領入帳",
     balanceAfter: cardBalanceAfter,
   });
   const next = saveWalletState({
@@ -388,6 +458,7 @@ export function adjustWalletCardAccount(
   if (!card) return { ok: false, state: current, error: "未找到這張銀行卡。" };
   const signedAmount = direction === "in" ? transferAmount : -transferAmount;
   const balanceAfter = normalizeMoney(card.balance + signedAmount);
+  if (direction === "out" && balanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   if (direction === "in" && balanceAfter <= card.balance) return { ok: false, state: current, error: "金額太大了，存不下。" };
   if (direction === "out" && normalizeMoney(card.balance) < transferAmount) {
     return { ok: false, state: current, error: "該銀行卡餘額不足，無法轉出帳戶。" };
@@ -400,7 +471,7 @@ export function adjustWalletCardAccount(
     amount: signedAmount,
     kind: direction === "in" ? "transfer_in" : "transfer_out",
     category: "銀行卡帳戶",
-    detail: `${card.title} ${direction === "in" ? "轉入帳戶" : "轉出帳戶"} ${formatWalletAmount(transferAmount)}`,
+    detail: `${card.title} ${direction === "in" ? "轉入帳戶" : "轉出帳戶"}`,
     balanceAfter,
   });
   const next = saveWalletState({
@@ -411,7 +482,8 @@ export function adjustWalletCardAccount(
   return { ok: true, state: next, transaction };
 }
 
-export function creditWalletBalance(amount: number, title: string, detail: string, category = "餘額"): WalletPaymentResult {
+/** relatedOrderId：這筆是在還哪一筆，查有沒有還過用的 */
+export function creditWalletBalance(amount: number, title: string, detail: string, category = "餘額", relatedOrderId?: string): WalletPaymentResult {
   const current = loadWalletState();
   const creditAmount = normalizeMoney(amount);
   if (creditAmount <= 0) return { ok: false, state: current, error: "入帳金額無效。" };
@@ -420,12 +492,13 @@ export function creditWalletBalance(amount: number, title: string, detail: strin
   const transaction = createTransaction({
     accountId: WALLET_BALANCE_ACCOUNT_ID,
     accountType: "balance",
-    title: title || "餘額入帳",
+    title: cleanText(title, 120) || "餘額入帳",
     amount: creditAmount,
     kind: "transfer_in",
     category,
     detail,
     balanceAfter,
+    relatedOrderId,
   });
   const next = saveWalletState({
     ...current,
@@ -444,9 +517,10 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
 
   if (isBalanceAccountId(accountId)) {
     if (normalizeMoney(current.balance) < paymentAmount) {
-      return { ok: false, state: current, error: "餘額不足，無法完成付款。" };
+      return { ok: false, state: current, error: BALANCE_SHORT };
     }
     const balanceAfter = normalizeMoney(current.balance - paymentAmount);
+    if (balanceAfter >= current.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
     const transaction = createTransaction({
       accountId: WALLET_BALANCE_ACCOUNT_ID,
       accountType: "balance",
@@ -469,9 +543,10 @@ export function payWithWalletAccount(input: WalletPaymentInput): WalletPaymentRe
   const card = current.cards.find(item => item.id === accountId);
   if (!card) return { ok: false, state: current, error: "未找到付款銀行卡。" };
   if (normalizeMoney(card.balance) < paymentAmount) {
-    return { ok: false, state: current, error: "該銀行卡餘額不足，無法完成付款。" };
+    return { ok: false, state: current, error: CARD_SHORT };
   }
   const balanceAfter = normalizeMoney(card.balance - paymentAmount);
+  if (balanceAfter >= card.balance) return { ok: false, state: current, error: TOO_BIG_TO_SPEND };
   const transaction = createTransaction({
     accountId: card.id,
     accountType: "card",
@@ -496,5 +571,8 @@ export function payWithWalletBalance(input: Omit<WalletPaymentInput, "accountId"
 }
 
 export function payWithWalletCard(input: WalletPaymentInput): WalletPaymentResult {
-  return payWithWalletAccount({ ...input, accountId: input.cardId || input.accountId });
+  const accountId = input.cardId || input.accountId;
+  // 說好用卡付的：沒選卡就停，不改扣餘額
+  if (isBalanceAccountId(accountId)) return { ok: false, state: loadWalletState(), error: "還沒選要用哪張銀行卡。" };
+  return payWithWalletAccount({ ...input, accountId });
 }

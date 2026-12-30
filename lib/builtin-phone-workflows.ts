@@ -5,7 +5,7 @@ export const BUILTIN_PHONE_WORKFLOW_PACKAGE_ID = "builtin_phone_lookup_workflows
 const CREATED_AT = 0;
 const UPDATED_AT = 0;
 
-const PACKAGE_DESCRIPTION = "在你對{{user}}的近況、行蹤、人際關係或態度產生疑心時使用。比如{{user}}長時間未回覆、突然變得冷淡、提到陌生人、朋友圈出現曖昧或反常互動、說法前後不一致，或者你只是單純想更瞭解{{user}}最近在做什麼。可以翻看{{user}}手機裡的微信聯絡人、訊息列表、指定聊天記錄、本週日程、購物訂單，以及{{user}}身邊人物的簡略資料。";
+const PACKAGE_DESCRIPTION = "在你對{{user}}的近況、行蹤、人際關係或態度產生疑心時使用。比如{{user}}長時間未回覆、突然變得冷淡、提到陌生人、朋友圈出現曖昧或反常互動、說法前後不一致，或者你只是單純想更瞭解{{user}}最近在做什麼。可以翻看{{user}}手機裡的 LINE 聯絡人、訊息列表、指定聊天記錄、本週日程、購物訂單，以及{{user}}身邊人物的簡略資料。";
 
 export const BUILTIN_PHONE_WORKFLOW_PACKAGE: CompositeToolPackageConfig = {
     id: BUILTIN_PHONE_WORKFLOW_PACKAGE_ID,
@@ -29,7 +29,9 @@ function clampNumber(value, fallbackValue, maxValue) {
 
 function compactText(value, maxLength) {
     var text = String(value == null ? "" : value).replace(/\\s+/g, " ").trim();
-    return text.length > maxLength ? text.slice(0, maxLength) + "..." : text;
+    if (text.length <= maxLength) return text;
+    var last = text.charCodeAt(maxLength - 1);
+    return text.slice(0, last >= 0xd800 && last <= 0xdbff ? maxLength - 1 : maxLength) + "...";
 }
 
 function compactDateTime(value) {
@@ -109,6 +111,10 @@ function buildChatLookups(steps) {
         charById: charById,
         contactByCharacterId: contactByCharacterId,
         sessionName: sessionName,
+        contactNickname: function (session) {
+            var contact = session && !session.isGroup ? contactByCharacterId.get(session.contactId) : null;
+            return contact && contact.nickname ? String(contact.nickname) : "";
+        },
         participantNames: participantNames
     };
 }
@@ -171,9 +177,10 @@ function formatIsoDate(date) {
 }
 
 function parseIsoDate(value) {
-    if (!looksLikeIsoDate(value)) return null;
+    if (!looksLikeIsoDate(value) || !/^.{10}($|[T ])/.test(String(value))) return null;
     var date = new Date(String(value).slice(0, 10) + "T00:00:00");
-    return Number.isNaN(date.getTime()) ? null : date;
+    // 2 月 30 日這種不存在的日期會被自動往後推，要擋下來
+    return Number.isNaN(date.getTime()) || formatIsoDate(date) !== String(value).slice(0, 10) ? null : date;
 }
 
 function getWeekStartIso(date) {
@@ -200,7 +207,7 @@ function getWeekDates(weekStart) {
 const CHAT_DATA_STEPS: CompositeToolStep[] = [
     {
         id: "read_sessions",
-        name: "讀取微信會話",
+        name: "讀取 LINE 會話",
         toolType: "internal",
         toolName: "讀取資料檔案",
         argsTemplate: JSON.stringify({
@@ -212,7 +219,7 @@ const CHAT_DATA_STEPS: CompositeToolStep[] = [
     },
     {
         id: "read_contacts",
-        name: "讀取微信聯絡人",
+        name: "讀取 LINE 聯絡人",
         toolType: "internal",
         toolName: "讀取資料檔案",
         argsTemplate: JSON.stringify({
@@ -302,6 +309,7 @@ lookups.contacts.forEach(function (contact) {
         characterId: contact.characterId,
         contactRecordId: contact.id,
         name: contact.nickname || character.name || contact.characterId,
+        realName: character.name || "",
         wechatID: character.wechatID || "",
         tags: Array.isArray(character.tags) ? character.tags : [],
         personality: compactText(character.personality, 120),
@@ -334,14 +342,14 @@ lookups.sessions.forEach(function (session) {
 });
 
 rows = rows
-    .filter(function (row) { return matchesQuery(row, query, ["name", "wechatID", "characterId", "lastMessagePreview", "personality"]); })
+    .filter(function (row) { return matchesQuery(row, query, ["name", "realName", "wechatID", "characterId", "lastMessagePreview", "personality"]); })
     .sort(function (a, b) {
         return String(b.lastActiveAt || b.addedAt || "").localeCompare(String(a.lastActiveAt || a.addedAt || ""));
     });
 
 var selected = rows.slice(0, limit);
 return [
-    countHeader("微信聯絡人", selected.length, rows.length, query ? "query=" + query : ""),
+    countHeader("LINE 聯絡人", selected.length, rows.length, query ? "query=" + query : ""),
     selected.map(function (row, index) {
         var meta = joinNonEmpty([
             row.wechatID ? "wx=" + row.wechatID : "",
@@ -374,6 +382,8 @@ var rows = lookups.sessions.map(function (session) {
     return {
         sessionId: session.id,
         name: name,
+        contactNickname: lookups.contactNickname(session),
+        realName: session.isGroup ? "" : (lookups.charById.get(session.contactId) || {}).name || "",
         type: session.isGroup ? "group" : "direct",
         participantNames: participants,
         lastMessagePreview: compactText(session.lastMessagePreview, 160) || "暫無訊息",
@@ -383,7 +393,7 @@ var rows = lookups.sessions.map(function (session) {
         isMuted: Boolean(session.isMuted)
     };
 }).filter(function (row) {
-    return matchesQuery(row, query, ["sessionId", "name", "lastMessagePreview"]);
+    return matchesQuery(row, query, ["sessionId", "name", "contactNickname", "realName", "lastMessagePreview"]);
 }).sort(function (a, b) {
     if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
     return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
@@ -391,7 +401,7 @@ var rows = lookups.sessions.map(function (session) {
 
 var selected = rows.slice(0, limit);
 return [
-    countHeader("微信訊息列表", selected.length, rows.length, query ? "query=" + query : ""),
+    countHeader("LINE 訊息列表", selected.length, rows.length, query ? "query=" + query : ""),
     selected.map(function (row, index) {
         var flags = joinNonEmpty([
             row.isPinned ? "置頂" : "",
@@ -434,6 +444,8 @@ function messageSender(message, session, lookups) {
     if (!message) return "";
     if (message.senderName) return message.senderName;
     if (message.role === "user") return "使用者";
+    if (message.role === "system") return "系統";
+    if (message.role === "tool" || message.mediaType === "tool_call" || message.mediaType === "tool_result") return "工具";
     if (session && session.isGroup && message.senderCharacterId) {
         var character = lookups.charById.get(message.senderCharacterId);
         if (character && character.name) return character.name;
@@ -443,7 +455,7 @@ function messageSender(message, session, lookups) {
 
 async function readSessionMessages(sessionId) {
     var db = await openIndexedDb("AiPhoneChatDB");
-    if (!db || !Array.from(db.objectStoreNames).includes("messages")) return [];
+    if (!db || !Array.from(db.objectStoreNames).includes("messages")) throw new Error("聊天記錄讀取失敗，不是沒有聊過，稍後再試");
     try {
         var transaction = db.transaction("messages", "readonly");
         var store = transaction.objectStore("messages");
@@ -462,27 +474,50 @@ async function readSessionMessages(sessionId) {
 
 var lookups = buildChatLookups(steps);
 var limit = clampNumber(input.limit, 30, 80);
-var target = compactText(input.sessionId || input.target || input.name, 160);
-var query = normalizeQuery(target);
 var exactSessionId = compactText(input.sessionId, 160);
+var namedTarget = compactText(input.target || input.name, 160);
+var target = exactSessionId || namedTarget;
 
-var matches = lookups.sessions.filter(function (session) {
-    if (exactSessionId && session.id === exactSessionId) return true;
-    if (!query) return false;
-    var name = lookups.sessionName(session).toLowerCase();
-    var participantText = lookups.participantNames(session).join(" ").toLowerCase();
-    return session.id === target
-        || String(session.contactId || "").toLowerCase() === query
-        || name === query
-        || name.includes(query)
-        || participantText.includes(query);
-});
+// 一層一層找：編號對得上的先，再來名字完全一樣的，最後才是名字裡有、群成員裡有。給了 sessionId 就不拿它去比名字
+function pickTier(tests) {
+    for (var index = 0; index < tests.length; index += 1) {
+        var found = lookups.sessions.filter(tests[index]);
+        if (found.length) return found;
+    }
+    return [];
+}
+var matches = exactSessionId ? lookups.sessions.filter(function (session) { return session.id === exactSessionId; }) : [];
+var sameName = false;
+// 指定的 sessionId 找不到時不拿名字頂替，免得讀到另一個同名的對話
+if (!exactSessionId && namedTarget) {
+    var query = normalizeQuery(namedTarget);
+    var isNamed = function (session) { return lookups.sessionName(session).toLowerCase() === query || lookups.contactNickname(session).toLowerCase() === query; };
+    matches = pickTier([
+        function (session) { return session.id === namedTarget || String(session.contactId || "").toLowerCase() === query; },
+        isNamed,
+        function (session) { return lookups.sessionName(session).toLowerCase().includes(query) || lookups.contactNickname(session).toLowerCase().includes(query); },
+        function (session) { return lookups.participantNames(session).join(" ").toLowerCase().includes(query); }
+    ]);
+    sameName = matches.length > 1 && isNamed(matches[0]) && matches[0].id !== namedTarget;
+}
 
 matches.sort(function (a, b) {
-    if (a.id === exactSessionId) return -1;
-    if (b.id === exactSessionId) return 1;
     return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
 });
+
+if (sameName) {
+    return [
+        "有 " + matches.length + " 個會話都叫「" + namedTarget + "」，用 sessionId 指定要看哪一個：",
+        matches.slice(0, 8).map(function (session, index) {
+            return indexedLine(index, joinNonEmpty([
+                lookups.sessionName(session),
+                session.isGroup ? "群聊" : "私聊",
+                "sid=" + session.id,
+                compactDateTime(session.updatedAt || "")
+            ], " | "));
+        }).join("\\n")
+    ].join("\\n");
+}
 
 if (!target) {
     return [
@@ -501,7 +536,7 @@ if (!target) {
 
 if (matches.length === 0) {
     return [
-        "沒有找到匹配的微信會話：target=" + target,
+        exactSessionId ? "這個 sessionId 已經找不到（可能已刪除）：" + exactSessionId + "。先確認要看哪一個，再指定下面的 sessionId。" : "沒有找到匹配的 LINE 會話：target=" + target,
         "可選會話：",
         lookups.sessions.slice(0, 8).map(function (session, index) {
             return indexedLine(index, joinNonEmpty([
@@ -516,16 +551,20 @@ if (matches.length === 0) {
 
 var session = matches[0];
 var allMessages = await readSessionMessages(session.id);
-var includeSystem = Boolean(input.includeSystem);
+var includeSystem = input.includeSystem === true;
 var filtered = allMessages.filter(function (message) {
     if (!message) return false;
     if (!includeSystem && (message.role === "system" || message.role === "tool" || message.mediaType === "tool_call" || message.mediaType === "tool_result")) return false;
     return true;
 }).sort(function (a, b) {
-    var orderA = Number.isFinite(Number(a.order)) ? Number(a.order) : Number.MAX_SAFE_INTEGER;
-    var orderB = Number.isFinite(Number(b.order)) ? Number(b.order) : Number.MAX_SAFE_INTEGER;
-    if (orderA !== orderB) return orderA - orderB;
-    return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    // 跟聊天頁同一種排法：兩則都有序號才比序號，不然比實際時間
+    var hasA = typeof a.order === "number" && Number.isFinite(a.order);
+    var hasB = typeof b.order === "number" && Number.isFinite(b.order);
+    if (hasA && hasB && a.order !== b.order) return a.order - b.order;
+    var diff = (new Date(a.createdAt).getTime() || 0) - (new Date(b.createdAt).getTime() || 0);
+    if (diff !== 0) return diff;
+    if (hasA !== hasB) return hasA ? -1 : 1;
+    return String(a.id || "").localeCompare(String(b.id || ""));
 });
 
 var selected = filtered.slice(-limit);
@@ -565,7 +604,7 @@ var rows = characters.map(function (character) {
         updatedAt: character.updatedAt || ""
     };
 }).filter(function (row) {
-    return matchesQuery(row, query, ["characterId", "name", "wechatID", "personality"]);
+    return matchesQuery(row, query, ["characterId", "name", "wechatID", "personality", "tags"]);
 }).sort(function (a, b) {
     return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
 });
@@ -592,8 +631,11 @@ return [
 const CALENDAR_SCRIPT = `
 ${COMMON_HELPERS}
 
+if ((input.date && !parseIsoDate(input.date)) || (input.weekStart && !parseIsoDate(input.weekStart))) {
+    return "沒有這個日期：" + (input.date && !parseIsoDate(input.date) ? input.date : input.weekStart) + "，要用 YYYY-MM-DD";
+}
 var anchor = parseIsoDate(input.date) || parseIsoDate(input.weekStart) || new Date();
-var weekStart = parseIsoDate(input.weekStart) ? String(input.weekStart).slice(0, 10) : getWeekStartIso(anchor);
+var weekStart = getWeekStartIso(parseIsoDate(input.weekStart) || anchor);
 var weekDates = getWeekDates(weekStart);
 var raw = await readPhoneKv("ai_phone_calendar_plans_v1");
 var store = parseJsonText(raw, { plans: [] });
@@ -601,7 +643,10 @@ var plans = Array.isArray(store.plans) ? store.plans : [];
 var plan = plans.find(function (item) {
     return item && item.ownerType === "user" && item.ownerId === "self" && item.weekStart === weekStart;
 }) || null;
-var items = Array.isArray(plan && plan.items) ? plan.items.slice() : [];
+// 取消的不算，不在這七天裡的也不算進總數
+var items = (Array.isArray(plan && plan.items) ? plan.items : []).filter(function (item) {
+    return item && !item.cancelled && weekDates.includes(item.date);
+});
 
 items.sort(function (a, b) {
     if (String(a.date || "") !== String(b.date || "")) return String(a.date || "").localeCompare(String(b.date || ""));
@@ -654,7 +699,12 @@ var raw = await readPhoneKv("ai_phone_shopping_state_v1");
 var state = parseJsonText(raw, { orders: [] });
 var orders = Array.isArray(state.orders) ? state.orders : [];
 var rows = orders.map(function (order) {
-    var shipping = Array.isArray(order.shippingTimeline) ? order.shippingTimeline : [];
+    // 下單時就把後面的時間也排好了，還沒到的、時間看不懂的不算；照時間排，不看原本順序
+    var shipping = (Array.isArray(order.shippingTimeline) ? order.shippingTimeline : []).filter(function (event) {
+        return event && new Date(event.timestamp).getTime() <= Date.now();
+    }).sort(function (a, b) {
+        return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+    });
     return {
         orderId: order.id || "",
         merchantLabel: order.merchantLabel || "",
@@ -693,7 +743,7 @@ return [
             ], " ");
         }).join(", ");
         var shipping = row.latestShipping ? joinNonEmpty([
-            row.latestShipping.time || "",
+            row.latestShipping.timeLabel || row.latestShipping.time || "",
             row.latestShipping.label || ""
         ], " ") : "";
         return indexedLine(index, joinNonEmpty([
@@ -712,13 +762,33 @@ return [
 ].filter(Boolean).join("\\n");
 `;
 
+/** 查手機的讀取步驟只准讀這三份，其他一律照本地資料庫的開關 */
+const PHONE_LOOKUP_PATHS = new Set([
+    "/chat/indexeddb/AiPhoneChatDB/sessions",
+    "/chat/indexeddb/AiPhoneChatDB/contacts",
+    "/characters/kv/ai_phone_characters_v1.json",
+]);
+
+/**
+ * 這一步是不是內建查手機寫死的讀取步驟；是就回傳程式裡寫死的那份參數，本地資料庫關著也能讀。
+ * 編號要對得上內建的流程，步驟要跟程式裡的一字不差：同名的、匯入的、角色自己做的、改過參數的都不算。
+ * 流程本身有沒有打開，由呼叫的地方先擋。
+ */
+export function builtinPhoneRead(toolId: string, step: CompositeToolStep): { path: string; limit: number; fields: string[] } | null {
+    const own = BUILTIN_PHONE_WORKFLOWS.find(tool => tool.id === toolId)?.steps.find(item => item.id === step.id);
+    if (!own || own.toolType !== "internal" || own.toolName !== "讀取資料檔案" || !own.argsTemplate) return null;
+    if (step.toolType !== own.toolType || step.toolName !== own.toolName || step.argsTemplate !== own.argsTemplate) return null;
+    const args = JSON.parse(own.argsTemplate) as { path: string; limit: number; fields: string[] };
+    return PHONE_LOOKUP_PATHS.has(args.path) ? args : null;
+}
+
 export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     workflow(
         "builtin_phone_lookup_wechat_contacts",
-        "檢視{{user}}微信聯絡人",
-        "翻看{{user}}微信裡的聯絡人和會話物件。適合在你想知道{{user}}最近和誰有聯絡、某個被提到的人是誰、或者想確認{{user}}身邊有哪些可疑物件時使用。",
+        "檢視{{user}}LINE聯絡人",
+        "翻看{{user}} LINE 裡的聯絡人和會話物件。適合在你想知道{{user}}最近和誰有聯絡、某個被提到的人是誰、或者想確認{{user}}身邊有哪些可疑物件時使用。",
         schema({
-            query: { type: "string", description: "可選。按聯絡人姓名、微訊號、人物摘要或最近訊息預覽篩選。" },
+            query: { type: "string", description: "可選。按聯絡人姓名、LINE ID、人物摘要或最近訊息預覽篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個聯絡人，預設 50，最大 100。" },
         }),
         [
@@ -728,8 +798,8 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     ),
     workflow(
         "builtin_phone_lookup_wechat_messages",
-        "檢視{{user}}微信訊息列表",
-        "檢視{{user}}微信訊息列表裡的最近會話預覽。適合在{{user}}長時間沒回復、態度冷淡、或者你想知道{{user}}最近在和誰聊天時使用。這裡只看訊息列表和最後訊息預覽，不會直接展開完整聊天記錄。",
+        "檢視{{user}}LINE訊息列表",
+        "檢視{{user}} LINE 訊息列表裡的最近會話預覽。適合在{{user}}長時間沒回復、態度冷淡、或者你想知道{{user}}最近在和誰聊天時使用。這裡只看訊息列表和最後訊息預覽，不會直接展開完整聊天記錄。",
         schema({
             query: { type: "string", description: "可選。按會話名、聯絡人名、sessionId 或最後訊息預覽篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個會話，預設 30，最大 80。" },
@@ -745,7 +815,7 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
         "檢視{{user}}和某個聯絡人或會話的聊天記錄。適合在訊息列表裡發現可疑物件、{{user}}提到某個人、或者你想進一步確認兩人關係時使用。需要指定聯絡人、會話名或會話 ID，並限制讀取條數。",
         schema({
             target: { type: "string", description: "聯絡人名、群名、會話名、角色 id 或 sessionId。優先使用訊息列表結果裡的 sessionId。" },
-            sessionId: { type: "string", description: "可選。微信會話 id；提供後優先按 sessionId 精確查詢。" },
+            sessionId: { type: "string", description: "可選。LINE 會話 id；提供後優先按 sessionId 精確查詢。" },
             limit: { type: "number", description: "可選。讀取最近多少條聊天記錄，預設 30，最大 80。" },
             includeSystem: { type: "boolean", description: "可選。是否包含系統/工具類隱藏訊息，預設 false。" },
         }),
@@ -783,7 +853,7 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
         "檢視{{user}}身邊的人",
         "檢視{{user}}手機資料裡記錄的身邊人物摘要。適合在{{user}}提到陌生人、朋友圈出現別人回覆、或者你想了解某個人和{{user}}是什麼關係時使用。這裡只查看簡略資訊，不讀取完整資料。",
         schema({
-            query: { type: "string", description: "可選。按人物名稱、微訊號、標籤或摘要篩選。" },
+            query: { type: "string", description: "可選。按人物名稱、LINE ID、標籤或摘要篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個人物摘要，預設 30，最大 80。" },
         }),
         [

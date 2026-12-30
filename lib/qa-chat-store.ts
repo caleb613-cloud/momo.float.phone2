@@ -2,7 +2,7 @@ import { clipText } from "./clip-text";
 import { reportStorageFailure } from "./storage-health";
 import { callQaAgent, compactQaContext, formatQaErrorMessage, type QaContextEntry } from "./qa-agent-engine";
 import { findQaTool, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
-import { loadQaGithubConfig } from "./qa-github";
+import { loadQaGithubConfig, type QaGithubConfig } from "./qa-github";
 import { commitQaFiles, revertQaCommit, type QaCommitResult } from "./qa-github-write";
 
 // ── 答疑 App 會話儲存 ─────────────────────────────────
@@ -16,6 +16,8 @@ const QA_DB_NAME = "AiPhoneQaDB";
 const QA_DB_VERSION = 2;
 const QA_STORE = "qa";
 const QA_STATE_KEY = "state";
+/** 每次寫入換一個記號：記號沒變代表沒有別的分頁寫過，不用把整份讀回來比對 */
+const QA_REV_KEY = "rev";
 const MAX_SESSIONS = 30;
 const MAX_MESSAGES_PER_SESSION = 200;
 
@@ -48,6 +50,8 @@ export type QaPendingCommit = {
     status: "pending" | "applying" | "applied" | "reverting" | "reverted" | "canceled";
     result?: QaCommitResult;
     error?: string;
+    /** 提案產生時連線的倉庫與分支；套用、撤銷前核對（舊提案沒有這欄） */
+    target?: Pick<QaGithubConfig, "owner" | "repo" | "branch" | "apiBase">;
 };
 
 export type QaMsg = {
@@ -69,6 +73,12 @@ export type QaMsg = {
     toolDrafting?: boolean;
     /** 流式中斷降級為非流式時的說明（解釋"停幾分鐘後一口氣全出"） */
     streamNote?: string;
+    /** user：模型上下文裡這則訊息所屬的輪次（重試後不一定是緊接著的回覆） */
+    turnId?: string;
+    /** assistant：回覆的是哪一則使用者訊息 */
+    replyTo?: string;
+    /** assistant：修改重送失敗，重試時要再對這則舊訊息重送一次 */
+    resendOf?: string;
     ts: number;
 };
 
@@ -211,7 +221,7 @@ export function clearQaToolHistory(): { removed: number; cleaned: number } | nul
 }
 
 /** 壓縮：整段上下文 → 備忘錄摘要，失敗時保留原上下文下輪再試 */
-async function compactSessionContext(sessionId: string): Promise<void> {
+async function compactSessionContext(sessionId: string, signal?: AbortSignal): Promise<void> {
     const session = sessions.find((s) => s.id === sessionId);
     if (!session || isCompacting) return;
     const entries = sessionContext(session);
@@ -219,8 +229,10 @@ async function compactSessionContext(sessionId: string): Promise<void> {
     isCompacting = true;
     emit();
     try {
-        const summary = await compactQaContext(entries);
+        const summary = await compactQaContext(entries, { signal });
         if (!summary) throw new Error("空摘要");
+        // 整理期間上下文被清理或改過：這份摘要是舊的，不採用
+        if (sessions.find((s) => s.id === sessionId)?.context !== session.context) return;
         updateSession(sessionId, (s) => ({
             ...s,
             context: [{
@@ -243,8 +255,14 @@ let sessions: QaSession[] = [];
 let activeSessionId: string | null = null;
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
-/** 開機時舊對話沒讀出來：之後存檔要把資料庫裡的一起留著，不能用空的蓋掉 */
-let loadFailed = false;
+/** 上次讀到或寫出的版本：跟它是同一個物件＝這個分頁沒改過 */
+let synced = new Map<string, QaSession>();
+let diskRev: unknown;
+/** 還沒成功讀寫過資料庫時，存檔前一定先把裡面的對話併進來，不能用空的蓋掉 */
+let diskKnown = false;
+const deletedIds = new Set<string>();
+/** 正在送出（含送出前整理上下文）的對話 */
+let sendingSessionId: string | null = null;
 let isGenerating = false;
 let abortController: AbortController | null = null;
 let snapshot: QaChatSnapshot = { sessions, activeSessionId, hydrated, isGenerating, contextUsage: 0, isCompacting: false };
@@ -275,6 +293,37 @@ function emit() {
     for (const listener of listeners) listener();
 }
 
+/** 超過上限時從最舊的淘汰；置頂、目前開著、正在回覆的不刪 */
+function trimSessions(list: QaSession[]): QaSession[] {
+    let excess = list.length - MAX_SESSIONS;
+    if (excess <= 0) return list;
+    const drop = new Set<string>();
+    for (let index = list.length - 1; index >= 0 && excess > 0; index -= 1) {
+        const session = list[index];
+        if (session.isPinned || session.id === activeSessionId || session.id === sendingSessionId) continue;
+        drop.add(session.id);
+        excess -= 1;
+    }
+    return list.filter((session) => !drop.has(session.id));
+}
+
+/** 併入資料庫裡的對話：這個分頁新增或改過的用自己的，沒動過的跟著資料庫（含被別的分頁刪掉） */
+function mergeWithDisk(stored: QaSession[]) {
+    const mine = new Map(sessions.map((s) => [s.id, s]));
+    const merged: QaSession[] = [];
+    for (const kept of stored) {
+        if (!kept?.id || deletedIds.has(kept.id)) continue;
+        const local = mine.get(kept.id);
+        merged.push(local && local !== synced.get(kept.id) ? local : kept);
+        mine.delete(kept.id);
+    }
+    for (const local of mine.values()) {
+        if (synced.get(local.id) !== local) merged.push(local);
+    }
+    sessions = trimSessions(merged.sort((a, b) => b.updatedAt - a.updatedAt));
+    if (!sessions.some((s) => s.id === activeSessionId)) activeSessionId = sessions[0]?.id ?? null;
+}
+
 function persistState() {
     if (typeof indexedDB === "undefined") return;
     try {
@@ -284,19 +333,31 @@ function persistState() {
                 const db = request.result;
                 const tx = db.transaction(QA_STORE, "readwrite");
                 const store = tx.objectStore(QA_STORE);
-                if (loadFailed) {
+                let written: QaSession[] = [];
+                let rev = "";
+                const write = () => {
+                    written = sessions;
+                    rev = makeId();
+                    store.put({ sessions, activeSessionId } satisfies PersistedState, QA_STATE_KEY);
+                    store.put(rev, QA_REV_KEY);
+                };
+                const stamp = store.get(QA_REV_KEY);
+                stamp.onsuccess = () => {
+                    if (diskKnown && stamp.result === diskRev) return write();
                     const existing = store.get(QA_STATE_KEY);
                     existing.onsuccess = () => {
-                        const kept = (existing.result as PersistedState | undefined)?.sessions ?? [];
-                        const known = new Set(sessions.map((s) => s.id));
-                        sessions = [...sessions, ...kept.filter((s) => s?.id && !known.has(s.id))];
-                        loadFailed = false;
-                        store.put({ sessions, activeSessionId } satisfies PersistedState, QA_STATE_KEY);
+                        const state = existing.result as PersistedState | undefined;
+                        if (state && Array.isArray(state.sessions)) mergeWithDisk(state.sessions);
+                        write();
+                        emit();
                     };
-                } else {
-                    store.put({ sessions, activeSessionId } satisfies PersistedState, QA_STATE_KEY);
-                }
-                tx.oncomplete = () => db.close();
+                };
+                tx.oncomplete = () => {
+                    synced = new Map(written.map((s) => [s.id, s]));
+                    diskRev = rev;
+                    diskKnown = true;
+                    db.close();
+                };
                 tx.onabort = () => { reportStorageFailure(tx.error, "工坊對話"); db.close(); };
             } catch (err) {
                 // 記憶體態仍可用。
@@ -350,37 +411,37 @@ export async function hydrateQaChat(): Promise<void> {
                 try {
                     const db = request.result;
                     const tx = db.transaction(QA_STORE, "readonly");
-                    const get = tx.objectStore(QA_STORE).get(QA_STATE_KEY);
+                    const store = tx.objectStore(QA_STORE);
+                    const stamp = store.get(QA_REV_KEY);
+                    const get = store.get(QA_STATE_KEY);
                     get.onsuccess = () => {
                         const state = get.result as PersistedState | undefined;
                         if (state && Array.isArray(state.sessions)) {
-                            sessions = state.sessions.slice(0, MAX_SESSIONS);
-                            activeSessionId =
-                                state.activeSessionId && sessions.some((s) => s.id === state.activeSessionId)
-                                    ? state.activeSessionId
-                                    : (sessions[0]?.id ?? null);
+                            // 讀檔期間已經開始用的新對話要留著
+                            if (!sessions.some((s) => s.id === activeSessionId)) activeSessionId = state.activeSessionId;
+                            mergeWithDisk(state.sessions);
+                            synced = new Map(state.sessions.map((s) => [s.id, s]));
                         }
+                        diskRev = stamp.result;
+                        diskKnown = true;
                         hydrated = true;
                         emit();
                         db.close();
                         resolve();
                     };
                     get.onerror = () => {
-                        loadFailed = true;
                         hydrated = true;
                         emit();
                         db.close();
                         resolve();
                     };
                 } catch {
-                    loadFailed = true;
                     hydrated = true;
                     emit();
                     resolve();
                 }
             };
             request.onerror = () => {
-                loadFailed = true;
                 hydrated = true;
                 emit();
                 resolve();
@@ -406,8 +467,8 @@ export function createQaSession(): string {
         updatedAt: Date.now(),
         messages: [],
     };
-    sessions = [session, ...sessions].slice(0, MAX_SESSIONS);
     activeSessionId = session.id;
+    sessions = trimSessions([session, ...sessions]);
     publish();
     return session.id;
 }
@@ -419,6 +480,8 @@ export function switchQaSession(sessionId: string) {
 }
 
 export function deleteQaSession(sessionId: string) {
+    deletedIds.add(sessionId);
+    if (sendingSessionId === sessionId) abortController?.abort();
     sessions = sessions.filter((s) => s.id !== sessionId);
     if (activeSessionId === sessionId) {
         activeSessionId = sessions[0]?.id ?? null;
@@ -429,21 +492,22 @@ export function deleteQaSession(sessionId: string) {
 export type QaMessageEditResult = { ok: true } | { ok: false; reason: string };
 
 function userMessageTurnId(session: QaSession, messageIndex: number): string | undefined {
-    return session.messages.slice(messageIndex + 1).find((message) => message.role === "assistant")?.id;
+    return session.messages[messageIndex]?.turnId
+        ?? session.messages.slice(messageIndex + 1).find((message) => message.role === "assistant")?.id;
 }
 
 function resendTurnIds(session: QaSession, messageIndex: number): Set<string> {
-    return new Set(
-        session.messages
-            .slice(messageIndex + 1)
-            .filter((message) => message.role === "assistant")
-            .map((message) => message.id),
-    );
+    const turns = new Set<string>();
+    session.messages.slice(messageIndex).forEach((message, offset) => {
+        const turn = message.role === "assistant" ? message.id : userMessageTurnId(session, messageIndex + offset);
+        if (turn) turns.add(turn);
+    });
+    return turns;
 }
 
 /** 返回無法安全重新生成的原因；null 表示這是一段無工具副作用的使用者對話。 */
 export function getQaEditAndResendBlockReason(sessionId: string, msgId: string): string | null {
-    if (isGenerating || isCompacting) return "小坊正在執行或整理上下文，請等待當前任務完成。";
+    if (sendingSessionId || isCompacting) return "小坊正在執行或整理上下文，請等待當前任務完成。";
     const session = sessions.find((candidate) => candidate.id === sessionId);
     if (!session) return "會話已不存在。";
     const messageIndex = session.messages.findIndex((message) => message.id === msgId);
@@ -473,7 +537,7 @@ export function updateQaMessageContent(
     images?: string[],
     files?: QaTextAttachment[],
 ): QaMessageEditResult {
-    if (isGenerating || isCompacting) return { ok: false, reason: "小坊正在執行或整理上下文，請稍後再修改。" };
+    if (sendingSessionId || isCompacting) return { ok: false, reason: "小坊正在執行或整理上下文，請稍後再修改。" };
     if (!content.trim() && !images?.length && !files?.length) return { ok: false, reason: "訊息內容不能為空。" };
     const filesError = validateQaTextAttachments(files);
     if (filesError) return { ok: false, reason: filesError };
@@ -491,11 +555,14 @@ export function updateQaMessageContent(
             if (!turn || !nextContext.some((entry) => entry.role === "user" && entry.turn === turn)) {
                 return { ok: false, reason: "這條舊訊息缺少上下文索引，無法安全修改。" };
             }
-            nextContext = nextContext.map((entry) =>
-                entry.role === "user" && entry.turn === turn
-                    ? { ...entry, content, images: images?.length ? images : undefined, files: files?.length ? files : undefined }
-                    : entry,
-            );
+            // 引用了舊原文的重試指令一併拿掉
+            nextContext = nextContext
+                .filter((entry) => (entry as QaStoredEntry).retryOf !== turn)
+                .map((entry) =>
+                    entry.role === "user" && entry.turn === turn
+                        ? { ...entry, content, images: images?.length ? images : undefined, files: files?.length ? files : undefined }
+                        : entry,
+                );
         } else {
             const assistantIndexes = nextContext
                 .map((entry, index) => (entry.role === "assistant" && entry.turn === message.id ? index : -1))
@@ -542,7 +609,11 @@ export function editAndResendQaMessage(
     const messageIndex = session.messages.findIndex((message) => message.id === msgId);
     if (messageIndex < 0) return { ok: false, reason: "訊息已不存在。" };
     const removedTurns = resendTurnIds(session, messageIndex);
-    const prefixContext = session.context?.filter((entry) => !entry.turn || !removedTurns.has(entry.turn));
+    const originalContext = sessionContext(session);
+    const turn = userMessageTurnId(session, messageIndex);
+    // 這則已經被壓進摘要：摘要裡還是舊內容，改用畫面上它之前的訊息重建（清空即重建）
+    const summarized = !originalContext.some((entry) => entry.role === "user" && entry.turn === turn);
+    const prefixContext = summarized ? [] : originalContext.filter((entry) => !entry.turn || !removedTurns.has(entry.turn));
 
     updateSession(sessionId, (current) => ({
         ...current,
@@ -550,7 +621,9 @@ export function editAndResendQaMessage(
         context: prefixContext,
         updatedAt: Date.now(),
     }));
-    void sendQaMessage(content, images, files);
+    void runQaSend(content, images, files, {
+        resend: { originalId: msgId, messages: session.messages, context: originalContext },
+    });
     return { ok: true };
 }
 
@@ -570,14 +643,35 @@ function autoTitle(text: string): string {
     return compact.length > 18 ? `${clipText(compact, 18)}…` : compact || "新對話";
 }
 
+/** 上下文條目多記一欄：引用了某輪原文的重試指令 */
+type QaStoredEntry = QaContextEntry & { retryOf?: string };
+
+type QaSendOptions = {
+    /** true=不顯示使用者氣泡，只把指令寫入上下文（重試續接等內部續發用） */
+    silentUser?: boolean;
+    replyTo?: string;
+    retryOf?: string;
+    /** 修改重送：失敗時把原本的訊息與上下文放回來 */
+    resend?: { originalId: string; messages: QaMsg[]; context: QaContextEntry[] };
+};
+
 export async function sendQaMessage(
     text: string,
     images?: string[],
     files?: QaTextAttachment[],
-    options?: { /** true=不顯示使用者氣泡，只把指令寫入上下文（重試續接等內部續發用） */ silentUser?: boolean },
+    options?: { silentUser?: boolean },
+): Promise<void> {
+    return runQaSend(text, images, files, options);
+}
+
+async function runQaSend(
+    text: string,
+    images?: string[],
+    files?: QaTextAttachment[],
+    options?: QaSendOptions,
 ): Promise<void> {
     const trimmed = text.trim();
-    if ((!trimmed && !images?.length && !files?.length) || isGenerating || isCompacting || validateQaTextAttachments(files)) return;
+    if ((!trimmed && !images?.length && !files?.length) || sendingSessionId || isCompacting || validateQaTextAttachments(files)) return;
 
     let session = getActiveSession();
     if (!session) {
@@ -586,28 +680,45 @@ export async function sendQaMessage(
         if (!session) return;
     }
     const sessionId = session.id;
+    const controller = new AbortController();
+    abortController = controller;
+    sendingSessionId = sessionId;
 
-    const nextEntry: QaContextEntry = {
+    const nextEntry: QaStoredEntry = {
         role: "user",
         content: trimmed || "（使用者發來圖片或附件）",
         images: images?.length ? images : undefined,
         files: files?.length ? files : undefined,
+        retryOf: options?.retryOf,
     };
     // 當前內容加上新訊息將觸頂時，先壓縮再開新輪。
     const nextUsage = contextUsageOf(session) + entryChars(nextEntry) / getContextBudget();
     if (nextUsage >= 1) {
-        await compactSessionContext(sessionId);
+        await compactSessionContext(sessionId, controller.signal);
+        // 整理期間對話被刪掉：不再送出
+        if (!sessions.some((s) => s.id === sessionId)) {
+            sendingSessionId = null;
+            return;
+        }
     }
 
+    const assistantId = makeId();
     const userMsg: QaMsg = {
         id: makeId(),
         role: "user",
         content: trimmed,
         images: images?.length ? images : undefined,
         files: files?.length ? files : undefined,
+        turnId: assistantId,
         ts: Date.now(),
     };
-    const assistantMsg: QaMsg = { id: makeId(), role: "assistant", content: "", ts: Date.now() };
+    const assistantMsg: QaMsg = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        replyTo: options?.silentUser ? options.replyTo : userMsg.id,
+        ts: Date.now(),
+    };
 
     updateSession(sessionId, (s) => ({
         ...s,
@@ -618,8 +729,6 @@ export async function sendQaMessage(
     }));
 
     isGenerating = true;
-    const controller = new AbortController();
-    abortController = controller;
     emit();
 
     let streamedContent = "";
@@ -655,8 +764,27 @@ export async function sendQaMessage(
         return text.length > 4000 ? `${text.slice(0, 4000)}\n…（已截斷，完整內容共 ${text.length.toLocaleString()} 字元）` : text;
     };
 
+    // 修改重送沒成功：原本的問答放回去，改過的那則接在後面
+    const restoreResend = () => {
+        const resend = options?.resend;
+        if (!resend) return;
+        const originalIds = new Set(resend.messages.map((m) => m.id));
+        updateSession(sessionId, (s) => ({
+            ...s,
+            messages: [
+                ...resend.messages,
+                ...s.messages
+                    .filter((m) => !originalIds.has(m.id))
+                    .map((m) => (m.id === assistantMsg.id ? { ...m, resendOf: resend.originalId } : m)),
+            ].slice(-MAX_MESSAGES_PER_SESSION),
+            context: [...resend.context, ...(s.context ?? []).filter((entry) => entry.turn === assistantMsg.id)],
+        }));
+    };
+
     try {
-        const history = (getActiveSession()?.messages ?? [])
+        // 送出前就按了停止（整理上下文期間）：不再打模型
+        if (controller.signal.aborted) throw new DOMException("aborted", "AbortError");
+        const history = (sessions.find((s) => s.id === sessionId)?.messages ?? [])
             .filter((m) => m.id !== assistantMsg.id && !m.error)
             .map((m) => ({ role: m.role, content: m.content }));
         const contextForTurn = sessionContext(sessions.find((s) => s.id === sessionId) ?? session);
@@ -727,27 +855,45 @@ export async function sendQaMessage(
                     paintAssistant({ tools: toolStatuses, segments }, { force: true, persist: false });
                 },
                 onStageCommit: (proposal) => {
-                    stagedCommit = { proposal, status: "pending" };
+                    // 同一輪第二張提案：前一張另外留一則，不被蓋掉
+                    const previous = sessions.find((s) => s.id === sessionId)?.messages.find((m) => m.id === assistantMsg.id)?.pendingCommit;
+                    if (previous && previous.proposal !== proposal) {
+                        const card: QaMsg = { id: makeId(), role: "assistant", content: "", pendingCommit: previous, ts: Date.now() };
+                        updateSession(sessionId, (s) => ({
+                            ...s,
+                            messages: s.messages.flatMap((m) => (m.id === assistantMsg.id ? [card, m] : [m])),
+                        }));
+                    }
+                    const repo = loadQaGithubConfig();
+                    const target = repo ? { owner: repo.owner, repo: repo.repo, branch: repo.branch, apiBase: repo.apiBase } : undefined;
+                    stagedCommit = { proposal, status: "pending", target };
                     paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
                 },
                 // 全自動模式：工具內當場提交，保證同一輪裡「建立PR」等後續工具看到已落地的提交
                 commitNow: async (proposal) => {
                     const config = loadQaGithubConfig();
+                    const target = stagedCommit?.target;
                     if (!config) {
-                        stagedCommit = { proposal, status: "canceled", error: "倉庫設定已丟失。" };
+                        stagedCommit = { proposal, target, status: "canceled", error: "倉庫設定已丟失。" };
                         paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
                         return { ok: false, error: "倉庫設定已丟失。" };
                     }
-                    stagedCommit = { proposal, status: "applying" };
+                    const mismatch = describeTargetMismatch({ proposal, status: "pending", target }, config);
+                    if (mismatch) {
+                        stagedCommit = { proposal, target, status: "pending", error: mismatch };
+                        paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
+                        return { ok: false, error: mismatch };
+                    }
+                    stagedCommit = { proposal, target, status: "applying" };
                     paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
                     try {
                         const result = await commitQaFiles(config, proposal, controller.signal);
-                        stagedCommit = { proposal, status: "applied", result };
+                        stagedCommit = { proposal, target, status: "applied", result };
                         paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
                         return { ok: true, htmlUrl: result.htmlUrl, branch: result.branch, redirectedFromDefault: result.redirectedFromDefault };
                     } catch (error) {
                         const message = formatQaErrorMessage(error);
-                        stagedCommit = { proposal, status: "pending", error: message };
+                        stagedCommit = { proposal, target, status: "pending", error: message };
                         paintAssistant({ pendingCommit: stagedCommit }, { force: true, persist: false });
                         return { ok: false, error: message };
                     }
@@ -788,7 +934,7 @@ export async function sendQaMessage(
                 reasoning: streamedReasoning || undefined,
                 tools: toolStatuses.length ? toolStatuses : undefined,
                 segments: segments.length ? segments : undefined,
-                pendingCommit: stagedCommit,
+                // 提案狀態不在這裡寫：期間使用者可能已經套用或取消
                 toolDrafting: undefined,
             },
             { force: true },
@@ -802,9 +948,11 @@ export async function sendQaMessage(
             await compactSessionContext(sessionId);
         }
     } catch (error) {
-        const finalTools = toolStatuses.length ? toolStatuses.map((t) => (t.running ? { ...t, running: false } : t)) : undefined;
+        const interrupted = (tool: QaToolStatus): QaToolStatus =>
+            tool.running ? { ...tool, running: false, success: false, result: "（中斷，本次呼叫未完成）" } : tool;
+        const finalTools = toolStatuses.length ? toolStatuses.map(interrupted) : undefined;
         const finalSegments = segments.length
-            ? segments.map((seg) => (seg.kind === "tool" && seg.tool.running ? { kind: "tool" as const, tool: { ...seg.tool, running: false } } : seg))
+            ? segments.map((seg) => (seg.kind === "tool" ? { kind: "tool" as const, tool: interrupted(seg.tool) } : seg))
             : undefined;
         if (controller.signal.aborted) {
             // 中斷續接：已執行的工具呼叫/結果已在上下文裡；這裡補齊懸空的原生呼叫結果、
@@ -831,10 +979,16 @@ export async function sendQaMessage(
                 }
                 return patches.length > 0 ? { ...s, context: [...entries, ...patches] } : s;
             });
-            paintAssistant(
-                { content: streamedContent, reasoning: streamedReasoning || undefined, tools: finalTools, segments: finalSegments, aborted: true, toolDrafting: undefined },
-                { force: true },
-            );
+            // 什麼都還沒產出就停了：不留空白回覆
+            if (!streamedContent.trim() && !streamedReasoning && !toolStatuses.length && !stagedCommit) {
+                updateSession(sessionId, (s) => ({ ...s, messages: s.messages.filter((m) => m.id !== assistantMsg.id) }));
+                restoreResend();
+            } else {
+                paintAssistant(
+                    { content: streamedContent, reasoning: streamedReasoning || undefined, tools: finalTools, segments: finalSegments, aborted: true, toolDrafting: undefined },
+                    { force: true },
+                );
+            }
         } else {
             // 報錯續接：與中斷同構——已執行的工具結果保留在上下文，補齊懸空原生呼叫，
             // 記錄已流出的文本；「重試」據此從中斷處繼續，而不是整輪作廢重來
@@ -865,9 +1019,11 @@ export async function sendQaMessage(
                 { content: streamedContent, reasoning: streamedReasoning || undefined, tools: finalTools, segments: finalSegments, error: reason, toolDrafting: undefined },
                 { force: true },
             );
+            restoreResend();
         }
     } finally {
         isGenerating = false;
+        sendingSessionId = null;
         if (abortController === controller) abortController = null;
         emit();
     }
@@ -877,34 +1033,64 @@ export async function sendQaMessage(
  *  而不是把半途成果整輪作廢重來。失敗訊息本身保留（去掉報錯態），下方接續新回覆。 */
 export async function retryQaMessage(assistantMsgId: string): Promise<void> {
     const session = getActiveSession();
-    if (!session || isGenerating) return;
-    const failed = session.messages.find((m) => m.id === assistantMsgId);
+    if (!session || sendingSessionId || isCompacting) return;
+    const failedIndex = session.messages.findIndex((m) => m.id === assistantMsgId);
+    const failed = session.messages[failedIndex];
     if (!failed) return;
+    const originIndex = failed.replyTo
+        ? session.messages.findIndex((m) => m.id === failed.replyTo)
+        : session.messages.slice(0, failedIndex).map((m) => m.role).lastIndexOf("user");
+    const origin = session.messages[originIndex];
+    const originTurn = origin ? userMessageTurnId(session, originIndex) : undefined;
+    const isLatest = failedIndex === session.messages.length - 1;
     const hadProgress = Boolean(failed.content.trim() || failed.tools?.length);
+    // 修改重送失敗又沒有任何產出：再重送一次，成功時才取代舊問答
+    if (failed.resendOf && origin && isLatest && !hadProgress
+        && editAndResendQaMessage(session.id, failed.resendOf, origin.content, origin.images, origin.files).ok) return;
     // 失敗訊息轉為普通曆史：撤下報錯條與重試按鈕；若毫無產出則直接移除避免留空殼
     updateSession(session.id, (s) => ({
         ...s,
-        messages: hadProgress
+        messages: (hadProgress
             ? s.messages.map((m) => (m.id === assistantMsgId ? { ...m, error: undefined } : m))
-            : s.messages.filter((m) => m.id !== assistantMsgId),
+            : s.messages.filter((m) => m.id !== assistantMsgId)
+        ).map((m) => (m.id === origin?.id ? { ...m, turnId: originTurn } : m)),
     }));
-    await sendQaMessage(
-        "上一輪執行中途失敗。請從中斷的地方繼續完成剩餘部分，已經完成的操作和說過的內容不要重複。",
+    // 失敗之後又聊了別的：指明要續接的是哪一則
+    const quote = !isLatest && origin;
+    await runQaSend(
+        quote
+            ? `先前回覆下面這則訊息時中途失敗。請只針對這一則，從中斷的地方繼續完成剩餘部分，已經完成的操作和說過的內容不要重複。\n這一則是：${clipText(origin.content, 500) || "（圖片或附件）"}`
+            : "上一輪執行中途失敗。請從中斷的地方繼續完成剩餘部分，已經完成的操作和說過的內容不要重複。",
         undefined,
         undefined,
-        { silentUser: true },
+        { silentUser: true, replyTo: origin?.id, retryOf: quote ? originTurn : undefined },
     );
 }
 
 // ── 提交提案的確認 / 套用 / 撤銷 ────────────────────
 
-function patchPendingCommit(sessionId: string, msgId: string, patch: Partial<QaPendingCommit>) {
-    updateSession(sessionId, (s) => ({
-        ...s,
-        messages: s.messages.map((m) =>
-            m.id === msgId && m.pendingCommit ? { ...m, pendingCommit: { ...m.pendingCommit, ...patch } } : m,
-        ),
-    }));
+/** 目前連線跟提案產生時不同就說明原因（提案指定了分支時不比設定的分支） */
+function describeTargetMismatch(pending: QaPendingCommit, config: QaGithubConfig, options?: { ignoreBranch?: boolean }): string | null {
+    const target = pending.target;
+    if (!target) return null;
+    const key = (c: NonNullable<QaPendingCommit["target"]>) =>
+        `${c.apiBase?.replace(/\/+$/, "") || "https://api.github.com"}|${c.owner}/${c.repo}`.toLowerCase();
+    const sameBranch = options?.ignoreBranch || Boolean(pending.proposal.branch) || (target.branch || "") === (config.branch || "");
+    if (key(target) === key(config) && sameBranch) return null;
+    return `目前連線的倉庫或分支跟提案不同。這個提案屬於 ${target.owner}/${target.repo}（${pending.proposal.branch || target.branch || "預設分支"}），請切回後再操作，或取消後請小坊重新產生提案。`;
+}
+
+function patchPendingCommit(sessionId: string, msgId: string, proposal: QaProposedCommit, patch: Partial<QaPendingCommit>) {
+    updateSession(sessionId, (s) => {
+        // 認提案本身：同一輪出現第二張提案時，前一張會換到另一則訊息上
+        const owner = s.messages.find((m) => m.pendingCommit?.proposal === proposal)?.id ?? msgId;
+        return {
+            ...s,
+            messages: s.messages.map((m) =>
+                m.id === owner && m.pendingCommit ? { ...m, pendingCommit: { ...m.pendingCommit, ...patch } } : m,
+            ),
+        };
+    });
 }
 
 function findMsgWithPending(msgId: string): { sessionId: string; pending: QaPendingCommit } | null {
@@ -919,17 +1105,23 @@ function findMsgWithPending(msgId: string): { sessionId: string; pending: QaPend
 export async function applyQaCommit(msgId: string): Promise<void> {
     const found = findMsgWithPending(msgId);
     if (!found || found.pending.status !== "pending") return;
+    const patch = (next: Partial<QaPendingCommit>) => patchPendingCommit(found.sessionId, msgId, found.pending.proposal, next);
     const config = loadQaGithubConfig();
     if (!config) {
-        patchPendingCommit(found.sessionId, msgId, { status: "canceled", error: "倉庫設定已丟失。" });
+        patch({ status: "canceled", error: "倉庫設定已丟失。" });
         return;
     }
-    patchPendingCommit(found.sessionId, msgId, { status: "applying" });
+    const mismatch = describeTargetMismatch(found.pending, config);
+    if (mismatch) {
+        patch({ error: mismatch });
+        return;
+    }
+    patch({ status: "applying", error: undefined });
     try {
         const result = await commitQaFiles(config, found.pending.proposal);
-        patchPendingCommit(found.sessionId, msgId, { status: "applied", result });
+        patch({ status: "applied", result, error: undefined });
     } catch (error) {
-        patchPendingCommit(found.sessionId, msgId, { status: "pending", error: formatQaErrorMessage(error) });
+        patch({ status: "pending", error: formatQaErrorMessage(error) });
     }
 }
 
@@ -937,20 +1129,29 @@ export async function applyQaCommit(msgId: string): Promise<void> {
 export function cancelQaCommit(msgId: string): void {
     const found = findMsgWithPending(msgId);
     if (!found || found.pending.status !== "pending") return;
-    patchPendingCommit(found.sessionId, msgId, { status: "canceled" });
+    patchPendingCommit(found.sessionId, msgId, found.pending.proposal, { status: "canceled", error: undefined });
 }
 
 /** 使用者點「撤銷」：回退已套用的提交。 */
 export async function revertQaAppliedCommit(msgId: string): Promise<void> {
     const found = findMsgWithPending(msgId);
     if (!found || found.pending.status !== "applied" || !found.pending.result) return;
+    const patch = (next: Partial<QaPendingCommit>) => patchPendingCommit(found.sessionId, msgId, found.pending.proposal, next);
     const config = loadQaGithubConfig();
-    if (!config) return;
-    patchPendingCommit(found.sessionId, msgId, { status: "reverting" });
+    if (!config) {
+        patch({ error: "尚未連線倉庫，沒有撤銷。請重新連線原本的倉庫後再試。" });
+        return;
+    }
+    const mismatch = describeTargetMismatch(found.pending, config, { ignoreBranch: true });
+    if (mismatch) {
+        patch({ error: mismatch });
+        return;
+    }
+    patch({ status: "reverting", error: undefined });
     try {
         await revertQaCommit(config, found.pending.result);
-        patchPendingCommit(found.sessionId, msgId, { status: "reverted" });
+        patch({ status: "reverted" });
     } catch (error) {
-        patchPendingCommit(found.sessionId, msgId, { status: "applied", error: formatQaErrorMessage(error) });
+        patch({ status: "applied", error: formatQaErrorMessage(error) });
     }
 }

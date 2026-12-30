@@ -47,6 +47,7 @@
 @import "../styles/dwelling.css";
 @import "../styles/checkphone.css";
 @import "../styles/checkphone-art.css";
+@import "../styles/checkphone-threads.css";
 @import "../styles/black-market.css";
 @import "../styles/game.css";
 @import "../styles/app-market.css";
@@ -69,9 +70,11 @@
 @import "../styles/character-signature.css";
 @import "../styles/game-hall.css";
 @import "../styles/night-desk.css";
+@import "../styles/system-dialog.css";
 @import "../styles/theme-pack.css";
 @import "../styles/power-save-surfaces.css";
 @import "../styles/power-save.css";
+@import "../styles/keyboard-fit.css";
 
 @theme {
   /* 間距 (4px 基準) */

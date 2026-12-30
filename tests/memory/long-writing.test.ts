@@ -55,7 +55,7 @@ test("寫一場夢照原本的字數與對白；醒來那段不套對白句數",
   assert.match(dream, /每輪約 4–7 句/);
   assert.doesNotMatch(dream, /每一千字/);
   const wake = dreamWakeRules({ char: "阿澈", user: "小晴" }, false).join("\n");
-  assert.match(wake, /300～500 字/);
+  assert.match(wake, /只寫 200～300 字，禁止超過 300 字/);
   assert.match(wake, /不套用對白句數[^\n]*可以完全沒有對白；禁止為了湊句數編出旁人、電話或對話/);
 });
 

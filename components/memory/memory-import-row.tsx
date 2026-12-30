@@ -26,7 +26,10 @@ export function MemoryImportRow({
     onChanged?: () => void;
 }) {
     const [open, setOpen] = useState(false);
-    const [text, setText] = useState("");
+    // 草稿分角色放：同一個畫面換人時，不把上一位的原文帶過去
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const text = drafts[characterId] ?? "";
+    const setText = (next: string) => setDrafts(prev => ({ ...prev, [characterId]: next }));
     const [confirming, setConfirming] = useState(false);
     const [progress, setProgress] = useState<ImportProgress | null>(null);
     const [running, setRunning] = useState(false);
@@ -49,9 +52,10 @@ export function MemoryImportRow({
         try {
             const result = await startMemoryImport(characterId, characterName, text, setProgress);
             if (!result.success) onNotice(`搬家失敗：${result.error ?? "請稍後再試"}`);
-            else if (result.failedParts > 0) onNotice(`新增 ${result.added} 條，${result.failedParts} 批沒整理成功`);
+            else if (result.failedParts > 0) onNotice(`新增 ${result.added} 條，${result.failedParts} 批沒整理成功，留在框裡可以再試`);
             else onNotice(`搬好了，新增 ${result.added} 條記憶`);
-            if (result.success) setText("");
+            // 有幾批沒成功：只留那幾批，再按一次就能補
+            if (result.success) setText(result.failedParts > 0 ? result.failedText ?? text : "");
             refreshBatches();
             onChanged?.();
         } catch (error) {

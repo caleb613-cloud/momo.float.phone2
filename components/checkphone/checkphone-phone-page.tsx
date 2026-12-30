@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Phone as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, PhoneCall, RefreshCw, Search, Trash2, UserRound, Voicemail } from "lucide-react";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
@@ -16,6 +17,7 @@ import type {
   CheckPhoneVoicemail,
 } from "@/lib/checkphone-config";
 import { formatChatUiTime } from "@/lib/chat-time";
+import { clipText } from "@/lib/clip-text";
 import { generateCheckPhonePhone } from "@/lib/checkphone-engine";
 import { clearPhoneSnapshot, loadPhoneSnapshot, savePhoneSnapshot } from "@/lib/checkphone-storage";
 import { normalizeBilingualTextInput, splitBilingualText } from "@/lib/bilingual-text";
@@ -65,7 +67,7 @@ function getDirectionIcon(direction: CheckPhoneCallDirection) {
 
 function getContactInitial(name: string): string {
   const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : "?";
+  return trimmed ? [...trimmed][0].toUpperCase() : "?";
 }
 
 function getPhoneListPlainText(text: string): string {
@@ -79,7 +81,7 @@ function buildVoicemailPreview(transcript: string): string {
     .map((line) => line.trim())
     .filter(Boolean);
   const preview = (lines[0] ?? transcript.trim()).replace(/\s+/g, " ");
-  return preview.length > 60 ? `${preview.slice(0, 57).trimEnd()}...` : preview;
+  return preview.length > 60 ? `${clipText(preview, 57).trimEnd()}...` : preview;
 }
 
 export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePageProps) {
@@ -97,10 +99,12 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
   const [debugParseError, setDebugParseError] = useState<string | null>(null);
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setSnapshot(null);
@@ -115,8 +119,9 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
     setDebugNormalizeError(null);
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhonePhonePayload>(character.id, "phone");
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -176,12 +181,14 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "phone");
     setSnapshot(null);
     setSelectedTab("recents");
     setSelectedCallId(null);
     setSelectedContactId(null);
     setSelectedVoicemailId(null);
+    setSearchQuery("");
     setError(null);
     setDebugRawOutput(null);
     setDebugSanitizedOutput(null);
@@ -204,7 +211,7 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
   const filteredContacts = useMemo(() => {
     const list = payload?.contacts ?? [];
     if (!sq) return list;
-    return list.filter((c) => c.name.toLowerCase().includes(sq) || c.tagLabel.toLowerCase().includes(sq) || c.note.toLowerCase().includes(sq));
+    return list.filter((c) => c.name.toLowerCase().includes(sq) || c.tagLabel.toLowerCase().includes(sq) || c.note.toLowerCase().includes(sq) || c.accentLabel?.toLowerCase().includes(sq));
   }, [payload, sq]);
 
   const filteredVoicemails = useMemo(() => {
@@ -217,6 +224,12 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
     const map = new Map<string, string>();
     for (const item of payload?.recents ?? []) {
       if (!map.has(item.name)) map.set(item.name, item.createdAt);
+    }
+    // 通話只記名字：有兩個同名的聯絡人就分不出是誰，都不標
+    const seen = new Set<string>();
+    for (const { name } of payload?.contacts ?? []) {
+      if (seen.has(name)) map.delete(name);
+      seen.add(name);
     }
     return map;
   }, [payload]);
@@ -282,12 +295,13 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
           <div className="cp-phone-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有電話內容</p>
-            <span className="cp-phone-hint">點重新整理同步最近通話聯絡人和語音留言</span>
+            <span className="cp-phone-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析電話內容。"
             error={error}
             debugParseMode={debugParseMode}

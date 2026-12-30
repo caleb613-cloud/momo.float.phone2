@@ -138,7 +138,8 @@ async function postLineAction(body: Record<string, unknown>): Promise<LineSendRe
     try {
         return JSON.parse(text) as LineSendResponse;
     } catch {
-        return { ok: res.ok, error: text.slice(0, 200) || `http_${res.status}` };
+        // 200 但內容讀不懂（收到一半）：不能當成做好了
+        return { ok: false, error: text.slice(0, 200) || `http_${res.status}`, message: "回來的內容讀不出來，再試一次" };
     }
 }
 
@@ -216,8 +217,16 @@ async function fetchLineImage(channelAccessToken: string, messageId: string): Pr
     }
 }
 
-async function ackLineInboxItem(channelAccessToken: string, id: string, status: "done" | "failed", note?: string): Promise<void> {
-    await postLineAction({ action: "ack", id, status, note, token: channelAccessToken }).catch(() => {});
+async function ackLineInboxItem(channelAccessToken: string, id: string, status: "done" | "failed", note?: string): Promise<boolean> {
+    return postLineAction({ action: "ack", id, status, note, token: channelAccessToken }).then(res => !!res.ok, () => false);
+}
+
+/** 處理過、但「處理好了」沒送到伺服器的：再拿到同一則時只補回報，不重新生成、不重發 */
+const handledItems = new Map<string, { status: "done" | "failed"; note?: string }>();
+
+async function reportHandled(channelAccessToken: string, id: string, status: "done" | "failed", note?: string): Promise<void> {
+    handledItems.set(id, { status, note });
+    if (await ackLineInboxItem(channelAccessToken, id, status, note)) handledItems.delete(id);
 }
 
 /** 供設定頁讀取服務端擁有者／白名單（不含敏感值）。 */
@@ -249,24 +258,27 @@ export async function resetLineOwnerRemote(channelAccessToken: string): Promise<
     return { ok: !!res.ok, message: res.message };
 }
 
+/** 已經在聊天裡提示過的失敗：往外丟只是要讓佇列記成「沒成功」 */
+class LineReportedError extends Error {}
+
 // ── 處理一則佇列裡的 LINE 訊息 ───────────────────────────────
 async function handleIncomingLineMessage(
     bot: LineBotConfig,
     items: LineInboxItem[],
+    signal: AbortSignal,
 ): Promise<void> {
     // 同一批連發的訊息只回一次：全部存進聊天，用最後一則的回覆權杖／對象回覆。
     const item = items[items.length - 1];
     if (!item) return;
-    const userContents = items
-        .map(entry => entry.kind === "follow" ? "[LINE] 我剛加你好友" : `[LINE] ${entry.text}`)
-        .filter(content => content.replace(/^\[LINE\]\s*/, "").trim().length > 0);
-    if (userContents.length === 0) return;
+    const incoming = items
+        .map(entry => ({ entry, content: entry.kind === "follow" ? "[LINE] 我剛加你好友" : `[LINE] ${entry.text}`, image: null as string | null }))
+        .filter(({ content }) => content.replace(/^\[LINE\]\s*/, "").trim().length > 0);
+    if (incoming.length === 0) return;
     // 圖片先取回（取不到就維持文字描述）
-    const images = new Map<string, string[]>();
-    for (const entry of items) {
+    for (const one of incoming) {
+        const { entry } = one;
         if (entry.kind !== "message" || entry.messageType !== "image" || !entry.messageId) continue;
-        const dataUrl = await fetchLineImage(bot.channelAccessToken, String(entry.messageId));
-        if (dataUrl) { const k = `[LINE] ${entry.text}`; images.set(k, [...(images.get(k) ?? []), dataUrl]); }
+        one.image = await fetchLineImage(bot.channelAccessToken, String(entry.messageId));
     }
 
     const session = createOrGetSession(bot.characterId);
@@ -274,8 +286,7 @@ async function handleIncomingLineMessage(
 
     try {
         // 1. 存入使用者訊息 → 通知 UI 重新整理
-        const userMsgs = userContents.map(content => {
-            const img = images.get(content)?.shift();
+        const userMsgs = incoming.map(({ content, image: img }) => {
             if (img) {
                 return pushChatMessage({ sessionId: session.id, role: "user", content: "", mediaType: "image", mediaData: { label: "LINE 傳來的照片" }, mediaUrl: img });
             }
@@ -313,7 +324,7 @@ async function handleIncomingLineMessage(
         } catch (err: unknown) {
             const errMsg = err instanceof Error ? err.message : String(err);
             pushBridgeNotice(session.id, `[LINE] AI 生成失敗: ${errMsg}`);
-            return;
+            throw new LineReportedError(errMsg);
         } finally {
             window.dispatchEvent(new CustomEvent("line-generating", { detail: { sessionId: session.id, generating: false } }));
         }
@@ -394,15 +405,20 @@ async function handleIncomingLineMessage(
         // 6. 發到 LINE
         const messages = splitLineTextMessages(lineTexts);
         if (messages.length === 0) return;
+        // 等回覆的時候關掉了：回覆留在手機裡，不再傳出去
+        if (signal.aborted) throw new LineReportedError("已停用，沒有傳出");
         try {
             await sendLineMessages(bot, item, messages);
         } catch (err: unknown) {
             const errMsg = err instanceof Error ? err.message : String(err);
             pushBridgeNotice(session.id, `[LINE 傳送] 失敗: ${errMsg.slice(0, 200)}`);
+            throw new LineReportedError(errMsg);
         }
     } catch (outerErr: unknown) {
+        if (outerErr instanceof LineReportedError) throw outerErr;
         const errMsg = outerErr instanceof Error ? outerErr.message : String(outerErr);
         pushBridgeNotice(session.id, `[LINE 橋接] 整體錯誤: ${errMsg}`);
+        throw new LineReportedError(errMsg);
     }
 }
 
@@ -436,6 +452,7 @@ export function groupLineBurst(items: LineInboxItem[]): LineInboxItem[][] {
             && item.kind === "message"
             && prev.kind === "message"
             && prev.targetId === item.targetId
+            && prev.userId === item.userId
             && last.length < LINE_BURST_MAX
             && Math.abs(item.timestampMs - prev.timestampMs) <= LINE_BURST_GAP_MS;
         if (canJoin) last.push(item);
@@ -470,15 +487,23 @@ export async function runLineLoop(
             }
 
             if (data.items?.length) {
-                for (const group of groupLineBurst(data.items)) {
+                // 只回一對一：以前排進來的群組訊息記成處理過，不進私聊、不生成、不回
+                const direct = data.items.filter(item => item.targetId === item.userId);
+                for (const item of data.items) if (item.targetId !== item.userId) await reportHandled(bot.channelAccessToken, item.id, "done", "群組訊息不回");
+                const again = new Set(direct.filter(item => handledItems.has(item.id)).map(item => item.id));
+                for (const item of direct) {
+                    const handled = handledItems.get(item.id);
+                    if (handled) await reportHandled(bot.channelAccessToken, item.id, handled.status, handled.note);
+                }
+                for (const group of groupLineBurst(direct.filter(item => !again.has(item.id)))) {
                     if (signal.aborted) break;
                     try {
-                        await handleIncomingLineMessage(bot, group);
-                        for (const item of group) await ackLineInboxItem(bot.channelAccessToken, item.id, "done");
+                        await handleIncomingLineMessage(bot, group, signal);
+                        for (const item of group) await reportHandled(bot.channelAccessToken, item.id, "done");
                     } catch (err) {
                         console.warn("[LineBridge] handleIncomingLineMessage error:", err);
                         const note = err instanceof Error ? err.message : String(err);
-                        for (const item of group) await ackLineInboxItem(bot.channelAccessToken, item.id, "failed", note);
+                        for (const item of group) await reportHandled(bot.channelAccessToken, item.id, "failed", note);
                     }
                 }
             }

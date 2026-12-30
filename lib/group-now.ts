@@ -3,7 +3,7 @@
 // 私聊最新訊息旁有「此刻」，群聊以前沒有：成員半夜在睡也照樣秒回、上班中也聊得飛快。
 // 只讀本機設定與已載入的歷史，不增加請求；只給狀態與事實，怎麼反應由各成員照人設決定。
 
-import { getRoutineState, loadCharRoutine, loadScheduleHints, type CharRoutine, type ScheduleHints } from "./char-routine";
+import { getRoutineState, loadCharRoutine, loadScheduleHints, ongoingPlanText, type CharRoutine, type ScheduleHints } from "./char-routine";
 import { describeGapPlain } from "./chat-alive";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { GOAL_TERM_LABEL, GOAL_TERMS, loadCharGoals } from "./char-goals";
@@ -44,13 +44,13 @@ export function groupGapBeforeLatestUserTurn(history: Array<Pick<ChatMessage, "r
     return Number.isFinite(gap) && gap > 0 ? gap : null;
 }
 
-/** 每位成員最後一次在群裡說話的時間（毫秒）。 */
-export function lastSpokeAt(history: Array<Pick<ChatMessage, "role" | "createdAt" | "senderCharacterId">>): Map<string, number> {
+/** 每位成員最後一次在群裡說話的時間（毫秒）；比 now 還晚的不算。 */
+export function lastSpokeAt(history: Array<Pick<ChatMessage, "role" | "createdAt" | "senderCharacterId">>, now = Infinity): Map<string, number> {
     const out = new Map<string, number>();
     for (const m of history) {
         if (m.role !== "assistant" || !m.senderCharacterId) continue;
         const at = new Date(m.createdAt).getTime();
-        if (Number.isFinite(at) && at > (out.get(m.senderCharacterId) ?? 0)) out.set(m.senderCharacterId, at);
+        if (Number.isFinite(at) && at <= now && at > (out.get(m.senderCharacterId) ?? 0)) out.set(m.senderCharacterId, at);
     }
     return out;
 }
@@ -65,12 +65,13 @@ export function describeMemberNow(member: GroupNowMember, now: Date, spokeAt?: n
     };
     if (state.kind === "sleep") {
         // 剛在群裡說過話：還醒著，不會聊到一半睡著
-        if (spokeAt && now.getTime() - spokeAt <= AWAKE_AFTER_SPEAKING_MS) return "已經過了平常睡覺的時間，但剛還在群裡聊，還醒著";
+        if (spokeAt && spokeAt <= now.getTime() && now.getTime() - spokeAt <= AWAKE_AFTER_SPEAKING_MS) return "已經過了平常睡覺的時間，但剛還在群裡聊，還醒著";
         return `照作息在睡覺${until(state.endsAt)}；睡著的人通常不會出聲，被吵醒才可能冒一句`;
     }
     if (state.kind === "busy") return `正在忙（${state.label}${until(state.endsAt)}），${state.dnd ? "沒辦法看手機" : "只能抽空看手機"}`;
     if (state.rest) return `休息中（${state.label}${until(state.endsAt)}）`;
-    return "空閒";
+    const doing = ongoingPlanText(member.hints, now, member.timeZone);
+    return doing ? `${doing}，看得到訊息` : "空閒";
 }
 
 /** 「### 此刻（群成員）」段；沒有任何可說的（沒人設作息、間隔不到一小時）回空字串。 */
@@ -83,13 +84,13 @@ export function buildGroupNowBlock(input: {
     const gap = groupGapBeforeLatestUserTurn(input.history);
     const plain = gap ? describeGapPlain(gap) : "";
     if (plain) lines.push(`距離群裡上一則訊息隔了${plain}；自然接上，不必特別提。`);
-    const spoke = lastSpokeAt(input.history);
+    const spoke = lastSpokeAt(input.history, input.now.getTime());
     const states = input.members
         .map(m => ({ name: m.name, text: describeMemberNow(m, input.now, spoke.get(m.id)) }))
         .filter(item => item.text);
     for (const item of states) lines.push(`${item.name}：${item.text}`);
     if (!lines.length) return "";
-    if (states.length) lines.push("這是各成員照自己的作息大概在做什麼；誰會出現、回得快慢、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
+    if (states.length) lines.push("這是各成員照自己的作息大概在做什麼；誰會出現、回得快慢和長短、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
     lines.push("時間只是背景，不用每次都提。");
     return `### 此刻（群成員）\n${lines.map(l => `- ${l}`).join("\n")}`;
 }

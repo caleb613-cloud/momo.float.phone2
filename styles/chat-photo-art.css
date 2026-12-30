@@ -178,7 +178,7 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] {
       clip-path: inset(-2px -5px round 8px);
       color: var(--photo-soft);
     }
-    & .chat-msg-time-line { clip-path: inset(1px -4px -1px round 7px); }
+    & .chat-msg-time-line { clip-path: inset(-1px -4px -1px round 7px); }
     & .chat-group-sender-name { clip-path: inset(0 -5px 0 0 round 7px); }
     & .chat-msg-time-line > span { color: var(--room-note) !important; }
     & .chat-sys-msg { background: var(--room-pill); box-shadow: none; color: var(--room-pill-ink) !important; }

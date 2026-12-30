@@ -1,3 +1,5 @@
+import { planVnRestore } from "../vn-restore";
+import type { VnMessage, VnSession } from "../vn-types";
 import type {
   ClearResult,
   DataSource,
@@ -24,11 +26,16 @@ import { openExistingIndexedDb } from "../idb-open";
 import { isDiaryEntriesKey, mergeImportedDiaries } from "../diary-entry-storage";
 import { kvEntries, kvGet, kvRemove, kvSetAsync } from "../kv-db";
 import { keepExistingMedia, keepExistingMediaInString } from "./keep-media";
+import { keepsPhoneVersions, replacedInBackup, withoutReplacedTurns } from "./replaced-on-restore";
+import { mergeReplaced, REPLY_REPLACED_PREFIX } from "../replaced-replies";
+import { REPLY_VERSIONS_PREFIX } from "../reply-versions-store";
 
 type SourceStats = {
   records: number;
   bytes: number;
   details?: Array<{ id: string; label: string; records: number; bytes: number }>;
+  /** 資料庫在、但打不開：不是真的沒有東西 */
+  unreadable?: true;
 };
 
 const MEMORY_DB_NAME = "ai_phone_memory_db_v1";
@@ -101,6 +108,8 @@ function tryMergeJsonArrayByKey(existingRaw: string, incomingRaw: string): strin
 
   let changed = false;
   for (const item of incoming) {
+    // 壞掉的一格（null）跳過，不連累其他列；有內容但認不出是哪一筆的，整份不合
+    if (item === null) continue;
     const key = getArrayMergeKey(item);
     if (!key) return null;
     const existingIndex = indexByKey.get(key);
@@ -142,7 +151,10 @@ function tryReplaceEmptyJsonValue(existingRaw: string, incomingRaw: string): str
   return incomingRaw;
 }
 
+const OFFLINE_TURNS_PREFIX = "ai_phone_chat_offline_turns:";
 const BINDINGS_KEY = "ai_phone_bindings_v1";
+/** 內建預設的編號都是 builtin 開頭（見 builtin-preset.ts；那個檔會帶進整套提示詞，這裡不引入，有測試比對） */
+export const isBuiltInPresetId = (id: string): boolean => id.startsWith("builtin");
 
 /**
  * 綁定是一整個物件，合併匯入原本遇到就整份跳過。新手機第一次開啟會先寫一份空的綁定，
@@ -161,14 +173,57 @@ export function tryMergeBindings(existingRaw: string, incomingRaw: string): stri
   if (!isRecord(existing) || !isRecord(incoming)) return null;
   const current = Array.isArray(existing.characterBindings) ? existing.characterBindings : [];
   const backup = Array.isArray(incoming.characterBindings) ? incoming.characterBindings : [];
-  const currentApi = isRecord(existing.globalDefaults) ? existing.globalDefaults.apiConfigId : undefined;
-  if (current.length === 0 && !currentApi) return incomingRaw === existingRaw ? null : incomingRaw;
+  const chosen = isRecord(existing.globalDefaults) ? existing.globalDefaults : {};
   const known = new Set(current.map(getArrayMergeKey));
   const missing = backup.filter((item) => {
     const key = getArrayMergeKey(item);
-    return key !== null && !known.has(key);
+    if (key === null || known.has(key)) return false;
+    known.add(key);
+    return true;
   });
+  if (current.length === 0 && !chosen.apiConfigId) {
+    // 開啟時自動補的（內建預設、第一個身份）用備份的；她自己選過的預設、各 App 的設定留著
+    const keepPreset = typeof chosen.presetId === "string" && chosen.presetId && !isBuiltInPresetId(chosen.presetId);
+    const ownApps = isRecord(existing.appDefaults) ? Object.fromEntries(Object.entries(existing.appDefaults).filter(([, slot]) => !isEffectivelyEmptyJson(slot))) : {};
+    if (!keepPreset && Object.keys(ownApps).length === 0) return incomingRaw === existingRaw ? null : incomingRaw;
+    const merged = JSON.stringify({
+      ...incoming, characterBindings: missing,
+      globalDefaults: { ...(isRecord(incoming.globalDefaults) ? incoming.globalDefaults : {}), ...(keepPreset ? { presetId: chosen.presetId } : {}) },
+      appDefaults: { ...(isRecord(incoming.appDefaults) ? incoming.appDefaults : {}), ...ownApps },
+    });
+    return merged === existingRaw ? null : merged;
+  }
   return missing.length > 0 ? JSON.stringify({ ...existing, characterBindings: [...current, ...missing] }) : null;
+}
+
+/** 雲端恢復：清單裡同一筆以備份為準，手機上多出來的留著。不是清單的就整份用備份的 */
+export function keepLocalExtras(key: string, existingRaw: string, incomingRaw: string): string {
+  let existing: unknown;
+  let incoming: unknown;
+  try {
+    existing = JSON.parse(existingRaw);
+    incoming = JSON.parse(incomingRaw);
+  } catch {
+    return incomingRaw;
+  }
+  const extras = (mine: unknown[], theirs: unknown[]): unknown[] | null => {
+    // 壞掉的一格（null）不連累其他列；兩邊都要是有編號的清單才合
+    const isKeyed = (list: unknown[]) => { const rows = list.filter((item) => item !== null); return rows.length === 0 || rows.some((item) => getArrayMergeKey(item) !== null); };
+    if (!isKeyed(mine) || !isKeyed(theirs)) return null;
+    const known = new Set(theirs.map((item) => getArrayMergeKey(item) ?? JSON.stringify(item)));
+    // 手機上認不出編號的那幾列也留著，備份裡一模一樣的除外
+    const rest = mine.filter((item) => item !== null && !known.has(getArrayMergeKey(item) ?? JSON.stringify(item)));
+    return rest.length > 0 ? [...theirs, ...rest] : null;
+  };
+  if (Array.isArray(existing) && Array.isArray(incoming)) {
+    const merged = extras(existing, incoming);
+    return merged ? JSON.stringify(merged) : incomingRaw;
+  }
+  if (key === BINDINGS_KEY && isRecord(existing) && isRecord(incoming) && Array.isArray(existing.characterBindings)) {
+    const merged = extras(existing.characterBindings, Array.isArray(incoming.characterBindings) ? incoming.characterBindings : []);
+    return merged ? JSON.stringify({ ...incoming, characterBindings: merged }) : incomingRaw;
+  }
+  return incomingRaw;
 }
 
 // Delete a whole IndexedDB database (used to clean up orphaned legacy DBs).
@@ -474,8 +529,8 @@ export async function exportSource(
 
 export async function inspectSource(source: DataSource): Promise<SourceStats> {
   if (source.type === "indexeddb") {
-    const { db } = await openForRead(source.dbName);
-    if (!db) return { records: 0, bytes: 0, details: [] };
+    const { db, missing } = await openForRead(source.dbName);
+    if (!db) return { records: 0, bytes: 0, details: [], ...(missing || !hasIndexedDb() ? {} : { unreadable: true as const }) };
 
     try {
       const storeNames = getStoreNames(db, source);
@@ -636,6 +691,46 @@ async function ensureStores(dbName: string, specs: StoreSpec[]): Promise<IDBData
   return db;
 }
 
+type IndexedDbStores = Extract<SourceBackup, { type: "indexeddb" }>["stores"];
+
+/** 漫卷：先把存檔照章合好存進去，再回傳剩下要照一般做法放的（訊息已換到對的章） */
+async function mergeVnStores(
+  db: IDBDatabase, stores: IndexedDbStores, overwrite: boolean,
+  result: { skipped: number; overwritten: number }, tick: () => void,
+): Promise<IndexedDbStores> {
+  const sessions = stores.find((store) => store.name === "sessions"), messages = stores.find((store) => store.name === "messages");
+  if (!sessions?.records.length || !db.objectStoreNames.contains("sessions") || !db.objectStoreNames.contains("messages")) return stores;
+  const local = (await runRequest(db.transaction("sessions", "readonly").objectStore("sessions").getAll()) as VnSession[]).filter((item) => item?.id && Array.isArray(item.chapters));
+  if (!local.length) return stores;
+  const incoming = (await Promise.all(sessions.records.map((record) => deserializeValue(record.value))) as VnSession[]).filter((item) => item?.id && Array.isArray(item.chapters));
+  const rows = (messages?.records ?? []).map((record) => record.value as VnMessage).filter((item) => item?.id);
+  // 只記編號和在哪一章，不把語音留在記憶體裡
+  let stored: Promise<Pick<VnMessage, "id" | "sessionId" | "chapterIndex">[]> | null = null;
+  const storedIn = async (sessionId: string) => {
+    stored ??= (runRequest(db.transaction("messages", "readonly").objectStore("messages").getAll()) as Promise<VnMessage[]>)
+      .then((all) => all.map((item) => ({ id: item.id, sessionId: item.sessionId, chapterIndex: item.chapterIndex })));
+    return (await stored).filter((item) => item.sessionId === sessionId);
+  };
+  const plan = await planVnRestore(local, storedIn, incoming, rows, overwrite);
+  // 先存章再放訊息：放到一半斷了，再還原一次認得出是同一章
+  if (plan.sessions.length) {
+    const transaction = db.transaction("sessions", "readwrite");
+    const done = transactionDone(transaction);
+    for (const session of plan.sessions) transaction.objectStore("sessions").put(session);
+    await done;
+  }
+  const idOf = (value: unknown) => (value as VnSession | null)?.id ?? "";
+  for (const record of sessions.records) {
+    if (!plan.handled.has(idOf(record.value))) continue;
+    if (plan.sessions.length) result.overwritten += 1;
+    else result.skipped += 1;
+    tick();
+  }
+  return stores.map((store) => store === sessions ? { ...store, records: store.records.filter((record) => !plan.handled.has(idOf(record.value))) }
+    : store === messages ? { ...store, records: store.records.map((record) => (record.value as VnMessage | null)?.id ? { ...record, value: plan.place(record.value as VnMessage) } : record) }
+    : store);
+}
+
 export async function importSource(
   payload: SourceBackup,
   overwrite = false,
@@ -643,8 +738,17 @@ export async function importSource(
   onProgress?: (done: number, total: number) => void,
   /** 備份不含（或只含部分）圖片時設為 true：手機上原有的圖片、音檔不會被空白蓋掉 */
   keepMedia = false,
+  /** 雲端恢復用：整份存成一個清單的，手機上多出來的那幾筆留著 */
+  keepExtras = false,
 ): Promise<{ added: number; skipped: number; overwritten: number; errors: string[] }> {
   const result = { added: 0, skipped: 0, overwritten: 0, errors: [] as string[] };
+  /** 這一筆有圖片在備份裡找不到：照「備份不含圖片」的做法，手機上原有的圖片留著 */
+  let lostMedia = false;
+  const trackedResolver: MediaResolver | undefined = resolver && (async (ref) => {
+    const media = await resolver(ref);
+    if (!media) lostMedia = true;
+    return media;
+  });
   const totalRecords = payload.type === "indexeddb"
     ? payload.stores.reduce((sum, store) => sum + store.records.length, 0)
     : payload.records.length;
@@ -664,8 +768,9 @@ export async function importSource(
           result.skipped += 1;
           continue;
         }
-        const restored = await deserializeStorageString(record.value, resolver);
-        const value = keepMedia ? keepExistingMediaInString(restored, current) : restored;
+        lostMedia = false;
+        const restored = await deserializeStorageString(record.value, trackedResolver);
+        const value = keepMedia || lostMedia ? keepExistingMediaInString(restored, current) : restored;
         window.localStorage.setItem(record.key, value);
         if (exists) result.overwritten += 1;
         else result.added += 1;
@@ -681,12 +786,14 @@ export async function importSource(
   if (payload.type === "kv") {
     for (const record of payload.records) {
       // 舊備份帶著的裝置狀態（例如記憶整理的失敗次數）：這台手機用自己的
-      if (DEVICE_ONLY_KV_KEYS.has(record.key)) { tick(); continue; }
+      if (DEVICE_ONLY_KV_KEYS.has(record.key)) { result.skipped += 1; tick(); continue; }
       // 逐條兜底：以前整個迴圈包在一個 try 裡，第一條出錯後剩餘記錄全部
       // 靜默丟棄——正是「恢復內容不全」的來源之一。
       try {
+        lostMedia = false;
+        const restored = await deserializeStorageString(record.value, trackedResolver);
+        // 等圖片的時候手機上可能又存了新的，讀完才拿現在的來合
         const existing = kvGet(record.key);
-        const restored = await deserializeStorageString(record.value, resolver);
         // 日記分成好幾段存，舊備份還放在兩個分類：照每一篇的 id 合，不是整段蓋掉
         if (isDiaryEntriesKey(record.key)) {
           const merged = await mergeImportedDiaries(restored, overwrite);
@@ -697,15 +804,29 @@ export async function importSource(
             continue;
           }
         }
-        const incoming = keepMedia ? keepExistingMediaInString(restored, existing) : restored;
+        let incoming = keepMedia || lostMedia ? keepExistingMediaInString(restored, existing) : restored;
         const exists = existing !== null;
         if (!exists) {
           await kvSetAsync(record.key, incoming);
           result.added += 1;
           continue;
         }
+        // 重新生成換掉過哪幾則：手機上的一定留著，備份的只補手機不知道的
+        if (record.key.startsWith(REPLY_REPLACED_PREFIX)) {
+          const both = mergeReplaced(existing, incoming);
+          if (both === existing) result.skipped += 1;
+          else { await kvSetAsync(record.key, both); result.overwritten += 1; }
+          continue;
+        }
+        if (overwrite && record.key.startsWith(REPLY_VERSIONS_PREFIX)
+          && await keepsPhoneVersions(async () => (await openForRead("AiPhoneChatDB")).db, record.key.slice(REPLY_VERSIONS_PREFIX.length), incoming)) {
+          result.skipped += 1;
+          continue;
+        }
+        // 線下重試換掉的那段不加回來；整份換成備份的（一般覆蓋）本來就不會並排
+        if ((!overwrite || keepExtras) && record.key.startsWith(OFFLINE_TURNS_PREFIX)) incoming = withoutReplacedTurns(record.key.slice(OFFLINE_TURNS_PREFIX.length), existing, incoming);
         if (overwrite) {
-          await kvSetAsync(record.key, incoming);
+          await kvSetAsync(record.key, keepExtras ? keepLocalExtras(record.key, existing, incoming) : incoming);
           result.overwritten += 1;
           continue;
         }
@@ -740,7 +861,8 @@ export async function importSource(
     return result;
   }
   try {
-    for (const storePayload of payload.stores) {
+    const stores = payload.dbName === "AiPhoneVnDB" ? await mergeVnStores(db, payload.stores, overwrite, result, tick) : payload.stores;
+    for (const storePayload of stores) {
       if (!db.objectStoreNames.contains(storePayload.name)) {
         // 升級被其它連線擋住又等不到 → 該 store 建不出來。一次性上報清楚，
         // 而不是對每條記錄拋一個 NotFoundError。
@@ -749,12 +871,16 @@ export async function importSource(
         onProgress?.(doneRecords, totalRecords);
         continue;
       }
+      const replaced = payload.dbName === "AiPhoneChatDB" && storePayload.name === "messages" ? await replacedInBackup(db, storePayload.records) : null;
       for (let recordIndex = 0; recordIndex < storePayload.records.length; recordIndex += 1) {
+        // 手機上已經重新生成、換成新的那版：舊的不加回來
+        if (replaced?.size && replaced.has((storePayload.records[recordIndex].value as { id?: string } | null)?.id ?? "")) { result.skipped += 1; tick(); continue; }
         let done: Promise<void> | null = null;
         try {
           const record = storePayload.records[recordIndex];
           const key = await deserializeValue(record.key);
-          const value = await deserializeValue(record.value, resolver);
+          lostMedia = false;
+          const value = await deserializeValue(record.value, trackedResolver);
           const hasKey = key !== undefined && key !== null;
           const transaction = db.transaction(storePayload.name, "readwrite");
           done = transactionDone(transaction);
@@ -765,7 +891,7 @@ export async function importSource(
             result.skipped += 1;
             continue;
           }
-          const next = keepMedia && existing !== undefined ? keepExistingMedia(value, existing) : value;
+          const next = (keepMedia || lostMedia) && existing !== undefined ? keepExistingMedia(value, existing) : value;
           if (store.keyPath === null && hasKey) {
             await runRequest(store.put(next, key as IDBValidKey));
           } else {
@@ -807,7 +933,8 @@ export async function clearSource(source: DataSource): Promise<ClearResult> {
 
   if (source.type === "kv") {
     const records = await readKvRecords(source.deviceKeys ? { ...source, keys: [...(source.keys ?? []), ...source.deviceKeys] } : source);
-    const { db } = await openForRead("AiPhoneKvDB");
+    const { db, missing } = await openForRead("AiPhoneKvDB");
+    if (!db && !missing) result.errors.push("設定資料庫打不開，沒有清");
     if (!db || !Array.from(db.objectStoreNames).includes("entries")) return result;
     const removedKeys: string[] = [];
     try {
@@ -816,9 +943,9 @@ export async function clearSource(source: DataSource): Promise<ClearResult> {
       for (const record of records) {
         store.delete(record.key);
         removedKeys.push(record.key);
-        result.removed += 1;
       }
       await transactionDone(transaction);
+      result.removed += removedKeys.length;
       for (const key of removedKeys) {
         kvRemove(key);
       }
@@ -830,8 +957,11 @@ export async function clearSource(source: DataSource): Promise<ClearResult> {
     return result;
   }
 
-  const { db } = await openForRead(source.dbName);
-  if (!db) return result;
+  const { db, missing } = await openForRead(source.dbName);
+  if (!db) {
+    if (!missing) result.errors.push(`無法開啟資料庫 ${source.dbName}，沒有清`);
+    return result;
+  }
   try {
     const storeNames = getStoreNames(db, source);
     for (const storeName of storeNames) {
@@ -839,8 +969,8 @@ export async function clearSource(source: DataSource): Promise<ClearResult> {
       const store = transaction.objectStore(storeName);
       const count = await runRequest(store.count());
       store.clear();
-      result.removed += count;
       await transactionDone(transaction);
+      result.removed += count;
     }
   } catch (error) {
     result.errors.push(String(error));

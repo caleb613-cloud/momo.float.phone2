@@ -96,11 +96,58 @@ const SUGGESTIONS = [
 
 function formatRelativeTime(ts: number): string {
   const diff = Date.now() - ts;
+  if (diff < -60_000) return "裝置時間有變動";
   if (diff < 60_000) return "剛剛";
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分鐘前`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小時前`;
   return `${Math.floor(diff / 86_400_000)} 天前`;
 }
+
+// ── 未送出的草稿：按對話分開放，只留在記憶體（關掉工坊再開還在）──
+
+type QaDraft = { input: string; images: string[]; files: QaTextAttachment[]; reading: number; queued: boolean };
+
+const newDraft = (input = "", images: string[] = [], files: QaTextAttachment[] = []): QaDraft =>
+  ({ input, images, files, reading: 0, queued: false });
+const drafts = new Map<string, QaDraft>();
+const draftListeners = new Set<() => void>();
+let draftVersion = 0;
+const getDraftVersion = () => draftVersion;
+const subscribeDrafts = (listener: () => void) => {
+  draftListeners.add(listener);
+  return () => { draftListeners.delete(listener); };
+};
+// 直接改同一個物件：晚回來的讀檔只會落在當初那份草稿上
+function patchDraft(draft: QaDraft, patch: Partial<QaDraft>) {
+  Object.assign(draft, patch);
+  draftVersion += 1;
+  draftListeners.forEach((listener) => listener());
+}
+function draftFor(key: string): QaDraft {
+  let draft = drafts.get(key);
+  if (!draft) drafts.set(key, (draft = newDraft()));
+  return draft;
+}
+
+// ── 正在回覆的是哪個對話 ─────────────────────────────
+// 只在開始生成的那一刻找一次：剛放進空回覆的那個對話。
+let runningSessionId: string | null = null;
+let wasGenerating = false;
+subscribeQaChat(() => {
+  const { isGenerating, sessions } = getQaChatSnapshot();
+  if (isGenerating === wasGenerating) return;
+  wasGenerating = isGenerating;
+  runningSessionId = null;
+  if (!isGenerating) return;
+  let newest = 0;
+  for (const session of sessions) {
+    const last = session.messages[session.messages.length - 1];
+    if (last?.role === "assistant" && last.ts > newest) {
+      newest = last.ts;
+      runningSessionId = session.id;
+    }
+  }
+});
 
 // ── 程式碼塊（語言標籤 + 一鍵複製）─────────────────────
 
@@ -576,24 +623,24 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
 
   const save = () => {
     const parsed = Number(budget);
-    if (!Number.isFinite(parsed) || parsed < QA_CONTEXT_BUDGET_MIN || parsed > QA_CONTEXT_BUDGET_MAX) {
-      onNotice?.(`預算需為 ${QA_CONTEXT_BUDGET_MIN.toLocaleString()} - ${QA_CONTEXT_BUDGET_MAX.toLocaleString()} 之間的數字。`);
+    if (!Number.isInteger(parsed) || parsed < QA_CONTEXT_BUDGET_MIN || parsed > QA_CONTEXT_BUDGET_MAX) {
+      onNotice?.(`預算需為 ${QA_CONTEXT_BUDGET_MIN.toLocaleString()} - ${QA_CONTEXT_BUDGET_MAX.toLocaleString()} 之間的整數。`);
       return;
     }
     const parsedPage = Number(pageChars);
-    if (!Number.isFinite(parsedPage) || parsedPage < QA_PAGE_CHARS_MIN || parsedPage > QA_PAGE_CHARS_MAX) {
-      onNotice?.(`單頁字元數需為 ${QA_PAGE_CHARS_MIN.toLocaleString()} - ${QA_PAGE_CHARS_MAX.toLocaleString()} 之間的數字。`);
+    if (!Number.isInteger(parsedPage) || parsedPage < QA_PAGE_CHARS_MIN || parsedPage > QA_PAGE_CHARS_MAX) {
+      onNotice?.(`單頁字元數需為 ${QA_PAGE_CHARS_MIN.toLocaleString()} - ${QA_PAGE_CHARS_MAX.toLocaleString()} 之間的整數。`);
       return;
     }
     const parsedRounds = Number(maxRounds);
-    if (!Number.isFinite(parsedRounds) || parsedRounds < QA_MAX_ROUNDS_MIN || parsedRounds > QA_MAX_ROUNDS_MAX) {
-      onNotice?.(`工具呼叫上限需為 ${QA_MAX_ROUNDS_MIN} - ${QA_MAX_ROUNDS_MAX} 之間的數字。`);
+    if (!Number.isInteger(parsedRounds) || parsedRounds < QA_MAX_ROUNDS_MIN || parsedRounds > QA_MAX_ROUNDS_MAX) {
+      onNotice?.(`工具呼叫上限需為 ${QA_MAX_ROUNDS_MIN} - ${QA_MAX_ROUNDS_MAX} 之間的整數。`);
       return;
     }
     const trimmedTokens = maxOutTokens.trim();
     const parsedTokens = trimmedTokens ? Number(trimmedTokens) : null;
-    if (parsedTokens != null && (!Number.isFinite(parsedTokens) || parsedTokens < QA_MAX_OUTPUT_TOKENS_MIN || parsedTokens > QA_MAX_OUTPUT_TOKENS_MAX)) {
-      onNotice?.(`單次最大輸出 token 需留空或為 ${QA_MAX_OUTPUT_TOKENS_MIN.toLocaleString()} - ${QA_MAX_OUTPUT_TOKENS_MAX.toLocaleString()} 之間的數字。`);
+    if (parsedTokens != null && (!Number.isInteger(parsedTokens) || parsedTokens < QA_MAX_OUTPUT_TOKENS_MIN || parsedTokens > QA_MAX_OUTPUT_TOKENS_MAX)) {
+      onNotice?.(`單次最大輸出 token 需留空或為 ${QA_MAX_OUTPUT_TOKENS_MIN.toLocaleString()} - ${QA_MAX_OUTPUT_TOKENS_MAX.toLocaleString()} 之間的整數。`);
       return;
     }
     setQaContextBudgetChars(parsed);
@@ -619,8 +666,10 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
 
   return (
     <div className="qa-devnotice-backdrop" onClick={onClose}>
-      <div className="qa-devnotice" role="dialog" aria-label="工坊設定" onClick={(e) => e.stopPropagation()}>
+      {/* 矮螢幕時只捲中間的欄位，儲存那一列一直看得到 */}
+      <div className="qa-devnotice" role="dialog" aria-label="工坊設定" style={{ maxHeight: "100%", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
         <div className="qa-devnotice-title">工坊設定</div>
+        <div style={{ minHeight: 0, overflowY: "auto" }}>
         <label className="qa-settings-field">
           <span>上下文預算（字元）</span>
           <input
@@ -691,6 +740,7 @@ function QaSettingsSheet({ onClose, onNotice }: { onClose: () => void; onNotice?
         <div className="qa-settings-hint">
           可填 {QA_MAX_OUTPUT_TOKENS_MIN} 到 {QA_MAX_OUTPUT_TOKENS_MAX.toLocaleString()}。輸出長度護欄：每次請求帶 max_tokens，小坊會按該預算分段寫大檔案，寫超被安全截斷後自動續接，不再整輪報廢。預設 {QA_DEFAULT_MAX_OUTPUT_TOKENS.toLocaleString()}；留空 = 不傳該參數（部分模型/中轉不支援 max_tokens 時請留空）。
         </div>
+        </div>
         <div className="qa-devnotice-actions is-row">
           <button type="button" className="qa-devnotice-btn" onClick={reset}>恢復預設</button>
           <button type="button" className="qa-devnotice-btn is-primary" onClick={save}>儲存</button>
@@ -712,6 +762,14 @@ function QaRepoSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<QaGithubValidation | null>(null);
 
+  // 欄位一改，之前（含還沒回來）的驗證結果就作廢
+  const verifySeqRef = useRef(0);
+  useEffect(() => {
+    verifySeqRef.current += 1;
+    setChecking(false);
+    setResult(null);
+  }, [owner, repo, branch, token]);
+
   const buildConfig = useCallback((): QaGithubConfig => {
     const cfg: QaGithubConfig = { owner: owner.trim(), repo: repo.trim(), writeMode };
     if (branch.trim()) cfg.branch = branch.trim();
@@ -727,7 +785,9 @@ function QaRepoSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
     }
     setChecking(true);
     setResult(null);
+    const seq = verifySeqRef.current;
     const validation = await validateQaGithubConfig(buildConfig());
+    if (seq !== verifySeqRef.current) return;
     setResult(validation);
     setChecking(false);
   }, [owner, repo, buildConfig]);
@@ -825,7 +885,9 @@ function QaRepoSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
 
 export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
   const snapshot = useSyncExternalStore(subscribeQaChat, getQaChatSnapshot, getQaChatSnapshot);
-  const [input, setInput] = useState("");
+  useSyncExternalStore(subscribeDrafts, getDraftVersion, getDraftVersion);
+  const draft = draftFor(snapshot.activeSessionId ?? "");
+  const { input, images: pendingImages, files: pendingFiles, queued: sendQueued } = draft;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [repoConnected, setRepoConnected] = useState(false);
@@ -836,8 +898,6 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
   /** 會話重新命名彈窗：抽屜選單裡點「重新命名」開啟 */
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
-  const [pendingImages, setPendingImages] = useState<string[]>([]);
-  const [pendingFiles, setPendingFiles] = useState<QaTextAttachment[]>([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   // 點選單以外的地方就收起來
   useEffect(() => {
@@ -850,9 +910,8 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
   }, [attachMenuOpen]);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
   const [editingMsg, setEditingMsg] = useState<QaMsg | null>(null);
-  const [editText, setEditText] = useState("");
-  const [editImages, setEditImages] = useState<string[]>([]);
-  const [editFiles, setEditFiles] = useState<QaTextAttachment[]>([]);
+  const [editDraft, setEditDraft] = useState<QaDraft>(() => newDraft());
+  const { input: editText, images: editImages, files: editFiles } = editDraft;
   const [editAttachMenuOpen, setEditAttachMenuOpen] = useState(false);
   const [visionEnabled, setVisionEnabled] = useState(false);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
@@ -945,70 +1004,135 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, []);
 
+  // 還沒有任何對話時打的字，等對話出現就搬過去
+  useEffect(() => {
+    const id = snapshot.activeSessionId;
+    const loose = drafts.get("");
+    if (!id || !loose) return;
+    drafts.delete("");
+    const target = drafts.get(id);
+    if (!target || (!target.input && !target.images.length && !target.files.length && !target.reading)) drafts.set(id, loose);
+    patchDraft(loose, {});
+  }, [snapshot.activeSessionId]);
+
+  // 換對話或關掉工坊：排著等附件的那次傳送取消，草稿留著
+  useEffect(() => () => { draft.queued = false; }, [draft]);
+  useEffect(() => { autoGrow(); }, [draft, autoGrow]);
+
   const handleSend = useCallback(() => {
-    const text = input.trim();
-    if ((!text && pendingImages.length === 0 && pendingFiles.length === 0) || snapshot.isGenerating || snapshot.isCompacting) return;
-    setInput("");
-    const images = pendingImages;
-    const files = pendingFiles;
-    setPendingImages([]);
-    setPendingFiles([]);
+    const text = draft.input.trim();
+    const { images, files, reading } = draft;
+    if ((!text && images.length === 0 && files.length === 0 && !reading) || snapshot.isGenerating || snapshot.isCompacting) {
+      if (draft.queued && !snapshot.isGenerating && !snapshot.isCompacting) patchDraft(draft, { queued: false });
+      return;
+    }
+    // 附件還沒讀完：讀完再一起送，不讓它掉到下一則
+    if (reading) {
+      patchDraft(draft, { queued: true });
+      return;
+    }
+    patchDraft(draft, { input: "", images: [], files: [], queued: false });
     setAttachMenuOpen(false);
     stickToBottomRef.current = true;
     requestAnimationFrame(autoGrow);
     void sendQaMessage(text, images.length ? images : undefined, files.length ? files : undefined);
-  }, [input, pendingImages, pendingFiles, snapshot.isGenerating, snapshot.isCompacting, autoGrow]);
+  }, [draft, snapshot.isGenerating, snapshot.isCompacting, autoGrow]);
 
-  // 附加圖片：僅識圖已開啟的 API 顯示入口；讀為 dataURL，單張限 4MB
-  const handlePickImages = useCallback((files: FileList | null, target: "composer" | "edit") => {
-    if (!files?.length) return;
-    const setter = target === "edit" ? setEditImages : setPendingImages;
-    for (const file of Array.from(files).slice(0, 6)) {
-      if (file.size > 4 * 1024 * 1024) {
-        onNotice?.(`「${file.name}」超過 4MB，已跳過。`);
-        continue;
-      }
+  useEffect(() => {
+    if (sendQueued && !draft.reading) handleSend();
+  }, [sendQueued, draft, draft.reading, handleSend]);
+
+  // 一批附件：逐個讀進指定的草稿，沒收的最後一次講清楚
+  const readAttachments = useCallback((
+    target: QaDraft,
+    picked: File[],
+    skipped: string[],
+    read: (reader: FileReader, file: File) => void,
+    accept: (result: string, file: File) => void,
+  ) => {
+    let left = picked.length;
+    const report = () => {
+      if (!skipped.length) return;
+      patchDraft(target, { queued: false });
+      onNotice?.(`沒有加入：${skipped.join("、")}`);
+    };
+    if (!left) {
+      report();
+      return;
+    }
+    patchDraft(target, { reading: target.reading + left });
+    for (const file of picked) {
       const reader = new FileReader();
-      reader.onload = () => {
-        const url = typeof reader.result === "string" ? reader.result : "";
-        if (url) setter((current) => (current.length >= 6 ? current : [...current, url]));
+      const finish = () => {
+        patchDraft(target, { reading: target.reading - 1 });
+        if (--left === 0) report();
       };
-      reader.readAsDataURL(file);
+      reader.onload = () => {
+        accept(typeof reader.result === "string" ? reader.result : "", file);
+        finish();
+      };
+      reader.onerror = () => {
+        skipped.push(`「${file.name}」（讀取失敗）`);
+        finish();
+      };
+      read(reader, file);
     }
   }, [onNotice]);
 
-  const handlePickTextFiles = useCallback((files: FileList | null, target: "composer" | "edit") => {
+  // 附加圖片：僅識圖已開啟的 API 顯示入口；讀為 dataURL，單張限 4MB
+  const handlePickImages = useCallback((files: FileList | null, target: QaDraft) => {
     if (!files?.length) return;
-    const setter = target === "edit" ? setEditFiles : setPendingFiles;
+    const all = Array.from(files);
+    const skipped = all.slice(6).map((file) => `「${file.name}」（最多 6 張圖片）`);
+    const picked = all.slice(0, 6).filter((file) => {
+      if (file.size <= 4 * 1024 * 1024) return true;
+      onNotice?.(`「${file.name}」超過 4MB，已跳過。`);
+      return false;
+    });
+    readAttachments(target, picked, skipped, (reader, file) => reader.readAsDataURL(file), (url, file) => {
+      if (!url) return;
+      if (target.images.length >= 6) skipped.push(`「${file.name}」（最多 6 張圖片）`);
+      else patchDraft(target, { images: [...target.images, url] });
+    });
+  }, [onNotice, readAttachments]);
+
+  const handlePickTextFiles = useCallback((files: FileList | null, target: QaDraft) => {
+    if (!files?.length) return;
     const allowedExtensions = [".txt", ".md", ".json", ".csv", ".js", ".ts", ".tsx", ".jsx", ".html", ".css"];
-    for (const file of Array.from(files).slice(0, QA_TEXT_ATTACHMENTS_MAX_COUNT)) {
+    const all = Array.from(files);
+    const countNote = `（最多 ${QA_TEXT_ATTACHMENTS_MAX_COUNT} 個附件）`;
+    const skipped = all.slice(QA_TEXT_ATTACHMENTS_MAX_COUNT).map((file) => `「${file.name}」${countNote}`);
+    const picked = all.slice(0, QA_TEXT_ATTACHMENTS_MAX_COUNT).filter((file) => {
       const lowerName = file.name.toLowerCase();
       if (!allowedExtensions.some((extension) => lowerName.endsWith(extension))) {
         const extension = lowerName.includes(".") ? `.${lowerName.split(".").pop()}` : "無後綴";
         onNotice?.(`不支援 ${extension} 檔案，只能讀取純文本或程式碼附件。`);
-        continue;
+        return false;
       }
       if (file.size > QA_TEXT_ATTACHMENT_MAX_BYTES) {
         onNotice?.(`「${file.name}」超過 1MB，已跳過。`);
-        continue;
+        return false;
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const content = typeof reader.result === "string" ? reader.result : "";
-        setter((current) => {
-          if (current.length >= QA_TEXT_ATTACHMENTS_MAX_COUNT || current.some((candidate) => candidate.name === file.name)) return current;
-          const next = [...current, { name: file.name, content }];
-          const totalChars = next.reduce((sum, candidate) => sum + candidate.name.length + candidate.content.length, 0);
-          if (totalChars > QA_TEXT_ATTACHMENTS_MAX_CHARS) {
-            onNotice?.(`附件文本合計不能超過 ${Math.floor(QA_TEXT_ATTACHMENTS_MAX_CHARS / 1000)}K 字元。`);
-            return current;
-          }
-          return next;
-        });
-      };
-      reader.readAsText(file);
-    }
-  }, [onNotice]);
+      return true;
+    });
+    readAttachments(target, picked, skipped, (reader, file) => reader.readAsText(file), (content, file) => {
+      if (target.files.some((candidate) => candidate.name === file.name)) {
+        skipped.push(`「${file.name}」（已有同名附件，要換新版請先移除舊的）`);
+        return;
+      }
+      if (target.files.length >= QA_TEXT_ATTACHMENTS_MAX_COUNT) {
+        skipped.push(`「${file.name}」${countNote}`);
+        return;
+      }
+      const next = [...target.files, { name: file.name, content }];
+      const totalChars = next.reduce((sum, candidate) => sum + candidate.name.length + candidate.content.length, 0);
+      if (totalChars > QA_TEXT_ATTACHMENTS_MAX_CHARS) {
+        skipped.push(`「${file.name}」（附件文本合計不能超過 ${Math.floor(QA_TEXT_ATTACHMENTS_MAX_CHARS / 1000)}K 字元）`);
+        return;
+      }
+      patchDraft(target, { files: next });
+    });
+  }, [onNotice, readAttachments]);
 
   const handleRetry = useCallback((assistantMsgId: string) => {
     stickToBottomRef.current = true;
@@ -1016,7 +1140,11 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
   }, []);
 
   const handleCopyMessage = useCallback((content: string) => {
-    void navigator.clipboard?.writeText(content).then(
+    if (!navigator.clipboard?.writeText) {
+      onNotice?.("複製失敗。可以按旁邊的修改按鈕，選取原始內容後手動複製。");
+      return;
+    }
+    void navigator.clipboard.writeText(content).then(
       () => onNotice?.("已複製原始內容"),
       () => onNotice?.("複製失敗"),
     );
@@ -1024,9 +1152,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
 
   const handleEditMessage = useCallback((msg: QaMsg) => {
     setEditingMsg(msg);
-    setEditText(msg.content);
-    setEditImages(msg.images ?? []);
-    setEditFiles(msg.files ?? []);
+    setEditDraft(newDraft(msg.content, msg.images ?? [], msg.files ?? []));
     setEditAttachMenuOpen(false);
   }, []);
 
@@ -1059,9 +1185,16 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
     ? getQaEditAndResendBlockReason(snapshot.activeSessionId, editingMsg.id)
     : null;
   const editIsEmpty = !editText.trim() && editImages.length === 0 && editFiles.length === 0;
+  const editReading = editDraft.reading > 0;
+
+  // 別的對話在回覆：這裡不顯示停止鍵和生成中樣式，改成講清楚是誰在忙
+  const busySession = snapshot.isGenerating && runningSessionId !== snapshot.activeSessionId
+    ? snapshot.sessions.find((s) => s.id === runningSessionId) ?? null
+    : null;
+  const generatingHere = snapshot.isGenerating && !busySession;
 
   const streamingMsgId =
-    snapshot.isGenerating && messages.length > 0 && messages[messages.length - 1].role === "assistant"
+    generatingHere && messages.length > 0 && messages[messages.length - 1].role === "assistant"
       ? messages[messages.length - 1].id
       : null;
 
@@ -1099,7 +1232,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
         </div>
         <button type="button" className="qa-header-center" aria-label="連線倉庫" onClick={() => setRepoSheetOpen(true)}>
           <span className="qa-header-title">工坊</span>
-          {repoConnected && <span className="qa-header-sub">已連線倉庫</span>}
+          {repoConnected && <span className="qa-header-sub">已設定倉庫</span>}
         </button>
         <div className="qa-header-right">
           <button
@@ -1137,7 +1270,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
 
       <footer className="qa-composer-wrap">
         <div
-          className={`qa-composer ${snapshot.isGenerating ? "is-generating" : ""}`}
+          className={`qa-composer ${generatingHere ? "is-generating" : ""}`}
           // 打字時輸入列會往下貼；按鈕搶走焦點會讓整列彈回去，這一下就按空了
           onMouseDown={(e) => { if ((e.target as Element).closest("button")) e.preventDefault(); }}
         >
@@ -1151,7 +1284,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                   <button
                     type="button"
                     className="qa-attach-remove"
-                    onClick={() => setPendingImages((current) => current.filter((_, idx) => idx !== i))}
+                    onClick={() => patchDraft(draft, { images: pendingImages.filter((_, idx) => idx !== i), queued: false })}
                     aria-label="移除圖片"
                   >
                     <X size={11} strokeWidth={2.4} />
@@ -1168,7 +1301,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                   <span>{file.name}</span>
                   <button
                     type="button"
-                    onClick={() => setPendingFiles((current) => current.filter((candidate) => candidate.name !== file.name))}
+                    onClick={() => patchDraft(draft, { files: pendingFiles.filter((candidate) => candidate.name !== file.name), queued: false })}
                     aria-label={`移除附件 ${file.name}`}
                   >
                     <X size={11} />
@@ -1176,6 +1309,12 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                 </span>
               ))}
             </div>
+          )}
+          {busySession && (
+            <div className="qa-msg-note" role="status">「{busySession.title}」還在回覆，完成後才能在這裡傳送；要停止請切回那個對話。</div>
+          )}
+          {sendQueued && (
+            <div className="qa-msg-note" role="status">附件讀取中，讀完就傳送；改一下文字可以取消。</div>
           )}
           {repoWritable && (
             <button type="button" className="qa-mode-pill" onClick={toggleWriteMode}>
@@ -1189,7 +1328,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
             rows={1}
             value={input}
             onChange={(e) => {
-              setInput(e.target.value);
+              patchDraft(draft, { input: e.target.value, queued: false });
               autoGrow();
             }}
           />
@@ -1201,7 +1340,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
               multiple
               hidden
               onChange={(event) => {
-                handlePickTextFiles(event.target.files, "composer");
+                handlePickTextFiles(event.target.files, draft);
                 event.currentTarget.value = "";
               }}
             />
@@ -1213,7 +1352,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                 multiple
                 hidden
                 onChange={(event) => {
-                  handlePickImages(event.target.files, "composer");
+                  handlePickImages(event.target.files, draft);
                   event.currentTarget.value = "";
                 }}
               />
@@ -1297,7 +1436,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
               </button>
             )}
 
-            {snapshot.isGenerating ? (
+            {generatingHere ? (
               <button type="button" className="qa-circle-btn qa-send-btn is-stop" onClick={stopQaGeneration} aria-label="停止生成">
                 <Square size={14} fill="currentColor" />
               </button>
@@ -1306,8 +1445,8 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                 type="button"
                 className="qa-circle-btn qa-send-btn"
                 onClick={handleSend}
-                disabled={(!input.trim() && pendingImages.length === 0 && pendingFiles.length === 0) || snapshot.isCompacting}
-                aria-label={snapshot.isCompacting ? "正在整理上下文" : "傳送"}
+                disabled={(!input.trim() && pendingImages.length === 0 && pendingFiles.length === 0) || snapshot.isCompacting || sendQueued || Boolean(busySession)}
+                aria-label={snapshot.isCompacting ? "正在整理上下文" : sendQueued ? "附件讀取中，讀完就傳送" : "傳送"}
               >
                 <Send size={21} strokeWidth={1.25} />
               </button>
@@ -1384,6 +1523,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                 type="button"
                 className="qa-devnotice-btn qa-delete-session"
                 onClick={() => {
+                  drafts.delete(deleteTarget.id);
                   deleteQaSession(deleteTarget.id);
                   setDeleteTarget(null);
                 }}
@@ -1435,7 +1575,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
             <textarea
               className="qa-edit-textarea"
               value={editText}
-              onChange={(e) => setEditText(e.target.value)}
+              onChange={(e) => patchDraft(editDraft, { input: e.target.value })}
               spellCheck={false}
               autoFocus
               aria-label="訊息原始內容"
@@ -1451,7 +1591,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                     <button
                       type="button"
                       className="qa-attach-remove"
-                      onClick={() => setEditImages((current) => current.filter((_, candidateIndex) => candidateIndex !== index))}
+                      onClick={() => patchDraft(editDraft, { images: editImages.filter((_, candidateIndex) => candidateIndex !== index) })}
                       aria-label="移除圖片"
                     >
                       <X size={11} />
@@ -1468,7 +1608,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                     <span>{file.name}</span>
                     <button
                       type="button"
-                      onClick={() => setEditFiles((current) => current.filter((candidate) => candidate.name !== file.name))}
+                      onClick={() => patchDraft(editDraft, { files: editFiles.filter((candidate) => candidate.name !== file.name) })}
                       aria-label={`移除附件 ${file.name}`}
                     >
                       <X size={11} />
@@ -1486,7 +1626,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                   multiple
                   hidden
                   onChange={(event) => {
-                    handlePickTextFiles(event.target.files, "edit");
+                    handlePickTextFiles(event.target.files, editDraft);
                     event.currentTarget.value = "";
                   }}
                 />
@@ -1498,7 +1638,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                     multiple
                     hidden
                     onChange={(event) => {
-                      handlePickImages(event.target.files, "edit");
+                      handlePickImages(event.target.files, editDraft);
                       event.currentTarget.value = "";
                     }}
                   />
@@ -1544,7 +1684,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                 type="button"
                 className={`qa-devnotice-btn ${editingMsg.role === "assistant" ? "is-primary" : ""}`}
                 onClick={() => handleSaveEdit(false)}
-                disabled={editIsEmpty || snapshot.isGenerating || snapshot.isCompacting}
+                disabled={editIsEmpty || editReading || snapshot.isGenerating || snapshot.isCompacting}
               >
                 儲存
               </button>
@@ -1553,7 +1693,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
                   type="button"
                   className="qa-devnotice-btn is-primary"
                   onClick={() => handleSaveEdit(true)}
-                  disabled={editIsEmpty || Boolean(editResendBlockReason) || snapshot.isGenerating || snapshot.isCompacting}
+                  disabled={editIsEmpty || editReading || Boolean(editResendBlockReason) || snapshot.isGenerating || snapshot.isCompacting}
                 >
                   儲存並傳送
                 </button>
@@ -1651,8 +1791,14 @@ function QaApiLogSheet({ onClose, onNotice }: { onClose: () => void; onNotice?: 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  const refresh = useCallback(() => setLogs([...getQaApiLogs()].reverse()), []);
-  useEffect(() => { refresh(); }, [refresh]);
+  // 面板開著時有新紀錄就補上（只有這個面板開著才查；內容沒變不會重解析）
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = getQaApiLogs();
+      setLogs((current) => current.length === next.length && current[0]?.id === next[next.length - 1]?.id ? current : [...next].reverse());
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleClear = () => {
     clearQaApiLogs();

@@ -6,6 +6,9 @@ import { createOrGetSession, pushChatMessage } from "./chat-storage";
 import { generateCompanionText } from "./companion-line";
 import { buildCompanionContext } from "./companion-context";
 import { maskPhonetic } from "./vocab-speech";
+import { isCharacterGone } from "./gone";
+import { loadCharacters } from "./character-storage";
+import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 
 export const VOCAB_KEY = "float_vocab_v1";
 registerKvMigration(VOCAB_KEY);
@@ -32,17 +35,29 @@ export type VocabWord = {
   mark?: boolean;
 };
 
+const isWordRow = (w: unknown): w is VocabWord => Boolean(w) && typeof (w as VocabWord).word === "string" && typeof (w as VocabWord).meaning === "string";
+
+/** 上一次根本沒讀到存檔：在讀得到之前不存，免得拿空的清單蓋掉原本的 */
+let readFailed = false;
+
 export function loadVocab(): VocabWord[] {
   if (typeof window === "undefined") return [];
+  let raw: string | null;
   try {
-    const raw = kvGet(VOCAB_KEY);
+    raw = kvGet(VOCAB_KEY);
+    readFailed = false;
+  } catch {
+    readFailed = true;
+    return [];
+  }
+  try {
     const p = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(p)) return [];
+    if (!Array.isArray(p)) { keepUnreadableSave(VOCAB_KEY); return []; }
     const today = localDateString();
     const ids = new Set((p as VocabWord[]).map(w => w?.id));
     const freshId = (i: number) => { let n = i; while (ids.has(`vw_fix_${n}`)) n += 1; ids.add(`vw_fix_${n}`); return `vw_fix_${n}`; };
     // 少了複習日、格數（或日期讀不懂）的補上，不然那個字永遠輪不到
-    return (p as VocabWord[]).filter(w => w && typeof w.word === "string" && typeof w.meaning === "string").map((w, i) => ({
+    return p.filter(isWordRow).map((w, i) => ({
       ...w,
       id: typeof w.id === "string" && w.id ? w.id : freshId(i),
       box: Number.isFinite(w.box) ? Math.max(1, Math.min(LEITNER_DAYS.length, Math.round(w.box))) : 1,
@@ -50,16 +65,20 @@ export function loadVocab(): VocabWord[] {
       wrong: Number.isFinite(w.wrong) ? w.wrong : 0,
     }));
   } catch {
+    keepUnreadableSave(VOCAB_KEY);
     return [];
   }
 }
 
-export function saveVocab(words: VocabWord[]): void {
-  kvSet(VOCAB_KEY, JSON.stringify(words.slice(-VOCAB_CAP)));
+/** 整份存回去；比上限多的舊資料（還原來的）照樣留著，讀不懂的那幾筆原樣接在後面。回 false：存檔剛才沒讀到，這次沒有存。 */
+export function saveVocab(words: VocabWord[]): boolean {
+  if (readFailed) return false;
+  kvSet(VOCAB_KEY, JSON.stringify([...words, ...unreadableRows(kvGet(VOCAB_KEY), p => p, isWordRow)]));
+  return true;
 }
 
 /** 加新字：滿了就不加，不能為了塞新的把最早背的擠掉。回傳加進去的整份清單與放不下的那幾個。 */
-export function addWords(words: VocabWord[], rows: { word: string; meaning: string; example?: string }[], cap = VOCAB_CAP): { words: VocabWord[]; left: typeof rows } {
+export function addWords<T extends { word: string; meaning: string; example?: string }>(words: VocabWord[], rows: T[], cap = VOCAB_CAP): { words: VocabWord[]; left: T[] } {
   const room = Math.max(0, cap - words.length);
   return {
     words: [...words, ...rows.slice(0, room).map(r => newWord(r.word, r.meaning, r.example))],
@@ -84,22 +103,38 @@ export function newWord(word: string, meaning: string, example?: string, today: 
   };
 }
 
-/** 每行 `單字<Tab>、：、: 、空格-空格 或 -` 接意思，依此優先序找第一個分隔；音標（/…/、[…]）裡的不算。 */
-export function parseBulk(text: string): { word: string; meaning: string }[] {
+/** 有沒有看得見的字：只有空白、零寬字、控制字元的不算 */
+export const hasVisibleText = (text: string): boolean => /[^\s\p{Cf}\p{Cc}\u115f\u1160\u2800\u3164\uffa0]/u.test(text);
+
+export type BulkRow = { word: string; meaning: string; /** 原本貼的那一行 */ line: string };
+
+/** 每行 `單字<Tab>、：、: 、空格-空格 或 -` 接意思，依此優先序找第一個分隔，但「 - 」寫在冒號前面時用「 - 」（後面的冒號是意思裡的）；音標（/…/、[…]）裡的不算。看不懂的行 row 是 null；空行不列。 */
+export function readBulk(text: string): { line: string; row: BulkRow | null }[] {
   const seps = [/\t/, /[：:]/, /\s[-–—]\s/, /-/];
-  const out: { word: string; meaning: string }[] = [];
+  const out: { line: string; row: BulkRow | null }[] = [];
   for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let row: BulkRow | null = null;
     const masked = maskPhonetic(line);
     for (const sep of seps) {
-      const m = sep.exec(masked);
+      let m = sep.exec(masked);
       if (!m) continue;
+      if (sep === seps[1]) {
+        const dash = seps[2].exec(masked);
+        if (dash && dash.index < m.index && masked.slice(0, dash.index).trim()) m = dash;
+      }
       const word = line.slice(0, m.index).trim();
       const meaning = line.slice(m.index + m[0].length).trim();
-      if (word && meaning) out.push({ word, meaning });
+      if (hasVisibleText(word) && hasVisibleText(meaning)) row = { word, meaning, line };
       break;
     }
+    out.push({ line, row });
   }
   return out;
+}
+
+export function parseBulk(text: string): { word: string; meaning: string }[] {
+  return readBulk(text).flatMap(({ row }) => row ? [{ word: row.word, meaning: row.meaning }] : []);
 }
 
 export function dueWords(words: readonly VocabWord[], today: string = localDateString()): VocabWord[] {
@@ -116,8 +151,11 @@ export function applyAnswer(w: VocabWord, remembered: boolean, today: string = l
 
 const CHEER_FALLBACK = ["今天的份完成了，很棒。", "一點一點記，會越來越穩。", "辛苦了，明天再見。"];
 
-/** 一次複習結束後的一句話：最多呼叫模型一次，失敗用內建句。 */
+const cheerFallback = () => CHEER_FALLBACK[Math.floor(Math.random() * CHEER_FALLBACK.length)];
+
+/** 一次複習結束後的一句話：最多呼叫模型一次，失敗用內建句。角色已經不在（或等的時候刪掉了）就不問、不記到私聊。 */
 export async function sayVocabCheer(characterId: string, done: number, forgot: number): Promise<string> {
+  if (isCharacterGone(characterId)) return cheerFallback();
   const generated = await generateCompanionText(
     characterId,
     userName => `${userName}剛複習完 ${done} 個單字，其中忘了 ${forgot} 個。你說一句簡短的鼓勵。`,
@@ -125,12 +163,14 @@ export async function sayVocabCheer(characterId: string, done: number, forgot: n
     VOCAB_CHEER_MAX,
     120,
     userName => buildCompanionContext(characterId, userName),
+    true,
   );
+  if (isCharacterGone(characterId) || !loadCharacters().some(c => c.id === characterId)) return cheerFallback();
   try {
     const chat = createOrGetSession(characterId);
     pushChatMessage({ sessionId: chat.id, role: "system", content: `一起複習了 ${done} 個單字` });
   } catch (err) {
     console.warn("[vocab] chat note failed", err);
   }
-  return generated?.split("\n")[0].trim() || CHEER_FALLBACK[Math.floor(Math.random() * CHEER_FALLBACK.length)];
+  return generated || cheerFallback();
 }

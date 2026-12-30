@@ -2,11 +2,13 @@
 
 import { connectionErrorText } from "./connection-error-text";
 import { serverErrorText } from "./server-error-text";
-import type { BlackMarketTheaterTemplate, BlackMarketWalletState } from "./black-market-types";
+import type { BlackMarketPurchasedTheater, BlackMarketTheaterTemplate, BlackMarketWalletState } from "./black-market-types";
 
 type BlackMarketListResponse = {
   ok: boolean;
   theaters?: BlackMarketTheaterTemplate[];
+  /** 共享市場的資料表還沒建好 */
+  setupRequired?: boolean;
   error?: string;
 };
 
@@ -24,19 +26,25 @@ type BlackMarketWalletResponse = {
 };
 
 type BlackMarketPurchaseResponse = BlackMarketWalletResponse & {
+  purchased?: boolean;
   theater?: unknown;
 };
 
 type BlackMarketPurchasedResponse = {
   ok: boolean;
-  theaters?: BlackMarketTheaterTemplate[];
+  theaters?: BlackMarketPurchasedTheater[];
   error?: string;
 };
+
+/** 伺服器有回應、但說不行；status 分得出是「沒有這一份」還是連線問題 */
+export class BlackMarketRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = "BlackMarketRequestError"; }
+}
 
 async function readJson<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ok === false) {
-    throw new Error(serverErrorText(data?.error, response.status));
+    throw new BlackMarketRequestError(serverErrorText(data?.error, response.status), response.status);
   }
   return data as T;
 }
@@ -61,7 +69,10 @@ async function fetchJson<T>(input: RequestInfo | URL, init?: RequestInit): Promi
 
 export async function fetchBlackMarketTheaters(): Promise<BlackMarketTheaterTemplate[]> {
   const data = await fetchJson<BlackMarketListResponse>("/api/black-market/theaters", { cache: "no-store" });
-  return data.theaters ?? [];
+  // 沒設雲端市場的照舊是空的，不每次打開都跳提示；回來的不是清單才算沒讀到
+  if (data.setupRequired) return [];
+  if (!Array.isArray(data.theaters)) throw new Error("沒有收到市場清單，再試一次");
+  return data.theaters;
 }
 
 export async function fetchBlackMarketTheater(theaterId: string): Promise<BlackMarketTheaterTemplate> {
@@ -96,7 +107,9 @@ export async function deleteBlackMarketTheater(input: { id: string; authorId: st
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  return data.id || input.id;
+  // 回來的不是正常的結果：不知道刪了沒，不能說刪好了
+  if (!data.id) throw new Error("沒有收到刪除的結果，重新整理清單看看還在不在");
+  return data.id;
 }
 
 export async function fetchBlackMarketWallet(): Promise<BlackMarketWalletState> {
@@ -114,7 +127,8 @@ export async function checkInBlackMarketCloud(): Promise<BlackMarketWalletState>
 }
 
 export async function purchaseBlackMarketTheaterCloud(theaterId: string): Promise<{
-  wallet: BlackMarketWalletState;
+  /** 買到了但餘額這次沒讀到時沒有 */
+  wallet?: BlackMarketWalletState;
   theater?: unknown;
 }> {
   const data = await fetchJson<BlackMarketPurchaseResponse>("/api/black-market/purchase", {
@@ -122,11 +136,12 @@ export async function purchaseBlackMarketTheaterCloud(theaterId: string): Promis
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ theaterId }),
   });
-  if (!data.wallet) throw new Error(data.error || "夜間檔案購買失敗");
+  if (!data.wallet && !data.purchased) throw new Error(data.error || "夜間檔案購買失敗");
   return { wallet: data.wallet, theater: data.theater };
 }
 
-export async function fetchPurchasedBlackMarketTheatersCloud(): Promise<BlackMarketTheaterTemplate[]> {
+export async function fetchPurchasedBlackMarketTheatersCloud(): Promise<BlackMarketPurchasedTheater[]> {
   const data = await fetchJson<BlackMarketPurchasedResponse>("/api/black-market/purchase", { cache: "no-store" });
-  return data.theaters ?? [];
+  if (!Array.isArray(data.theaters)) throw new Error("沒有收到購買清單，再試一次");
+  return data.theaters;
 }

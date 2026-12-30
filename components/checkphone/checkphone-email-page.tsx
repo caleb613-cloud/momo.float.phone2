@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Mail as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, Paperclip, RefreshCw, Star, Trash2, Menu, Edit2, Mail, Video, Archive, MoreVertical, ChevronDown, CornerUpLeft, CornerUpRight, Smile } from "lucide-react";
@@ -28,18 +29,16 @@ function parseEmailTimeLabel(label: string): Date | null {
   if (!match) return null;
   const [, monthRaw, dayRaw, hourRaw, minuteRaw] = match;
   const now = new Date();
-  let year = now.getFullYear();
   const month = Number(monthRaw);
   const day = Number(dayRaw);
   const hour = Number(hourRaw);
   const minute = Number(minuteRaw);
-  let candidate = new Date(year, month - 1, day, hour, minute, 0, 0);
-  if (Number.isNaN(candidate.getTime())) return null;
-  if (candidate.getTime() - now.getTime() > 36 * 60 * 60 * 1000) {
-    year -= 1;
-    candidate = new Date(year, month - 1, day, hour, minute, 0, 0);
+  // 往回找最近有這一天的那年：2 月 29 日不會變成 3 月 1 日
+  for (let year = now.getFullYear(); year > now.getFullYear() - 9; year -= 1) {
+    const candidate = new Date(year, month - 1, day, hour, minute, 0, 0);
+    if (new Date(year, month - 1, day).getDate() === day && candidate.getTime() - now.getTime() <= 36 * 60 * 60 * 1000) return candidate;
   }
-  return Number.isNaN(candidate.getTime()) ? null : candidate;
+  return null;
 }
 
 function formatEmailTimeLabel(label: string): string {
@@ -51,6 +50,7 @@ function formatEmailTimeLabel(label: string): string {
   yesterdayStart.setDate(todayStart.getDate() - 1);
   const hh = String(parsed.getHours()).padStart(2, "0");
   const mm = String(parsed.getMinutes()).padStart(2, "0");
+  if (parsed >= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) return label;
   if (parsed >= todayStart) return `今天 ${hh}:${mm}`;
   if (parsed >= yesterdayStart) return `昨天 ${hh}:${mm}`;
   return label;
@@ -70,9 +70,11 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setDebugRawOutput(null);
@@ -80,8 +82,9 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
     setSelectedEmailId(null);
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneEmailPayload>(character.id, "email");
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -127,6 +130,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "email");
     setSnapshot(null);
     setSelectedEmailId(null);
@@ -199,13 +203,14 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
               <button
                  className="cp-email-icon-btn"
                  onClick={() => setConfirmClearOpen(true)}
+                 disabled={loading}
                  title="清空快取"
                  aria-label="清除這頁內容"
               >
                 <Trash2 size={20} color="#444746" />
               </button>
               <div className="cp-email-search-avatar">
-                {character.name ? character.name.charAt(0).toUpperCase() : 'U'}
+                {character.name ? [...character.name][0].toUpperCase() : 'U'}
               </div>
             </div>
           </header>
@@ -221,11 +226,11 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
               <div className="cp-email-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
                 <p>還沒有郵件內容</p>
-                <span>點重新整理同步收件箱和郵件記錄</span>
+                <span>{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
 
-            {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+            {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
             {payload && (
               <div data-cp-list="" className="cp-email-list">
@@ -241,12 +246,12 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
                       style={{ animationDelay: `${index * 0.03}s` }}
                     >
                       <div className="cp-email-item-avatar" style={avatarStyle}>
-                        {email.senderName.charAt(0).toUpperCase()}
+                        {[...email.senderName][0]?.toUpperCase()}
                       </div>
                       <div className="cp-email-item-content">
                         <div className="cp-email-item-header">
                           <strong className="cp-email-item-sender">
-                            {email.unread && email.senderName.includes("Google") && <span className="cp-email-check-icon">✅</span>}
+                            {email.unread && /@([\w-]+\.)*google\.com$/i.test(email.senderAddress.trim()) && <span className="cp-email-check-icon">✅</span>}
                             {getEmailListPlainText(email.senderName)}
                           </strong>
                           <span className="cp-email-item-time">{email.displayTimeLabel}</span>
@@ -311,13 +316,13 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
                  <span className="cp-email-tag">收件箱</span>
                </div>
                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" className="cp-email-star-btn">
-                 <Star size={22} strokeWidth={1.5} />
+                 <Star size={22} strokeWidth={activeEmail.starred ? 2.5 : 1.5} className={activeEmail.starred ? "cp-email-star-active" : undefined} />
                </button>
             </div>
 
             <div className="cp-email-detail-sender-row">
               <div className="cp-email-item-avatar" style={{ background: getAvatarColor(activeEmail.senderName), color: "#fff" }}>
-                {activeEmail.senderName.charAt(0).toUpperCase()}
+                {[...activeEmail.senderName][0]?.toUpperCase()}
               </div>
               <div className="cp-email-detail-sender-info">
                 <div className="cp-email-sender-name-line">

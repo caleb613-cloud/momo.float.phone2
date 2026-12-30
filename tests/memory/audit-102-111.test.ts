@@ -14,10 +14,14 @@ test("102 劇情：沒按過儲存也送出畫面上的預設；存過的照存�
     const { buildStorySettingsPrompt } = await import("../../lib/story-engine");
     const st = await import("../../lib/story-storage");
     const shown = st.effectiveStorySettings(undefined);
+    assert.equal(shown.userPerspective, "username", "沒選過就寫名字和她");
+    assert.equal(st.effectiveStorySettings({ userPerspective: "second" }).userPerspective, "second", "存過的不動");
+    const { storyVoiceFormatPrompt } = await import("../../lib/story-engine");
+    assert.match(storyVoiceFormatPrompt(true), /發出的聲音直接寫在敘述裡，禁止用任何引號包起來/);
     const text = buildStorySettingsPrompt(undefined);
-    assert.match(text, /800—1500 字/); assert.match(text, /小說・內心/);
+    assert.doesNotMatch(text, /1500 字/, "字數改在最後那段講"); assert.match(text, /小說・內心/);
     assert.equal(text, buildStorySettingsPrompt(shown), "跟按過儲存的一樣");
-    assert.match(buildStorySettingsPrompt({ minChars: 300, maxChars: 500, activeProseStyleSchemeId: "style-delicate" }), /300—500 字[\s\S]*細膩慢熱/);
+    assert.match(buildStorySettingsPrompt({ minChars: 300, maxChars: 500, activeProseStyleSchemeId: "style-delicate" }), /細膩慢熱/);
     const old = "使用清晰鏡頭感與場面\u6392\u7a0b推進劇情，語言\u524b\u5236，畫面明確。";
     assert.equal(st.upgradeStoryProsePrompt(old), st.STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(s => s.id === "style-cinema")!.prompt);
     assert.equal(st.upgradeStoryProsePrompt(`${old}多寫雨。`), `${old}多寫雨。`);

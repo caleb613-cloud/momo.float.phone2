@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Camera as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
@@ -67,9 +68,16 @@ function normalizeInstagramHandle(value: string): string {
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
 }
 
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
+}
+
 function getInstagramInitial(name: string): string {
   const cleaned = name.trim().replace(/^@+/, "");
-  return cleaned.slice(0, 1).toUpperCase() || "I";
+  return firstChar(cleaned).toUpperCase() || "I";
 }
 
 export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagramPageProps) {
@@ -88,6 +96,9 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -101,9 +112,10 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
     setDebugParseMode(null);
     setDebugParseError(null);
     setDebugNormalizeError(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneInstagramPayload>(character.id, "instagram");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -143,6 +155,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedPostId(null);
       setCommentSheetPostId(null);
@@ -243,12 +256,13 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
           <div className="cp-instagram-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有Instagram內容</p>
-            <span className="cp-instagram-hint">點重新整理同步主頁和帖子</span>
+            <span className="cp-instagram-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 Instagram 內容。"
             error={error}
             debugParseMode={debugParseMode}
@@ -336,7 +350,9 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
                     <CheckPhoneBilingualText text={post.caption} tone="instagram" variant="inline" />
                   </p>
                   <button type="button" onClick={() => setCommentSheetPostId(post.id)}>
-                    查看全部 {post.comments.length} 則留言
+                    {post.commentCount <= post.comments.length
+                      ? `查看全部 ${post.comments.length} 則留言`
+                      : post.comments.length ? `查看其中 ${post.comments.length} 則留言` : "查看留言"}
                   </button>
                   <time>{formatInstagramRelativeTime(post.createdAt)}</time>
                 </div>

@@ -31,45 +31,54 @@ export type OnlineRoomEvents = {
   onMessage?: (message: { from: { userId: string; name: string }; payload: unknown; sentAt: number }) => void;
   onPlayers?: (players: OnlineRoomPlayer[]) => void;
   onState?: (state: Record<string, unknown>) => void;
-  onClosed?: (reason: "host_closed" | "host_left" | "kicked" | "connection_lost") => void;
+  onClosed?: (reason: "host_closed" | "host_left" | "kicked" | "connection_lost" | "room_full") => void;
 };
 
 type OnlineConfig = { supabaseUrl: string; anonKey: string };
 
-const HOST_LEAVE_GRACE_MS = 30_000;
+const HOST_LEAVE_GRACE_MS = 50_000;
 // 玩家瞬斷寬限：iOS Safari 鎖屏/切後臺會掛起 WebSocket，presence 短暫消失後又回來。
 // 寬限期內不把"離開"上報給應用——否則應用會把重連的原局玩家當新人處理（狼人殺踢人事故）。
 const PEER_LEAVE_GRACE_MS = 20_000;
+// 通道出錯後讓它自己重連這麼久，還是接不回來才告訴應用
+const CONNECTION_LOST_MS = 60_000;
 const STATE_REBROADCAST_DEBOUNCE_MS = 600;
 const SEND_WINDOW_MS = 1000;
 const SEND_WINDOW_MAX = 25;
 const MAX_PAYLOAD_CHARS = 16_000;
 
-let _configPromise: Promise<OnlineConfig | null> | null = null;
+let _configPromise: Promise<OnlineConfig | null | undefined> | null = null;
 
-async function fetchOnlineConfig(): Promise<OnlineConfig | null> {
+/** null：站點沒設定連線（記住）；undefined：這次沒讀到（不記住，下次再讀） */
+async function fetchOnlineConfig(): Promise<OnlineConfig | null | undefined> {
   if (!_configPromise) {
     _configPromise = (async () => {
       try {
         const response = await fetch("/api/online/config", { cache: "no-store" });
-        const data = await response.json().catch(() => ({})) as {
+        const data = await response.json() as {
           configured?: boolean; supabaseUrl?: string; anonKey?: string;
         };
-        if (data.configured && data.supabaseUrl && data.anonKey) {
-          return { supabaseUrl: data.supabaseUrl, anonKey: data.anonKey };
+        if (response.ok && typeof data?.configured === "boolean") {
+          return data.configured && data.supabaseUrl && data.anonKey
+            ? { supabaseUrl: data.supabaseUrl, anonKey: data.anonKey }
+            : null;
         }
-        return null;
-      } catch {
-        _configPromise = null;
-        return null;
-      }
+      } catch { /* 下面當作沒讀到 */ }
+      _configPromise = null;
+      return undefined;
     })();
   }
   return _configPromise;
 }
 
 export async function isOnlinePlayAvailable(): Promise<boolean> {
-  return (await fetchOnlineConfig()) !== null;
+  return Boolean(await fetchOnlineConfig());
+}
+
+/** realtime 的傳送失敗不會丟例外，只回傳 "error" / "timed out" */
+function assertDelivered(result: unknown): void {
+  if (result === "ok") return;
+  throw new Error(result === "timed out" ? "傳送逾時，對方可能沒收到，可以再試一次。" : "沒有送出去，可以再試一次。");
 }
 
 async function requireAccount(): Promise<AccountProfile> {
@@ -104,6 +113,11 @@ export class OnlineRoomConnection {
   private events: OnlineRoomEvents;
   private playersMap = new Map<string, OnlineRoomPlayer>();
   private currentState: Record<string, unknown> = {};
+  // 最後一次確定送出去的狀態，傳送失敗時退回這一份
+  private sentState: Record<string, unknown> = {};
+  private lostTimer: number | null = null;
+  private sawSync = false;
+  private lateCapacityCheck = false;
   private hostLeaveTimer: number | null = null;
   private stateRebroadcastTimer: number | null = null;
   private sendTimestamps: number[] = [];
@@ -158,6 +172,7 @@ export class OnlineRoomConnection {
     events: OnlineRoomEvents,
   ): Promise<OnlineRoomConnection> {
     const config = await fetchOnlineConfig();
+    if (config === undefined) throw new Error("連線服務暫時讀不到，等一下再試。");
     if (!config) throw new Error("網站還沒設定連線（缺少 SUPABASE_ANON_KEY）。");
 
     const realtimeUrl = `${config.supabaseUrl.replace(/^http/, "ws")}/realtime/v1`;
@@ -177,26 +192,38 @@ export class OnlineRoomConnection {
 
     await new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => reject(new Error("連線聯機服務超時。")), 15_000);
+      let joined = false;
       channel.subscribe(async (status, err) => {
         if (status === "SUBSCRIBED") {
-          window.clearTimeout(timeout);
           try {
-            connection.selfPresencePayload = {
+            connection.selfPresencePayload ??= {
               userId: account.id,
               name: account.displayName || account.username,
               isHost: info.isHost,
               joinedAt: Date.now(),
             };
-            await channel.track(connection.selfPresencePayload);
+            // 報到沒成功別人就看不到自己，也算沒進房；逾時計時器留到這裡才收
+            if (await channel.track(connection.selfPresencePayload) !== "ok") {
+              throw new Error("沒有成功進到房間名單，再試一次。");
+            }
+            window.clearTimeout(timeout);
+            joined = true;
+            connection.clearLostTimer();
             resolve();
           } catch (trackErr) {
+            window.clearTimeout(timeout);
+            if (joined) connection.markLost();
             reject(trackErr instanceof Error ? trackErr : new Error(String(trackErr)));
           }
           return;
         }
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          window.clearTimeout(timeout);
-          reject(new Error(err?.message || "聯機通道連線失敗。"));
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          if (joined) {
+            connection.markLost();
+          } else if (status !== "CLOSED") {
+            window.clearTimeout(timeout);
+            reject(new Error(err?.message || "聯機通道連線失敗。"));
+          }
         }
       });
     }).catch(err => {
@@ -207,6 +234,11 @@ export class OnlineRoomConnection {
     // 滿員校驗：presence 同步後如果除自己外已達上限，退房
     if (!info.isHost) {
       await connection.waitForFirstSync();
+      if (!connection.sawSync) {
+        // 名單還沒到：房主先當作不在（到了就取消），人數等名單到了再查
+        connection.lateCapacityCheck = true;
+        connection.watchHostPresence();
+      }
       const others = connection.players().filter(player => player.userId !== account.id);
       if (others.length >= info.maxPlayers) {
         connection.teardown();
@@ -230,6 +262,7 @@ export class OnlineRoomConnection {
 
   private wireChannel(): void {
     this.channel.on("presence", { event: "sync" }, () => {
+      if (this.closed) return;
       const state = this.channel.presenceState<{ userId: string; name: string; isHost: boolean; joinedAt: number }>();
       this.rawPresentIds = new Set<string>();
       let changed = false;
@@ -245,10 +278,11 @@ export class OnlineRoomConnection {
             this.pendingLeaveTimers.delete(presence.userId);
             rejoined = true;
           }
-          if (!this.playersMap.has(presence.userId)) changed = true;
+          const name = presence.name || "玩家";
+          if (this.playersMap.get(presence.userId)?.name !== name) changed = true;
           this.playersMap.set(presence.userId, {
             userId: presence.userId,
-            name: presence.name || "玩家",
+            name,
             isHost: presence.userId === this.info.hostUserId,
             joinedAt: Number(presence.joinedAt) || this.playersMap.get(presence.userId)?.joinedAt || Date.now(),
           });
@@ -265,6 +299,14 @@ export class OnlineRoomConnection {
           this.events.onPlayers?.(this.players());
         }, PEER_LEAVE_GRACE_MS);
         this.pendingLeaveTimers.set(userId, timer);
+      }
+      if (!this.sawSync) {
+        this.sawSync = true;
+        const others = this.players().filter(player => player.userId !== this.selfUserId);
+        if (this.lateCapacityCheck && others.length >= this.info.maxPlayers) {
+          this.finish("room_full");
+          return;
+        }
       }
       if (!this.firstSyncDone) {
         this.firstSyncDone = true;
@@ -284,6 +326,11 @@ export class OnlineRoomConnection {
     if (typeof document !== "undefined") {
       this.visibilityHandler = () => {
         if (document.visibilityState !== "visible" || this.closed) return;
+        // 背景那段時間不算失聯，回到前景重新給它重連的時間
+        if (this.lostTimer !== null) {
+          this.clearLostTimer();
+          this.markLost();
+        }
         try {
           this.client.connect();
           if (this.selfPresencePayload) void this.channel.track(this.selfPresencePayload).catch(() => {});
@@ -293,6 +340,7 @@ export class OnlineRoomConnection {
     }
 
     this.channel.on("broadcast", { event: "msg" }, ({ payload }) => {
+      if (this.closed) return;
       const record = payload as { from?: { userId?: string; name?: string }; payload?: unknown; sentAt?: number };
       if (!record?.from?.userId || record.from.userId === this.selfUserId) return;
       this.events.onMessage?.({
@@ -303,6 +351,7 @@ export class OnlineRoomConnection {
     });
 
     this.channel.on("broadcast", { event: "state" }, ({ payload }) => {
+      if (this.closed) return;
       const record = payload as { state?: Record<string, unknown>; from?: string };
       // 只認房主發出的權威狀態
       if (record?.from !== this.info.hostUserId || !record.state || typeof record.state !== "object") return;
@@ -327,7 +376,8 @@ export class OnlineRoomConnection {
 
   private watchHostPresence(): void {
     if (this.info.isHost) return;
-    const hostPresent = this.playersMap.has(this.info.hostUserId);
+    // 看實際名單而不是含寬限的名單：房主一消失就起算 50 秒
+    const hostPresent = this.rawPresentIds.has(this.info.hostUserId);
     if (hostPresent) {
       if (this.hostLeaveTimer !== null) {
         window.clearTimeout(this.hostLeaveTimer);
@@ -338,8 +388,28 @@ export class OnlineRoomConnection {
     if (this.hostLeaveTimer !== null || this.closed) return;
     this.hostLeaveTimer = window.setTimeout(() => {
       this.hostLeaveTimer = null;
-      if (!this.playersMap.has(this.info.hostUserId)) this.finish("host_left");
+      if (!this.rawPresentIds.has(this.info.hostUserId)) this.finish("host_left");
     }, HOST_LEAVE_GRACE_MS);
+  }
+
+  private markLost(): void {
+    if (this.closed || this.lostTimer !== null) return;
+    this.lostTimer = window.setTimeout(() => {
+      this.lostTimer = null;
+      // 頁面在背景時瀏覽器本來就會掛起連線
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        this.markLost();
+        return;
+      }
+      // 房主這邊斷掉等於離房，盡力關房，免得房號一直掛著
+      if (this.info.isHost) void roomApi({ action: "close", namespace: this.info.namespace, roomId: this.info.id }).catch(() => undefined);
+      this.finish("connection_lost");
+    }, CONNECTION_LOST_MS);
+  }
+
+  private clearLostTimer(): void {
+    if (this.lostTimer !== null) window.clearTimeout(this.lostTimer);
+    this.lostTimer = null;
   }
 
   private scheduleStateRebroadcast(): void {
@@ -356,7 +426,7 @@ export class OnlineRoomConnection {
   }
 
   players(): OnlineRoomPlayer[] {
-    return [...this.playersMap.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+    return [...this.playersMap.values()].map(player => ({ ...player })).sort((a, b) => a.joinedAt - b.joinedAt);
   }
 
   state(): Record<string, unknown> {
@@ -379,11 +449,11 @@ export class OnlineRoomConnection {
 
   async send(payload: unknown): Promise<void> {
     this.assertSendable(payload);
-    await this.channel.send({
+    assertDelivered(await this.channel.send({
       type: "broadcast",
       event: "msg",
       payload: { from: { userId: this.selfUserId, name: this.selfName }, payload, sentAt: Date.now() },
-    });
+    }));
   }
 
   /** 房主權威狀態：整份替換並廣播；新進玩家自動收到最新一份。 */
@@ -391,13 +461,24 @@ export class OnlineRoomConnection {
     if (!this.info.isHost) throw new Error("只有房主可以寫房間狀態。");
     if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("state 必須是物件。");
     this.assertSendable(state);
-    this.currentState = state;
-    this.events.onState?.(this.currentState);
-    await this.channel.send({
-      type: "broadcast",
-      event: "state",
-      payload: { state, from: this.selfUserId },
-    });
+    // 存副本：呼叫方之後改原物件，不能讓沒廣播過的值混進來
+    const next = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+    this.currentState = next;
+    this.events.onState?.(next);
+    try {
+      assertDelivered(await this.channel.send({
+        type: "broadcast",
+        event: "state",
+        payload: { state: next, from: this.selfUserId },
+      }));
+      this.sentState = next;
+    } catch (err) {
+      if (this.currentState === next) {
+        this.currentState = this.sentState;
+        if (Object.keys(this.sentState).length > 0) this.events.onState?.(this.sentState);
+      }
+      throw err;
+    }
   }
 
   async kick(userId: string): Promise<void> {
@@ -410,12 +491,14 @@ export class OnlineRoomConnection {
 
   async close(): Promise<void> {
     if (!this.info.isHost) throw new Error("只有房主可以關閉房間。");
-    await roomApi({ action: "close", namespace: this.info.namespace, roomId: this.info.id }).catch(() => undefined);
-    await this.channel.send({ type: "broadcast", event: "closed", payload: { from: this.selfUserId } }).catch(() => undefined);
+    const closedOnServer = await roomApi({ action: "close", namespace: this.info.namespace, roomId: this.info.id }).then(() => true, () => false);
+    const told = await this.channel.send({ type: "broadcast", event: "closed", payload: { from: this.selfUserId } }).then(result => result === "ok", () => false);
     this.finish("host_closed", { silent: true });
+    if (!closedOnServer && !told) throw new Error("房間沒有關成功，只有這台裝置先離開了。");
   }
 
   leave(): void {
+    if (this.closed) return;
     if (this.info.isHost) {
       // 房主直接離開視為關房（非同步盡力通知，不阻塞解除安裝路徑）
       void roomApi({ action: "close", namespace: this.info.namespace, roomId: this.info.id }).catch(() => undefined);
@@ -424,7 +507,7 @@ export class OnlineRoomConnection {
     this.teardown();
   }
 
-  private finish(reason: "host_closed" | "host_left" | "kicked" | "connection_lost", options?: { silent?: boolean }): void {
+  private finish(reason: "host_closed" | "host_left" | "kicked" | "connection_lost" | "room_full", options?: { silent?: boolean }): void {
     if (this.closed) return;
     this.teardown();
     if (!options?.silent) this.events.onClosed?.(reason);
@@ -432,6 +515,7 @@ export class OnlineRoomConnection {
 
   private teardown(): void {
     this.closed = true;
+    this.clearLostTimer();
     if (this.hostLeaveTimer !== null) window.clearTimeout(this.hostLeaveTimer);
     if (this.stateRebroadcastTimer !== null) window.clearTimeout(this.stateRebroadcastTimer);
     for (const timer of this.pendingLeaveTimers.values()) window.clearTimeout(timer);

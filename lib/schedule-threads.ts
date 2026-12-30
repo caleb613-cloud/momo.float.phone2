@@ -1,5 +1,6 @@
 // lib/schedule-threads.ts — 每日日程的「未完事件」：讓今天的小意外在隔幾天有後續或收尾。
 import { kvGet, kvSet } from "./kv-db";
+import { clipText } from "./clip-text";
 
 export const SCHEDULE_THREADS_KEY = "float_schedule_threads_v1";
 export type ScheduleThread = { text: string; date: string };
@@ -19,12 +20,13 @@ function readAll(): Record<string, ScheduleThread[]> {
 
 function fresh(list: unknown, today: string): ScheduleThread[] {
   if (!Array.isArray(list)) return [];
-  const t = Date.parse(`${today}T00:00:00`);
+  // 照曆日算：換日光節約那天只有 23 或 25 小時，不能用本機時間相減
+  const t = Date.parse(`${today}T00:00:00Z`);
   return list
     .filter((x): x is ScheduleThread => !!x && typeof x.text === "string" && typeof x.date === "string")
     .filter(x => {
-      const d = Date.parse(`${x.date}T00:00:00`);
-      return Number.isFinite(d) && t - d <= MAX_AGE_DAYS * DAY;
+      const d = Date.parse(`${x.date}T00:00:00Z`);
+      return Number.isFinite(d) && d <= t && t - d <= MAX_AGE_DAYS * DAY;
     });
 }
 
@@ -37,7 +39,7 @@ export function parseThreadLines(raw: string): string[] {
   const out: string[] = [];
   for (const line of raw.split(/\r?\n/)) {
     const m = /^\s*(?:[-*]\s*)?未完[：:]\s*(.+?)\s*$/.exec(line);
-    if (m && m[1] && !m[1].includes("|") && out.length < 3) out.push(m[1].slice(0, 40));
+    if (m && m[1].trim() && !m[1].includes("|") && out.length < 3) out.push(clipText(m[1].trim(), 40));
   }
   return out;
 }

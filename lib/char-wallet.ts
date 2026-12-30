@@ -3,6 +3,8 @@
 // 聊天裡他收下妳的紅包、轉帳就進帳，妳收下他的、他替妳代付就扣錢。
 // 只記他的錢，跟妳自己的錢包（wallet-storage）分開。跟備份走（聊天設定與待處理狀態）。
 import { isAutoApiPaused } from "./auto-api-pause";
+import { MONEY_MAX, roundMoney } from "./number-draft";
+import { clipText } from "./clip-text";
 import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
@@ -27,7 +29,7 @@ export type CharWallet = {
   /** null＝還沒填起始金額，先不記帳 */
   balance: number | null;
   entries: CharWalletEntry[];
-  /** 已估過金額的行程 id（只留最近的） */
+  /** 已估過金額的行程 id（今天的都留，其他只留最近的） */
   settledItemIds: string[];
   lastSettleAt?: number;
   /** 問過但模型漏掉金額的行程：問了幾次 */
@@ -66,8 +68,14 @@ function writeOne(characterId: string, next: CharWallet): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CHAR_WALLET_EVENT, { detail: { characterId } }));
 }
 
-const round = (n: number) => Math.round(n * 100) / 100;
+const round = roundMoney;
 const newId = () => `w_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+/** 結清過的只留最近 80 個，但今天的一個都不丟：丟了等一下又會再扣一次 */
+function keepSettled(characterId: string, ids: string[], now: Date, timeZone: string): string[] {
+  const today = new Set(loadTodayItems(characterId, now, timeZone).map(item => item.id));
+  return ids.filter((id, i) => i >= ids.length - 80 || today.has(id));
+}
 
 export function isCharWalletActive(characterId: string): boolean {
   const w = loadCharWallet(characterId);
@@ -78,14 +86,14 @@ export function setCharWalletEnabled(characterId: string, enabled: boolean): voi
   const cur = loadCharWallet(characterId);
   // 開啟時把今天已經過去的行程記成已處理，不倒算開錢包以前的事
   const settledItemIds = enabled && !cur.enabled
-    ? Array.from(new Set([...cur.settledItemIds, ...loadTodayItems(characterId, new Date()).filter(i => itemEndsAt(i, new Date(), scheduleTimeZoneOf(characterId)).getTime() <= Date.now()).map(i => i.id)])).slice(-80)
+    ? keepSettled(characterId, Array.from(new Set([...cur.settledItemIds, ...loadTodayItems(characterId, new Date()).filter(i => itemEndsAt(i, new Date(), scheduleTimeZoneOf(characterId)).getTime() <= Date.now()).map(i => i.id)])), new Date(), scheduleTimeZoneOf(characterId))
     : cur.settledItemIds;
   writeOne(characterId, { ...cur, enabled, settledItemIds });
 }
 
 /** 妳手動設定他現在有多少錢（記一筆調整）。 */
 export function setCharWalletBalance(characterId: string, balance: number): void {
-  if (!Number.isFinite(balance)) return;
+  if (!Number.isFinite(balance) || Math.abs(balance) > MONEY_MAX) return;
   const cur = loadCharWallet(characterId);
   const next = round(balance);
   const entries = cur.balance == null || cur.balance === next
@@ -96,14 +104,16 @@ export function setCharWalletBalance(characterId: string, balance: number): void
 
 /** 記一筆（正＝收入，負＝支出）。錢包沒開或沒起始金額就不記。 */
 export function recordCharMoney(characterId: string, amount: number, title: string, source: CharWalletEntry["source"] = "chat"): void {
-  if (!characterId || !Number.isFinite(amount) || amount === 0) return;
+  if (!characterId || !Number.isFinite(amount) || round(amount) === 0) return;
   const cur = loadCharWallet(characterId);
   if (!cur.enabled || cur.balance == null) return;
-  const amt = round(amount);
+  const amt = round(amount), balance = round(cur.balance + amt);
+  // 大到存不準的不記，原本的餘額留著
+  if (!(Math.abs(amt) <= MONEY_MAX && Math.abs(balance) <= MONEY_MAX)) return;
   writeOne(characterId, {
     ...cur,
-    balance: round(cur.balance + amt),
-    entries: [{ id: newId(), at: Date.now(), title: title.slice(0, 30), amount: amt, source }, ...cur.entries].slice(0, ENTRY_MAX),
+    balance,
+    entries: [{ id: newId(), at: Date.now(), title: clipText(title, 30), amount: amt, source }, ...cur.entries].slice(0, ENTRY_MAX),
   });
 }
 
@@ -159,7 +169,9 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
       { role: "system", content: system },
       { role: "user", content: list.join("\n") },
     ], { temperature: 0.4, max_tokens: 400, label: `${character.name}・錢包` });
-    const entries: CharWalletEntry[] = [];
+    // 斷線、出錯不是「他沒給金額」：不算次數，等下次再問
+    if (result.error || result.content == null) throw new Error(result.error || "沒有內容");
+    const entries: (CharWalletEntry & { itemId: string })[] = [];
     /** 有拿到金額的（0 也算）才結清 */
     const answered = new Set<string>();
     const replies = (result.content ?? "").split(/\r?\n/);
@@ -175,26 +187,39 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
       if (Math.abs(amount) > Math.max(50_000, Math.abs(w.balance) * 2)) continue;
       answered.add(it.id);
       if (amount === 0) continue;
-      entries.push({ id: newId(), at: itemEndsAt(it, now, tz).getTime(), title: (m[3]?.trim() || it.title).slice(0, 30), amount, source: "schedule" });
+      entries.push({ id: newId(), at: itemEndsAt(it, now, tz).getTime(), title: clipText(m[3]?.trim() || it.title, 30), amount, source: "schedule", itemId: it.id });
     }
     const cur = loadCharWallet(characterId);
     if (!cur.enabled || cur.balance == null || isCharacterGone(characterId)) return;
+    // 等的時候行程刪掉、改期、改成別的事，或錢包關掉又打開、已經略過的：不扣，改過的下次照新的估
+    const today = new Map(loadTodayItems(characterId, now, tz).map(item => [item.id, item]));
+    const unchanged = (item: (typeof asked)[number]) => { const live = today.get(item.id); return !!live && live.startTime === item.startTime && live.endTime === item.endTime && live.title === item.title && (live.location ?? "") === (item.location ?? "") && (live.detail ?? "") === (item.detail ?? ""); };
+    const open = asked.filter(item => unchanged(item) && !cur.settledItemIds.includes(item.id));
+    const openIds = new Set(open.map(item => item.id));
+    let balance = cur.balance;
+    const booked = entries.filter(entry => openIds.has(entry.itemId)).flatMap(({ itemId: _id, ...entry }) => {
+      const next = round(balance + entry.amount);
+      // 跟聊天入帳一樣：大到存不準的那筆不記
+      if (Math.abs(next) > MONEY_MAX) return [];
+      balance = next;
+      return [entry];
+    });
     const missed: Record<string, number> = {};
-    for (const item of asked) if (!answered.has(item.id)) missed[item.id] = (cur.missed?.[item.id] ?? 0) + 1;
-    const closed = asked.filter(item => answered.has(item.id) || missed[item.id] >= SETTLE_TRIES).map(item => item.id);
+    for (const item of open) if (!answered.has(item.id)) missed[item.id] = (cur.missed?.[item.id] ?? 0) + 1;
+    const closed = open.filter(item => answered.has(item.id) || missed[item.id] >= SETTLE_TRIES).map(item => item.id);
     for (const id of closed) delete missed[id];
-    const delta = entries.reduce((s, e) => s + e.amount, 0);
     writeOne(characterId, {
       ...cur,
-      balance: round(cur.balance + delta),
-      entries: [...entries.sort((a, b) => b.at - a.at), ...cur.entries].slice(0, ENTRY_MAX),
-      settledItemIds: [...cur.settledItemIds, ...closed].slice(-80),
+      balance,
+      entries: [...booked, ...cur.entries].sort((a, b) => b.at - a.at).slice(0, ENTRY_MAX),
+      settledItemIds: keepSettled(characterId, [...cur.settledItemIds, ...closed], now, tz),
       missed,
       lastSettleAt: now.getTime(),
     });
   } catch {
+    // 等的時候角色刪了、錢包清了：不寫回去
     const cur = loadCharWallet(characterId);
-    writeOne(characterId, { ...cur, lastSettleAt: now.getTime() });
+    if (!isCharacterGone(characterId) && cur.enabled) writeOne(characterId, { ...cur, lastSettleAt: now.getTime() });
   } finally {
     settling.delete(characterId);
   }

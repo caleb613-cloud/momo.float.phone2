@@ -2,7 +2,7 @@ import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lineListText, parseStripTexts, parseTrimStrings } from "../../lib/line-list";
-import { bindingUsageText, describeRegexBindings } from "../../lib/binding-usage";
+import { bindingUsageText, regexPlaces } from "../../lib/binding-usage";
 import { loadBindingConfig, loadWorldBooks, parsePresetFromJson, parseRegexFromJson, saveBindingConfig, saveWorldBooks } from "../../lib/settings-storage";
 import { parseOfflineResponse } from "../../lib/chat-offline-storage";
 import { deleteWorldBooks, loadWorldBookDeleteRecords, restoreWorldBooks } from "../../lib/worldbook-delete-backup";
@@ -39,8 +39,8 @@ test("整組匯入正則：匯出有的規則欄位都帶回來", () => {
 
 test("正則用在哪裡：全域與 App 層都算，沒綁就是空的", () => {
     saveBindingConfig({ globalDefaults: { regexIds: ["g1"] }, appDefaults: { "custom_app:abc": { regexIds: ["g1"] } }, characterBindings: [] });
-    assert.equal(bindingUsageText(describeRegexBindings("g1")), "用在：全域預設、所有角色的自訂 App");
-    assert.deepEqual(describeRegexBindings("g2"), []);
+    assert.equal(bindingUsageText(regexPlaces("g1").map(place => place.label)), "用在：全域預設、所有角色的自訂 App");
+    assert.deepEqual(regexPlaces("g2"), []);
 });
 
 test("用在哪裡的文字：沒有綁定、超過三個", () => {

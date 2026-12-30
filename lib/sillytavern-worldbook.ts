@@ -6,7 +6,7 @@
  * 角色卡本身不收（見 lib/mixology/transfer.ts 的拒收邏輯），這裡只處理世界書。
  */
 import type { WorldBookConfig, WorldBookEntry } from "./settings-types";
-import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
+import { keepsRegexFlags, sealRegexCommas, splitRegexKeys } from "./worldbook-keys";
 import { sanitizeWorldBookScenes } from "./worldbook-scenes";
 
 type Rec = Record<string, unknown>;
@@ -17,6 +17,8 @@ const FLOAT_CHAIN_EXT = "float_chain_everywhere";
 const FLOAT_HIDDEN_EXT = "float_hidden_from_char";
 const FLOAT_KEY_EXT = "float_key";
 const FLOAT_USE_REGEX_EXT = "float_use_regex";
+const FLOAT_KEY_SECONDARY_EXT = "float_key_secondary";
+const FLOAT_KEY_SECONDARY_REGEX_EXT = "float_key_secondary_regex";
 const FLOAT_POSITION_EXT = "float_position";
 const FLOAT_POSITION_NAMES = new Set(["before_char", "after_char", "before_em", "after_em", "before_an", "after_an"]);
 /** Float 文字位置 → 酒館數字位置（0 角色前、1 角色後、2/3 作者註前後、5/6 範例前後）。 */
@@ -27,13 +29,20 @@ const isRec = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.i
 /** 酒館專有、Float 自家匯出不會出現的條目欄位。 */
 const ST_ENTRY_MARKERS = ["keysecondary", "secondary_keys", "selectiveLogic", "extensions", "vectorized", "characterFilter", "keys"];
 
+const isSillyTavernEntry = (e: unknown): e is Rec => isRec(e) && (Array.isArray(e.key) || ST_ENTRY_MARKERS.some((f) => f in e));
+
+/** 酒館沒有、只有 Float 自家條目才寫的欄位。 */
+const FLOAT_ENTRY_MARKERS = ["use_regex", "keySecondary", "keySecondaryRegex", "keyLogic", "scenes", "chainEverywhere", "hiddenFromChar"];
+/** 混在酒館書裡的自家條目：照自家格式讀，次要條件才不會掉 */
+const isFloatEntry = (e: Rec): boolean => !isSillyTavernEntry(e) && FLOAT_ENTRY_MARKERS.some((f) => f in e);
+
 /** 依形狀判斷是否為酒館世界書（字典式 entries 一定是酒館；陣列式要看條目欄位）。 */
 export function isSillyTavernWorldBook(obj: unknown): boolean {
     if (!isRec(obj)) return false;
     const entries = obj.entries;
     if (isRec(entries)) return true;
     if (Array.isArray(entries)) {
-        return entries.some((e) => isRec(e) && (Array.isArray(e.key) || ST_ENTRY_MARKERS.some((f) => f in e)));
+        return entries.some(isSillyTavernEntry);
     }
     return false;
 }
@@ -47,12 +56,17 @@ function toKeyList(v: unknown): string[] {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SLASH_REGEX = /^\/(.+)\/([a-z]*)$/;
 
-/** 酒館的 /pattern/flags 鍵：任一把是正規式就整條改用正規式，其餘關鍵字跳脫成字面。 */
-function joinKeys(keys: string[]): { key: string; useRegex: boolean } {
-    const anyRegex = keys.some((k) => SLASH_REGEX.test(k));
+/** 酒館的 /pattern/flags 鍵：任一把是正規式就整條改用正規式，其餘關鍵字跳脫成字面。一個詞裡面就有分隔符號的也走這條，才不會被拆成兩個。
+ * 開了整字的，字面詞自己帶上詞界（正規式不看整字開關）。 */
+function joinKeys(keys: string[], wholeWords: boolean): { key: string; useRegex: boolean } {
+    const anyRegex = keys.some((k) => SLASH_REGEX.test(k) || /[,，、]/.test(k));
     if (!anyRegex) return { key: keys.join(","), useRegex: false };
+    const literal = (k: string): string => {
+        const word = k.normalize("NFKC"), escaped = escapeRegExp(word).replace(/,/g, "\\,");
+        return wholeWords && /^[\w\s'-]+$/.test(word) ? `(?<!\\w)${escaped}(?!\\w)` : escaped;
+    };
     return {
-        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return FLAGGED_REGEX_KEY.test(k) ? k : m ? m[1] : escapeRegExp(k); }).join(","),
+        key: keys.map((k) => { const m = SLASH_REGEX.exec(k); return m ? sealRegexCommas(keepsRegexFlags(k) ? k : m[1]) : literal(k); }).join(","),
         useRegex: true,
     };
 }
@@ -73,7 +87,8 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
         return undefined;
     };
 
-    const primary = joinKeys(toKeyList(raw.key ?? raw.keys));
+    const wholeWords = pick("matchWholeWords", "match_whole_words") === true;
+    const primary = joinKeys(toKeyList(raw.key ?? raw.keys), wholeWords);
     const secondary = toKeyList(raw.keysecondary ?? raw.secondary_keys);
     const selective = raw.selective !== undefined ? !!raw.selective : secondary.length > 0;
 
@@ -84,7 +99,8 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
 
     const useProbability = pick("useProbability");
     const probability = num(pick("probability"));
-    const disabled = raw.disable !== undefined ? !!raw.disable : raw.enabled === false;
+    // 幾個欄位互相矛盾時，有一個說停用就停用（和自家格式一致）
+    const disabled = !!raw.disable || !!raw.disabled || raw.enabled === false;
 
     const entry: WorldBookEntry = {
         uid: raw.uid !== undefined ? String(raw.uid) : raw.id !== undefined ? String(raw.id) : fallbackUid,
@@ -104,7 +120,7 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
     };
 
     if (selective && secondary.length > 0) {
-        const sec = joinKeys(secondary);
+        const sec = joinKeys(secondary, wholeWords);
         entry.keySecondary = sec.key;
         entry.keySecondaryRegex = sec.useRegex;
         const logic = num(pick("selectiveLogic"));
@@ -114,8 +130,7 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
     if (scanDepth !== undefined && scanDepth > 0) entry.scanDepth = Math.floor(scanDepth);
     const caseSensitive = pick("caseSensitive", "case_sensitive");
     if (caseSensitive === true) entry.caseSensitive = true;
-    const wholeWords = pick("matchWholeWords", "match_whole_words");
-    if (wholeWords === true) entry.matchWholeWords = true;
+    if (wholeWords) entry.matchWholeWords = true;
     const excludeRecursion = pick("excludeRecursion", "exclude_recursion");
     if (typeof excludeRecursion === "boolean") entry.excludeRecursion = excludeRecursion;
     const preventRecursion = pick("preventRecursion", "prevent_recursion");
@@ -130,18 +145,30 @@ function convertEntry(raw: Rec, fallbackUid: string): WorldBookEntry {
         entry.key = ext[FLOAT_KEY_EXT] as string;
         entry.use_regex = ext[FLOAT_USE_REGEX_EXT] === true;
     }
+    if (entry.keySecondary && typeof ext[FLOAT_KEY_SECONDARY_EXT] === "string") {
+        entry.keySecondary = ext[FLOAT_KEY_SECONDARY_EXT] as string;
+        entry.keySecondaryRegex = ext[FLOAT_KEY_SECONDARY_REGEX_EXT] === true;
+    }
     if (typeof ext[FLOAT_POSITION_EXT] === "string" && FLOAT_POSITION_NAMES.has(ext[FLOAT_POSITION_EXT] as string)) {
         entry.position = ext[FLOAT_POSITION_EXT] as WorldBookEntry["position"];
     }
     return entry;
 }
 
-/** 轉換；形狀不符回傳 null。fallbackName：檔案沒有 name 時用（通常是檔名）。 */
+/** 單條匯入用：酒館格式的條目轉成 Float 條目（和整本匯入同一套）；不是酒館條目就原樣回傳。 */
+export function normalizeEntryImport(raw: unknown, uid: string): unknown {
+    if (!isSillyTavernEntry(raw)) return raw;
+    const hasText = typeof raw.content === "string" || typeof raw.comment === "string" || Array.isArray(raw.key ?? raw.keys);
+    return hasText ? convertEntry(raw, uid) : raw;
+}
+
+/** 轉換；形狀不符回傳 null。fallbackName：檔案沒有 name 時用（通常是檔名）。parseOwn：混在裡面的自家條目用它讀。 */
 export function convertSillyTavernWorldBook(
     obj: unknown,
     fallbackName: string,
     makeBook: (name: string) => WorldBookConfig,
     makeUid: () => string,
+    parseOwn?: (entry: unknown) => WorldBookEntry,
 ): WorldBookConfig | null {
     if (!isSillyTavernWorldBook(obj)) return null;
     const root = obj as Rec;
@@ -149,14 +176,17 @@ export function convertSillyTavernWorldBook(
     const name = typeof root.name === "string" && root.name.trim() ? root.name.trim() : fallbackName;
     const book = makeBook(name);
     if (typeof root.description === "string") book.description = root.description;
-    book.entries = rawEntries.filter(isRec).map((e) => convertEntry(e, makeUid()));
+    if (root.enabled === false) book.enabled = false;
+    book.entries = rawEntries.filter(isRec).map((e) => parseOwn && isFloatEntry(e) ? parseOwn(e) : convertEntry(e, makeUid()));
     return book;
 }
 
 /** 正規式關鍵字只認半形逗號；一般關鍵字的全形逗號、頓號也算分隔（和觸發比對一致）。 */
 const splitKeys = (s: string | undefined, regex = false): string[] => regex ? splitRegexKeys(s ?? "") : (s ?? "").split(/[,，、]/).map(k => k.trim()).filter(Boolean);
+/** 一般關鍵字長得像 /正規式/ 的，跳脫後再給酒館，不然酒館會當成規則 */
+const hasSlashKey = (keys: string[]): boolean => keys.some(k => SLASH_REGEX.test(k));
 const toStKeys = (keys: string[], regex: boolean): string[] =>
-    regex ? keys.map(k => (SLASH_REGEX.test(k) ? k : `/${k}/`)) : keys;
+    keys.map(k => regex ? (SLASH_REGEX.test(k) ? k : `/${k}/`) : SLASH_REGEX.test(k) ? `/${escapeRegExp(k).replace(/\//g, "\\/")}/i` : k);
 
 /**
  * Float 世界書 → 酒館獨立世界書（{ entries: { "<uid>": {...} } }）。純函式。
@@ -166,6 +196,7 @@ const toStKeys = (keys: string[], regex: boolean): string[] =>
 export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
     const entries: Rec = {};
     (book.entries || []).forEach((entry, index) => {
+        const primary = splitKeys(entry.key, entry.use_regex);
         const secondary = splitKeys(entry.keySecondary, !!entry.keySecondaryRegex);
         const position = typeof entry.position === "string" ? (FLOAT_TO_ST_POSITION[entry.position] ?? 0) : entry.position;
         const extensions: Rec = {
@@ -184,11 +215,15 @@ export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
         if (entry.scenes && entry.scenes.length > 0) extensions[FLOAT_SCENES_EXT] = [...entry.scenes];
         if (entry.chainEverywhere) extensions[FLOAT_CHAIN_EXT] = true;
         if (entry.hiddenFromChar) extensions[FLOAT_HIDDEN_EXT] = true;
-        if (entry.use_regex) { extensions[FLOAT_KEY_EXT] = entry.key; extensions[FLOAT_USE_REGEX_EXT] = true; }
+        if (entry.use_regex || hasSlashKey(primary)) { extensions[FLOAT_KEY_EXT] = entry.key; extensions[FLOAT_USE_REGEX_EXT] = !!entry.use_regex; }
+        if (secondary.length > 0 && (entry.keySecondaryRegex || hasSlashKey(secondary))) {
+            extensions[FLOAT_KEY_SECONDARY_EXT] = entry.keySecondary;
+            extensions[FLOAT_KEY_SECONDARY_REGEX_EXT] = !!entry.keySecondaryRegex;
+        }
         if (typeof entry.position === "string") extensions[FLOAT_POSITION_EXT] = entry.position;
         entries[String(index)] = {
             uid: index,
-            key: toStKeys(splitKeys(entry.key, entry.use_regex), entry.use_regex),
+            key: toStKeys(primary, entry.use_regex),
             keysecondary: toStKeys(secondary, !!entry.keySecondaryRegex),
             selective: secondary.length > 0,
             selectiveLogic: entry.keyLogic ?? 0,
@@ -210,5 +245,6 @@ export function toSillyTavernWorldBook(book: WorldBookConfig): Rec {
             extensions,
         };
     });
-    return { name: book.name, description: book.description ?? "", entries };
+    // 酒館沒有整本開關，它會略過這一欄；匯回 Float 時照著關
+    return { name: book.name, description: book.description ?? "", ...(book.enabled === false ? { enabled: false } : {}), entries };
 }

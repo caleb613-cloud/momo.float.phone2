@@ -107,7 +107,8 @@ export function fitWallpaper(data: ArrayLike<number>, { tone, veil }: WallpaperT
   });
   const big = pick(patch.length ? patch : colors.slice(0, split), BIG_CONTRAST);
 
-  const rest = range(colors.slice(split));
+  // 只有一格時標題那塊就是全部，卡片也看它
+  const rest = range(colors.length > split ? colors.slice(split) : colors);
   const worst = tone === "light" ? rest.dark : rest.light;
   const paint = tone === "light" ? LIGHT.paper : SMOKE;
   const enough = (alpha: number) => contrast(set.ink, tone === "light"
@@ -126,6 +127,13 @@ export function fitWallpaper(data: ArrayLike<number>, { tone, veil }: WallpaperT
 
 const PALETTE_KEY = /--c-(?:header-bg|page-body-bg|card|panel|input|text|text-title|icon|icon-active)\s*:/;
 const WHOLE_PHONE = /^(?::root|html|body|\.phone-shell|\*)(?:[[:.][^\s>+~]*)?$/;
+
+/** 站在同一片天空上的系統介面：置中彈出框共用 styles/system-dialog.css 那一種 */
+const SYSTEM_GLASS_APPS = new Set(["settings", "realworld", "characters", "theme", "resources", "calendar"]);
+/** 有自己的配色，或自己改過彈窗，就照使用者的 */
+export const usesSystemGlass = (app: string | null | undefined, overrides: Record<string, string | undefined>, css: string): boolean =>
+    SYSTEM_GLASS_APPS.has(app ?? "") && !Object.entries(overrides).some(([key, value]) => value && PALETTE_KEY.test(`${key}:`))
+    && !ownsPalette(css) && !/\.modal-(?:dialog|overlay|title|body|footer)|data-ui=["']?modal/.test(css);
 
 /** 使用者在主題或自訂 CSS 改過整支手機的介面配色：顏色照她的。只改聊天室之類單一地方的不算 */
 export const ownsPalette = (css: string): boolean =>

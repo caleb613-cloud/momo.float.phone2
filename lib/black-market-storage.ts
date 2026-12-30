@@ -1,3 +1,4 @@
+import { clipText } from "./clip-text";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { BLACK_MARKET_BUILTIN_THEATERS } from "./black-market-builtins";
 import { kvGet, kvKeysWithPrefix, kvSet, registerDynamicPrefix, registerKvMigration } from "./kv-db";
@@ -39,7 +40,7 @@ registerKvMigration(BLACK_MARKET_SCENE_SESSIONS_KEY);
 registerDynamicPrefix(BLACK_MARKET_THEATER_EVENT_PREFIX);
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function normalizeArray<T>(value: unknown, guard: (item: unknown) => T | null): T[] {
@@ -155,6 +156,8 @@ export function normalizeBlackMarketTheaterTemplate(value: unknown): BlackMarket
     rating: Math.min(5, Math.max(0, Number(record.rating) || 0)),
     createdAt: cleanText(record.createdAt, 80) || new Date().toISOString(),
     updatedAt: cleanText(record.updatedAt, 80) || new Date().toISOString(),
+    // 資源集市匯入件的來源（倉庫＋原始路徑），重新匯入時靠它認回同一份
+    ...(typeof record.hubSource === "string" && record.hubSource ? { hubSource: record.hubSource } : {}),
   };
 }
 
@@ -403,24 +406,28 @@ export function deleteBlackMarketOwnedTheater(localTheaterId: string): {
   return { ok: true, state: next, deletedTheater };
 }
 
+/** 還沒演完的都留著；上限只算已經結束的 */
+function compactSceneSessions(sessions: BlackMarketSceneSession[]): BlackMarketSceneSession[] {
+  let ended = 0;
+  return [...sessions]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .filter(session => session.status === "active" || ++ended <= MAX_BLACK_MARKET_SCENE_SESSIONS);
+}
+
 export function loadBlackMarketSceneSessions(): BlackMarketSceneSession[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = kvGet(BLACK_MARKET_SCENE_SESSIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return normalizeArray(parsed, normalizeSceneSession)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, MAX_BLACK_MARKET_SCENE_SESSIONS);
+    return compactSceneSessions(normalizeArray(parsed, normalizeSceneSession));
   } catch {
     return [];
   }
 }
 
 function saveBlackMarketSceneSessions(sessions: BlackMarketSceneSession[]): BlackMarketSceneSession[] {
-  const compacted = [...sessions]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, MAX_BLACK_MARKET_SCENE_SESSIONS);
+  const compacted = compactSceneSessions(sessions);
   kvSet(BLACK_MARKET_SCENE_SESSIONS_KEY, JSON.stringify(compacted));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(BLACK_MARKET_UPDATED_EVENT, { detail: loadBlackMarketState() }));
@@ -465,6 +472,9 @@ export function startBlackMarketSceneSession(input: {
   });
   return { ok: true, state: next, session };
 }
+
+/** 一則訊息存進去之後的樣子（太長的會截短） */
+export const storedSceneText = (content: string): string => cleanText(content, 30000);
 
 export function appendBlackMarketSceneMessage(sessionId: string, role: BlackMarketSceneMessage["role"], content: string): BlackMarketSceneSession | undefined {
   const text = cleanText(content, 30000);
@@ -555,10 +565,12 @@ export function endBlackMarketSceneSession(sessionId: string, summary?: string):
 
   if (updated) {
     const state = loadBlackMarketState();
+    // 同一份檔案還跟別的角色演到一半：還是進行中
+    const stillActive = next.some(item => item.localTheaterId === updated!.localTheaterId && item.status === "active");
     saveBlackMarketState({
       ...state,
       ownedTheaters: state.ownedTheaters.map(item => item.localId === updated!.localTheaterId
-        ? { ...item, status: "used", lastUsedAt: now }
+        ? { ...item, status: stillActive ? "active" : "used", lastUsedAt: now }
         : item),
     });
   }
@@ -778,7 +790,8 @@ export function purchaseBlackMarketTheater(template: BlackMarketTheaterTemplate)
   return { ok: true, state: next, ownedTheater, transaction };
 }
 
-export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTemplate): BlackMarketPurchaseResult {
+/** purchasedAt：從雲端取回買過的，照當時買的時間記 */
+export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTemplate, purchasedAt?: string): BlackMarketPurchaseResult {
   const normalized = normalizeBlackMarketTheaterTemplate(template);
   const state = loadBlackMarketState();
   if (!normalized) return { ok: false, state, error: "夜間檔案無效。" };
@@ -791,7 +804,7 @@ export function copyBlackMarketTheaterToVault(template: BlackMarketTheaterTempla
   const ownedTheater: BlackMarketOwnedTheater = {
     localId: createId("owned_theater"),
     remoteTemplateId: normalized.id,
-    purchasedAt: new Date().toISOString(),
+    purchasedAt: purchasedAt && Number.isFinite(Date.parse(purchasedAt)) ? purchasedAt : new Date().toISOString(),
     templateSnapshot: normalized,
     status: "unused",
     useCount: 0,

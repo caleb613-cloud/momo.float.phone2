@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Wallet as EmptyMark } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -8,7 +9,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
-import { formatMoney, mainCurrency, sumMoneyLabels } from "@/lib/checkphone-money";
+import { formatMoney, mainCurrency, parseMoneyLabel, sumMoneyLabels } from "@/lib/checkphone-money";
 import { resolveCharacterCurrency } from "@/lib/currency";
 import type {
   CheckPhoneAssetsPayload,
@@ -41,7 +42,7 @@ function getAccountKindLabel(kind: CheckPhoneAssetAccount["kind"]): string {
 }
 
 function getActivityAmountClass(amount: string): string {
-  return amount.trim().startsWith("-") ? "is-negative" : "is-positive";
+  return parseMoneyLabel(amount) < 0 ? "is-negative" : "is-positive";
 }
 
 function getCardStyleLabel(kind: CheckPhoneAssetAccount["kind"]): string {
@@ -61,6 +62,8 @@ function getCardStyleLabel(kind: CheckPhoneAssetAccount["kind"]): string {
 
 function getCardDisplayNumber(masked: string): string {
   const digits = masked.replace(/\D/g, "");
+  // 沒給尾號就整組遮住，不編出 0000
+  if (!digits) return "•••• •••• •••• ••••";
   let suffix = digits.slice(-4);
   if (suffix.length < 4) {
     suffix = suffix.padStart(4, "0");
@@ -113,6 +116,8 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "assets", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -132,8 +137,9 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
     setActiveAccountId(null);
     setSelectedActivityId(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneAssetsPayload>(character.id, "assets");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setActiveAccountId(cached?.payload?.accounts[0]?.id ?? null);
       setLoaded(true);
@@ -169,6 +175,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setActiveAccountId(nextSnapshot.payload.accounts[0]?.id ?? null);
@@ -359,11 +366,11 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
           <div className="cp-assets-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有資產內容</p>
-            <span className="cp-assets-hint">點重新整理同步資產記錄</span>
+            <span className="cp-assets-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && !selectedActivity && (
           <div className="cp-assets-scroll">
@@ -545,7 +552,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
                             onClick={() => handleOpenActivity(activity.id)}
                           >
                             <div className="cp-activity-icon">
-                              {activity.amount.trim().startsWith("-") ? (
+                              {parseMoneyLabel(activity.amount) < 0 ? (
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cp-icon-expense"><path d="m6 9 6 6 6-6"/></svg>
                               ) : (
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="cp-icon-income"><path d="m18 15-6-6-6 6"/></svg>

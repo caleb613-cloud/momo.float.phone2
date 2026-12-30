@@ -17,13 +17,20 @@ import {
   saveBackgroundItems,
   type CharacterImportData,
 
-  CHAR_BLOCKED_FIELDS,
+  characterFileCode,
+  generateWechatID,
+  charactersCleared,
+  mergeCharacterEdits,
 } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
-import { collectCharacterWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks, type CardWorldBook } from "@/lib/character-worldbook-transfer";
+import { collectCharacterWorldBooks, countCardWorldBooks, importCardOwnBook, readCardOwnBook, readCardWorldBooks, restoreCharacterWorldBooks, type CardOwnBook, type CardWorldBook } from "@/lib/character-worldbook-transfer";
 import { createWorldBook } from "@/lib/settings-storage";
 import { generateBriefPersonaText, isBriefPersonaStale } from "@/lib/brief-persona";
-import { generateSupportingCharacters, materializeSupportingCharacter, type GeneratedSupportingCharacter } from "@/lib/npc-generator";
+import { noticeRoutineAfterEdit } from "@/lib/char-routine";
+import { assertCastReady, asSupporting, castUndo, keepAutoPostRule, linkSupportingCast, type CastMember, type CastRelation } from "@/lib/npc-import";
+import { hideNewCastInStrategy } from "@/components/character/npc-cast-view";
+import { NpcImportSheet, NpcSourceTabs, type CastActions, type CastDone, type NpcSource, type PickedCast } from "@/components/character/npc-import-sheet";
+import { findNpcNameClashes, generateSupportingCharacters, materializeSupportingCharacter, type GeneratedSupportingCharacter } from "@/lib/npc-generator";
 import {
   addCharacterWorldRelation,
   createCharacterWorldGroup,
@@ -69,18 +76,34 @@ import {
   switchCharacterVersion,
   type CharacterVersion,
 } from "@/lib/character-version-storage";
+import { setMascotUnsavedCard } from "@/lib/mascot-context";
+import type { MascotCardFields } from "@/lib/mascot-tools";
 import { mascotNavigate, notifyMascotPageContext } from "@/lib/mascot-events";
+import { cardSkippedNotes } from "@/lib/character-card-notes";
 import { setCharacterDeepLink } from "@/lib/character-deeplink";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
-import { cleanupDeletedCharacter } from "@/lib/character-delete";
+import { characterDeletedNotice, characterDeleteFailure, cleanupDeletedCharacter, type CharacterCleanup } from "@/lib/character-delete";
 import { openingBoardView, viewForNewPhoto } from "@/lib/character-board-view";
 import { DeleteMemoriesOption } from "@/components/character/delete-memories-option";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat-storage";
 import { ErrorText } from "@/components/ui/error-text";
+import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
+import { MeetFields, WorldViewFields } from "@/components/real-world/world-view-fields";
+import { applyCardRealWorld, describeCardOverwrite, readCardRealWorld, type CardRealWorld } from "@/lib/real-world/card";
+import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
 type ViewType = "list" | "detail";
+
+/** 讀好、問過同名，還沒存的一批卡片 */
+type CardImportPlan = {
+  list: Character[];
+  added: Set<string>;
+  overwrites: { id: string; row: BatchResultRow; before: Character; merge: (old: Character) => Character }[];
+  rows: BatchResultRow[];
+  items: { id: string; row: BatchResultRow; books: CardWorldBook[]; ownBook: CardOwnBook["book"]; realWorld: CardRealWorld }[];
+};
 
 // 畫布連線：與世界觀關係同步——同一對角色間的多條關係合併為一條線，標籤並列顯示
 type CanvasRelationLine = { key: string; aId: string; bId: string; labels: string[] };
@@ -229,6 +252,8 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   const [characters, setCharacters] = useState<Character[]>(() => loadCharacters());
   const [bgItems, setBgItems] = useState<CanvasBgItem[]>(() => loadBackgroundItems());
   const [pendingPlacementChar, setPendingPlacementChar] = useState<Character | null>(null);
+  /** 新角色的世界觀：等角色真的存進去才寫 */
+  const newWorldRef = useRef<{ id: string; patch: Partial<WorldViewValue> } | null>(null);
   const [pendingPolaroidStyle, setPendingPolaroidStyle] = useState<number>(0);
   const [boardOpen, setBoardOpen] = useState(false);
   // 首頁停在哪位：一打開是最近聊過的
@@ -236,7 +261,23 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
   // 新角色放好後提示「開始聊天」
   const [startChatChar, setStartChatChar] = useState<Character | null>(null);
 
+  /** 真的匯出完才說成功；自己關掉分享面板的不用說 */
+  async function exportCard(run: () => Promise<"done" | "cancelled">, bookCount: number) {
+    try {
+      if (await run() === "cancelled") return;
+      onNotice(bookCount > 0 ? `匯出成功，含 ${bookCount} 本世界書` : "匯出成功");
+    } catch (error) {
+      console.error("[Character] export failed:", error);
+      onNotice("匯出失敗，請再試一次");
+    }
+  }
+
+  /** 新增中的那張空白卡：重畫時要是同一張 */
+  const [draftChar, setDraftChar] = useState<Character | null>(null);
+
   function startChatWith(char: Character) {
+    // 提示還開著時角色可能已經刪掉，不能再加回聯絡人
+    if (!loadCharacters().some(c => c.id === char.id)) { setStartChatChar(null); onNotice("這位角色已經刪除了"); return; }
     if (!loadChatContacts().some(c => c.characterId === char.id)) addChatContact(char.id);
     const session = createOrGetSession(char.id);
     setStartChatChar(null);
@@ -261,11 +302,32 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
     try { kvSet(WORLD_TAB_KEY, worldId); } catch { }
   }
 
-  function updateChars(next: Character[]) {
+  /** 這位在別的地方刪掉了；清單剛好讀不出來的不算 */
+  function deletedElsewhere(id: string): boolean {
+    const latest = loadCharacters();
+    return (latest.length > 0 || charactersCleared()) && !latest.some(c => c.id === id);
+  }
+
+  function updateChars(edited: Character[]) {
+    const next = mergeCharacterEdits(characters, edited, loadCharacters(), charactersCleared());
+    const before = loadCharacters().map(item => ({ ...item }));
     setCharacters(next);
     saveCharacters(next);
+    noticeRoutineAfterEdit(before, next);
     // 角色增刪會影響世界成員歸屬（normalize），同步重新整理分組
     setWorldGroups(loadCharacterWorldGroups());
+  }
+
+  /** 角色存好以後才寫世界觀；沒寫進去要說，角色本身不受影響 */
+  function saveWorldView(id: string, patch: Partial<WorldViewValue>): boolean {
+    try {
+      saveWorldViewValue(id, patch);
+      return true;
+    } catch (error) {
+      console.error("[Character] save world view failed:", error);
+      onNotice("角色存好了，世界觀沒有存進去，請再試一次");
+      return false;
+    }
   }
 
   function updateBgItems(next: CanvasBgItem[]) {
@@ -313,11 +375,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onUpdateBgItems={updateBgItems}
             onClose={onClose}
             onSelect={handleSelectChar}
-            onCreate={(style: number) => { setPendingPolaroidStyle(style); setView({ type: "detail", id: null, isEditing: true }); }}
+            onCreate={(style: number) => { setPendingPolaroidStyle(style); setDraftChar(createCharacter({ name: "", persona: "", avatar: null, polaroidStyle: style })); setView({ type: "detail", id: null, isEditing: true }); }}
             pendingPlacementChar={pendingPlacementChar}
             onStartCharPlacement={(char: Character) => setPendingPlacementChar(char)}
             onPlacementDone={(placed: Character) => {
               setPendingPlacementChar(null);
+              const world = newWorldRef.current;
+              newWorldRef.current = null;
+              if (world?.id === placed.id) saveWorldView(placed.id, world.patch);
               setSelectedId(placed.id);
               // 首頁停在新角色時就有「開始聊天」，只有照片牆需要另外提示
               if (boardOpen) setStartChatChar(placed);
@@ -328,14 +393,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setWorldGroups(loadCharacterWorldGroups());
               }
             }}
-            onClearPendingPlacement={() => setPendingPlacementChar(null)}
+            onClearPendingPlacement={() => { newWorldRef.current = null; setPendingPlacementChar(null); }}
             onNotice={onNotice}
           />
         )}
 
         {view.type === "detail" && (
           <CharArchiveView
-            char={view.id ? (characters.find((c) => c.id === view.id) ?? createCharacter({ name: "", persona: "", avatar: null, polaroidStyle: pendingPolaroidStyle })) : createCharacter({ name: "", persona: "", avatar: null, polaroidStyle: pendingPolaroidStyle })}
+            char={(view.id ? characters.find((c) => c.id === view.id) : draftChar) ?? createCharacter({ name: "", persona: "", avatar: null, polaroidStyle: pendingPolaroidStyle })}
             isEditing={view.isEditing}
             isExisting={Boolean(view.id)}
             onBack={handleBackFromDetail}
@@ -347,11 +412,16 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setView({ type: "list", id: null, isEditing: false });
               }
             }}
-            onSave={(data, createVersion) => {
+            onSave={(data, createVersion, world) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
+              if (existing && deletedElsewhere(existing.id)) {
+                onNotice("這位角色已經在別的地方刪除，沒有存進去");
+                return;
+              }
               if (existing) {
                 const nextVersion = createVersion
-                  ? backupCharacterVersion(existing, "manual", "手動編輯前備份")
+                  // 備份存著的最新那張：別的地方剛改過的也要在裡面
+                  ? backupCharacterVersion(loadCharacters().find((c) => c.id === existing.id) ?? existing, "manual", "手動編輯前備份")
                   : overwriteCharacterVersion(existing.id);
                 const updated: Character = {
                   ...existing,
@@ -359,12 +429,14 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                   updatedAt: new Date().toISOString(),
                 };
                 updateChars(characters.map((c) => (c.id === existing.id ? updated : c)));
+                if (!saveWorldView(existing.id, world)) return; // 留在編輯，寫的字還在
                 setView({ type: "detail", id: existing.id, isEditing: false });
                 onNotice(createVersion
                   ? `已備份舊卡，現在是 V${nextVersion}`
                   : `已覆蓋舊版本，現在是 V${nextVersion}`);
               } else {
                 const newChar = createCharacter(data);
+                newWorldRef.current = { id: newChar.id, patch: world };
                 setPendingPlacementChar(newChar);
                 setView({ type: "list", id: null, isEditing: false });
               }
@@ -372,7 +444,11 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onRestoreVersion={(version) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
               if (!existing) return;
-              const activeVersion = switchCharacterVersion(existing, version);
+              if (deletedElsewhere(existing.id)) {
+                onNotice("這位角色已經在別的地方刪除，沒有切換");
+                return;
+              }
+              const activeVersion = switchCharacterVersion(loadCharacters().find((c) => c.id === existing.id) ?? existing, version);
               const restored: Character = {
                 ...version.data,
                 id: existing.id,
@@ -385,29 +461,28 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             }}
             onDelete={async (withMemories) => {
               const characterId = view.id;
-              let removed = 0;
+              let removed: CharacterCleanup = { memories: 0, phone: false };
               if (characterId) {
                 const name = characters.find((c) => c.id === characterId)?.name ?? "";
                 removed = await cleanupDeletedCharacter({ id: characterId, name }, withMemories);
                 updateChars(characters.filter((c) => c.id !== characterId));
+                if (startChatChar?.id === characterId) setStartChatChar(null);
               }
               setView({ type: "list", id: null, isEditing: false });
-              onNotice(removed ? `已刪除檔案和 ${removed} 條記憶，記憶可在記憶庫復原` : "已刪除檔案");
+              onNotice(characterDeletedNotice(removed));
             }}
-            onExportJson={() => {
+            onExportJson={async () => {
               const c = view.id ? characters.find(x => x.id === view.id) : null;
               if (!c) return;
               // 連同這個角色掛載的世界書一起匯出
               const worldBooks = collectCharacterWorldBooks(c.id);
-              exportCharacterAsJson(c, worldBooks.length > 0 ? { worldBooks } : undefined);
-              onNotice(worldBooks.length > 0 ? `匯出成功，含 ${worldBooks.length} 本世界書` : "匯出成功");
+              await exportCard(() => exportCharacterAsJson(c, worldBooks.length > 0 ? { worldBooks } : undefined), worldBooks.length);
             }}
             onExportPng={async () => {
               const c = view.id ? characters.find(x => x.id === view.id) : null;
               if (c) {
                 const worldBooks = collectCharacterWorldBooks(c.id);
-                await exportCharacterAsPng(c, worldBooks.length > 0 ? { worldBooks } : undefined);
-                onNotice(worldBooks.length > 0 ? `匯出成功，含 ${worldBooks.length} 本世界書` : "匯出成功");
+                await exportCard(() => exportCharacterAsPng(c, worldBooks.length > 0 ? { worldBooks } : undefined), worldBooks.length);
               }
             }}
             onNotice={onNotice}
@@ -417,6 +492,7 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 const found = characters.find(c => c.id === view.id);
                 if (found) startChatWith(found);
               } else if (target === "worldbook") {
+                setCharacterDeepLink("worldbook", view.id);
                 mascotNavigate("settings", "worldbook");
               } else if (target === "binding") {
                 setCharacterDeepLink("binding", view.id);
@@ -500,6 +576,7 @@ function CharListView({
   const currentGroup = worldGroups.find(g => g.id === currentWorldId)
     ?? worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)
     ?? worldGroups[0];
+  const homeWorldName = worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)?.name ?? "預設世界";
   const memberSet = new Set(currentGroup?.memberIds ?? []);
   const worldCharacters = characters.filter(c => memberSet.has(c.id));
   /** 選單用的先後（設定 › 角色顯示）；存檔的 characters 不照它排 */
@@ -584,9 +661,15 @@ function CharListView({
 
   /** 「生成配角」確認落庫（支援一批）：落庫邏輯與聊天名片建檔共用 lib/npc-generator 的 materialize */
   function handleNpcGenerated(results: GeneratedSupportingCharacter[], targetId: string, allowAutoPost: boolean) {
-    const newChars = results.map((result, index) =>
-      materializeSupportingCharacter(result, targetId, { allowAutoPost, placementIndex: index })
-    );
+    let newChars: Character[];
+    try {
+      newChars = results.map((result, index) =>
+        materializeSupportingCharacter(result, targetId, { allowAutoPost, placementIndex: index })
+      );
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : "沒有建立成功，請再試一次");
+      return;
+    }
     // materialize 直接寫儲存；這裡回讀重新整理 React 態（onUpdateChars 會再存一次同資料，無害）
     onUpdateChars(loadCharacters());
     setShowNpcGen(false);
@@ -808,7 +891,17 @@ function CharListView({
   const [ghostPos, setGhostPos] = useState<{ x: number; y: number }>({ x: -9999, y: -9999 });
   const [importError, setImportError] = useState<string | null>(null);
   const importingRef = useRef(false);
-  const batchUi = useBatchImportUi("角色");
+  const batchUi = useBatchImportUi("角色", {
+    skip: "這張不匯入，原本的不變",
+    copy: "兩位都留著，新的會多一個編號",
+    overwrite: "換成新卡，舊的留在歷史版本，聊天還在",
+  });
+  /** 卡裡附的世界書遇到同名的書 */
+  const bookUi = useBatchImportUi("世界書", {
+    skip: "這本不收，也不掛給這個角色",
+    copy: "兩本都留著，新的掛給這個角色",
+    overwrite: "內容換成卡裡的，舊內容不會留；也掛給這個角色",
+  });
   const placementActive = !!(pendingPlacementChar || pendingBgType);
 
   useEffect(() => {
@@ -1009,17 +1102,23 @@ function CharListView({
 
   // 解析單一檔案（沿用既有的 JSON／PNG 解析）；失敗丟出帶原因的 Error。
   // 卡裡掛載的世界書另外回傳，角色寫入後再建立並綁回。
-  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[] }> {
+  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld; skipped: string[]; ownBook: CardOwnBook["book"] }> {
     const styleIdx = pendingStyleRef.current;
-    if (file.type === "application/json" || file.name.endsWith(".json")) {
+    const fileName = file.name.toLowerCase();
+    const booksOf = (json: string | null, name: string) => {
+      const books = readCardWorldBooks(json);
+      const own = readCardOwnBook(json, name);
+      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json), skipped: [...cardSkippedNotes(json), ...own.notes], ownBook: own.book };
+    };
+    if (file.type === "application/json" || fileName.endsWith(".json")) {
       const text = await file.text();
       const data = parseCharacterFromJson(text);
       if (!data) throw new Error("讀不懂這個檔案，要選角色卡匯出的 .json");
       const c = createCharacter(data);
       c.polaroidStyle = styleIdx;
-      return { char: c, books: readCardWorldBooks(text) };
+      return { char: c, ...booksOf(text, c.name) };
     }
-    if (file.type === "image/png" || file.name.endsWith(".png")) {
+    if (file.type === "image/png" || fileName.endsWith(".png")) {
       const buffer = await file.arrayBuffer();
       const data = parseCharacterFromPng(buffer);
       if (!data) throw new Error("這張圖裡沒有角色資料，要用匯出的原始 PNG；截圖或轉存過的會不見");
@@ -1034,109 +1133,233 @@ function CharListView({
       }
       const c = createCharacter({ ...data, avatar });
       c.polaroidStyle = styleIdx;
-      return { char: c, books: readCardWorldBooks(readCharacterJsonFromPng(buffer)) };
+      return { char: c, ...booksOf(readCharacterJsonFromPng(buffer), c.name) };
     }
     throw new Error("只支援 .json 或 .png");
   }
 
-  // 批次匯入：逐檔處理並讓出主執行緒，結束後一次寫入。
-  // 同名只問一次；覆蓋保留原 id、畫布位置與所屬世界，既有綁定不會斷。
+  const addNote = (row: BatchResultRow, note: string) => { row.reason = row.reason ? `${row.reason}；${note}` : note; };
+  const newImportPlan = (): CardImportPlan => ({ list: [...characters], added: new Set(), overwrites: [], rows: [], items: [] });
+
+  // 逐檔讀卡、問同名，先不寫入。同名只問一次；覆蓋保留原 id、畫布位置與所屬世界，既有綁定不會斷。
+  async function readCardFiles(files: File[], plan: CardImportPlan, onProgress: (done: number) => void) {
+    batchUi.begin();
+    const resolveConflict = createConflictResolver(batchUi.askConflict);
+    const { list, added, overwrites, rows, items } = plan;
+    /** 這位現在的世界觀，連同這一批前面幾張要換的 */
+    const worldNow = (id: string) => items.reduce((value, item) => item.id === id ? { ...value, ...item.realWorld.patch } : value, worldViewValueOf(id));
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      onProgress(i + 1);
+      await yieldToUi();
+      try {
+        const { char: parsed, books: cardBooks, badBooks, realWorld, skipped, ownBook } = await parseImportFile(file);
+        const finish = (id: string, row: BatchResultRow) => {
+          items.push({ id, row, books: cardBooks, ownBook, realWorld });
+          for (const note of skipped) addNote(row, note);
+          if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
+          rows.push(row);
+        };
+        // 帳號要分得出誰是誰：已經有人用的換一個新的
+        const withOwnAccount = (c: Character) => list.some(item => item.wechatID === c.wechatID) ? { ...c, wechatID: generateWechatID() } : c;
+        const key = normalizeImportName(parsed.name);
+        const twins = key ? list.filter(c => normalizeImportName(c.name) === key) : [];
+        if (twins.length === 0) {
+          list.push(withOwnAccount(parsed));
+          added.add(parsed.id);
+          finish(parsed.id, { file: file.name, outcome: "success", name: parsed.name });
+          continue;
+        }
+        let targetId = twins[0].id;
+        const worldOf = (id: string) => (worldGroups.find(g => g.memberIds.includes(id)) ?? worldGroups.find(g => g.id === currentWorldId))?.name ?? "預設世界";
+        const willReplace = (id: string) => describeCardOverwrite(worldNow(id), realWorld);
+        const choice = await resolveConflict({
+          fileName: file.name,
+          itemName: parsed.name,
+          overwriteNote: (id = twins[0].id) => willReplace(id).text,
+          askAgain: willReplace(twins[0].id).losesNote,
+          ...(twins.length > 1 ? { candidates: twins.map(c => ({ id: c.id, label: `${worldOf(c.id)}・${c.name.trim()}・帳號 ${c.wechatID}` })), onPick: (id: string) => { targetId = id; } } : {}),
+        });
+        if (choice === "skip") {
+          rows.push({ file: file.name, outcome: "skip", name: parsed.name });
+        } else if (choice === "overwrite") {
+          const at = list.findIndex(c => c.id === targetId), old = list[at];
+          const merge = (old: Character): Character => ({
+            ...old,
+            ...parsed,
+            id: old.id,
+            wechatID: old.wechatID || parsed.wechatID,
+            createdAt: old.createdAt,
+            avatar: parsed.avatar || old.avatar,
+            canvasX: old.canvasX,
+            canvasY: old.canvasY,
+            canvasRot: old.canvasRot,
+            canvasZIndex: old.canvasZIndex,
+            polaroidStyle: old.polaroidStyle ?? parsed.polaroidStyle,
+            updatedAt: new Date().toISOString(),
+          });
+          list[at] = merge(old);
+          const row: BatchResultRow = { file: file.name, outcome: "overwrite", name: parsed.name };
+          overwrites.push({ id: old.id, row, before: old, merge });
+          // 簡介可能是自己寫的，不幫忙刪；但它還是照舊人設，要說一聲
+          if (old.briefPersona && !parsed.briefPersona && old.persona !== parsed.persona) addNote(row, "簡量人設還是舊的，記得更新");
+          finish(old.id, row);
+        } else {
+          const copy = withOwnAccount({ ...parsed, name: uniqueCopyName(parsed.name, list.map(c => c.name)) });
+          list.push(copy);
+          added.add(copy.id);
+          finish(copy.id, { file: file.name, outcome: "copy", name: copy.name });
+        }
+      } catch (e) {
+        const reason = e instanceof Error && e.message ? e.message : "無法讀取檔案";
+        rows.push({ file: file.name, outcome: "fail", reason });
+      }
+    }
+  }
+
+  // 把讀好的一批一次寫入。cast：這批裡要當配角的，角色一存好就連關係；連不上就整批退回。
+  async function saveCardImport(plan: CardImportPlan, cast?: { ids: ReadonlySet<string>; dropped: readonly string[]; link: () => void; undo: () => void }) {
+    const { list, rows } = plan;
+    const isDropped = (id: string) => cast?.dropped.includes(id) ?? false;
+    for (const item of plan.items) if (isDropped(item.id)) Object.assign(item.row, { outcome: "skip", reason: "你在建立前移除了" });
+    const added = new Set([...plan.added].filter(id => !isDropped(id)));
+    const latest = loadCharacters();
+    /** 讀卡之後別處新增、改過、刪掉的，都照現在的 */
+    const now = latest.length > 0 || charactersCleared() ? latest : characters;
+    const merged = [...now];
+    const backups: Character[] = [];
+    for (const { id, row, before, merge } of plan.overwrites) {
+      if (isDropped(id)) continue;
+      if (added.has(id)) { backups.push(before); continue; } // 蓋掉的是同一批前面那張：list 裡已經是新的
+      const at = merged.findIndex(c => c.id === id);
+      if (at < 0) { Object.assign(row, { outcome: "fail", reason: "要覆蓋的那位已經刪掉了，沒有匯入" }); continue; }
+      backups.push(merged[at]);
+      merged[at] = merge(merged[at]);
+    }
+    const items = plan.items.filter(item => item.row.outcome !== "fail" && item.row.outcome !== "skip");
+    const bookRestores = items.filter(item => item.books.length > 0);
+    const ownBooks = items.flatMap(({ id, ownBook, row }) => ownBook ? [{ id, book: ownBook, row }] : []);
+    if (added.size > 0 || backups.length > 0) {
+      // 新角色在目前畫面中心附近排成格狀，不需逐張點選放置
+      // 照畫面寬度排成格子、從目前畫面左上開始往下排，不互相蓋住也不跑出左右邊（以前固定 4 欄、間距 220，手機上一半在螢幕外）
+      const placed = placeInFreeSlots(list.filter(c => added.has(c.id)));
+      const role = (c: Character) => cast?.ids.has(c.id) ? asSupporting(c) : c;
+      try {
+        onUpdateChars([...merged, ...list.filter(c => added.has(c.id)).map(c => placed.get(c.id) ?? c)].map(role));
+        if (cast) {
+          try { cast.link(); }
+          catch (e) { saveCharacters(now); cast.undo(); onUpdateChars(now); throw e; }
+        }
+      } catch (e) {
+        // 配角那邊可以再按一次，結果先不動
+        if (!cast) for (const row of rows) if (row.outcome !== "skip" && row.outcome !== "fail") Object.assign(row, { outcome: "fail", reason: "沒有存進去，請再試一次" });
+        throw e;
+      }
+      // 真的存進去了才寫世界觀、記版本
+      for (const item of items) for (const note of applyCardRealWorld(item.id, item.realWorld)) addNote(item.row, note);
+      for (const old of backups) backupCharacterVersion(old, "manual", "批次匯入覆蓋前備份");
+      if (currentWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
+        added.forEach(id => moveCharacterToWorld(id, currentWorldId));
+      }
+    }
+    // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不改既有世界書；覆蓋角色時把他勾著的同名舊書換下來
+    bookUi.begin();
+    const resolveBookConflict = createConflictResolver(bookUi.askConflict);
+    let booksCreated = 0;
+    let booksReused = 0;
+    /** 這一批寫進去、掛上的書：後面同名的不能不問就蓋掉 */
+    const batchBooks = new Set<string>();
+    for (const item of bookRestores) {
+      try {
+        const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook, item.row.outcome === "overwrite");
+        if (res.replaced.length > 0) addNote(item.row, `換下了 ${res.replaced.length} 本舊的世界書，還留在世界書裡`);
+        booksCreated += res.created;
+        booksReused += res.reused;
+        for (const id of res.bookIds) batchBooks.add(id);
+      } catch (e) {
+        console.error("restore character world books failed", e);
+        addNote(item.row, `世界書${item.books.map(b => `「${b.name}」`).join("")}沒有存進去，角色有匯入`);
+      }
+    }
+    // 外部卡附的世界書：同名的書內容不一樣就問，不自己覆蓋。進度條先收掉，不會透在詢問視窗後面
+    if (ownBooks.length > 0) batchUi.setProgress(null);
+    for (const item of ownBooks) {
+      try {
+        addNote(item.row, await importCardOwnBook(item.id, item.book, item.row.file, createWorldBook, resolveBookConflict, batchBooks));
+      } catch (e) {
+        console.error("import card world book failed", e);
+        addNote(item.row, `附的世界書「${item.book.name}」沒有存進去，角色有匯入`);
+      }
+    }
+    if (booksCreated + booksReused > 0) {
+      onNotice(booksReused > 0
+        ? `已一併匯入 ${booksCreated} 本世界書，沿用既有 ${booksReused} 本`
+        : `已一併匯入 ${booksCreated} 本世界書`);
+    }
+  }
+
+  /** 平常的匯入：讀完就存，最後列出結果 */
   async function handleImportFiles(files: File[]) {
     if (files.length === 0 || importingRef.current) return;
     importingRef.current = true;
-    batchUi.begin();
-    const resolveConflict = createConflictResolver(batchUi.askConflict);
-    const list = [...characters];
-    const added: Character[] = [];
-    const rows: BatchResultRow[] = [];
-    const bookRestores: Array<{ id: string; books: CardWorldBook[] }> = [];
-    let changed = false;
+    const plan = newImportPlan();
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        batchUi.setProgress({ done: i + 1, total: files.length });
-        await yieldToUi();
-        try {
-          const { char: parsed, books: cardBooks } = await parseImportFile(file);
-          const key = normalizeImportName(parsed.name);
-          const dupIdx = key ? list.findIndex(c => normalizeImportName(c.name) === key) : -1;
-          if (dupIdx < 0) {
-            list.push(parsed);
-            added.push(parsed);
-            if (cardBooks.length > 0) bookRestores.push({ id: parsed.id, books: cardBooks });
-            rows.push({ file: file.name, outcome: "success", name: parsed.name });
-            continue;
-          }
-          const choice = await resolveConflict({ fileName: file.name, itemName: parsed.name });
-          if (choice === "skip") {
-            rows.push({ file: file.name, outcome: "skip", name: parsed.name });
-          } else if (choice === "overwrite") {
-            const old = list[dupIdx];
-            backupCharacterVersion(old, "manual", "批次匯入覆蓋前備份");
-            list[dupIdx] = {
-              ...old,
-              ...parsed,
-              id: old.id,
-              wechatID: old.wechatID || parsed.wechatID,
-              createdAt: old.createdAt,
-              avatar: parsed.avatar || old.avatar,
-              canvasX: old.canvasX,
-              canvasY: old.canvasY,
-              canvasRot: old.canvasRot,
-              canvasZIndex: old.canvasZIndex,
-              polaroidStyle: old.polaroidStyle ?? parsed.polaroidStyle,
-              updatedAt: new Date().toISOString(),
-            };
-            changed = true;
-            if (cardBooks.length > 0) bookRestores.push({ id: old.id, books: cardBooks });
-            rows.push({ file: file.name, outcome: "overwrite", name: parsed.name });
-          } else {
-            const copy = { ...parsed, name: uniqueCopyName(parsed.name, list.map(c => c.name)) };
-            list.push(copy);
-            added.push(copy);
-            if (cardBooks.length > 0) bookRestores.push({ id: copy.id, books: cardBooks });
-            rows.push({ file: file.name, outcome: "copy", name: copy.name });
-          }
-        } catch (e) {
-          const blocked = e instanceof Error && e.message === CHAR_BLOCKED_FIELDS;
-          const reason = blocked
-            ? "這張卡帶有開場白、場景或示例對話，這裡不收；可以按「建立」自己建"
-            : e instanceof Error && e.message ? e.message : "無法讀取檔案";
-          rows.push({ file: file.name, outcome: "fail", reason });
-        }
-      }
-      if (added.length > 0 || changed) {
-        // 新角色在目前畫面中心附近排成格狀，不需逐張點選放置
-        // 照畫面寬度排成格子、從目前畫面左上開始往下排，不互相蓋住也不跑出左右邊（以前固定 4 欄、間距 220，手機上一半在螢幕外）
-        const placed = placeInFreeSlots(added);
-        onUpdateChars(list.map(c => placed.get(c.id) ?? c));
-        if (currentWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
-          added.forEach(c => moveCharacterToWorld(c.id, currentWorldId));
-        }
-      }
-      // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不覆蓋既有世界書
-      let booksCreated = 0;
-      let booksReused = 0;
-      for (const item of bookRestores) {
-        try {
-          const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook);
-          booksCreated += res.created;
-          booksReused += res.reused;
-        } catch (e) {
-          console.error("restore character world books failed", e);
-        }
-      }
-      if (booksCreated + booksReused > 0) {
-        onNotice(booksReused > 0
-          ? `已一併匯入 ${booksCreated} 本世界書，沿用既有 ${booksReused} 本`
-          : `已一併匯入 ${booksCreated} 本世界書`);
-      }
+      await readCardFiles(files, plan, done => batchUi.setProgress({ done, total: files.length }));
+      await saveCardImport(plan);
     } finally {
       batchUi.setProgress(null);
       importingRef.current = false;
-      batchUi.setResults(rows);
+      batchUi.setResults(plan.rows);
     }
   }
+
+  // ── 生成配角 › 匯入角色卡、選已有的 ──
+  const castActions: CastActions = {
+    asking: Boolean(batchUi.asking || bookUi.asking),
+    async pickCards(files, mainId) {
+      if (importingRef.current) throw new Error("上一批還在讀，等一下再選");
+      importingRef.current = true;
+      pendingStyleRef.current = characters.find(c => c.id === mainId)?.polaroidStyle ?? 0;
+      const plan = newImportPlan();
+      try { await readCardFiles(files, plan, () => {}); }
+      finally { importingRef.current = false; }
+      const notes = plan.rows.filter(row => row.outcome === "fail").map(row => `${row.file}：${row.reason}`);
+      const members: CastMember[] = [], others: string[] = [];
+      for (const id of new Set(plan.items.map(item => item.id))) {
+        const char = plan.list.find(c => c.id === id)!, fresh = plan.added.has(id);
+        if (id === mainId) { others.push(`「${char.name}」是主角自己`); continue; }
+        if (!fresh && !memberSet.has(id)) { others.push(`「${char.name}」在別的世界，要當配角得先把他移到這個世界`); continue; }
+        const texts = plan.items.filter(item => item.id === id).flatMap(item => [...(item.ownBook?.entries ?? []), ...item.books.flatMap(book => book.entries)]);
+        members.push({ ...char, tags: fresh ? char.tags : characters.find(c => c.id === id)?.tags ?? [], fresh, bookTexts: texts.filter(entry => !entry.disable).map(entry => entry.content) });
+      }
+      notes.push(...others.map(text => members.length > 0 ? `${text}，這張只會更新他的卡片` : `${text}，這張沒有匯入`));
+      if (plan.rows.length > 0 && plan.rows.every(row => row.outcome === "skip")) notes.push("這幾張都略過了。想用已經有的那位，改按「選已有的」");
+      return { plan, members, notes };
+    },
+    async confirm(mainId, picked, relations, allowAutoPost) {
+      const plan = picked.plan as CardImportPlan | null;
+      const { members } = picked;
+      assertCastReady(mainId, members);
+      let hidden: CastMember[] = [];
+      const ids = new Set(members.map(m => m.id));
+      const undo = castUndo();
+      const link = () => { linkSupportingCast(mainId, members, relations, allowAutoPost); hidden = hideNewCastInStrategy(members); };
+      if (members.some(m => !m.fresh)) keepAutoPostRule();
+      if (plan) {
+        if (importingRef.current) throw new Error("上一批還在存，等一下再按");
+        importingRef.current = true;
+        try { await saveCardImport(plan, { ids, dropped: picked.dropped ?? [], link, undo }); }
+        finally { batchUi.setProgress(null); importingRef.current = false; }
+      } else {
+        const now = loadCharacters();
+        onUpdateChars(now.map(c => ids.has(c.id) ? asSupporting(c) : c));
+        try { link(); }
+        catch (e) { saveCharacters(now); undo(); onUpdateChars(now); throw e; }
+      }
+      onUpdateChars(loadCharacters()); // 關係是存好角色才連的，這裡讓照片牆的線一起更新
+      return { rows: plan?.rows ?? [], members, hidden, relations: relations.length } satisfies CastDone;
+    },
+  };
 
   function renderBgContent(item: CanvasBgItem) {
     const hash = item.id.charCodeAt(3) + item.id.charCodeAt(item.id.length - 1) * 17;
@@ -1609,7 +1832,7 @@ function CharListView({
                   if (target.type === 'char') {
                     const removed = await cleanupDeletedCharacter({ id: target.id, name: characters.find(c => c.id === target.id)?.name ?? "" }, deleteMemories);
                     onUpdateChars(characters.filter(c => c.id !== target.id));
-                    onNotice?.(removed ? `已刪除檔案和 ${removed} 條記憶，記憶可在記憶庫復原` : "已刪除檔案");
+                    onNotice?.(characterDeletedNotice(removed));
                   } else {
                     onUpdateBgItems((bgItems || []).filter(b => b.id !== target.id));
                     onNotice?.("已丟掉道具");
@@ -1618,7 +1841,7 @@ function CharListView({
                 } catch (error) {
                   console.error("[Character] delete failed:", error);
                   setDeleteBusy(false);
-                  onNotice?.("刪除失敗，請重試");
+                  onNotice?.(characterDeleteFailure(error));
                 }
               }}>{deleteBusy ? "刪除中…" : "刪除"}</button>
             </div>
@@ -1627,6 +1850,7 @@ function CharListView({
       )}
 
       {batchUi.dialogs}
+      {bookUi.dialogs}
       {importError && (
         <ConfirmDialog
           title="匯入失敗"
@@ -1645,6 +1869,8 @@ function CharListView({
         <NpcGeneratorSheet
           defaultId={boardOpen ? undefined : selected?.id}
           characters={listedCharacters}
+          otherWorlds={characters.length > worldCharacters.length}
+          castActions={castActions}
           onClose={() => setShowNpcGen(false)}
           onConfirm={handleNpcGenerated}
         />
@@ -1654,13 +1880,14 @@ function CharListView({
       {showWorldEditor && currentGroup && (
         <WorldCaseSheet
           group={currentGroup}
+          homeName={homeWorldName}
           onRename={name => renameCharacterWorldGroup(currentGroup.id, name)}
           onUpdateDescription={description => updateCharacterWorldDescription(currentGroup.id, description)}
           onDelete={() => {
             deleteCharacterWorldGroup(currentGroup.id);
             setShowWorldEditor(false);
             selectWorld(DEFAULT_CHARACTER_WORLD_ID);
-            onNotice("世界已刪除，角色移回預設世界");
+            onNotice(`世界已刪除，角色移回「${homeWorldName}」`);
           }}
           onClose={() => setShowWorldEditor(false)}
         />
@@ -1842,18 +2069,23 @@ function DraggableNode({
   }, [isEditing]);
 
   function handlePointerDown(e: React.PointerEvent) {
+    dragStart.current.moved = false; // 上一次拖曳留下的，不能攔到這次按的按鈕
     if (pinchRef?.current) return;
     if (!isEditing && onClick) {
       // Non-edit mode: let click through for card open
       return;
     }
     if (!isEditing) return;
-    if ((e.target as HTMLElement).tagName.toLowerCase() === 'button') return;
+    if ((e.target as HTMLElement).closest('button')) return; // 按到按鈕裡的圖示也算按鈕
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStart.current = { cx: e.clientX, cy: e.clientY, startX: pos.x, startY: pos.y, moved: false };
     setIsDragging(true);
     onDragActiveChange?.(true);
+  }
+  /** 回到拖之前的位置，不存 */
+  function putBack() {
+    setPos({ x: dragStart.current.startX, y: dragStart.current.startY });
   }
   function isPointerOverTrash(cx: number, cy: number): boolean {
     if (!trashBinRef?.current) return false;
@@ -1871,6 +2103,8 @@ function DraggableNode({
         onDragActiveChange?.(false);
         onOverTrashChange?.(false);
         (e.currentTarget as HTMLElement).classList.remove('drag-over-trash');
+        onDragMoveAt?.(-1, -1); // 世界分頁的亮框一起收掉
+        putBack();
       }
       return;
     }
@@ -1880,6 +2114,7 @@ function DraggableNode({
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
       dragStart.current.moved = true;
     }
+    if (!dragStart.current.moved) return; // 手指抖一下還算點按，照片不動
     setPos({ x: dragStart.current.startX + dx, y: dragStart.current.startY + dy });
     onDragMoveAt?.(e.clientX, e.clientY);
     if (typeof document !== 'undefined') {
@@ -1904,17 +2139,18 @@ function DraggableNode({
 
       if (isPointerOverTrash(e.clientX, e.clientY) && onDeleteIntent) {
         onDeleteIntent(id);
-        setPos({ x: dragStart.current.startX, y: dragStart.current.startY });
+        putBack();
         return;
       }
       // 落點被外部消費（如拖到世界 tab 上歸檔）→ 位置回彈，不落座標
       if (dragStart.current.moved && onDropAt?.(id, e.clientX, e.clientY)) {
-        setPos({ x: dragStart.current.startX, y: dragStart.current.startY });
+        putBack();
         return;
       }
     }
-    onDragEnd(id, pos.x, pos.y);
+    if (dragStart.current.moved) onDragEnd(id, pos.x, pos.y);
   }
+  /** 系統中斷了手勢（來電、返回手勢）：不是使用者放手，回原位 */
   function handlePointerCancel(e: React.PointerEvent) {
     if (!isDragging) return;
     setIsDragging(false);
@@ -1922,8 +2158,10 @@ function DraggableNode({
     if (typeof document !== 'undefined') {
       onDragActiveChange?.(false);
       onOverTrashChange?.(false);
+      (e.currentTarget as HTMLElement).classList.remove('drag-over-trash');
+      onDragMoveAt?.(-1, -1);
     }
-    onDragEnd(id, pos.x, pos.y);
+    putBack();
   }
 
   function handleClick(e: React.MouseEvent<HTMLDivElement>) {
@@ -1994,7 +2232,7 @@ function CharArchiveView({
   onBack: () => void;
   onEdit: () => void;
   onCancelEdit?: () => void;
-  onSave?: (data: CharacterImportData, createVersion: boolean) => void;
+  onSave?: (data: CharacterImportData, createVersion: boolean, world: Partial<WorldViewValue>) => void;
   onRestoreVersion?: (version: CharacterVersion) => void;
   onDelete: (withMemories: boolean) => void | Promise<void>;
   onExportJson: () => void;
@@ -2017,6 +2255,13 @@ function CharArchiveView({
   const [briefPersona, setBriefPersona] = useState(char.briefPersona || "");
   const [briefBusy, setBriefBusy] = useState(false);
   const [briefError, setBriefError] = useState("");
+  /** 生成時內容又被改過：先放旁邊，要不要換由使用者決定 */
+  const [briefOffer, setBriefOffer] = useState("");
+  const briefRequest = useRef(0);
+  const live = useRef({ persona, personality, briefPersona });
+  live.current = { persona, personality, briefPersona };
+  /** 打字當下就記，不等重畫：剛好同時收到生成結果也認得出改過 */
+  const editText = (field: keyof typeof live.current, set: (value: string) => void) => (value: string) => { live.current = { ...live.current, [field]: value }; set(value); };
   const [timeZone, setTimeZone] = useState(char.timeZone || "");
   // 已存在的角色：時區只在「現實世界 → 角色」改，這裡只顯示、點了過去
   const timeZoneOwnedByRealWorld = isExisting && Boolean(onOpenRelated);
@@ -2041,6 +2286,15 @@ function CharArchiveView({
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const avatarRequest = useRef(0);
+  // 世界觀跟「現實世界」是同一份，不在角色卡裡；按了儲存才寫
+  const [world, setWorld] = useState(() => { const base = worldViewValueOf(char.id); return { base, now: base }; });
+  useEffect(() => {
+    const sync = () => setWorld((draft) => rebaseWorldView(draft, worldViewValueOf(char.id)));
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+  }, [char.id]);
+  const editWorld = (patch: Partial<WorldViewValue>) => setWorld((draft) => ({ ...draft, now: { ...draft.now, ...patch } }));
   const signature = useSignatureDraft(char, isEditing);
   const heroPhotoRef = usePortraitFly(char.id, isEditing);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -2075,15 +2329,21 @@ function CharArchiveView({
       page: "character",
       mode: isEditing ? "editing" : "viewing",
       label: `角色編輯 · ${name || "新角色"}`,
-      fields: {
-        _characterId: char.id || "",
-        name,
-        persona,
-        personality,
-        timeZone,
-      },
+      modelLabel: `角色編輯 · ${char.name || "新角色"}`, // 還沒儲存的名字不送給模型
+      fields: { _characterId: char.id || "" },
     });
-  }, [isEditing, name, persona, personality, timeZone, char.id]);
+  }, [isEditing, name, char.name, char.id]);
+
+  // 有還沒儲存的改動才讓小助手出現「帶上」按鈕；只登記一次，打字不通知，內容等按了才讀
+  const cardNow: MascotCardFields = { id: isExisting ? char.id : "", name, personality, briefPersona, timeZone, persona, exampleDialogue };
+  const cardRef = useRef(cardNow);
+  cardRef.current = cardNow;
+  const cardChanged = isEditing && (["name", "personality", "briefPersona", "timeZone", "persona", "exampleDialogue"] as const).some((key) => cardNow[key] !== (char[key] || ""));
+  useEffect(() => {
+    if (!cardChanged) return;
+    setMascotUnsavedCard({ read: () => cardRef.current });
+    return () => setMascotUnsavedCard(null);
+  }, [cardChanged, char.id]);
 
   // Listen for mascot fill events (unified)
   useEffect(() => {
@@ -2119,6 +2379,7 @@ function CharArchiveView({
     if (timeZone !== (char.timeZone || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
     if (signature.dirty) return true;
+    if (Object.keys(worldViewChanges(world)).length > 0) return true;
     if (polaroidStyle !== (char.polaroidStyle ?? 0)) return true;
     if (polaroidSize !== (char.polaroidSize ?? "random")) return true;
     if (polaroidImageX !== (char.polaroidImageX ?? 50)) return true;
@@ -2140,6 +2401,14 @@ function CharArchiveView({
 
   useEffect(() => {
     if (!isEditing) {
+      // 離開編輯：還在路上的簡介和照片都不要了
+      briefRequest.current++;
+      avatarRequest.current++;
+      setBriefBusy(false);
+      setBriefOffer("");
+      setAvatarBusy(false);
+      setShowUrlInput(false);
+      setUrlInput("");
       setName(char.name || "");
       setPersona(char.persona || "");
       setPersonality(char.personality || "");
@@ -2152,6 +2421,8 @@ function CharArchiveView({
       setTags(char.tags || []);
       setTagInput("");
       setAvatar(char.avatar || null);
+      const base = worldViewValueOf(char.id);
+      setWorld({ base, now: base });
       setPolaroidStyle(char.polaroidStyle ?? 0);
       setPolaroidSize(char.polaroidSize ?? "random");
       setPolaroidImageX(char.polaroidImageX ?? 50);
@@ -2166,6 +2437,7 @@ function CharArchiveView({
   }, [isEditing, char]);
 
   async function handleAvatarFile(file: File) {
+    const request = ++avatarRequest.current;
     setAvatarBusy(true);
     try {
       const url = await fileToDataUrl(file, {
@@ -2174,18 +2446,21 @@ function CharArchiveView({
         maxBytes: CHARACTER_AVATAR_MAX_BYTES,
         fallbacks: CHARACTER_AVATAR_COMPRESSION_FALLBACKS,
       });
-      setAvatar(url);
+      if (request === avatarRequest.current) setAvatar(url); // 等的時候又換了別的，以後來的為準
     } catch (error) {
       console.error("Failed to optimize character avatar", error);
-      onNotice(error instanceof Error ? error.message : "圖片處理失敗，請更換圖片");
+      if (request === avatarRequest.current) onNotice(error instanceof Error ? error.message : "圖片處理失敗，請更換圖片");
     } finally {
-      setAvatarBusy(false);
+      if (request === avatarRequest.current) setAvatarBusy(false);
     }
   }
 
   function handleAvatarUrl() {
     const trimmed = urlInput.trim();
     if (!trimmed) return;
+    if (!/^(?:https?:\/\/|data:image\/)/.test(trimmed)) { onNotice("圖片網址要用 https:// 開頭"); return; }
+    avatarRequest.current++;
+    setAvatarBusy(false);
     setAvatar(trimmed);
     setShowUrlInput(false);
     setUrlInput("");
@@ -2227,13 +2502,17 @@ function CharArchiveView({
         polaroidImageX: clampCharacterImageValue(polaroidImageX, 0, 100, 50),
         polaroidImageY: clampCharacterImageValue(polaroidImageY, 0, 100, 50),
         polaroidImageZoom: clampCharacterImageValue(polaroidImageZoom, 1, 3, 1),
-      }, createVersion);
+      }, createVersion, worldViewChanges(world));
     }
   }
 
   function handleSave() {
     if (!name.trim()) {
       onNotice("先幫角色取個名字");
+      return;
+    }
+    if (avatarBusy) {
+      onNotice("照片還在處理，好了再按儲存");
       return;
     }
     if (isExisting) {
@@ -2256,8 +2535,10 @@ function CharArchiveView({
 
   async function handleGenerateBrief() {
     if (briefBusy) return;
+    const request = ++briefRequest.current, before = live.current;
     setBriefBusy(true);
     setBriefError("");
+    setBriefOffer("");
     try {
       const text = await generateBriefPersonaText({
         ...char,
@@ -2265,11 +2546,14 @@ function CharArchiveView({
         persona,
         personality: personality.trim() || undefined,
       });
-      setBriefPersona(text);
+      if (request !== briefRequest.current) return;
+      const now = live.current;
+      if (now.briefPersona === before.briefPersona && now.persona === before.persona && now.personality === before.personality) setBriefPersona(text);
+      else setBriefOffer(text);
     } catch (error) {
-      setBriefError(error instanceof Error ? error.message : String(error));
+      if (request === briefRequest.current) setBriefError(error instanceof Error ? error.message : String(error));
     } finally {
-      setBriefBusy(false);
+      if (request === briefRequest.current) setBriefBusy(false);
     }
   }
 
@@ -2494,7 +2778,7 @@ function CharArchiveView({
             </div>
             <div className="cs-field">
               <span className="cs-field-label">編號</span>
-              <span className="cs-field-value">{char.id.slice(0, 8).toUpperCase()}</span>
+              <span className="cs-field-value">{characterFileCode(char.id)}</span>
             </div>
           </>
         )}
@@ -2505,13 +2789,13 @@ function CharArchiveView({
       <section className="cs-panel cs-prose">
         <h3>人設</h3>
         {isEditing
-          ? <AutoResizingTextarea value={persona} onChange={setPersona} placeholder="背景、個性、說話方式…" label="人設" minHeight={140} />
+          ? <AutoResizingTextarea value={persona} onChange={editText("persona", setPersona)} placeholder="背景、個性、說話方式…" label="人設" minHeight={140} />
           : <LongText text={persona || "還沒寫人設"} />}
         {(isEditing || personality.trim()) && (
           <>
             <h3>性格</h3>
             {isEditing
-              ? <AutoResizingTextarea value={personality} onChange={setPersonality} placeholder="幾個字形容他的性格" label="性格" minHeight={72} />
+              ? <AutoResizingTextarea value={personality} onChange={editText("personality", setPersonality)} placeholder="幾個字形容他的性格" label="性格" minHeight={72} />
               : <LongText text={personality} />}
           </>
         )}
@@ -2540,12 +2824,28 @@ function CharArchiveView({
               {!isEditing && isBriefPersonaStale(char) ? "設定已更新，建議重新生成。" : ""}
             </small>
             {briefError && <small className="cs-error"><ErrorText text={briefError} /></small>}
+            {isEditing && briefOffer && (
+              <>
+                <small>生成的時候內容又改過，先不蓋掉。AI 寫的是：{briefOffer}</small>
+                <div className="cs-inline" style={{ marginBottom: 10 }}>
+                  <button type="button" className="cs-mini" onClick={() => { setBriefPersona(briefOffer); setBriefOffer(""); }}>換成這份</button>
+                  <button type="button" className="cs-mini" onClick={() => setBriefOffer("")}>不用</button>
+                </div>
+              </>
+            )}
             {isEditing
-              ? <AutoResizingTextarea value={briefPersona} onChange={setBriefPersona} placeholder="按「AI 生成」濃縮人設，或自己寫 100～200 字" label="簡量人設" minHeight={72} />
+              ? <AutoResizingTextarea value={briefPersona} onChange={editText("briefPersona", setBriefPersona)} placeholder="按「AI 生成」濃縮人設，或自己寫 100～200 字" label="簡量人設" minHeight={72} />
               : <LongText text={briefPersona} />}
           </>
         )}
       </section>
+
+      {isEditing && (
+        <section className="cs-panel cs-prose">
+          <WorldViewFields look="card" value={world.now} onChange={editWorld} />
+          <MeetFields look="card" value={world.now} onChange={editWorld} />
+        </section>
+      )}
 
       {isEditing && (
         <section className="cs-panel cs-prose">
@@ -2719,7 +3019,7 @@ function CharArchiveView({
                 } catch (error) {
                   console.error("[Character] delete failed:", error);
                   setDeleteBusy(false);
-                  onNotice?.("刪除失敗，請重試");
+                  onNotice?.(characterDeleteFailure(error));
                 }
               }}>{deleteBusy ? "刪除中…" : "刪除"}</button>
             </div>
@@ -2730,7 +3030,7 @@ function CharArchiveView({
       {restoreTarget && (
         <ConfirmDialog
           title={`切換到 V${restoreTarget.version}？`}
-          message="角色卡會換成這個版本。換之前會先存好現在的內容，不會多出新的版本號。"
+          message="角色卡會換成這個版本。世界觀和能不能見面不在版本裡，會維持現在的設定。換之前會先存好現在的內容，不會多出新的版本號。"
           icon={History}
           confirmLabel="確認切換"
           cancelLabel="取消"
@@ -2767,9 +3067,9 @@ function CharArchiveView({
             onKeyDown={e => {
               if (e.key === "Escape") {
                 closeTimeZonePicker();
-              } else if (e.key === "Enter") {
+              } else if (e.key === "Enter" && !e.nativeEvent?.isComposing) {
                 e.preventDefault();
-                if (filteredTimeZoneOptions[0]) selectTimeZoneOption(filteredTimeZoneOptions[0]);
+                if (timeZoneQuery && filteredTimeZoneOptions[0]) selectTimeZoneOption(filteredTimeZoneOptions[0]);
                 else applyTimeZoneSearch();
               }
             }}
@@ -2821,56 +3121,6 @@ function CharArchiveView({
 
 function CharAvatarFallback({ name }: { name: string }) {
   return <Portrait char={{ name, avatar: null }} />;
-}
-
-function AutoResizingTextarea({
-  value,
-  onChange,
-  placeholder,
-  label,
-  minHeight = 60,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  label: string;
-  minHeight?: number;
-}) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // useLayoutEffect（繪製前同步執行）：把"塌成一行→撐回真實高度"放在同一幀、繪製之前完成，
-  // 避免某些核心（如小米瀏覽器）把中間那幀的高度驟減畫出來、並因文件變矮把視口往上夾/拉。
-  // 同時記錄並還原最近可滾動祖先的 scrollTop，作為對 reflow 滾動錨定的額外保護。
-  useLayoutEffect(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    let scroller: HTMLElement | null = ta.parentElement;
-    while (scroller) {
-      const oy = getComputedStyle(scroller).overflowY;
-      if ((oy === "auto" || oy === "scroll") && scroller.scrollHeight > scroller.clientHeight) break;
-      scroller = scroller.parentElement;
-    }
-    const prevTop = scroller ? scroller.scrollTop : window.scrollY;
-    ta.style.height = "auto";
-    ta.style.height = `${Math.max(minHeight, ta.scrollHeight)}px`;
-    if (scroller) {
-      if (scroller.scrollTop !== prevTop) scroller.scrollTop = prevTop;
-    } else if (window.scrollY !== prevTop) {
-      window.scrollTo(0, prevTop);
-    }
-  }, [value, minHeight]);
-
-  return (
-    <textarea
-      ref={textareaRef}
-      className="cs-input resize-none overflow-hidden"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={label}
-      style={{ minHeight }}
-    />
-  );
 }
 
 // ── 工具函式 ─────────────────────────────────────────
@@ -2973,20 +3223,27 @@ function IconTrash({ size = 20 }: { size?: number }) {
 // ── NPC 生成器 ─────────────────────────────────────────────
 // 「生成配角」彈層：選目標角色 + 可選要求 → LLM 生成完整角色卡 → 預覽可編輯 → 確認落庫。
 // 生成邏輯見 lib/npc-generator.ts；落庫動作在父元件 handleNpcGenerated。
-function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
+function NpcGeneratorSheet({ characters, defaultId, otherWorlds, castActions, onClose, onConfirm }: {
   /** 首頁目前停著的角色；沒有就用最近聊過的 */
   defaultId?: string;
   characters: Character[];
+  otherWorlds: boolean;
+  castActions: CastActions;
   onClose: () => void;
   onConfirm: (results: GeneratedSupportingCharacter[], targetId: string, allowAutoPost: boolean) => void;
 }) {
   const [targetId, setTargetId] = useState(() => defaultId || pickDefaultCharacterId(characters));
-  const [hint, setHint] = useState("");
+  /** 補充要求各記各的：換了主角不會把別人的要求一起送出去，換回來還在 */
+  const [hints, setHints] = useState<Record<string, string>>({});
+  const hint = hints[targetId] ?? "";
   const [count, setCount] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<GeneratedSupportingCharacter[] | null>(null);
+  /** 這批是照誰的記憶生成的，關係就建給誰 */
+  const [resultsFor, setResultsFor] = useState("");
   const [allowAutoPost, setAllowAutoPost] = useState(false);
+  const [source, setSource] = useState<NpcSource>("ai");
 
   const targetName = characters.find(c => c.id === targetId)?.name ?? "";
 
@@ -2996,6 +3253,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
     setError("");
     try {
       const generated = await generateSupportingCharacters(targetId, hint, count);
+      setResultsFor(targetId);
       setResults(generated);
       if (generated.length < count) {
         setError(`本次只成功解析出 ${generated.length} 位配角，可直接使用或重新生成。`);
@@ -3011,15 +3269,22 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
     setResults(prev => (prev ? prev.map((item, i) => (i === index ? { ...item, ...partial } : item)) : prev));
   };
   const removeAt = (index: number) => {
+    if (busy) return; // 重新生成會整批換掉
     setResults(prev => {
       const next = prev ? prev.filter((_, i) => i !== index) : prev;
       return next && next.length > 0 ? next : null; // 全刪了就回到生成表單
     });
   };
+  // 名字一樣的話提示詞裡分不出誰是誰：提醒一聲，要留也可以
+  const clashes = results ? findNpcNameClashes(results, characters) : [];
   const confirmDisabled = busy
     || !results
     || results.length === 0
     || results.some(r => !r.name.trim() || !r.persona.trim());
+
+  if (source !== "ai") {
+    return <NpcImportSheet source={source} characters={characters} otherWorlds={otherWorlds} targetId={targetId} actions={castActions} onTarget={setTargetId} onSource={setSource} onClose={onClose} />;
+  }
 
   return (
     <div
@@ -3027,7 +3292,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
       onClick={busy || results || hint.trim() ? undefined : onClose} // 生成好的、寫到一半的不因為點到外面而不見
     >
       <div
-        className={`wt-paper ${results ? "wt-paper-split" : ""}`}
+        className="wt-paper wt-paper-split"
         onClick={e => e.stopPropagation()}
       >
         <div className="wt-paper-kicker">
@@ -3035,9 +3300,11 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
         </div>
 
         {!results ? (
-          <div className="flex flex-col">
+          <>
+          <div className="wt-paper-scroll">
+            <NpcSourceTabs value={source} disabled={busy} onChange={setSource} />
             <label className="wt-paper-label">為哪位角色生成配角</label>
-            <select className="wt-paper-input" value={targetId} onChange={e => setTargetId(e.target.value)}>
+            <select className="wt-paper-input" value={targetId} disabled={busy} onChange={e => setTargetId(e.target.value)}>
               {characters.map(c => (
                 <option key={c.id} value={c.id}>{c.name || "未命名角色"}</option>
               ))}
@@ -3062,12 +3329,16 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
               style={{ minHeight: 64 }}
               placeholder="例如：生成一個損友 / 她的親妹妹 / 暗戀她的學長…"
               value={hint}
-              onChange={e => setHint(e.target.value)}
+              onChange={e => { const { value } = e.target; setHints(prev => ({ ...prev, [targetId]: value })); }}
             />
             <p className="wt-paper-hint mt-1">會帶上 TA 的核心記憶與相關長期記憶——記憶裡提過的人是最好的配角素材。</p>
             {error && <p className="wt-paper-confirm mt-2">{error}</p>}
+            {characters.length === 0 && <p className="wt-paper-hint mt-2">還沒有角色，先建立一位主角。</p>}
+          </div>
 
-            <div className="wt-paper-actions mt-4">
+          {/* 矮的螢幕上按鈕也留在下緣 */}
+          <div className="wt-paper-foot">
+            <div className="wt-paper-actions">
               <button className="wt-btn flex-1" onClick={onClose} disabled={busy}>取消</button>
               <button
                 className="wt-btn wt-btn-primary flex-1"
@@ -3077,8 +3348,8 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
                 {busy ? "生成中…" : "生成"}
               </button>
             </div>
-            {characters.length === 0 && <p className="wt-paper-hint mt-2">還沒有角色，先建立一位主角。</p>}
           </div>
+          </>
         ) : (
           <>
           <div className="wt-paper-scroll">
@@ -3088,7 +3359,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
                   <span className="wt-paper-kicker" style={{ marginBottom: 0 }}>配角 {index + 1} / {results.length}</span>
                   <span className="wt-paper-spacer" />
                   {results.length > 1 && (
-                    <button type="button" className="wt-btn wt-btn-danger wt-btn-small" onClick={() => removeAt(index)}>
+                    <button type="button" className="wt-btn wt-btn-danger wt-btn-small" disabled={busy} onClick={() => removeAt(index)}>
                       移除
                     </button>
                   )}
@@ -3096,6 +3367,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
 
                 <label className="wt-paper-label mt-2">名字</label>
                 <input className="wt-paper-input" value={result.name} onChange={e => patchAt(index, { name: e.target.value })} />
+                {clashes[index] && <p className="wt-paper-confirm mt-1">{clashes[index] === "existing" ? "這個世界已經有同名的角色，聊天時容易認錯，建議換個名字。" : "這批有同名的，聊天時容易認錯，建議改掉一個。"}</p>}
 
                 <label className="wt-paper-label mt-2">人設（完整角色卡）</label>
                 <textarea
@@ -3146,7 +3418,7 @@ function NpcGeneratorSheet({ characters, defaultId, onClose, onConfirm }: {
               <button
                 className="wt-btn wt-btn-primary flex-1"
                 disabled={confirmDisabled}
-                onClick={() => results && onConfirm(results, targetId, allowAutoPost)}
+                onClick={() => results && onConfirm(results, resultsFor, allowAutoPost)}
               >
                 {results.length > 1 ? `確認建立 ${results.length} 位` : "確認建立"}
               </button>

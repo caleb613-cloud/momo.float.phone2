@@ -43,7 +43,12 @@ export function parseCalibrationResult(text: string | null | undefined): string 
         .trim();
     try {
         const data = JSON.parse(result) as unknown;
-        if (data && typeof data === "object" && typeof (data as { content?: unknown }).content === "string") result = (data as { content: string }).content;
+        // 是 JSON 物件卻沒有正文：當成沒改寫成功，不把整串 JSON 當記憶
+        if (data === null || typeof data === "object") {
+            const content = (data as { content?: unknown } | null)?.content;
+            if (typeof content !== "string") return null;
+            result = content;
+        }
         else if (typeof data === "string") result = data;
     } catch { /* 不是 JSON，照文字 */ }
     result = result.trim()

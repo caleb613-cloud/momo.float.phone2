@@ -63,6 +63,14 @@ function storeApi(store: Store, tx?: Tx) {
         get(key: string) { return request(() => { idbFaults.op?.("read"); return clone(store.rows.get(String(key))); }, tx); },
         getAll() { return request(() => { idbFaults.op?.("read"); return [...store.rows.values()].map(clone); }, tx); },
         count() { return request(() => store.rows.size, tx); },
+        openCursor() {
+            const rows = [...store.rows.entries()].map(([primaryKey, row]) => ({ primaryKey, row }));
+            let at = 0;
+            const req: { result?: unknown; error: unknown; onsuccess?: () => void } = { error: null };
+            const step = () => later(() => { const item = rows[at]; req.result = item ? { primaryKey: item.primaryKey, value: clone(item.row), continue: () => { at++; step(); } } : null; req.onsuccess?.(); });
+            step();
+            return req;
+        },
         index(name: string) {
             const path = store.indexes.get(name);
             if (!path) throw new DOMException("no index", "NotFoundError");
@@ -99,7 +107,7 @@ function dbApi(name: string, db: Db) {
     return {
         name,
         get version() { return db.version; },
-        objectStoreNames: { contains: (n: string) => db.stores.has(n) },
+        get objectStoreNames() { return Object.assign([...db.stores.keys()], { contains: (n: string) => db.stores.has(n) }); },
         createObjectStore(n: string, opts: { keyPath: string }) {
             const store: Store = { keyPath: opts.keyPath, rows: new Map(), indexes: new Map() };
             db.stores.set(n, store);
@@ -110,6 +118,7 @@ function dbApi(name: string, db: Db) {
                 pending: 0, finished: false,
                 oncomplete: undefined as undefined | (() => void), onerror: undefined as undefined | (() => void), onabort: undefined as undefined | (() => void), error: null as unknown, undo: [] as Array<() => void>, failed: false,
                 fail(error: unknown) { tx.failed = true; tx.finished = true; tx.error = error; for (const undo of tx.undo.reverse()) undo(); later(() => (tx.onabort ?? tx.onerror)?.()); },
+                abort() { tx.fail(new DOMException("aborted", "AbortError")); },
                 done() { if (tx.pending === 0 && !tx.finished) { tx.finished = true; later(() => tx.oncomplete?.()); } },
                 objectStore(n: string) {
                     const store = db.stores.get(n);

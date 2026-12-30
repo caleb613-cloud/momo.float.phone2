@@ -9,6 +9,7 @@ import {
     loadChatMessages,
     pushChatMessage,
     addChatContact,
+    loadChatContacts,
     createOrGetSession,
     saveChatSessions,
 } from "./chat-storage";
@@ -20,10 +21,15 @@ export const PENDING_REPLY_PREFIX = "pending_friend_reply_";
 registerDynamicPrefix(PENDING_REPLY_PREFIX);
 import {
     addFriendRequest,
+    loadFriendRequests,
     getLatestRequestForCharacter,
     clearRequestsForCharacter,
     dispatchFriendRequestUpdated,
+    dropFailedReaction,
+    getFailedReactions,
+    noteFailedReaction,
 } from "./friend-request-storage";
+import { explainRequestFailure } from "./usage-log";
 import { kvSet, registerDynamicPrefix } from "./kv-db";
 
 const MAX_ROUNDS = 3;
@@ -95,6 +101,16 @@ export async function handleAcceptFriendRequest(
 ): Promise<ChatSession> {
     const chars = loadCharacters();
     const char = chars.find(c => c.id === characterId);
+    if (!char) throw new Error("這位角色已經刪除，沒辦法加回好友");
+    // 已經是好友（連按兩次、從別處加回來了）：不再記一次通過
+    if (loadChatContacts().some(c => c.characterId === characterId)) {
+        clearRequestsForCharacter(characterId);
+        dispatchFriendRequestUpdated();
+        return createOrGetSession(characterId);
+    }
+    if (!loadFriendRequests().some(r => r.characterId === characterId && r.status === "pending")) {
+        throw new Error("這份好友申請已經失效");
+    }
     const userName = resolveUserIdentity(characterId, "chat")?.name ?? "使用者";
 
     // Re-add to contacts
@@ -107,7 +123,7 @@ export async function handleAcceptFriendRequest(
     pushChatMessage({
         sessionId: session.id,
         role: "system",
-        content: `${userName}通過了${char?.name ?? "角色"}的好友申請`,
+        content: `${userName}通過了${char.name}的好友申請`,
     });
 
     // Clean up friend requests for this character
@@ -130,6 +146,18 @@ export async function handleAcceptFriendRequest(
     return session;
 }
 
+const reacting = new Set<string>();
+/** 正在等這個人的反應 */
+export const isFriendReacting = (characterId: string): boolean => reacting.has(characterId);
+
+/** 他的反應沒收到，她按「重新生成」：照那一次再問一遍，不再記一次刪除或拒絕 */
+export async function retryFriendReaction(characterId: string): Promise<void> {
+    const failed = getFailedReactions().find(r => r.characterId === characterId);
+    const session = loadChatSessions().find(s => !s.isGroup && s.contactId === characterId);
+    if (!failed || !session || reacting.has(characterId)) return;
+    await generateAndStoreFriendRequest(session, characterId, failed.round);
+}
+
 // ── Internal ──
 
 async function generateAndStoreFriendRequest(
@@ -137,6 +165,8 @@ async function generateAndStoreFriendRequest(
     characterId: string,
     round: number,
 ): Promise<void> {
+    reacting.add(characterId);
+    dispatchFriendRequestUpdated();
     try {
         const messages = loadChatMessages(session.id);
 
@@ -157,6 +187,9 @@ async function generateAndStoreFriendRequest(
             { appId: "chat", appTags: ["add_friend"] },
         ));
 
+        if (!aiResponse.trim()) throw new Error("模型沒有回內容");
+        dropFailedReaction(characterId);
+
         // Parse AI response: look for [新增好友]message or 放棄
         const parsed = parseAddFriendResponse(aiResponse);
 
@@ -169,13 +202,15 @@ async function generateAndStoreFriendRequest(
         if (parsed.action === "add" && parsed.message) {
             const chars = loadCharacters();
             const char = chars.find(c => c.id === characterId);
+            // 等回覆的這段時間角色被刪了、或已經加回好友：這份申請不用了
+            if (!char || loadChatContacts().some(c => c.characterId === characterId)) return;
             const userName = resolveUserIdentity(characterId, "chat")?.name ?? "使用者";
 
             // Record the friend request in chat history (enters short-term memory)
             pushChatMessage({
                 sessionId: session.id,
                 role: "system",
-                content: `${char?.name ?? "角色"}向${userName}發起了好友申請，備註：${parsed.message}`,
+                content: `${char.name}向${userName}發起了好友申請，備註：${parsed.message}`,
             });
 
             // Store the friend request
@@ -185,14 +220,20 @@ async function generateAndStoreFriendRequest(
         }
     } catch (err) {
         console.warn(`[FriendRequest] Failed to generate reaction for ${characterId}:`, err);
+        // 角色刪了、已經加回好友就不用留
+        if (loadCharacters().some(c => c.id === characterId) && !loadChatContacts().some(c => c.characterId === characterId)) noteFailedReaction(characterId, explainRequestFailure(err), round);
+    } finally {
+        reacting.delete(characterId);
+        dispatchFriendRequestUpdated();
     }
 }
 
 export function parseAddFriendResponse(text: string): { action: "add" | "abandon"; message?: string } {
+    // 內心想的、夾在信裡的都不算，只看真正說出口的
     // Match [新增好友]message content
-    const addMatch = text.match(/\[新增好友\]([\s\S]*?)(?:\[\/新增好友\]|$)/);
+    const addMatch = extractHiddenBlocks(text).cleaned.match(/\[新增好友\]([\s\S]*?)(?:\[\/新增好友\]|$)/);
     if (addMatch) {
-        const message = extractHiddenBlocks(addMatch[1]).cleaned.replace(/`{3,}/g, "").trim();
+        const message = addMatch[1].replace(/`{3,}/g, "").trim();
         return message ? { action: "add", message } : { action: "abandon" };
     }
 

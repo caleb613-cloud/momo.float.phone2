@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
@@ -9,6 +9,7 @@ import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -53,7 +54,7 @@ type GroupCallScreenProps = {
     type: "voice" | "video";
     session: ChatSession;
     characters: Character[];
-    onEnd: () => void;
+    onEnd: (declined?: boolean) => void;
     initiator?: "user" | "character";
     initiatorName?: string; // 發起通話的角色名（initiator="character" 時使用）
 };
@@ -86,6 +87,11 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     const sttRef = useRef<STTSession | null>(null);
     const audioAbortRef = useRef<(() => void) | null>(null);
+    // 稍後才跑的（重新聆聽）要看當下的開關，不能看當時記住的
+    const micOffRef = useRef(false);
+    micOffRef.current = isMuted || inputMode !== "voice";
+    /** 這通電話的結束紀錄寫過了 */
+    const endedRef = useRef(false);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const callStartRef = useRef<number>(0);
     const stateRef = useRef<string>("CONNECTING");
@@ -180,8 +186,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
         const lastMsg = messagesRef.current[messagesRef.current.length - 1];
         const initRole = initiator === "character" ? "assistant" : "user";
-        if (!lastMsg || !(lastMsg.content.includes(`發起了${callTypeLabel}`))) {
-            const callMsg = `[我向群聊發起了${callTypeLabel}]`;
+        const callMsg = `[我向群聊發起了${callTypeLabel}]`;
+        if (lastMsg?.content !== callMsg) {
             const initCharId = initiator === "character" ? characters.find(c => c.name === initiatorName)?.id : undefined;
             const sysMsg = pushChatMessage({
                 sessionId: session.id, role: initRole, content: callMsg,
@@ -213,10 +219,12 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
     };
 
+    /** 只要有一位設了語音就會有聲音；一位都沒有才提醒 */
+    const hasVoice = useMemo(() => characters.some(char => Boolean(resolveVoiceConfig(char.id))), [characters]);
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
-            case "IDLE": return isMuted && !holdToTalk ? "已靜音" : (holdToTalk && inputMode === "voice" ? "按住麥克風說話" : "通話中");
+            case "IDLE": return isMuted && !holdToTalk ? "已靜音" : (holdToTalk && inputMode === "voice" ? "按住麥克風說話" : callIdleLabel({ spoken: subtitles.length > 0, typing: inputMode === "text", normal: "通話中" }));
             case "USER_SPEAKING": return holdToTalk ? "鬆開傳送" : "正在聆聽...";
             case "PROCESSING": return holdToTalk && holdInput.recState === "transcribing" ? "辨識中..." : "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
@@ -226,6 +234,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     // ── Conversation turn ────────────────────────────
     const runConversationTurn = useCallback(async (userText?: string) => {
+        if (stateRef.current === "ENDED") return; // 掛斷後才轉寫好的，不送
         if (userText) {
             const userMsg = pushChatMessage({
                 sessionId: session.id, role: "user", content: userText,
@@ -351,7 +360,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             onNoSpeech: () => {
                 sttRef.current = null;
                 if (stateRef.current === "IDLE" || stateRef.current === "USER_SPEAKING") {
-                    setTimeout(() => { if (stateRef.current === "IDLE") startListening(); }, 300);
+                    setTimeout(() => { if (stateRef.current === "IDLE" && !micOffRef.current) startListening(); }, 300);
                 }
             },
             onEnd: () => {
@@ -423,6 +432,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         },
         onTranscript: (text) => { void runConversationTurn(text); },
         onError: (message) => {
+            if (stateRef.current === "ENDED") return;
             setSubtitles(prev => [...prev, { id: `stt-err-${Date.now()}`, role: "assistant", text: `⚠️ ${message}` }]);
             if (stateRef.current === "USER_SPEAKING" || stateRef.current === "PROCESSING") {
                 setCallState("IDLE");
@@ -431,18 +441,28 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     });
 
     // ── Hangup ──────────────────────────────────────
+    /** 結束紀錄一通只寫一次 */
+    const noteEnd = (seconds: number) => {
+        if (endedRef.current) return;
+        endedRef.current = true;
+        pushChatMessage({
+            sessionId: session.id, role: "user",
+            content: `[我結束通話了群${callTypeLabel}](時長 ${formatTime(seconds)})`,
+        });
+    };
+
     const handleHangup = useCallback(() => {
+        if (endedRef.current) return;
+        stateRef.current = "ENDED";
         setCallState("ENDED");
         if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
         if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
         if (window.speechSynthesis) window.speechSynthesis.cancel();
 
-        pushChatMessage({
-            sessionId: session.id, role: "user",
-            content: `[我結束通話了群${callTypeLabel}](時長 ${formatTime(callDuration)})`,
-        });
+        noteEnd(callDuration);
 
         setTimeout(() => onEnd(), 1500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session.id, callDuration, onEnd, callTypeLabel]);
 
     // 通話音訊會話 + 解除安裝兜底：不經結束通話鍵退出時釋放識別與在途播放，
@@ -454,7 +474,10 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
             if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
             setCallAudioSessionActive(false);
+            // 接通後沒按掛斷就離開（返回、切走）：補上結束紀錄
+            if (hasConnectedRef.current) noteEnd(callStartRef.current ? Math.floor((Date.now() - callStartRef.current) / 1000) : 0);
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // ── Control buttons (shared between voice and video) ──
@@ -623,7 +646,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                 sessionId: session.id, role: "user",
                                 content: `[我拒絕了群${callTypeLabel}]`,
                             });
-                            onEnd();
+                            onEnd(true);
                         }}
                         className="ui-call-btn ui-call-btn-danger"
                     >
@@ -739,6 +762,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
                 {/* Subtitle overlay at bottom */}
                 <div className="call-subtitles-log call-subtitles-log-video" ref={subtitleScrollRef}>
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div
                             key={sub.id}
@@ -839,6 +863,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 {/* Subtitle overlay */}
                 <div className="gcall-subtitle-overlay" ref={subtitleScrollRef}>
                     <div className="gcall-subtitle-spacer" aria-hidden="true" />
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div key={sub.id} className="gcall-subtitle-bubble" data-role={sub.role}>
                             {sub.senderName && <div className="gcall-subtitle-sender">{sub.senderName}</div>}

@@ -4,6 +4,7 @@
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
+import { budgetSkipsOf } from "./memory-rerank";
 import { boxTitle, foldedIntoBox, isBox } from "./memory-boxes";
 
 /** limit：排在後面，條數滿了。budget：輪到它時字數上限放不下。swapped：本來有帶，被「忽然想起別的事」換掉。 */
@@ -34,14 +35,16 @@ const traces = new WeakMap<object, RecallTrace>();
 /** 整理成一份紀錄：ordered 是排好的名次，picked 是最後帶上的 */
 export function buildTrace(input: {
     by: RecallTrace["by"]; reranked?: boolean; limit: number; budget: number; pool: number;
-    ordered: readonly { id: string }[]; picked: readonly { id: string }[]; swapped?: string; held?: readonly { id: string }[];
+    ordered: readonly { id: string }[]; picked: readonly { id: string }[]; swapped?: string; noRoom?: ReadonlySet<string>; held?: readonly { id: string }[];
 }): RecallTrace {
     const taken = new Set(input.picked.map(entry => entry.id));
     const full = input.picked.length >= input.limit;
+    const skipped = budgetSkipsOf(input.picked);
+    const noRoom = (item: { id: string }) => input.noRoom?.has(item.id) || skipped?.has(item);
     const left: RecallTrace["left"] = [];
     for (let i = 0; i < input.ordered.length && left.length < MAX_LEFT; i++) {
         const { id } = input.ordered[i];
-        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full ? "limit" : "budget"]);
+        if (!taken.has(id)) left.push([id, i + 1, id === input.swapped ? "swapped" : full && !noRoom(input.ordered[i]) ? "limit" : "budget"]);
     }
     return {
         by: input.by, ...(input.reranked ? { reranked: true } : {}), limit: input.limit, budget: input.budget, pool: input.pool, left,

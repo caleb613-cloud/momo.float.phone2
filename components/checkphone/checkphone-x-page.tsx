@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { AtSign as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   BarChart3,
@@ -138,9 +139,16 @@ function formatXMetric(value: number | undefined): string {
   return formatCount(safeValue);
 }
 
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 第一個完整的字；表情不切成半個 */
+function firstChar(text: string): string {
+  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
+}
+
 function getInitial(name: string): string {
   const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : "X";
+  return trimmed ? firstChar(trimmed).toUpperCase() : "X";
 }
 
 function getJoinLabel(joinedAt?: string): string {
@@ -215,6 +223,9 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -227,9 +238,10 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
     setDebugParseMode(null);
     setDebugParseError(null);
     setDebugNormalizeError(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneXPayload>(character.id, "x");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -269,6 +281,7 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setExpandedEntryId(null);
     }
@@ -341,12 +354,13 @@ export function CheckPhoneXPage({ character, onBack }: CheckPhoneXPageProps) {
           <div className="cp-x-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有 X 動態</p>
-            <span className="cp-x-hint">重新整理就會產生貼文、回覆和喜歡。</span>
+            <span className="cp-x-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="X 內容解析失敗"
             error={error}
             debugParseMode={debugParseMode}

@@ -88,6 +88,11 @@
       "reason": "比對部署包首行註解裡的簡體識別字（supabase/functions/*/index.ts 第 1 行），兩邊要一致；改要同時改"
     },
     {
+      "file": "lib/old-default-names.ts",
+      "kind": "string",
+      "reason": "舊資料存下來的簡體預設名字，整個檔案就是新舊對照表，要保留簡體才對得上"
+    },
+    {
       "file": "lib/desktop-config.ts",
       "contains": "设置",
       "reason": "舊版簡體桌面標籤的遷移表鍵（设置→設定），要保留簡體才對得上舊資料"
@@ -173,6 +178,16 @@
       "file": "lib/builtin-preset.ts",
       "contains": "克制",
       "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
+    },
+    {
+      "file": "lib/preset-old-lines.ts",
+      "vocab": true,
+      "reason": "舊出廠原文逐字保留，用來比對手機裡存著的舊副本；只比對，不會送出也不會顯示"
+    },
+    {
+      "file": "lib/preset-old-lines.ts",
+      "contains": "這類别範本",
+      "reason": "舊出廠原文逐字保留，用來比對手機裡存著的舊副本；只比對，不會送出也不會顯示"
     },
     {
       "file": "lib/checkphone-factory-compat.ts",

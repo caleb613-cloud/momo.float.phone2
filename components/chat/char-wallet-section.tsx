@@ -2,7 +2,7 @@
 
 // 聊天資訊 →「他的每一天」→ 他的錢包：開關（預設關）、他現在大約有多少錢、最近的收支。
 // 收支跟著行程走（做完的行程估一次），他收下或給妳的紅包、轉帳、代付也會記。
-import { MONEY_HINT, readNumber } from "@/lib/number-draft";
+import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, readNumber } from "@/lib/number-draft";
 import { useEffect, useState, type CSSProperties } from "react";
 import { WalletCards } from "lucide-react";
 import { Input, Toggle } from "@/components/ui/form";
@@ -22,7 +22,11 @@ function fmtWhen(ms: number): string {
 
 export function CharWalletSection({ characterId, accent }: { characterId: string; accent: string }) {
   const [w, setW] = useState<CharWallet>(() => loadCharWallet(characterId));
-  const [draft, setDraft] = useState("");
+  // 正在打的字和說明，記著是哪一位的；沒在打就顯示存著的，他剛好進帳也不會蓋掉打到一半的
+  const [editing, setEditing] = useState<{ id: string; text: string; problem?: string } | null>(null);
+  const typing = editing?.id === characterId ? editing : null;
+  const draft = typing?.text ?? (w.balance == null ? "" : String(w.balance));
+  const problem = typing?.problem ?? "";
 
   useEffect(() => {
     const refresh = () => setW(loadCharWallet(characterId));
@@ -31,16 +35,18 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
     return () => window.removeEventListener(CHAR_WALLET_EVENT, refresh);
   }, [characterId]);
 
-  useEffect(() => { setDraft(w.balance == null ? "" : String(w.balance)); }, [w.balance]);
-
-  const [unread, setUnread] = useState(false);
   const saveBalance = () => {
+    if (!typing) return;
     const n = readNumber(draft);
-    setUnread(!!draft.trim() && n === null);
-    if (n !== null && n !== w.balance) setCharWalletBalance(characterId, n);
+    const problem = n !== null && Math.abs(n) > MONEY_MAX ? MONEY_TOO_BIG : draft.trim() && n === null ? MONEY_HINT : "";
+    if (problem) { setEditing({ ...typing, problem }); return; }
+    if (n !== null) setCharWalletBalance(characterId, n);
+    // 存好、或清空不改：欄位回到真的存著的數字
+    setW(loadCharWallet(characterId));
+    setEditing(null);
   };
 
-  const desc = unread ? MONEY_HINT : !w.enabled
+  const desc = problem ? problem : !w.enabled
     ? "他自己的錢：收支跟著行程走，紅包和轉帳也會記；每天會多呼叫幾次 AI（用輔助 API）"
     : w.balance == null
       ? "先填他現在大約有多少錢，才會開始記"
@@ -69,9 +75,9 @@ export function CharWalletSection({ characterId, accent }: { characterId: string
               value={draft}
               placeholder="例如 30000"
               aria-label="他現在大約有多少錢"
-              onChange={e => { setDraft(e.target.value); setUnread(false); }}
+              onChange={e => setEditing({ id: characterId, text: e.target.value })}
               onBlur={saveBalance}
-              onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur(); }}
             />
             <span className="char-wallet-label">元</span>
           </div>

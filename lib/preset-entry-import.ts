@@ -17,15 +17,20 @@ export function displayOrderPrompts(preset: PresetConfig): Prompt[] {
             .map(entry => preset.prompts.find(p => p.identifier === entry.identifier))
             .filter((p): p is Prompt => !!p)
         : [...(preset.prompts || [])];
-    const seen = new Set(ordered.map(p => p.identifier));
-    return [...ordered, ...(preset.prompts || []).filter(p => !seen.has(p.identifier))];
+    // 順序表裡同一條寫了兩次也只算一次，跟頁面一樣
+    const seen = new Set<string>();
+    const once = ordered.filter(p => !seen.has(p.identifier) && Boolean(seen.add(p.identifier)));
+    // 沒排進順序表的條目同樣只算一次
+    return [...once, ...(preset.prompts || []).filter(p => !seen.has(p.identifier) && Boolean(seen.add(p.identifier)))];
 }
 
 /** 按顯示順序重建兩份資料，逐條沿用原有的啟用狀態。 */
 function rebuild(preset: PresetConfig, displayed: Prompt[]): PresetConfig {
+    // 同編號、沒顯示出來的那幾條照原樣留在資料裡，插入或覆蓋不順手刪掉
+    const shadowed = (preset.prompts || []).filter((p, i) => preset.prompts.findIndex(q => q.identifier === p.identifier) < i);
     return {
         ...preset,
-        prompts: displayed,
+        prompts: [...displayed, ...shadowed],
         prompt_order: displayed.map(p => ({
             identifier: p.identifier,
             enabled: preset.prompt_order?.find(o => o.identifier === p.identifier)?.enabled ?? p.enabled,
@@ -38,6 +43,10 @@ export function sanitizePromptEntry(raw: unknown, fallbackIdentifier: string): P
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const obj = raw as Record<string, unknown>;
     if (typeof obj.name !== "string" && typeof obj.content !== "string" && typeof obj.identifier !== "string") return null;
+    // 整份預設也有名字：當成一條會變成空內容，把原本的正文蓋掉
+    if (Array.isArray(obj.prompts)) return null;
+    // 世界書、角色卡等別種檔案沒有正文：當成條目會把原本的內容清空。只有佔位條目可以沒有正文
+    if ("entries" in obj || (typeof obj.content !== "string" && !obj.marker)) return null;
     const role = obj.role === "user" || obj.role === "assistant" || obj.role === "system" ? obj.role : "system";
     const prompt: Prompt = {
         identifier: typeof obj.identifier === "string" && obj.identifier ? obj.identifier : fallbackIdentifier,

@@ -8,7 +8,7 @@ import { RESTORE_PENDING_LS_KEY } from "./restore-pending";
 // while the DB still has data would shadow real data with empty caches on reload.
 const RESERVED_LOCAL_STORAGE_KEYS = [
   "ai_phone_idb_migrated_v1",
-  "ai_phone_settings_idb_migrated_v1",
+  "ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1",
   // 「匯入到一半」的記號，只對這台裝置有意義
   RESTORE_PENDING_LS_KEY,
   // 深淺色：這台裝置的偏好，清快取時也不刪
@@ -27,6 +27,11 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又會走新建專案而連不回原來的桶。所以本地檔案
 // 單獨帶上它（見 backup.ts 的 includeCloudCredentials），雲端備份照舊不帶。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+/**
+ * 只留在她手上的東西：雲端備份不帶，本地匯出的檔案照樣帶。
+ * 包裹畫面寫明金鑰只存在這支手機上；單號、名稱也不上傳。特調聯結器裡有金鑰，整份照做。還原時照備份檔裡有的寫回，雲端沒有的不會去動手機上的。
+ */
+export const CLOUD_EXCLUDED_KV_KEYS = ["ai_phone_package_parcels_v1", "ai_phone_package_keys_v1", "ai_phone_package_unreadable_v1", "mixology_connectors_v1"];
 const MEMORY_DEVICE_KEYS = ["float_memory_summary_backoff_v1", "float_memory_core_backoff_v1"];
 const KV_BACKUP_EXCLUDED_KEYS = [
   // 暫停時雲端撤掉了沒：只是這台當下的狀態
@@ -36,6 +41,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "ai_phone_cloud_backup_state_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
+  // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
+  "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
@@ -77,6 +84,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_auto_schedule_prefs_v1",
           "float_auto_api_paused_v1",
           "float_group_aftertalk_v1",
+          "float_said_wake_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
@@ -114,6 +122,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
         ],
         prefixes: [
           "chat-generating:",
+          "float_reply_versions_v1:",
+          "float_reply_replaced_v1:",
+          "float_reply_actions_v1:",
           "pending_reply_",
           "ai_phone_chat_offline_turns:",
           "chat-offline-mode:",
@@ -168,6 +179,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_length_limits_v1",
           "float_character_view_v1",
           "float_onboarding_dismissed_v1",
+          "float_star_hint_done_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
           // 以下原本落在「快取與未分類」：輕量匯出帶不到、「清理快取」會刪掉。
@@ -176,6 +188,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "line_server_config_v1",
           "ai_phone_package_parcels_v1",
           "ai_phone_package_keys_v1",
+          "ai_phone_package_unreadable_v1",
           "ai_phone_reality_bridge_rules_v1",
           "ai_phone_reality_bridge_feed_v1",
           "float_bridge_waiting_v1",
@@ -198,7 +211,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "localStorage",
         label: "設定遷移標記",
-        keys: ["ai_phone_settings_idb_migrated_v1"],
+        keys: ["ai_phone_settings_idb_migrated_v1", "float_settings_idb_rechecked_v1"],
       },
       {
         type: "localStorage",
@@ -231,6 +244,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_characters_v1",
           "ai_phone_bg_items_v1",
           "ai_phone_character_versions_v1",
+          "float_former_names_v1",
         ],
       },
     ],
@@ -308,6 +322,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_cocreate_events_",
           "float_memory_unbox_v1_",
           "float_memory_text_merge_v1_",
+          "float_memory_not_same_v1_",
           "float_memory_revise_v1_",
           "float_memory_delete_v1_",
           "float_memory_rescore_v1_",
@@ -351,6 +366,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_character_worlds_v1",
           "ai_phone_character_world_layout_v1",
           "ai_phone_xiaohongshu_state_v1",
+          "ai_phone_xiaohongshu_unreadable_v1",
           "ai_phone_friend_requests_v1",
           "ai_phone_character_app_world_v1",
         ],
@@ -385,6 +401,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_unreadable_saves_v1",
           "ai_phone_reading_interaction_config_v1",
           "ai_phone_reading_appearance_v1",
+          "float_reading_together_v1",
+          "float_reading_picked_v1",
           "ai_phone_menstrual_config_v1",
           "ai_phone_menstrual_records_v1",
           "ai_phone_menstrual_period_care_triggers_v1",
@@ -448,6 +466,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_resource_hub_source_v1",
           "ai_phone_resource_hub_flowers_sent_v1",
           "ai_phone_resource_hub_flowers_seen_v1",
+          "ai_phone_resource_hub_flowers_seen_v2",
           "ai_phone_resource_hub_notice_v2",
           "ai_phone_resource_hub_key_backup_v1",
         ],
@@ -495,6 +514,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_interview_magazine_memory_prompt_v1",
           "ai_phone_cocreate_session_v1",
           "ai_phone_cocreate_library_v1",
+          "ai_phone_cocreate_unreadable_v1",
           "wb-settings",
           "wb-tripo-api-key",
           "checkphone-settings",
@@ -569,6 +589,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   ai_phone_mcp_oauth_pending_v1: "授權進行中的暫存",
   float_viewport_log_v1: "畫面診斷紀錄",
   float_chat_draft_v1: "退到背景時輸入框裡打到一半的字，放回去就刪",
+  float_page_drafts_v1: "退到背景時各頁打到一半的字，回到畫面就刪",
   float_verify_query_code: "驗證頁查詢碼",
   float_app_market_admin_key: "管理頁暫存",
   float_verify_admin_key: "管理頁暫存",

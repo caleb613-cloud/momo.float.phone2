@@ -85,7 +85,7 @@ test("35 回合的夢：第一回到最後一回都在，結尾完整，只按�
     const used = /【前文用過，禁止再用】[\s\S]*?(?=\n\n)/.exec(last)?.[0] ?? "";
     assert.ok(used.length <= USED_PHRASES_MAX_CHARS, String(used.length));
     if (round > 5) {
-      assert.match(used, /把額頭抵在/);
+      assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/);
       assert.match(used, /像退潮的海水/);
       assert.match(used, /特徵[^\n]*右臂/);
       assert.doesNotMatch(used, /阿澈把|小滿/);

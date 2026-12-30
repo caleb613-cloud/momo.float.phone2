@@ -11,9 +11,13 @@ import { isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
 import { HisLetterDays, HisLettersToggle } from "./his-letters-toggle";
 import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
+import { takePageDraft, useDraftOnHide } from "@/lib/use-page-draft";
 
 /** 封好的那封：誰寫的、哪天到 */
 export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; cut?: boolean };
+
+/** 選好的天數跟沒寄出的字一起留著：切到別人再回來不會變回預設 */
+const keptDays = new Map<string, number>();
 
 export function LetterWrite({ characterId, name, initialMode = "mine", onSealed }: {
   characterId: string;
@@ -24,7 +28,8 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
   const [mode, setMode] = useState(initialMode);
   const [note, setNote] = useState("");
   const [body, setBody] = useState("");
-  const [days, setDays] = useState<number>(SLOW_LETTER_DEFAULT_DELAY);
+  const [days, setDays] = useState<number>(() => keptDays.get(characterId) ?? SLOW_LETTER_DEFAULT_DELAY);
+  const pickDays = (next: number) => { keptDays.set(characterId, next); setDays(next); };
   const [sendError, setSendError] = useState("");
   const [error, setError] = useState("");
   const runKey = `letter:${characterId}`;
@@ -33,18 +38,23 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
 
   // 他寫信要等一陣子：寫好時人已經離開這頁，就不要把畫面拉走
   const here = useRef(true);
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   // 還沒寄出的字留著：切到別的角色、離開再回來都還在
   const typed = useRef({ note, body });
   typed.current = { note, body };
+  // App 被收掉或重新整理也留著；送出中的那句由重送的紀錄管
+  useDraftOnHide(runKey, writing ? "" : note);
+  useDraftOnHide(slowKey, body);
   useEffect(() => {
     if (writing) return; // 還在寫：等有結果再說，寫成的那句不用放回來
-    const saved = takeRecoveredInput(runKey);
+    const saved = takeRecoveredInput(runKey) || takePageDraft(runKey);
     if (saved) setNote(current => current || saved);
   }, [runKey, writing]);
   useEffect(() => {
-    const saved = takeRecoveredInput(slowKey);
+    const saved = takeRecoveredInput(slowKey) || takePageDraft(slowKey);
     if (saved) setBody(current => current || saved);
     return () => {
       if (typed.current.note.trim()) giveBackInput(runKey, typed.current.note);
@@ -66,7 +76,8 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       });
       setNote("");
       typed.current.note = "";
-      if (here.current) onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
+      // 切去寫自己的信了：也不拉走
+      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }
@@ -78,6 +89,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
     if (result.ok) {
       setBody("");
       typed.current.body = "";
+      keptDays.delete(characterId);
       onSealed({ mode: "mine", characterId, date: letterArrivalDay(result.letter) });
     } else {
       setSendError(result.error);
@@ -110,7 +122,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
           <div className="letters-days" role="radiogroup" aria-label="幾天後送到">
             <span>幾天後送到</span>
             {SLOW_LETTER_DELAYS.map(d => (
-              <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => setDays(d)}><span>{d} 天</span></button>
+              <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => pickDays(d)}><span>{d} 天</span></button>
             ))}
           </div>
           {sendError && <p className="letters-error" role="alert">{sendError}</p>}

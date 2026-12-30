@@ -1,6 +1,6 @@
 // lib/memory-consolidation.ts
 // 整理房間（短期 → 長期），每次長期總結、認知消化後跑一次，背景也每小時跑一次（見 memory-maintenance），不用模型：
-// - 近況裡夠重要、放過一天或常被想起的，搬進「心裡」（規則見 memory-rooms）
+// - 近況裡夠重要的，搬進「心裡」（規則見 memory-rooms）
 // - 近況超過上限，最淡的沉下去（不刪，只是很少被想起）
 // - 盼著超過 7 天還沒結果的，成為「一直惦記」（只算真的放進盼著的；舊的約定記憶不自動變惦記）
 // 只改 metadata（房間、從哪搬來、搬的時間、狀態），內容與向量不動；記憶庫看得到每條在哪個房間。
@@ -29,7 +29,7 @@ export function planConsolidation(
     const iso = new Date(now).toISOString();
     const updates = new Map<string, MemoryEntry>();
     const longTerm = entries.filter(entry => entry.type === "long_term");
-    const { moves, dormant } = planRoomConsolidation(
+    const { moves, dormant, wake } = planRoomConsolidation(
         longTerm,
         id => recall[id]?.days ?? 0,
         id => recall[id]?.last,
@@ -50,6 +50,11 @@ export function planConsolidation(
             updates.set(entry.id, moved);
         }
     }
+    for (const id of wake) {
+        const metadata = { ...byId.get(id)?.metadata };
+        delete metadata.dormant;
+        updates.set(id, { ...byId.get(id)!, metadata });
+    }
     for (const id of dormant) {
         const entry = updates.get(id) ?? byId.get(id);
         if (!entry) continue;
@@ -59,7 +64,8 @@ export function planConsolidation(
     for (const entry of longTerm) {
         // 只有真的放進盼著的（有存房間）才會變成惦記；舊的約定記憶房間是推出來的，不自動變惦記
         if (isInferredRoom(entry) || roomOf(entry, now) !== "hopes" || hopeStateOf(entry) !== "active") continue;
-        if (now - Date.parse(entry.createdAt) < HOPE_ANCHOR_DAYS * DAY_MS) continue;
+        // 建立時間壞掉的確認不了滿七天，不變
+        if (!(now - Date.parse(entry.createdAt) >= HOPE_ANCHOR_DAYS * DAY_MS)) continue;
         const base = updates.get(entry.id) ?? entry;
         updates.set(entry.id, {
             ...base,
@@ -96,8 +102,15 @@ export async function consolidateRooms(characterId: string, entries?: MemoryEntr
     }
     const iso = new Date().toISOString();
     const loaded = new Map(list.map(entry => [entry.id, entry]));
+    // 只算真的寫進去的：等的時候被刪掉或改過的沒有搬
+    const result: ConsolidationResult = { moved: 0, dormant: 0, anchored: 0 };
     for (const entry of updates) {
-        await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, loaded.get(entry.id)!);
+        const before = loaded.get(entry.id)!;
+        if (!(await saveIfUnchanged({ ...entry, updatedAt: entry.updatedAt ?? iso }, before))) continue;
+        const changed = (key: string) => entry.metadata?.[key] !== before.metadata?.[key];
+        if (changed("roomMovedAt")) result.moved++;
+        if (changed("dormantAt")) result.dormant++;
+        if (changed("hopeAnchoredAt")) result.anchored++;
     }
-    return planned.result;
+    return result;
 }

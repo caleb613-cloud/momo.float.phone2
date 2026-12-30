@@ -5,6 +5,8 @@ import { loadChatSessions, saveChatSessions, type ChatSession } from "@/lib/chat
 
 const CONTROL_ATTR = "data-chat-reasoning-visibility-control";
 const HIDDEN_ATTR = "data-chat-reasoning-hidden-by-setting";
+/** 開關插在聊天資訊「自訂 CSS 樣式」那一列上面；那列改名時這裡要跟著改（有測試對照） */
+export const CSS_LABELS = ["自訂 CSS 樣式", "自定義 CSS 樣式"];
 
 type ChatSessionWithReasoningVisibility = ChatSession & {
   hideReasoning?: boolean;
@@ -106,7 +108,7 @@ function ensureSettingsControl(menu: HTMLElement, wrapper: HTMLElement, sessionI
   }
 
   const cssLabel = Array.from(menu.querySelectorAll<HTMLElement>(".menu-label")).find(
-    (el) => el.textContent?.trim() === "自定義 CSS 樣式",
+    (el) => CSS_LABELS.includes(el.textContent?.trim() ?? ""),
   );
   const cssItem = cssLabel?.closest<HTMLElement>(".menu-item");
   const advancedGroup = cssItem?.closest<HTMLElement>(".menu-group");

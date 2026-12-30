@@ -160,10 +160,10 @@ test("完整示例：有沒有表情包，每則訊息都用空行分開", async
 
   const without = render("");
   assert.ok(!without.includes("\x00"));
-  assert.deepEqual(bubbles(without), ["剛把手上的事弄完", "😮‍💨", "樓下那家麵店今天居然沒開"]);
+  assert.deepEqual(bubbles(without), ["〈第一則訊息〉", "〈下一則訊息，沒有就不用〉"]);
 
   const withSticker = render("[表情包:小貓疑惑]");
-  assert.deepEqual(bubbles(withSticker), ["剛把手上的事弄完", "😮‍💨", "[表情包:小貓疑惑]", "樓下那家麵店今天居然沒開"]);
+  assert.deepEqual(bubbles(withSticker), ["〈第一則訊息〉", "[表情包:小貓疑惑]", "〈下一則訊息，沒有就不用〉"]);
 
   // 間隔巨集在開頭或結尾時整個拿掉，不留多餘空行
   const edge = new MacroEngine("A", "B");

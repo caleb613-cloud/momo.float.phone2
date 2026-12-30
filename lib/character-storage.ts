@@ -1,30 +1,26 @@
 import type { Character, CanvasBgItem } from "./character-types";
 import { normalizeTimeZone } from "./character-time";
+import type { DownloadResult } from "./download-utils";
 import { exampleDialogueField } from "./example-dialogue";
 import { isOwnHandFontId } from "./hand-fonts";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-
-/** Thrown when a character card contains fields unsupported by the current schema */
-export const CHAR_BLOCKED_FIELDS = "CHAR_BLOCKED_FIELDS";
+import { noteRenames } from "./former-names";
+import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
 
 const STORAGE_KEY = "ai_phone_characters_v1";
 const BG_ITEMS_STORAGE_KEY = "ai_phone_bg_items_v1";
 export const CHARACTERS_UPDATED_EVENT = "characters-updated";
-const UNSUPPORTED_CHARACTER_IMPORT_FIELDS = [
-  "greeting",
-  "first_mes",
-  "alternate_greetings",
-  "scenario",
-] as const;
-const hasImportContent = (value: unknown): boolean => Array.isArray(value) ? value.some(hasImportContent)
-  : typeof value === "string" ? value.trim() !== ""
-  : value && typeof value === "object" ? Object.values(value).some(hasImportContent)
-  : value !== null && value !== undefined;
 registerKvMigration(STORAGE_KEY);
 registerKvMigration(BG_ITEMS_STORAGE_KEY);
 
 // ── Read Cache (invalidated on writes) ──────────
 let _charsCache: Character[] | null = null;
+/** 存著的那份誰叫什麼（字另外抄一份：呼叫的人可能直接改快取裡的角色） */
+const savedNames = (): Array<{ id: string; name?: string }> => {
+  try {
+    const saved: unknown = JSON.parse(kvGet(STORAGE_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter(isValidCharacter) : [];
+  } catch { return []; }
+};
 
 // ── localStorage CRUD ────────────────────────────────
 
@@ -66,7 +62,7 @@ export function loadCharacters(): Character[] {
         needsSave = true;
       }
       // Sanitize avatars: only keep data-URLs and http(s) URLs
-      if (char.avatar && !char.avatar.startsWith("data:") && !char.avatar.startsWith("http://") && !char.avatar.startsWith("https://")) {
+      if (char.avatar && (typeof char.avatar !== "string" || (!char.avatar.startsWith("data:") && !char.avatar.startsWith("http://") && !char.avatar.startsWith("https://")))) {
         char.avatar = null;
         needsSave = true;
       }
@@ -74,7 +70,8 @@ export function loadCharacters(): Character[] {
     });
 
     if (needsSave) {
-      setTimeout(() => saveCharacters(chars), 0);
+      // 等的這一下有人存過新的（刪除、改人設）就不寫，免得把舊名單蓋回去；還缺的下次讀取再補
+      setTimeout(() => { if (kvGet(STORAGE_KEY) === raw) saveCharacters(chars); }, 0);
     }
     _charsCache = chars;
     return chars;
@@ -83,8 +80,24 @@ export function loadCharacters(): Character[] {
   }
 }
 
+/** 清單真的是空的（存著一份空清單），不是剛好讀不出來 */
+export function charactersCleared(): boolean {
+  try {
+    const saved: unknown = JSON.parse(kvGet(STORAGE_KEY) ?? "null");
+    return Array.isArray(saved) && saved.length === 0;
+  } catch { return false; }
+}
+
+/** 別的視窗可能改過（例如刪了角色）：重讀資料庫再回傳 */
+export async function reloadCharacters(): Promise<Character[]> {
+  await kvReload(STORAGE_KEY);
+  _charsCache = null;
+  return loadCharacters();
+}
+
 export function saveCharacters(chars: Character[]): void {
   if (typeof window === "undefined") return;
+  noteRenames("characters", savedNames(), chars);
   kvSet(STORAGE_KEY, JSON.stringify(chars));
   _charsCache = null;
   window.dispatchEvent(new CustomEvent(CHARACTERS_UPDATED_EVENT));
@@ -147,6 +160,13 @@ export function createCharacter(
   };
 }
 
+/** 畫面上顯示的短編號：用整個 id 算，同一毫秒建立的兩人也分得出來 */
+export function characterFileCode(id: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193) >>> 0;
+  return `CHAR_${hash.toString(36).toUpperCase().padStart(7, "0").slice(-6)}`;
+}
+
 // ── JSON import/export ───────────────────────────────
 
 /** 簽名圖（和自己匯入的筆跡編號）只留在裝置和自己的備份裡：角色物件要交給外掛、小應用、雲端執行包之前先拿掉。 */
@@ -164,7 +184,7 @@ function handwritingField(src: { handwriting?: unknown }): Pick<Character, "hand
 }
 
 /** extra：額外放進卡裡的欄位（例：worldBooks 掛載的世界書）。 */
-export function exportCharacterAsJson(char: Character, extra?: Record<string, unknown>): void {
+export function exportCharacterAsJson(char: Character, extra?: Record<string, unknown>): Promise<DownloadResult> {
   const payload = {
     schema: "ai_phone_character",
     schema_version: "1.0",
@@ -187,7 +207,7 @@ export function exportCharacterAsJson(char: Character, extra?: Record<string, un
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json",
   });
-  triggerDownload(blob, `${sanitizeFilename(char.name)}.json`);
+  return triggerDownload(blob, `${sanitizeFilename(char.name)}.json`);
 }
 
 export type CharacterImportData = Omit<
@@ -215,12 +235,14 @@ export function parseCharacterFromJson(
       ? obj.data as Record<string, unknown>
       : obj;
 
-    // 很多工具匯出時會帶上空的開場白、場景：沒有內容就不用擋
-    if (UNSUPPORTED_CHARACTER_IMPORT_FIELDS.some((field) => hasImportContent(src[field]) || hasImportContent(obj[field]))) {
-      throw new Error(CHAR_BLOCKED_FIELDS);
-    }
+    // 開場白、場景不收，也不塞進人設；結果裡由 cardSkippedNotes 說明
+    // 只認文字和數字，空白的跳過
+    const firstText = (...values: unknown[]) =>
+      values.map(v => typeof v === "string" || typeof v === "number" ? String(v) : "").find(v => v.trim()) ?? "";
+    const name = firstText(src.name);
+    const persona = firstText(src.description, src.persona);
     // 沒名字也沒人設：不是角色卡
-    if (!String(src.name ?? "").trim() && !String(src.description ?? src.persona ?? "").trim()) return null;
+    if (!name && !persona) return null;
 
     const polaroidStyle = typeof src.polaroidStyle === "number" && Number.isFinite(src.polaroidStyle)
       ? Math.max(0, Math.min(4, Math.round(src.polaroidStyle)))
@@ -239,8 +261,8 @@ export function parseCharacterFromJson(
       : undefined;
 
     return {
-      name: String(src.name ?? ""),
-      persona: String(src.description ?? src.persona ?? ""),
+      name,
+      persona,
       avatar: validAvatar(src.avatar),
       personality: typeof src.personality === "string" && src.personality.trim() ? src.personality : undefined,
       tags: Array.isArray(src.tags) ? src.tags.map(String) : [],
@@ -254,8 +276,7 @@ export function parseCharacterFromJson(
       ...handwritingField(src),
       ...exampleDialogueField(src),
     };
-  } catch (e) {
-    if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
+  } catch {
     return null;
   }
 }
@@ -323,7 +344,9 @@ function readPngTextChunk(u8: Uint8Array, keyword: string): string | null {
 
 /** PNG 角色卡內嵌的原始 JSON 字串；沒有就回傳 null。 */
 export function readCharacterJsonFromPng(buffer: ArrayBuffer): string | null {
-  const charaBase64 = readPngTextChunk(new Uint8Array(buffer), "ai_phone_character");
+  const u8 = new Uint8Array(buffer);
+  // chara 是外部角色卡的欄位：跟外部 .json 走同一套
+  const charaBase64 = readPngTextChunk(u8, "ai_phone_character") ?? readPngTextChunk(u8, "chara");
   if (!charaBase64) return null;
   try {
     return decodeURIComponent(escape(atob(charaBase64)));
@@ -335,18 +358,8 @@ export function readCharacterJsonFromPng(buffer: ArrayBuffer): string | null {
 export function parseCharacterFromPng(
   buffer: ArrayBuffer
 ): CharacterImportData | null {
-  const u8 = new Uint8Array(buffer);
-  // chara 是外部角色卡的欄位：跟外部 .json 走同一套檢查，才說得出為什麼不收
-  const charaBase64 = readPngTextChunk(u8, "ai_phone_character") ?? readPngTextChunk(u8, "chara");
-  if (!charaBase64) return null;
-
-  try {
-    const jsonStr = decodeURIComponent(escape(atob(charaBase64)));
-    return parseCharacterFromJson(jsonStr);
-  } catch (e) {
-    if (e instanceof Error && e.message === CHAR_BLOCKED_FIELDS) throw e;
-    return null;
-  }
+  const json = readCharacterJsonFromPng(buffer);
+  return json === null ? null : parseCharacterFromJson(json);
 }
 
 // ── CRC32 ────────────────────────────────────────────
@@ -434,7 +447,11 @@ function drawInitialsAvatar(ctx: CanvasRenderingContext2D, name: string): void {
   ctx.font = "bold 160px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText((name ?? "").charAt(0) || "?", 200, 210);
+  // 表情可能佔好幾個字元（膚色、國旗、組合表情），要整個一起取
+  const first = typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter().segment(name ?? "")[Symbol.iterator]().next().value?.segment
+    : [...(name ?? "")][0];
+  ctx.fillText(first || "?", 200, 210);
 }
 
 async function avatarToPngBytes(avatar: string | null, name: string): Promise<Uint8Array> {
@@ -471,7 +488,7 @@ async function avatarToPngBytes(avatar: string | null, name: string): Promise<Ui
   return canvasToPngBytes(canvas);
 }
 
-export async function exportCharacterAsPng(char: Character, extra?: Record<string, unknown>): Promise<void> {
+export async function exportCharacterAsPng(char: Character, extra?: Record<string, unknown>): Promise<DownloadResult> {
   const payload = {
     schema: "ai_phone_character",
     schema_version: "1.0",
@@ -494,7 +511,7 @@ export async function exportCharacterAsPng(char: Character, extra?: Record<strin
   const finalBytes = injectPngTextChunk(pngBytes, textChunk);
 
   const blob = new Blob([finalBytes.buffer as ArrayBuffer], { type: "image/png" });
-  triggerDownload(blob, `${sanitizeFilename(char.name)}.png`);
+  return triggerDownload(blob, `${sanitizeFilename(char.name)}.png`);
 }
 
 // ── 工具函式 ─────────────────────────────────────────
@@ -503,7 +520,30 @@ function sanitizeFilename(name: string): string {
   return (name || "角色").replace(/[/\\:*?"<>|]/g, "_").slice(0, 60);
 }
 
-async function triggerDownload(blob: Blob, filename: string): Promise<void> {
+async function triggerDownload(blob: Blob, filename: string): Promise<DownloadResult> {
   const { downloadFile } = await import("./download-utils");
-  await downloadFile(blob, filename);
+  return downloadFile(blob, filename);
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => a === b || (typeof a === "object" && typeof b === "object" && JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * 把畫面上的改動（base → mine）套到最新存著的清單：只動這裡真的改過的角色和欄位。
+ * 別處在這段時間存的、新增的、刪掉的都照最新的，不會被畫面手上的舊清單蓋回去。
+ */
+export function mergeCharacterEdits(base: Character[], mine: Character[], latest: Character[], cleared = false): Character[] {
+  // 讀到空的可能是剛好讀不出來：照畫面上的，不當成全部被刪；確定是別處刪光的（cleared）才照空的
+  if (latest === base || (latest.length === 0 && !cleared)) return mine;
+  const was = new Map(base.map(c => [c.id, c])), edited = new Map(mine.map(c => [c.id, c])), there = new Set(latest.map(c => c.id));
+  const kept = latest.flatMap(now => {
+    const before = was.get(now.id), after = edited.get(now.id);
+    if (!after) return before ? [] : [now];
+    if (!before) return [after];
+    if (after === before) return [now];
+    const next = { ...now } as Record<string, unknown>;
+    const from = before as Record<string, unknown>, to = after as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) if (!sameValue(from[key], to[key])) next[key] = to[key];
+    return [next as Character];
+  });
+  return [...kept, ...mine.filter(c => !there.has(c.id) && !was.has(c.id))];
 }

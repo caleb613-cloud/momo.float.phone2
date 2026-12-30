@@ -266,6 +266,11 @@ async function createPackageFileFromApp(app: InstalledCustomApp): Promise<File> 
   return createCustomAppPackageFile(app);
 }
 
+// 用字數切，表情符號不會被切成半個
+function firstChars(text: string, limit: number): string {
+  return Array.from(text).slice(0, limit).join("");
+}
+
 function statusLabel(status: CustomAppMarketItem["reviewStatus"]): string {
   if (status === "approved") return "已上架";
   if (status === "rejected") return "未通過";
@@ -457,7 +462,14 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
   }
 
   useEffect(() => {
-    const handler = () => refresh();
+    // 正在看的應用被別處移除時，管理與解除安裝的視窗一起關掉
+    const handler = () => {
+      const next = loadInstalledCustomApps();
+      const stillThere = (current: InstalledCustomApp | null) => current && next.some(app => app.id === current.id) ? current : null;
+      setApps(next);
+      setSelectedInstalledApp(stillThere);
+      setConfirmDelete(stillThere);
+    };
     window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, handler);
     return () => window.removeEventListener(CUSTOM_APPS_UPDATED_EVENT, handler);
   }, []);
@@ -478,7 +490,9 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketError]);
 
+  const selectedInstalledIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
+    selectedInstalledIdRef.current = selectedInstalledApp?.id;
     setInstalledActionError("");
   }, [selectedInstalledApp?.id]);
 
@@ -958,8 +972,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
       await submitContentReport({
         contentType: "market_app",
         contentId: reportTarget.id,
-        reason: reportReason.trim().slice(0, 200),
-        preview: `${reportTarget.name} — ${reportTarget.description || ""}`.slice(0, 200),
+        reason: firstChars(reportReason.trim(), 200),
+        preview: firstChars(`${reportTarget.name} — ${reportTarget.description || ""}`, 200),
         ownerId: reportTarget.authorId || "",
         ownerName: reportTarget.authorName || "",
       });
@@ -1011,7 +1025,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
       const result = await updateInstalledCustomAppFromMarketPackage(app, {
         resolveMarketItem: resolveMarketItemForInstalled,
       });
-      if (!fromList) setSelectedInstalledApp(result.installed);
+      // 更新途中關掉或改看別的應用，就不把畫面搶回來
+      if (!fromList) setSelectedInstalledApp(current => current?.id === app.id ? result.installed : current);
       refresh();
       onNotice?.(result.previousVersion === result.installed.version
         ? `已同步「${result.installed.name}」`
@@ -1019,7 +1034,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
     } catch (err) {
       const message = connectionErrorText(err) ?? (err instanceof Error ? err.message : String(err));
       if (fromList) showErrorDialog(message, "更新失敗");
-      else setInstalledActionError(message);
+      else if (selectedInstalledIdRef.current === app.id) setInstalledActionError(message);
+      else showErrorDialog(message, `「${app.name}」更新失敗`);
     } finally {
       setUpdatingInstalledId(current => current === app.id ? null : current);
     }
@@ -1357,8 +1373,8 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                               <strong>{app.name}</strong>
                               <span className="am-list-author">v{app.version}</span>
                               {linkedItem && app.hasUnpublishedChanges ? <i className="am-dirty-hint">有未發布改動</i> : null}
-                              <b className="am-list-status am-list-status-corner" data-status={linkedItem ? "approved" : "offline"}>
-                                {linkedItem ? "已上架" : "未上架"}
+                              <b className="am-list-status am-list-status-corner" data-status={linkedItem ? linkedItem.reviewStatus : "offline"}>
+                                {linkedItem ? statusLabel(linkedItem.reviewStatus) : "未上架"}
                               </b>
                             </span>
                           </span>
@@ -1579,7 +1595,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                 <span>舉報理由（選填，最多 200 字）</span>
                 <textarea
                   value={reportReason}
-                  onChange={event => setReportReason(event.target.value.slice(0, 200))}
+                  onChange={event => setReportReason(firstChars(event.target.value, 200))}
                   placeholder="說明這個 APP 存在的問題，幫助管理員更快處理"
                   rows={4}
                 />

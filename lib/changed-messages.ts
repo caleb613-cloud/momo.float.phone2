@@ -1,5 +1,6 @@
 // lib/changed-messages.ts — 整理過之後才收回或改過的訊息：記下來，下次整理時一起送，讓記憶跟著改（見 memory-revise）。
 // 還沒整理到的不用記：整理時本來就讀最新的、收回的本來就不讀。
+import { compareTime } from "./time-order";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { getLastSummarizedTimestamp } from "./memory-storage";
 import { lateMessageIds, isBeingSummarized } from "./late-messages";
@@ -46,7 +47,7 @@ export function noteChangedMessage(characterIds: readonly string[], message: { i
     if (!old || (after !== null && after.trim() === old)) return;
     const done = characterIds.filter(id => {
         const mark = getLastSummarizedTimestamp(id);
-        return (Boolean(mark && message.createdAt <= mark) && !lateMessageIds(id).has(message.id)) || isBeingSummarized(id, message.createdAt);
+        return (Boolean(mark && compareTime(message.createdAt, mark) <= 0) && !lateMessageIds(id).has(message.id)) || isBeingSummarized(id, message.createdAt);
     });
     if (done.length === 0) return;
     const all = readAll();

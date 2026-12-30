@@ -1,3 +1,4 @@
+import { keepToneLast } from "./tone-rule-text";
 import { withThinkingLevel } from "./thinking-level";
 import { geminiSafetySettings } from "./gemini-safety";
 import type { LLMContentPart, LLMMessage } from "./llm-prompt-assembler";
@@ -8,6 +9,7 @@ import {
     determineBaseUrl,
     isNativeAnthropicApi,
     isNativeGoogleApi,
+    isThoughtPart,
     stripHallucinatedTimestamps,
 } from "./api-helpers";
 import { resolveEnabledGenerationParameters } from "./generation-parameters";
@@ -102,7 +104,8 @@ export function providerKindForConfig(config: ApiConfig, options?: { nativeToolP
 }
 
 export function toLlmRequestMessages(messages: LLMMessage[]): LlmRequestMessage[] {
-    return messages.map((message) => {
+    // 口氣規則放在整包最後面：各 App 組好之後又接了別的，這裡帶到最後
+    return keepToneLast(messages).map((message) => {
         if (message.role === "tool") {
             return {
                 role: "tool",
@@ -791,12 +794,27 @@ function parseOpenAICompatibleResponse(data: unknown): LlmParsedResponse {
             : undefined;
     return {
         content: extractOpenAICompatibleText(d),
-        reasoning: String(message?.reasoning_content ?? message?.reasoning ?? message?.thinking ?? ""),
+        reasoning: String(message?.reasoning_content ?? message?.reasoning ?? message?.thinking ?? "") || thoughtTextOf(message?.content),
         openRouterReasoningDetails,
         toolCalls,
         usage: d.usage,
         raw: data,
     };
+}
+
+/** 分段回覆裡「想」的那幾段文字：不進對話，照樣交給思考過程 */
+function thoughtTextOf(content: unknown): string {
+    if (!Array.isArray(content)) return "";
+    return content.filter(isThoughtPart).map(part => {
+        const item = asRecord(part), inner = item.text ?? item.thinking;
+        return typeof inner === "string" ? inner : Array.isArray(inner) ? inner.map(one => String(asRecord(one).text ?? "")).join("") : "";
+    }).join("");
+}
+
+/** 串流一小段的正文：可能是一串字，也可能分段；接起來才完整，所以頭尾的空白要留著 */
+function deltaTextOf(content: unknown): string {
+    if (!Array.isArray(content)) return String(content ?? "");
+    return content.map(part => isThoughtPart(part) ? "" : typeof part === "string" ? part : String(asRecord(part).text ?? "")).join("");
 }
 
 function extractOpenAICompatibleText(data: {
@@ -805,7 +823,7 @@ function extractOpenAICompatibleText(data: {
     response?: string;
 }): string {
     const messageContent = data.choices?.[0]?.message?.content;
-    const messageText = debugTextFromUnknownContent(messageContent).trim();
+    const messageText = debugTextFromUnknownContent(Array.isArray(messageContent) ? messageContent.filter(part => !isThoughtPart(part)) : messageContent).trim();
     if (messageText) return messageText;
     const legacyText = data.choices?.[0]?.text;
     if (typeof legacyText === "string" && legacyText.trim()) return legacyText.trim();
@@ -877,7 +895,7 @@ function parseGeminiResponse(data: unknown): LlmParsedResponse {
             toolCalls.push(call);
             continue;
         }
-        if (item.thought) reasoning += item.text ?? "";
+        if (isThoughtPart(item)) reasoning += item.text ?? "";
         else content += item.text ?? "";
     }
     return {
@@ -897,7 +915,7 @@ function parseOpenAICompatibleStreamDelta(data: unknown): LlmStreamDelta {
     const d = data as {
         choices?: Array<{
             delta?: {
-                content?: string;
+                content?: unknown;
                 reasoning_content?: string;
                 reasoning?: string;
                 thinking?: string;
@@ -919,8 +937,8 @@ function parseOpenAICompatibleStreamDelta(data: unknown): LlmStreamDelta {
         })
         : undefined;
     return {
-        content: String(delta?.content ?? d.choices?.[0]?.text ?? ""),
-        reasoning: String(delta?.reasoning_content ?? delta?.reasoning ?? delta?.thinking ?? ""),
+        content: deltaTextOf(delta?.content ?? d.choices?.[0]?.text),
+        reasoning: String(delta?.reasoning_content ?? delta?.reasoning ?? delta?.thinking ?? "") || thoughtTextOf(delta?.content),
         toolCallDeltas,
     };
 }
@@ -981,7 +999,7 @@ function parseGeminiStreamDelta(data: unknown): LlmStreamDelta {
             toolCallDeltas.push(delta);
             continue;
         }
-        if (item.thought || item.type === "thinking" || item.type === "thought") reasoning += item.text ?? "";
+        if (isThoughtPart(item)) reasoning += item.text ?? "";
         else content += item.text ?? "";
     }
     return { content, reasoning, toolCallDeltas: toolCallDeltas.length > 0 ? toolCallDeltas : undefined };

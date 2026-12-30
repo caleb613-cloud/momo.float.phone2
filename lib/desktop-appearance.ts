@@ -21,7 +21,8 @@ type Material = keyof typeof MATERIALS;
 type Variables = Record<string, string>;
 
 export function numeric(value: string | undefined, fallback: number, max: number, min = 0) {
-  const n = parseFloat(value ?? "");
+  // 「1,000」這種寫法 parseFloat 只會讀到逗號前面，當作沒填
+  const n = /^\s*-?\d+,\d/.test(value ?? "") ? NaN : parseFloat(value ?? "");
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
 
@@ -31,7 +32,8 @@ export function colorParts(value: string) {
     const digits = hex[1].length < 5 ? [...hex[1]].map(d => d + d).join("") : hex[1];
     return { hex: "#" + digits.slice(0, 6), alpha: digits.length === 8 ? parseInt(digits.slice(6), 16) / 255 : 1 };
   }
-  const rgb = value.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%)?)?\s*\)/);
+  if (value.trim().toLowerCase() === "transparent") return { hex: "#ffffff", alpha: 0 };
+  const rgb = value.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%)?)?\s*\)/i);
   if (rgb) {
     const digits = rgb.slice(1, 4).map(n => Math.min(255, +n).toString(16).padStart(2, "0")).join("");
     return { hex: "#" + digits, alpha: rgb[4] === undefined ? 1 : +rgb[4] / (rgb[5] ? 100 : 1) };

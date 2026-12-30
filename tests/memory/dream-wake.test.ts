@@ -32,7 +32,7 @@ test("醒來段落太短不算，太長截在句尾", () => {
 
 test("醒來規則：她不在身邊、不替她編事、照真實此刻、不引用聊天；以為是真的會寫出落差", () => {
   const rules = dreamWakeRules({ char: "夏以晝", user: "小美" }, false).join("\n");
-  assert.match(rules, /300～500 字/);
+  assert.match(rules, /只寫 200～300 字，禁止超過 300 字/);
   assert.match(rules, /小美不在身邊/);
   assert.match(rules, /不要寫小美出現/);
   assert.match(rules, /你醒來的此刻/);
@@ -63,7 +63,7 @@ test("介面：寫一場夢有「醒來」按鈕，醒了收起輸入列；偷�
 });
 
 test("寫一場夢：世界書關鍵字也比對夢裡正在寫的內容", () => {
-  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /coreText, longTermText, extraScan\]/);
+  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /coreText, longTermText, homes, extraScan\]/);
   assert.match(readFileSync("lib/dream-story.ts", "utf8"), /loadDreamContext\(story\.characterId, dreamScan, \{ direction: story\.direction, shadow: story\.shadow/);
 });
 

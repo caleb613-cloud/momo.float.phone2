@@ -101,6 +101,8 @@ test("微信回覆：此刻、便利貼、現實世界、內心、目標、接�
     const app = await appPrompt([...baked, asChat(her)], at + 20_000);
     const cloudTail = tailAfter(cloud, "我回來了，今天好累");
     const appTail = tailAfter(app, "我回來了，今天好累");
+    assert.equal(count(all(cloud), "兒化音"), 1, "用詞和口氣那條只有一次");
+    assert.match(textOf(cloud.at(-1)!), /^【回話前的提醒】[\s\S]*說中文時用台灣[\s\S]*人設真的這樣寫的照人設。$/, "在整包最後");
     t.diagnostic(`小手機後段 ${appTail.length} 則：${appTail.map(s => s.slice(0, 12).replace(/\n/g, " ")).join("｜")}`);
     t.diagnostic(`微信後段 ${cloudTail.length} 則：${cloudTail.map(s => s.slice(0, 12).replace(/\n/g, " ")).join("｜")}`);
 

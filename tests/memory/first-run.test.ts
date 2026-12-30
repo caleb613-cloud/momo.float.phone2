@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { explainProviderError, settingsPageForMessage } from "../../lib/provider-error-text";
 import { formatFailureLine, describeRequestFailure } from "../../lib/usage-log";
 import { isChatApiConfigReady, pickGlobalApiConfigId } from "../../lib/settings-storage";
-import { CHAR_BLOCKED_FIELDS, parseCharacterFromJson } from "../../lib/character-storage";
+import { parseCharacterFromJson } from "../../lib/character-storage";
 import { ChatEngineError } from "../../lib/chat-engine";
 import type { ApiConfig } from "../../lib/settings-types";
 
@@ -70,7 +70,7 @@ test("全域預設 API：停在沒填 Key 的範例時換成填齊的，自己�
 test("角色卡：外部卡不再變成空白角色", () => {
     const card = { spec: "chara_card_v2", data: { name: "林知夏", description: "圖書館員" } };
     assert.equal(parseCharacterFromJson(JSON.stringify(card))?.name, "林知夏");
-    assert.throws(() => parseCharacterFromJson(JSON.stringify({ ...card, data: { ...card.data, first_mes: "嗨" } })), new RegExp(CHAR_BLOCKED_FIELDS));
+    assert.equal(parseCharacterFromJson(JSON.stringify({ ...card, data: { ...card.data, first_mes: "嗨" } }))?.persona, "圖書館員");
     assert.equal(parseCharacterFromJson("[1,2]"), null);
     assert.equal(parseCharacterFromJson(JSON.stringify({ hello: 1 })), null);
 });

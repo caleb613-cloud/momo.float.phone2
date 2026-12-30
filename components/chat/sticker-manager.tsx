@@ -23,6 +23,7 @@ import {
     togglePackAssignment,
     resolvePackStickerMap,
     getCharacterPackIds,
+    needsBetterName,
     type StickerItem,
     type StickerPack,
 } from "@/lib/custom-sticker-storage";
@@ -37,7 +38,8 @@ const dialogHost = () => document.querySelector(".chat-sticker-page")?.closest("
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
-    const characters = orderCharacters(loadCharacters()).filter(c => contactIds.has(c.id));
+    const everyone = loadCharacters();
+    const characters = orderCharacters(everyone).filter(c => contactIds.has(c.id));
     const [packs, setPacks] = useState<StickerPack[]>([]);
     const [editingPack, setEditingPack] = useState<StickerPack | null>(null);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -69,6 +71,8 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                     {packs.map(pack => {
                         const assignedIds = getPackAssignments(pack.id);
                         const assignedNames = characters.filter(c => assignedIds.includes(c.id)).map(c => c.name);
+                        const unused = !everyone.some(c => assignedIds.includes(c.id));
+                        const unclear = pack.stickers.filter(s => needsBetterName(s.name)).length;
 
                         return (
                         <div key={pack.id} className="relative group">
@@ -84,12 +88,15 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
                                 <div className="flex flex-col w-full gap-2.5">
                                 <div className="flex flex-col w-full gap-0.5">
                                     <span className="ts-16 text-[var(--c-text-title)] truncate max-w-full leading-tight">{pack.name}</span>
-                                    <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}</span>
+                                    <span className="ts-12 text-[var(--c-text)] opacity-70">{pack.stickers.length === 0 ? "空相簿" : `${pack.stickers.length} 個表情`}{unclear > 0 && <>，<span className="inline-block">{unclear} 個該改名</span></>}</span>
                                     {pack.note?.trim() && (
                                         <span className="ts-11 text-[var(--c-text)] opacity-50 truncate mt-1">{pack.note.trim()}</span>
                                     )}
                                 </div>
 
+                                {unused && (
+                                    <span className="px-2 py-0.5 rounded-md ts-10 max-w-full self-start" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }}>還沒給任何角色用</span>
+                                )}
                                 {assignedNames.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 max-w-full w-full">
                                         {assignedNames.slice(0, 2).map(name => (
@@ -318,6 +325,9 @@ const StickerCard = memo(function StickerCard({
                         onClick={() => onStartEdit(sticker)}
                     >{sticker.name}</span>
                 )}
+                {!isEditing && needsBetterName(sticker.name) && (
+                    <span className="block w-fit mx-auto mt-1 px-2 py-0.5 rounded-md ts-10" style={{ background: "color-mix(in srgb, var(--c-icon) 8%, transparent)", color: "var(--c-text)" }} onClick={() => onStartEdit(sticker)}>該改名</span>
+                )}
             </div>
 
             {showDeleteConfirm && createPortal(
@@ -439,6 +449,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
         refreshPack();
     };
 
+    const unclearCount = currentPack.stickers.filter(s => needsBetterName(s.name)).length;
     const noteChanged = packNoteDraft.trim() !== (currentPack.note ?? "");
     const guard = useDiscardGuard(noteChanged || (isEditingPackName && packNameDraft.trim() !== currentPack.name), onBack);
 
@@ -523,6 +534,9 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 {/* Character assignment section */}
                 <div className="px-6 pt-4 pb-2 shrink-0">
                     <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
+                    {characters.length > 0 && !characters.some(c => assignedCharIds.includes(c.id)) && (
+                        <div className="ts-11 text-[var(--c-text)] -mt-1 mb-2 px-1">還沒給任何角色用，點名字他才會發。</div>
+                    )}
                     <div className="flex flex-wrap gap-2.5 px-1">
                         {characters.map(c => {
                             const active = assignedCharIds.includes(c.id);
@@ -554,6 +568,9 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                         </button>
                     </div>
                     
+                    {unclearCount > 0 && (
+                        <div className="ts-11 text-[var(--c-text)] -mt-2 mb-4 px-1">標「該改名」的他看不懂是什麼圖，點名字就能改。</div>
+                    )}
                     <div className="grid grid-cols-3 gap-x-4 gap-y-6 pb-20">
                         {currentPack.stickers.map(s => (
                             <StickerCard
@@ -675,14 +692,22 @@ function AddStickerDialog({
         setAdding(true);
         if (selectedFile.current && !url.trim()) {
             try {
-                await addStickerToPack(packId, name.trim(), selectedFile.current);
+                if (!(await addStickerToPack(packId, name.trim(), selectedFile.current))) {
+                    setFileError(PACK_GONE);
+                    setAdding(false);
+                    return;
+                }
             } catch {
                 setFileError("新增失敗，請換一張圖片重試");
                 setAdding(false);
                 return;
             }
         } else if (url.trim()) {
-            addStickerByUrlToPack(packId, name.trim(), url.trim());
+            if (!addStickerByUrlToPack(packId, name.trim(), url.trim())) {
+                setFileError(PACK_GONE);
+                setAdding(false);
+                return;
+            }
         }
         onDone();
     };
@@ -773,7 +798,9 @@ type BatchRow = {
     name: string;
 };
 
-const BATCH_STICKER_URL_RE = /https?:\/\/[^\s，。；;]+/i;
+const PACK_GONE = "這個圖集已經不在了，沒有加進去";
+/** 半形分號可以是網址的一部分，全形標點才是她打的分隔 */
+const BATCH_STICKER_URL_RE = /https?:\/\/[^\s，。；]+/i;
 
 function getStickerBaseName(filename: string): string {
     return filename.replace(/\.[^.]+$/, "").trim() || "表情";
@@ -800,12 +827,23 @@ function getStickerNameFromUrl(url: string, index: number): string {
     }
 }
 
-function parseBatchStickerUrlRows(text: string): Array<{ name: string; url: string }> {
-    return text
+/** 讀得懂的變成一列一列；讀不懂的那幾行原樣還給她 */
+function parseBatchStickerUrlRows(text: string): { rows: Array<{ name: string; url: string }>; left: string[] } {
+    const left: string[] = [];
+    const rows = text
         .split(/\r?\n/)
         .map((line, index) => {
             const trimmed = line.trim();
             if (!trimmed) return null;
+            const row = parseLine(trimmed, index);
+            if (!row) left.push(trimmed);
+            return row;
+        })
+        .filter((row): row is { name: string; url: string } => Boolean(row));
+    return { rows, left };
+}
+
+function parseLine(trimmed: string, index: number): { name: string; url: string } | null {
             const match = trimmed.match(BATCH_STICKER_URL_RE);
             if (!match || match.index === undefined) return null;
             const url = normalizeBatchStickerUrl(match[0]);
@@ -815,8 +853,6 @@ function parseBatchStickerUrlRows(text: string): Array<{ name: string; url: stri
                 name: label || getStickerNameFromUrl(url, index),
                 url,
             };
-        })
-        .filter((row): row is { name: string; url: string } => Boolean(row));
 }
 
 function BatchAddStickerDialog({
@@ -863,7 +899,7 @@ function BatchAddStickerDialog({
     };
 
     const addUrls = () => {
-        const parsed = parseBatchStickerUrlRows(urlText);
+        const { rows: parsed, left } = parseBatchStickerUrlRows(urlText);
         if (parsed.length === 0) {
             setUrlError("找不到可用的圖片 URL");
             return;
@@ -877,8 +913,8 @@ function BatchAddStickerDialog({
                 name: row.name,
             })),
         ]);
-        setUrlText("");
-        setUrlError(null);
+        setUrlText(left.join("\n"));
+        setUrlError(left.length > 0 ? `有 ${left.length} 行找不到圖片網址，留在上面` : null);
     };
 
     const setRowName = (id: string, name: string) => setRows(prev => prev.map(r => r.id === id ? { ...r, name } : r));
@@ -916,18 +952,27 @@ function BatchAddStickerDialog({
         const fileRows = rows.filter((r): r is BatchRow & { file: File } => r.source === "file" && Boolean(r.file));
         const urlRows = rows.filter(r => r.source === "url");
         const total = rows.length;
+        /** 沒加進去的留在清單上，可以再按一次 */
+        const missed: BatchRow[] = [];
         if (fileRows.length > 0) {
-            await addStickersToPack(
+            const { failedAt } = await addStickersToPack(
                 packId,
                 fileRows.map(r => ({ name: r.name.trim(), blob: r.file })),
                 (done) => setProgress(Math.round((done / total) * 100)),
             );
+            missed.push(...failedAt.map(i => fileRows[i]));
         }
         urlRows.forEach((row, i) => {
-            addStickerByUrlToPack(packId, row.name.trim(), row.url);
+            if (!addStickerByUrlToPack(packId, row.name.trim(), row.url)) missed.push(row);
             setProgress(Math.round(((fileRows.length + i + 1) / total) * 100));
         });
         setAdding(false);
+        if (missed.length > 0) {
+            existingNames.current = new Set((loadStickerPacks().find(x => x.id === packId)?.stickers ?? []).map(s => s.name.trim().toLowerCase()));
+            setRows(missed);
+            setUrlError(`有 ${missed.length} 張沒加進去，留在下面，可以再按一次`);
+            return;
+        }
         onDone();
     };
 
@@ -1003,7 +1048,7 @@ function BatchAddStickerDialog({
                                                     autoComplete="off"
                                                 />
                                                 <span className="ts-11 ml-1" style={{ color: err ? "var(--c-danger)" : "var(--c-text)" }}>
-                                                    {err || (r.source === "url" ? "URL圖片" : "本機圖片")}
+                                                    {err || (needsBetterName(r.name) ? "名字看不懂，請改名" : r.source === "url" ? "URL圖片" : "本機圖片")}
                                                 </span>
                                             </div>
                                             <button

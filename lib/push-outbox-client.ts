@@ -9,10 +9,12 @@ import type { RegexConfig } from "./settings-types";
 import { stripHallucinatedTimestamps } from "./llm-provider-adapter";
 import { MacroEngine } from "./macro-engine";
 import { getActiveAppTags } from "./content-tag-utils";
-import { loadChatMessages, loadChatSessions, reindexSessionMessageOrdersByTime } from "./chat-storage";
+import { loadChatMessages, loadChatSessions, reindexSessionMessageOrdersByTime, type ChatMessage } from "./chat-storage";
 import { hasAccountPushSubscription } from "./push-client";
 import { isPersonalPushCloudActive, loadPersonalPushCloudState, personalPushFetch } from "./personal-push-cloud";
-import { removeTimedWakeSchedule } from "./timed-wake-storage";
+import { loadCloudBackupConfig } from "./cloud-backup/config";
+import { loadTimedWakeSchedules, removeTimedWakeSchedule } from "./timed-wake-storage";
+import { markSaidWakeDone } from "./said-wake-store";
 import { appendBridgeFeed } from "./reality-bridge/storage";
 import { loadScreenChatSettings, saveScreenChatAck } from "./reality-bridge/storage";
 
@@ -24,6 +26,8 @@ type OutboxEntry = {
     meta: {
         sessionId?: string;
         followUpIndex?: number;
+        /** 追問排期時她最後一則訊息的編號：用來分辨是哪一輪的第幾次追問 */
+        roundUserMessageId?: string;
         prevCount?: number;
         regexes?: RegexConfig[];
         characterName?: string;
@@ -54,25 +58,114 @@ function getTimedWakeIdFromTriggerKey(triggerKey: string | null): string | null 
     return id.trim() || null;
 }
 
+/** 雲端寫這則回覆時看得到的訊息：之後才傳的紅包、轉帳不能被它收走。時間看不懂就照原本的全部 */
+export function seenByCloud(messages: ChatMessage[], at: string): ChatMessage[] {
+    const until = Date.parse(at);
+    return Number.isFinite(until) ? messages.filter(m => !(Date.parse(m.createdAt) > until)) : messages;
+}
+
+/** 雲端代發的固定時間、冷場重連、稍後聯絡：照掛單時的種類認，標成他先開口的那一次。追發看 followUpIndex；認不出來的不標 */
+export function cloudProactiveId(entry: { id: string; trigger_key: string | null; meta?: unknown }): string | undefined {
+    return /^(?:idle|timedwake):/.test(entry.trigger_key ?? "") || (entry.meta as { idleReconnect?: { ruleId?: string } } | null)?.idleReconnect?.ruleId
+        ? `outbox_${entry.id}` : undefined;
+}
+
+/** 雲端替他來過了：要在存進聊天之前記，他這次又說晚點再來時才不會接著排 */
+function noteSaidWakeCame(triggerKey: string | null): void {
+    const id = getTimedWakeIdFromTriggerKey(triggerKey), wake = id ? loadTimedWakeSchedules().find(item => item.id === id) : undefined;
+    if (wake?.said) markSaidWakeDone({ messageId: wake.said.messageId, sessionId: wake.sessionId, at: Date.now(), came: true });
+}
+
 function clearTimedWakeIfHandled(triggerKey: string | null): void {
     const timedWakeId = getTimedWakeIdFromTriggerKey(triggerKey);
     if (timedWakeId) removeTimedWakeSchedule(timedWakeId);
 }
 
+/** 這一輪追問：從她最後一次說話到她下一次說話之前。舊資料沒記編號，就用雲端生成時間找 */
+function followUpRound(messages: ChatMessage[], userMessageId: string | undefined, generatedAt: string): { key: string; messages: ChatMessage[] } {
+    let start = userMessageId ? messages.findIndex(m => m.role === "user" && m.id === userMessageId) : -1;
+    if (start < 0) {
+        const until = Date.parse(generatedAt);
+        messages.forEach((m, index) => { if (m.role === "user" && !(Date.parse(m.createdAt) > until)) start = index; });
+    }
+    const end = messages.findIndex((m, index) => index > start && m.role === "user");
+    return { key: messages[start]?.id ?? "", messages: messages.slice(start + 1, end < 0 ? undefined : end) };
+}
+
+/**
+ * 閘道器只給最舊的 20 筆。前面卡著找不到對話的（要留著，不能標成已收到）時，
+ * 直接向使用者自己的資料庫往後讀一頁。讀不到回 null。
+ */
+async function readOutboxPast(offset: number): Promise<OutboxEntry[] | null> {
+    try {
+        const state = loadPersonalPushCloudState();
+        const key = loadCloudBackupConfig().key.trim();
+        if (!state || !key) return null;
+        const response = await fetch(
+            `${state.url}/rest/v1/push_outbox?user_id=eq.owner&consumed_at=is.null`
+            + `&select=id,session_id,trigger_key,raw_text,meta,created_at&order=created_at.asc&offset=${offset}&limit=${OUTBOX_BATCH_SIZE}`,
+            { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: "no-store" },
+        );
+        const rows: unknown = response.ok ? await response.json() : null;
+        return Array.isArray(rows) ? rows as OutboxEntry[] : null;
+    } catch {
+        return null;
+    }
+}
+
+type ConsumeOptions = { silent?: boolean; force?: boolean; rearmIdle?: boolean };
+
 let consumeInFlight: Promise<void> | null = null;
+/** 拉取途中又來了強制拉取（有新通知）：這趟結束後再拉一次 */
+let consumeAgain: ConsumeOptions | null = null;
+
+const LOCK_WAIT_MS = 5_000;
+
+/** 同時開兩個分頁時輪流收，後面那個就看得到前面已經收走的 */
+async function consumeExclusively(options?: ConsumeOptions): Promise<void> {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (!locks?.request) return consumeServerOutboxPass(options);
+    let mine = false;
+    const giveUp = new AbortController();
+    const timer = setTimeout(() => giveUp.abort(), LOCK_WAIT_MS);
+    try {
+        await locks.request("float_push_outbox", { signal: giveUp.signal }, async () => {
+            mine = true;
+            clearTimeout(timer);
+            await consumeServerOutboxPass(options);
+        });
+    } catch (err) {
+        if (mine) throw err;
+        // 另一個分頁被系統凍住、一直不放手：照樣收，訊息不能卡著不來
+        await consumeServerOutboxPass(options);
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 /**
  * 拉回服務端代為生成的訊息並併進聊天。正在拉的時候再呼叫，會等同一趟拉完（不另開一趟），
  * 呼叫端可以放心 await 到「收件匣已併完」。
  * rearmIdle：併到冷場重連的訊息後，馬上用最新紀錄與新的現在重掛下一發（預設開）。
  */
-export function consumeServerOutbox(options?: { silent?: boolean; force?: boolean; rearmIdle?: boolean }): Promise<void> {
-    if (consumeInFlight) return consumeInFlight;
-    consumeInFlight = consumeServerOutboxPass(options).finally(() => { consumeInFlight = null; });
+export function consumeServerOutbox(options?: ConsumeOptions): Promise<void> {
+    if (consumeInFlight) {
+        if (options?.force === true) consumeAgain = options;
+        return consumeInFlight;
+    }
+    consumeInFlight = (async () => {
+        await consumeExclusively(options);
+        // 補拉最多三次，不會變成一直輪詢
+        for (let extra = 0; extra < 3 && consumeAgain; extra += 1) {
+            const next: ConsumeOptions = consumeAgain;
+            consumeAgain = null;
+            await consumeExclusively(next);
+        }
+    })().finally(() => { consumeInFlight = null; consumeAgain = null; });
     return consumeInFlight;
 }
 
-async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boolean; rearmIdle?: boolean }): Promise<void> {
+async function consumeServerOutboxPass(options?: ConsumeOptions): Promise<void> {
     if (typeof window === "undefined") return;
     // 共享回傳箱已緊急停用：沒有個人 Supabase 時直接結束，不請求 status/outbox。
     if (!isPersonalPushCloudActive()) return;
@@ -90,22 +183,33 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
         const sources: Array<"personal" | "shared"> = ["personal"];
         const handledTriggerKeys = new Set<string>();
         for (const source of sources) {
+          let offset = 0;
+          let canSkip = true;
           for (let batch = 0; batch < MAX_OUTBOX_BATCHES_PER_PASS; batch += 1) {
-            const response = await (source === "personal"
-                ? personalPushFetch("outbox")
-                : fetch("/api/push/outbox", { credentials: "include" }))
-                .catch(() => null);
-            if (!response || !response.ok) break;
-            const data = await response.json().catch(() => ({})) as { ok?: boolean; entries?: OutboxEntry[] };
-            const entries = data.ok && Array.isArray(data.entries) ? data.entries : [];
+            let past = offset > 0 ? await readOutboxPast(offset) : null;
+            if (offset > 0 && !past) { canSkip = false; offset = 0; }
+            if (!past) {
+                const response = await (source === "personal"
+                    ? personalPushFetch("outbox")
+                    : fetch("/api/push/outbox", { credentials: "include" }))
+                    .catch(() => null);
+                if (!response || !response.ok) break;
+                const data = await response.json().catch(() => ({})) as { ok?: boolean; entries?: OutboxEntry[] };
+                past = data.ok && Array.isArray(data.entries) ? data.entries : [];
+            }
+            const entries = past;
             if (entries.length === 0) break;
 
             const consumedIds: string[] = [];
+            let missingSessions = 0;
+            let blocked = false;
             for (const entry of entries) {
                 // 上次已經放進聊天、只是還沒跟雲端說收到的：不再放一次
                 if (mergedIds.has(entry.id)) { consumedIds.push(entry.id); continue; }
                 try {
-                    if (entry.trigger_key && handledTriggerKeys.has(entry.trigger_key)) {
+                    // 追問的鍵每一輪都從 1 重新編，不能只看鍵，下面連同輪次一起比
+                    const isFollowUp = typeof entry.meta?.followUpIndex === "number";
+                    if (!isFollowUp && entry.trigger_key && handledTriggerKeys.has(entry.trigger_key)) {
                         consumedIds.push(entry.id);
                         continue;
                     }
@@ -127,11 +231,10 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                         if (entry.raw_text.trim() && replySessionId) {
                             const responseBatchId = typeof bridgeMeta.screenChatResponseBatchId === "string"
                                 ? bridgeMeta.screenChatResponseBatchId
-                                : undefined;
+                                // 跟一般回覆一樣記著雲端編號：上次沒回報到就關掉，重開不再多一則
+                                : `outbox_${entry.id}`;
                             const existing = loadChatMessages(replySessionId);
-                            const alreadyImported = Boolean(
-                                responseBatchId && existing.some(message => message.responseBatchId === responseBatchId),
-                            );
+                            const alreadyImported = existing.some(message => message.responseBatchId === responseBatchId);
                             if (!alreadyImported) {
                                 let text = stripHallucinatedTimestamps(entry.raw_text.trim());
                                 const regexes = Array.isArray(replyMeta?.regexes) ? replyMeta.regexes : [];
@@ -145,7 +248,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                                     replySessionId,
                                     0,
                                     undefined,
-                                    existing,
+                                    seenByCloud(existing, entry.created_at),
                                     {
                                         silent: options?.silent !== false,
                                         responseBatchId,
@@ -193,7 +296,25 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                     const sessionId = meta.sessionId || entry.session_id || "";
                     const session = sessionId ? loadChatSessions().find(s => s.id === sessionId) : undefined;
                     if (!session) {
+                        missingSessions += 1;
                         console.warn("[PushOutbox] session not found, keep entry pending:", entry.id, sessionId);
+                        continue;
+                    }
+
+                    // 寫進聊天的訊息帶著雲端編號：上次沒跟雲端說到「收到了」就關掉的，重開後認得出來
+                    const responseBatchId = `outbox_${entry.id}`;
+                    const followUpIndex = typeof meta.followUpIndex === "number" ? meta.followUpIndex : undefined;
+                    const existingMessages = loadChatMessages(sessionId);
+                    const round = followUpIndex ? followUpRound(existingMessages, meta.roundUserMessageId, entry.created_at) : null;
+                    const handledKey = entry.trigger_key && round ? `${entry.trigger_key}|${round.key}` : entry.trigger_key;
+                    if (
+                        existingMessages.some(m => m.responseBatchId === responseBatchId)
+                        || (round && handledKey && handledTriggerKeys.has(handledKey))
+                        || round?.messages.some(m => m.role === "assistant" && m.followUpIndex === followUpIndex)
+                    ) {
+                        clearTimedWakeIfHandled(entry.trigger_key);
+                        consumedIds.push(entry.id);
+                        if (handledKey) handledTriggerKeys.add(handledKey);
                         continue;
                     }
 
@@ -210,15 +331,6 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                         idleFiredRuleIds.add(idleMeta.ruleId);
                     }
 
-                    const followUpIndex = typeof meta.followUpIndex === "number" ? meta.followUpIndex : undefined;
-                    const existingMessages = loadChatMessages(sessionId);
-                    if (followUpIndex && existingMessages.some(m => m.role === "assistant" && m.followUpIndex === followUpIndex)) {
-                        clearTimedWakeIfHandled(entry.trigger_key);
-                        consumedIds.push(entry.id);
-                        if (entry.trigger_key) handledTriggerKeys.add(entry.trigger_key);
-                        continue;
-                    }
-
                     const armAtMs = typeof meta.armAt === "string" ? Date.parse(meta.armAt) : NaN;
                     if (Number.isFinite(armAtMs) && existingMessages.some(m => {
                         if (m.role !== "assistant") return false;
@@ -227,7 +339,7 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                     })) {
                         clearTimedWakeIfHandled(entry.trigger_key);
                         consumedIds.push(entry.id);
-                        if (entry.trigger_key) handledTriggerKeys.add(entry.trigger_key);
+                        if (handledKey) handledTriggerKeys.add(handledKey);
                         continue;
                     }
 
@@ -253,27 +365,33 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                             name: rawMarker.name,
                         }
                         : undefined;
+                    noteSaidWakeCame(entry.trigger_key);
                     const { hasVisible, newCount, stateValues } = await parseAndSaveResponse(
                         text,
                         sessionId,
                         meta.prevCount ?? 0,
                         followUpIndex,
-                        existingMessages,
-                        { silent: options?.silent !== false, ...(shortcutMarker ? { shortcutMarker } : {}) },
+                        seenByCloud(existingMessages, typeof meta.armAt === "string" ? meta.armAt : entry.created_at),
+                        { silent: options?.silent !== false, responseBatchId, proactiveId: cloudProactiveId(entry), ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
                     settleSessionMemory(sessionId);
                     if (hasVisible && newCount < 10) scheduleFollowUp(sessionId, newCount, stateValues);
                     clearTimedWakeIfHandled(entry.trigger_key);
                     consumedIds.push(entry.id);
-                    if (entry.trigger_key) handledTriggerKeys.add(entry.trigger_key);
+                    if (handledKey) handledTriggerKeys.add(handledKey);
                 } catch (err) {
                     console.warn("[PushOutbox] merge failed for entry:", entry.id, err);
                     // 螢幕速聊各輪有嚴格因果順序；前一輪未合併時不能越過它消費後一輪。
-                    if ((entry.meta as { screenChat?: boolean } | null)?.screenChat === true) break;
+                    if ((entry.meta as { screenChat?: boolean } | null)?.screenChat === true) { blocked = true; break; }
                 }
             }
 
-            if (consumedIds.length === 0) break;
+            // 這頁一筆都沒收、也不是因為找不到對話：再讀也一樣，停
+            if (consumedIds.length === 0) {
+                if (blocked || !canSkip || missingSessions === 0 || entries.length < OUTBOX_BATCH_SIZE) break;
+                offset += entries.length;
+                continue;
+            }
             for (const id of consumedIds) mergedIds.add(id);
             // 真的寫進手機了才跟雲端說收到。還沒寫進去就先不說，下次再確認；這時關掉，雲端還留著
             if (await waitForWrites(30_000) > 0) break;
@@ -287,7 +405,8 @@ async function consumeServerOutboxPass(options?: { silent?: boolean; force?: boo
                 : fetch("/api/push/outbox", { ...ackInit, credentials: "include" }))
                 .catch(() => null);
             if (!ackResponse || !ackResponse.ok) break;
-            if (entries.length < OUTBOX_BATCH_SIZE) break;
+            if (blocked || entries.length < OUTBOX_BATCH_SIZE) break;
+            if (canSkip && (missingSessions > 0 || offset > 0)) offset += entries.length - consumedIds.length;
           }
         }
     } finally {

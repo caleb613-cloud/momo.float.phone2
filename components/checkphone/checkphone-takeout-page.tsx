@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Utensils as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, StickyNote, Search, RotateCcw, Eraser } from "lucide-react";
 import { parseLooseDate } from "@/lib/chat-time";
@@ -42,8 +43,9 @@ function formatTakeoutTime(iso: string): string {
     minute: "2-digit",
     hour12: false,
   });
-  if (value >= todayStart) return `今天 ${hhmm}`;
-  if (value >= yesterdayStart) return `昨天 ${hhmm}`;
+  const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (value >= todayStart && value < tomorrowStart) return `今天 ${hhmm}`;
+  if (value >= yesterdayStart && value < todayStart) return `昨天 ${hhmm}`;
   return value.toLocaleDateString("zh-CN", {
     month: "2-digit",
     day: "2-digit",
@@ -80,9 +82,11 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
   const [debugParseError, setDebugParseError] = useState<string | null>(null);
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const clearedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    clearedRef.current = false;
     setLoaded(false);
     setError(null);
     setSnapshot(null);
@@ -95,8 +99,9 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
     setDebugNormalizeError(null);
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneTakeoutPayload>(character.id, "takeout");
-      if (cancelled) return;
-      setSnapshot(cached);
+      // 讀到之前已經清空，或已經有剛重新整理的，就不用這份舊的
+      if (cancelled || clearedRef.current) return;
+      setSnapshot((current) => current ?? cached);
       setLoaded(true);
     })();
     return () => {
@@ -151,6 +156,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
 
   async function handleClear() {
     if (loading) return;
+    clearedRef.current = true;
     await clearPhoneSnapshot(character.id, "takeout");
     setSnapshot(null);
     setSelectedOrderId(null);
@@ -274,12 +280,13 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
           <div className="cp-takeout-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有外送內容</p>
-            <span className="cp-takeout-hint">點重新整理同步最近訂單</span>
+            <span className="cp-takeout-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析外送內容。"
             error={error}
             debugParseMode={debugParseMode}
@@ -429,7 +436,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
                 </div>
 
                 <div className="cp-takeout-detail-total">
-                  實付款 <strong>{formatMoney(activeOrder.amount, currency)}</strong>
+                  {activeOrder.status === "已取消" ? "訂單金額" : "實付款"} <strong>{formatMoney(activeOrder.amount, currency)}</strong>
                 </div>
               </div>
 

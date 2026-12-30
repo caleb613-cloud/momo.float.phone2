@@ -114,8 +114,10 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
         hydrateChatStorage().then(() => {
             setDbReady(true);
             // Resolve initial session after hydration
-            if (initialSessionId) {
-                const s = loadChatSessions().find(s => s.id === initialSessionId);
+            // 讀的時候可能已經改去別間、或回列表了：照最新的
+            const wanted = prevInitSessionId.current;
+            if (wanted) {
+                const s = loadChatSessions().find(s => s.id === wanted);
                 if (s) setActiveSession(s);
             }
         });
@@ -363,7 +365,7 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
                         }}
                     />
                 )}
-                {activeTab === "feeds" && <MomentsFeed onCloseApp={onClose} />}
+                {activeTab === "feeds" && <MomentsFeed onCloseApp={onClose} onAddFriend={() => setActiveTab("contacts")} />}
                 {activeTab === "me" && (
                     <SkyPage>
                         <ArtBackdrop src="/art/chat/sky.webp" darkSrc="/art/chat/sky-room-dark.webp" tone="#92acd5" className="chat-list-sky" />

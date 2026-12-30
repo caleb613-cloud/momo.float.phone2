@@ -18,8 +18,27 @@ export function resolveVoiceConfig(characterId: string, appId?: ContentAppId): V
     return configs.find(c => c.id === slot.voiceConfigId) || null;
 }
 
+/** 幾句一起唸時，句子中間停多久（秒） */
+const PIECE_PAUSE = 0.5;
+
+/**
+ * 幾句接成一段送出去。MiniMax 用官方的停頓標記 <#秒數#>（t2a_v2 各模型都有寫）：
+ * 只能放在兩段唸得出聲的字中間，而且不能連著放，所以只有標點的那句直接接上。其他服務用換行。
+ */
+export function joinSpeechPieces(pieces: readonly string[], provider: string): string {
+    const speakable = (text: string) => /[\p{L}\p{N}]/u.test(text);
+    let out = "";
+    for (const piece of pieces.map(text => text.trim()).filter(Boolean)) {
+        if (!out) out = piece;
+        else if (provider !== "Minimax") out += `\n${piece}`;
+        else out += speakable(out) && speakable(piece) ? `<#${PIECE_PAUSE}#>${piece}` : piece;
+    }
+    return out;
+}
+
 /**
  * Synthesize speech from text using the given voice config.
+ * text 給好幾句時，中間停一下、合成一次。
  * Returns an audio Blob (mp3/wav) or null if synthesis failed.
  *
  * Supported providers:
@@ -27,13 +46,13 @@ export function resolveVoiceConfig(characterId: string, appId?: ContentAppId): V
  * - OpenAI: REST API → binary audio blob
  */
 export async function synthesizeSpeech(
-    text: string,
+    input: string | readonly string[],
     voiceConfig: VoiceApiConfig,
     options?: { emotion?: string },
 ): Promise<Blob | null> {
-    if (!text.trim()) return null;
-
     const provider = voiceConfig.provider;
+    const text = typeof input === "string" ? input : joinSpeechPieces(input, provider);
+    if (!text.trim()) return null;
 
     if (provider === "Minimax") {
         return synthesizeMinimax(text, voiceConfig, options?.emotion);
@@ -52,11 +71,15 @@ export async function synthesizeSpeech(
 // toggled the mic. Abort after a ceiling so the caller can recover.
 const TTS_TIMEOUT_MS = 120_000;
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = TTS_TIMEOUT_MS): Promise<Response> {
+/** read：讀回應本文。標頭到了就重新計時：下載慢的長語音不會被切掉，本文卡住也不會一直等 */
+async function fetchWithTimeout<T>(url: string, init: RequestInit, read: (response: Response) => Promise<T>, timeoutMs = TTS_TIMEOUT_MS): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        return await fetch(url, { ...init, signal: controller.signal });
+        const response = await fetch(url, { ...init, signal: controller.signal });
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+        return await read(response);
     } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") {
             throw new Error(`語音合成超時（超過 ${Math.round(timeoutMs / 1000)} 秒無響應）`);
@@ -69,10 +92,13 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = TTS_
 
 // ── Minimax TTS ─────────────────────────────────────
 
-// MiniMax voice_setting.emotion 支援的取值（speech-01-turbo/hd、speech-02-turbo/hd 等）。
+// voice_setting.emotion 可以指定的情緒。不傳時 MiniMax 會照文字自己選最自然的（官方文件），
+// neutral 不在官方的選項裡、送出去等於不讓它選，所以遇到 neutral 一律不送。
 const MINIMAX_EMOTIONS = new Set([
-    "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "neutral", "fluent",
+    "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm", "fluent",
 ]);
+/** 悄悄話只有 2.6 有（官方文件：2.8 不支援）；其他模型送了會被退回，就不指定 */
+const canWhisper = (model: string | undefined) => /speech-2\.6/i.test(model ?? "");
 
 const MINIMAX_SPEED_MIN = 0.5;
 const MINIMAX_SPEED_MAX = 2.0;
@@ -100,11 +126,11 @@ async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?:
         pitch: normalizeMinimaxPitch(config.speechPitch),
     };
     const normalizedEmotion = emotion?.trim().toLowerCase();
-    if (normalizedEmotion && MINIMAX_EMOTIONS.has(normalizedEmotion)) {
+    if (normalizedEmotion && (MINIMAX_EMOTIONS.has(normalizedEmotion) || (normalizedEmotion === "whisper" && canWhisper(config.model)))) {
         voiceSetting.emotion = normalizedEmotion;
     }
 
-    const response = await fetchWithTimeout(`${baseUrl}/t2a_v2`, {
+    return fetchWithTimeout(`${baseUrl}/t2a_v2`, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${config.apiKey}`,
@@ -125,24 +151,25 @@ async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?:
                 channel: 1,
             },
         }),
-    });
-
-    if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.base_resp?.status_msg || `Minimax API 請求失敗 (${response.status})`);
-    }
-
-    const data = await response.json();
-    if (data.data?.audio) {
-        const hexString: string = data.data.audio;
-        const bytes = new Uint8Array(hexString.length / 2);
-        for (let i = 0; i < hexString.length; i += 2) {
-            bytes[i / 2] = parseInt(hexString.substring(i, i + 2), 16);
+    }, async (response) => {
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            throw new Error(err.base_resp?.status_msg || `Minimax API 請求失敗 (${response.status})`);
         }
-        return new Blob([bytes], { type: "audio/mpeg" });
-    }
 
-    throw new Error(data.base_resp?.status_msg || "Minimax 未返回音訊資料");
+        const data = await response.json();
+        if (data.data?.audio) {
+            const hexString: string = data.data.audio;
+            if (typeof hexString !== "string" || hexString.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hexString)) throw new Error("Minimax 回傳的音訊壞掉了");
+            const bytes = new Uint8Array(hexString.length / 2);
+            for (let i = 0; i < hexString.length; i += 2) {
+                bytes[i / 2] = parseInt(hexString.substring(i, i + 2), 16);
+            }
+            return new Blob([bytes], { type: "audio/mpeg" });
+        }
+
+        throw new Error(data.base_resp?.status_msg || "Minimax 未返回音訊資料");
+    });
 }
 
 // ── OpenAI TTS ──────────────────────────────────────
@@ -151,7 +178,7 @@ async function synthesizeOpenAI(text: string, config: VoiceApiConfig): Promise<B
     if (!config.apiKey) throw new Error("OpenAI API Key 還沒設定");
 
     const baseUrl = config.baseUrl || "https://api.openai.com/v1";
-    const response = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/audio/speech`, {
+    return fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/audio/speech`, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${config.apiKey}`,
@@ -166,15 +193,16 @@ async function synthesizeOpenAI(text: string, config: VoiceApiConfig): Promise<B
                 ? { speed: Math.min(2, Math.max(0.5, config.speechSpeed)) }
                 : {}),
         }),
+    }, async (response) => {
+        if (!response.ok) {
+            const errText = await response.text().catch(() => "");
+            throw new Error(`OpenAI TTS 請求失敗 (${response.status}): ${errText}`);
+        }
+
+        const blob = await response.blob();
+        if (blob.size === 0) throw new Error("語音服務回了空白的音訊");
+        return new Blob([await blob.arrayBuffer()], { type: "audio/mpeg" });
     });
-
-    if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        throw new Error(`OpenAI TTS 請求失敗 (${response.status}): ${errText}`);
-    }
-
-    const blob = await response.blob();
-    return new Blob([await blob.arrayBuffer()], { type: "audio/mpeg" });
 }
 
 // ── iOS audio playback that coexists with speech recognition ──────────
@@ -351,11 +379,15 @@ function decodeAudio(ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer>
  * keep-alive on" bug — the keep-alive's looping silent <audio> was what kept the
  * context alive). Bonus: media-element playback also obeys hardware volume keys.
  */
-export function playAudioBlobViaMediaElement(blob: Blob): { promise: Promise<void>; abort: () => void } {
-    return playAudioBlobElement(blob);
+export function playAudioBlobViaMediaElement(blob: Blob, onBlocked?: () => void): { promise: Promise<void>; abort: () => void } {
+    return playAudioBlobElement(blob, onBlocked);
 }
 
-function playAudioBlobElement(blob: Blob): { promise: Promise<void>; abort: () => void } {
+/** 共用播放器現在這一段怎麼收尾；換下一段之前先叫它，等著的人才不會一直等 */
+let finishCurrentElement: (() => void) | null = null;
+
+function playAudioBlobElement(blob: Blob, onBlocked?: () => void): { promise: Promise<void>; abort: () => void } {
+    finishCurrentElement?.();
     const url = URL.createObjectURL(blob);
     const audio = getSharedAudio();
     audio.muted = false;
@@ -367,17 +399,21 @@ function playAudioBlobElement(blob: Blob): { promise: Promise<void>; abort: () =
     const finalize = () => {
         if (settled) return;
         settled = true;
+        if (finishCurrentElement === finalize) finishCurrentElement = null;
         audio.onended = null;
         audio.onerror = null;
         URL.revokeObjectURL(url);
         try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch {}
         resolveFn();
     };
+    finishCurrentElement = finalize;
     const promise = new Promise<void>((resolve) => {
         resolveFn = resolve;
         audio.onended = finalize;
         audio.onerror = finalize;
         audio.play().catch(() => {
+            // 已經收尾的是自己按停或換下一段，不算被擋
+            if (!settled) onBlocked?.();
             finalize();
         });
     });

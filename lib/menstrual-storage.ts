@@ -1,4 +1,5 @@
-import { formatIsoDate, parseIsoDate } from "./calendar-utils";
+import { formatIsoDate, isRealIsoDate, parseIsoDate } from "./calendar-utils";
+import { unreadableRows } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 const MENSTRUAL_CONFIG_KEY = "ai_phone_menstrual_config_v1";
@@ -139,7 +140,7 @@ export function loadMenstrualConfig(): MenstrualConfig {
       cycleLength: clampInt(Number(parsed.cycleLength ?? DEFAULT_CONFIG.cycleLength), 21, 60),
       periodLength: clampInt(Number(parsed.periodLength ?? DEFAULT_CONFIG.periodLength), 2, 10),
       currentPeriodStartDate:
-        typeof parsed.currentPeriodStartDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.currentPeriodStartDate)
+        typeof parsed.currentPeriodStartDate === "string" && isRealIsoDate(parsed.currentPeriodStartDate)
           ? parsed.currentPeriodStartDate
           : null,
       periodCareEnabled: parsed.periodCareEnabled === true,
@@ -163,6 +164,12 @@ export function saveMenstrualConfig(config: MenstrualConfig): MenstrualConfig {
   });
 }
 
+/** 日期真的存在、結束不早於開始的才算；其他的不顯示、不拿來推算，但原樣留在存檔裡 */
+const isRecord = (entry: unknown): entry is MenstrualRecord => {
+  const row = entry as Partial<MenstrualRecord> | null;
+  return !!row && typeof row.startDate === "string" && typeof row.endDate === "string" && isRealIsoDate(row.startDate) && isRealIsoDate(row.endDate) && row.startDate <= row.endDate;
+};
+
 export function loadMenstrualRecords(): MenstrualRecord[] {
   if (typeof window === "undefined") return [];
   try {
@@ -171,7 +178,7 @@ export function loadMenstrualRecords(): MenstrualRecord[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((entry): entry is MenstrualRecord => !!entry && typeof entry.startDate === "string" && typeof entry.endDate === "string")
+      .filter(isRecord)
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
   } catch {
     return [];
@@ -181,7 +188,7 @@ export function loadMenstrualRecords(): MenstrualRecord[] {
 function saveMenstrualRecords(records: MenstrualRecord[]): MenstrualRecord[] {
   const normalized = [...records].sort((a, b) => b.startDate.localeCompare(a.startDate));
   if (typeof window !== "undefined") {
-    kvSet(MENSTRUAL_RECORDS_KEY, JSON.stringify(normalized));
+    kvSet(MENSTRUAL_RECORDS_KEY, JSON.stringify([...normalized, ...unreadableRows(kvGet(MENSTRUAL_RECORDS_KEY), rows => rows, isRecord)]));
   }
   return normalized;
 }
@@ -247,12 +254,17 @@ export function cancelFinishCurrentPeriod(dateText = formatIsoDate(new Date())):
   config: MenstrualConfig;
   records: MenstrualRecord[];
   restored: boolean;
+  /** 後來又記了新的開始：不能撤銷，撤了新的那筆會不見 */
+  blocked?: true;
 } {
   const current = loadMenstrualConfig();
   const records = loadMenstrualRecords();
   const target = records.find(record => record.endDate === dateText) ?? null;
   if (!target) {
     return { config: current, records, restored: false };
+  }
+  if (current.currentPeriodStartDate && current.currentPeriodStartDate !== target.startDate) {
+    return { config: current, records, restored: false, blocked: true };
   }
   const nextRecords = saveMenstrualRecords(records.filter(record => record.id !== target.id));
   const nextConfig = saveMenstrualConfig({
@@ -350,7 +362,7 @@ export function buildMenstrualDayMap(
     }
 
     if (today < predictedCurrentEnd) {
-      const predictedFollowStart = addDays(today, 1);
+      const tomorrow = addDays(today, 1), predictedFollowStart = tomorrow > config.currentPeriodStartDate ? tomorrow : config.currentPeriodStartDate;
       const predictedFollowEnd = predictedCurrentEnd < rangeEnd ? predictedCurrentEnd : rangeEnd;
       if (predictedFollowStart <= predictedFollowEnd) {
         for (const date of eachDateInclusive(predictedFollowStart, predictedFollowEnd)) {
@@ -460,6 +472,9 @@ export function getMenstrualPeriodCareEvent(
     predictedStart = addDays(predictedStart, config.cycleLength);
   }
 
+  // 上一次預計的已經過完了：看下一次，提前關心才不會只有第一次有
+  if (targetDate > addDays(predictedStart, config.periodLength + 4)) predictedStart = addDays(predictedStart, config.cycleLength);
+
   if (targetDate < predictedStart) {
     const daysUntil = daysBetween(targetDate, predictedStart);
     if (daysUntil <= config.periodCareLeadDays) {
@@ -508,6 +523,10 @@ export function getMenstrualSummary(records: MenstrualRecord[], config: Menstrua
     todayStarted,
     todayFinished,
     currentPeriodStartDate: config.currentPeriodStartDate,
-    isPeriodActive: !!config.currentPeriodStartDate,
+    isPeriodActive: !!config.currentPeriodStartDate && config.currentPeriodStartDate <= targetDate,
+    /** 這一天已經在記好的一段裡 */
+    inRecord: records.some(record => record.startDate <= targetDate && targetDate <= record.endDate),
+    /** 正在進行的那段（開始日是今天或之前）；記在未來的不算 */
+    isOngoing: !!config.currentPeriodStartDate && config.currentPeriodStartDate <= today,
   };
 }

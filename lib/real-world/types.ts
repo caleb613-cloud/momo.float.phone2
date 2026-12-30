@@ -30,7 +30,13 @@ export type RealWorldCharacter = {
   /** 能不能見面：空＝依世界觀預設；special 時 meetNote 是描述 */
   meetMode: MeetMode;
   meetNote: string;
+  /** 她自己寫的世界觀補充；沒填就沒有這一欄 */
+  worldNote?: string;
 };
+/** 世界觀補充最多幾個字 */
+export const WORLD_NOTE_MAX = 2000;
+/** 特殊見面方式的描述最多幾個字 */
+export const MEET_NOTE_MAX = 100;
 
 export type MeetMode = "" | "yes" | "sometimes" | "no" | "special";
 
@@ -67,6 +73,13 @@ export function defaultUserLocationSettings(): UserLocationSettings {
 /** 空白、沒填是缺值，不是 0 */
 const numberOf = (value: unknown) => value === null || String(value).trim() === "" ? Number.NaN : Number(value);
 
+/** 照字數上限裁掉，不把表情符號切成一半 */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 function normalizeLocation(input: unknown): UserLocationSettings {
   const out = defaultUserLocationSettings();
   if (!input || typeof input !== "object") return out;
@@ -80,7 +93,8 @@ function normalizeLocation(input: unknown): UserLocationSettings {
     out.weatherFollow = out.share.weather;
   } else if (out.enabled) out.share = { ...LOCATION_SHARE_ALL, weather: out.weatherFollow }; // 以前就開著的：四項照舊都給
   if (Array.isArray(r.zones)) {
-    for (const z of r.zones.slice(0, MAX_PRIVACY_ZONES)) {
+    for (const z of r.zones) {
+      if (out.zones.length >= MAX_PRIVACY_ZONES) break; // 壞掉的不佔名額
       if (!z || typeof z !== "object") continue;
       const zz = z as Record<string, unknown>;
       const lat = numberOf(zz.lat);
@@ -89,11 +103,11 @@ function normalizeLocation(input: unknown): UserLocationSettings {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
       out.zones.push({
         id: typeof zz.id === "string" && zz.id ? zz.id : `zone-${out.zones.length}`,
-        name: (typeof zz.name === "string" ? zz.name.trim().slice(0, 12) : "") || "隱藏地點",
+        name: (typeof zz.name === "string" ? clipText(zz.name.trim(), 12) : "") || "隱藏地點",
         lat, lng,
         radiusM: Number.isFinite(radiusM) ? Math.min(Math.max(Math.round(radiusM), 100), 20000) : 500,
-        ...(typeof zz.city === "string" && zz.city.trim() ? { city: zz.city.trim().slice(0, 40) } : {}),
-        ...(typeof zz.country === "string" && zz.country.trim() ? { country: zz.country.trim().slice(0, 40) } : {}),
+        ...(typeof zz.city === "string" && zz.city.trim() ? { city: clipText(zz.city.trim(), 40) } : {}),
+        ...(typeof zz.country === "string" && zz.country.trim() ? { country: clipText(zz.country.trim(), 40) } : {}),
       });
     }
   }
@@ -139,7 +153,7 @@ const RELATION_LABELS = new Set<string>(["朋友", "曖昧", "交往", "伴侶",
 const VIEW_IDS = new Set<string>(WORLD_VIEWS.map(v => v.id));
 
 function str(v: unknown, max = 80): string {
-  return typeof v === "string" ? v.trim().slice(0, max) : "";
+  return typeof v === "string" ? clipText(v.trim(), max) : "";
 }
 
 export function defaultRealWorldCharacter(): RealWorldCharacter {
@@ -183,8 +197,10 @@ export function normalizeRealWorldSettings(input: unknown): RealWorldSettings {
           relations: Array.isArray(c.relations) ? Array.from(new Set(c.relations.filter((l): l is string => typeof l === "string" && RELATION_LABELS.has(l)))) : [],
           relationNote: str(c.relationNote, 200),
           meetMode: typeof c.meetMode === "string" && MEET_MODES.has(c.meetMode) ? (c.meetMode as MeetMode) : "",
-          meetNote: str(c.meetNote, 100),
+          meetNote: str(c.meetNote, MEET_NOTE_MAX),
         };
+        const worldNote = str(c.worldNote, WORLD_NOTE_MAX);
+        if (worldNote) entry.worldNote = worldNote;
         out.characters[id] = entry;
       }
     }
@@ -208,3 +224,31 @@ export function saveRealWorldSettings(settings: RealWorldSettings): void {
   kvSet(REAL_WORLD_KEY, JSON.stringify(normalizeRealWorldSettings(settings)));
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(REAL_WORLD_UPDATED_EVENT));
 }
+
+/** 一個角色的世界觀、補充和能不能見面：「現實世界」、角色編輯、角色卡匯入都用這一份 */
+export type WorldViewValue = { worldView: WorldView; worldNote: string; meetMode: MeetMode; meetNote: string };
+
+export function worldViewValueOf(id: string, settings = loadRealWorldSettings()): WorldViewValue {
+  const c = settings.characters[id];
+  return { worldView: c?.worldView ?? "default", worldNote: c?.worldNote ?? "", meetMode: c?.meetMode ?? "", meetNote: c?.meetNote ?? "" };
+}
+
+/** 只換有給的那幾項，套在當下最新的設定上；關係、所在地和其他角色都不動 */
+export function saveWorldViewValue(id: string, patch: Partial<WorldViewValue>): void {
+  const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+  if (Object.keys(given).length === 0) return;
+  const latest = loadRealWorldSettings();
+  saveRealWorldSettings({ ...latest, characters: { ...latest.characters, [id]: { ...(latest.characters[id] ?? defaultRealWorldCharacter()), ...given } } });
+}
+
+/** 編輯中的世界觀：base 是存著的，now 是畫面上的 */
+export type WorldViewDraft = { base: WorldViewValue; now: WorldViewValue };
+
+/** 改過的那幾項 */
+export function worldViewChanges({ base, now }: WorldViewDraft): Partial<WorldViewValue> {
+  const changed = (Object.keys(now) as (keyof WorldViewValue)[]).filter(key => now[key] !== base[key]);
+  return Object.fromEntries(changed.map(key => [key, now[key]]));
+}
+
+/** 編輯到一半別處存了新的：沒改過的那項跟著換，改過的留著 */
+export const rebaseWorldView = (draft: WorldViewDraft, base: WorldViewValue): WorldViewDraft => ({ base, now: { ...base, ...worldViewChanges(draft) } });

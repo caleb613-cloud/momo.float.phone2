@@ -1,5 +1,6 @@
 // 不用她喊停：約好的事他今天主動提過一次、她沒接，就先不再主動帶；相關的詞算同一件；到了那天、她問起時照常（假 API，看實際送出的內容）
 process.env.TZ = "Asia/Taipei";
+import { setClock } from "./helpers/clock";
 import { newChar, put } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +16,7 @@ import { kvRemove } from "../../lib/kv-db";
 const T = "Asia/Taipei", MIN = 60_000, DAY = 86_400_000;
 const NOON = Date.parse("2026-12-26T12:00:00+08:00");
 const PLAN = "29 號揭蓋頭、迎親，備好花轎";
+setClock(NOON); // 約定寫死在 29 號：真的到了 29 號那天，「還沒到」的測試會變成「就是今天」
 let clock = NOON;
 const say = (sid: string, role: "user" | "assistant", content: string, extra: object = {}) => pushChatMessage({ sessionId: sid, role, content, createdAt: new Date(clock += MIN).toISOString(), ...extra } as never);
 async function pinned() {

@@ -5,7 +5,9 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { normalizeForDedup, type ProofRef, type SummaryItem } from "./memory-scoring";
 import { spoken } from "./memory-revise";
 import { quotedText, withoutQuoteHead } from "./chat-line-notes";
-import { AGREED, answerOf, canon, changedLater, claimsToKnow, conflictWith, sharesMatter } from "./memory-stance";
+import { AGREED, answerBeforeQuestion, answerOf, canon, changedLater, claimsToKnow, conflictWith, sharesMatter } from "./memory-stance";
+import { DREAM } from "./memory-same-thing";
+import { isReadingTogetherEntry } from "./reading-together";
 import type { MemoryEntry } from "./memory-types";
 import type { NativeTimelineEntry } from "./short-term-assembler";
 
@@ -26,7 +28,7 @@ export function proofSection(user: string): string {
 }
 
 const FICTION = /故事情節，不是真的發生/;
-const FICTION_ITEM = /故事|劇情|小劇場|漫卷|冒險|夢|一起寫|扮演/;
+const FICTION_ITEM = new RegExp(`故事|劇情|小劇場|漫卷|冒險|${DREAM}|一起寫|扮演`);
 /** 只有這幾種分得出每一句是誰說的，要真的是使用者說的才算 */
 const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceApp === "chat" && (entry.sourceDetail === "direct" || entry.sourceDetail === "group"));
 
@@ -34,6 +36,8 @@ const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceA
 function ownWords(entry: Entry, user: string): string[] {
   // 現實橋、自訂 App 寫進來的提醒和事件不是她開口說的
   if (entry.sourceApp === "custom_app") return [];
+  // 共讀紀錄：只有「看了哪本、看到哪」算得上根據，底下是他寫的批註，不是她的話
+  if (isReadingTogetherEntry(entry)) return [entry.content.split("\n")[0]];
   if (!isTalk(entry)) return [entry.content];
   if (entry.sourceApp !== "moments") return entry.byUser ? [withoutQuoteHead(spoken(entry.content))] : [];
   const meta = entry.momentsMeta;
@@ -125,7 +129,9 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
       reason = piece && piece.length < SHORT && mine.some(text => normalizeForDedup(same(text)).includes(piece)) ? "附的話太短，看不出是在說這件事" : "附的那句話在聊天裡找不到";
       continue;
     }
-    const whole = mine.find(text => holds([text], quote, same)) ?? mine[0], short = normalizeForDedup(mine[0]);
+    const whole = mine.find(text => holds([text], quote, same)) ?? mine[0];
+    // 「行，那約幾點？」整句超過四個字，答的還是前面那個字；句子自己就講到這件事的，照一般的話比對
+    const short = normalizeForDedup((!related(same(whole), claim, same(user)) && answerBeforeQuestion(mine[0])) || mine[0]);
     let support: Support = { at, text: whole, speaker: "her" };
     if (isTalk(entry) && entry.sourceApp === "chat" && short.length <= SHORT && ANSWER.test(short)) {
       // 只回了「好」「不要」：要看得出在回哪一句。「我先去忙」這種不是在回答，照一般的話比對
@@ -142,7 +148,7 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
         question = related(same(askedText), claim, same(user)) && last !== undefined && related(same(lastText), claim, same(user)) ? lastText : askedText;
       }
       if (!related(same(question), claim, same(user))) { reason = "回答的不是這件事"; continue; }
-      const answer = answerOf(short);
+      const answer = answerOf(mine[0]);
       if (!answer) { reason = "看不出你答應了沒有"; continue; }
       support = { at, text: question, speaker: "him", flip: answer === "no" };
     } else if (!related(same(quote), claim, same(user))) { reason = "附的那句話跟這件事無關"; continue; }
@@ -150,7 +156,9 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
     const clash = conflictWith(claim, { ...support, text: same(support.text) }, names);
     // 一條裡有好幾件事：這句只跟其中一件相反，另外那件還有別的根據時，留給下面分開看
     if (clash) { reason = clash; continue; }
-    if (isTalk(entry) && events.some((later, i) => i > at && i - at <= 12 && later.byUser && !refs.some(ref => Number(ref.code.slice(1)) - 1 === i) && changedLater(claim, same(ownWords(later, user)[0] ?? "")))) { reason = "你後來改口了"; continue; }
+    // 附的就是改口的那句，這條卻還照舊的寫
+    if (support.speaker === "her" && changedLater(claim, same(whole))) { reason = "你後來改口了"; continue; }
+    if (isTalk(entry) && events.some((later, i) => i > at && i - at <= 12 && later.byUser && changedLater(claim, same(ownWords(later, user)[0] ?? "")))) { reason = "你後來改口了"; continue; }
     good.push({ id: entry.id, quote: quote.slice(0, 60) });
     supports.push(support);
   }
@@ -166,6 +174,7 @@ function findOwn(content: string, events: readonly Entry[], user: string, same: 
   const near = (words: string) => normalizeForDedup(words).length >= SHORT && (covered(same(words), text) >= 0.35 || shared(same(words), text) >= 3);
   const stands = (support: Support): boolean => {
     const clash = conflictWith(text, { ...support, text: same(support.text) }, names)
+      || (support.speaker === "her" && changedLater(text, same(support.text)) ? "你後來改口了" : "")
       || (events.some((later, i) => i > support.at && i - support.at <= 12 && later.byUser && changedLater(text, same(ownWords(later, user)[0] ?? ""))) ? "你後來改口了" : "");
     if (clash) reason = clash;
     return !clash;
@@ -178,8 +187,8 @@ function findOwn(content: string, events: readonly Entry[], user: string, same: 
     const mine = ownWords(entry, user), hit = mine.find(near);
     if (hit && (!AGREED.test(content) || sharesMatter(text, same(hit))) && stands({ at, text: hit, speaker: "her" })) return passed([{ id: entry.id, quote: hit.slice(0, 60) }], { at, text: hit, speaker: "her" });
     if (hit) continue;
-    if (entry.sourceApp === "chat" && entry.byUser && mine[0] && normalizeForDedup(mine[0]).length <= SHORT) {
-      const answer = answerOf(normalizeForDedup(mine[0]));
+    if (entry.sourceApp === "chat" && entry.byUser && mine[0] && normalizeForDedup(answerBeforeQuestion(mine[0]) || mine[0]).length <= SHORT) {
+      const answer = answerOf(mine[0]);
       if (!answer) continue;
       const quoted = quotedText(spoken(entry.content));
       if (quoted) {
@@ -267,8 +276,9 @@ function save(characterId: string, list: UnprovenMemory[]): void {
 export const loadUnproven = (characterId: string): UnprovenMemory[] => { const list = readAll()[characterId]; return Array.isArray(list) ? list.filter(item => item?.entry?.content) : []; };
 export function addUnproven(characterId: string, items: UnprovenMemory[]): void {
   if (!items.length) return;
-  const known = new Set(items.map(item => normalizeForDedup(item.entry.content)));
-  save(characterId, [...loadUnproven(characterId).filter(item => !known.has(normalizeForDedup(item.entry.content))), ...items]);
+  // 同一句只留最新的一份；數字中間的符號要留著看，「1/23 考試」和「12/3 考試」是兩件事
+  const key = (item: UnprovenMemory) => item.entry.content.toLowerCase().replace(/[\s，。、！？；「」『』…~～]+/g, "");
+  save(characterId, [...new Map([...loadUnproven(characterId), ...items].map(item => [key(item), item])).values()]);
 }
 export const removeUnproven = (characterId: string, id: string): void => save(characterId, loadUnproven(characterId).filter(item => item.id !== id));
 export const clearUnproven = (characterId: string): void => { if (readAll()[characterId]) save(characterId, []); };

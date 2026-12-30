@@ -1,7 +1,8 @@
 // lib/char-goals.ts — 角色自己的目標：長期、中期、短期各幾條，達成的留成「做到過的事」。
 // 日程生成時讀它，每天排 0～2 項相關的事；私聊時當成他自己的生活背景（不是要一直講）。
 // 不改人設原文：達成的事另外記，提示詞裡接在人設後面。跟備份走（聊天設定與待處理狀態）。
-import { toneRule } from "./tone-rule";
+import { toneAfter } from "./tone-rule";
+import { restedBlock } from "./rested-topics";
 import { isCharacterGone } from "./gone";
 import { kvGet, kvSet } from "./kv-db";
 import { loadCharacters } from "./character-storage";
@@ -154,7 +155,7 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       ? "他是 AI 本人，不是扮演的角色：只寫身為 AI 真實可能有的目標（例如更了解對方、把某類事做得更好），不編造人類的生活或職涯。"
       : "要符合他的身份、年齡、世界觀和性格；是他自己的追求，不要都跟對方有關。",
     "每條 20 字內，具體、做得到。長期＝一兩年以上，中期＝幾個月，短期＝這幾週。",
-    `只輸出下面這幾行，每行一條，格式「期別：內容」，期別只能是 ${want.map(t => GOAL_TERM_LABEL[t]).join("、")}，每個期別 1～2 條，繁體中文（台灣用語）。${toneRule()}`,
+    `只輸出下面這幾行，每行一條，格式「期別：內容」，期別只能是 ${want.map(t => GOAL_TERM_LABEL[t]).join("、")}，每個期別 1～2 條，繁體中文（台灣用語）。`,
     persona ? `【人設】\n${persona}` : "",
     cur.goals.length ? `【他已經有的目標，不要重複】${goalsByTerm(cur.goals)}` : "",
     cur.achieved.length ? `【他做到過的事】${cur.achieved.slice(0, 6).map(a => a.text).join("、")}` : "",
@@ -162,9 +163,15 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
   try {
     const result = await simpleLLMCall(apiConfig, [
       { role: "system", content: system },
-      { role: "user", content: "請輸出。" },
+      { role: "user", content: toneAfter([restedBlock(characterId, resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方"), "請輸出。"].filter(Boolean).join("\n\n")) },
     ], { temperature: 0.8, max_tokens: 300, label: `${character.name}・目標` });
     if (isCharacterGone(characterId)) return 0;
+    if (result.error || !result.content?.trim()) return -1;
+    // 等的時候她自己先填了的那一期不再補
+    const now = loadCharGoals(characterId).goals;
+    const open = want.filter(t => !now.some(g => g.term === t));
+    if (!open.length) return 0;
+    const taken = new Set<string>();
     let added = 0;
     const lines = (result.content ?? "").split(/\r?\n/);
     // 寫到一半就停：最後一行只有半句，不收
@@ -173,10 +180,13 @@ export async function suggestCharGoals(characterId: string): Promise<number> {
       const m = line.match(/^\s*[-•*]?\s*(長期|中期|短期)\s*[:：]\s*(.+)$/);
       if (!m) continue;
       const term = (Object.keys(GOAL_TERM_LABEL) as GoalTerm[]).find(t => GOAL_TERM_LABEL[t] === m[1]);
-      if (!term || !want.includes(term)) continue;
-      if (addCharGoal(characterId, term, m[2].replace(/^[「『"]|[」』"]$/g, ""))) added += 1;
+      if (!term || !open.includes(term)) continue;
+      const text = m[2].replace(/^[「『"]|[」』"]$/g, "").trim();
+      if (taken.has(`${term}${text}`)) continue; // 同一條寫兩次，只收一條
+      taken.add(`${term}${text}`);
+      if (addCharGoal(characterId, term, text)) added += 1;
     }
-    return added;
+    return added || -1; // 回了話但沒有一行能用：算沒成功，可以再按
   } catch {
     return -1;
   }

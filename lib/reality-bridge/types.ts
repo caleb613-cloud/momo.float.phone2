@@ -7,6 +7,8 @@ export type BridgeItem = {
   /** 原始資料（文本或任意 JSON 序列化後的字串） */
   payload: string;
   createdAt: string;
+  /** 全部暫停時先收下的：收下那一刻各條聯動的對象（規則編號 → bridgeTargets）。舊資料沒有 */
+  targets?: Record<string, string>;
 };
 
 export type BridgeProcessMode = "raw" | "template" | "ai";
@@ -60,6 +62,8 @@ export type BridgeRule = {
   /** 觸發間隔（分鐘）：間隔內再次收到同訊號只存檔不執行；0/預設 = 每次都觸發 */
   cooldownMinutes?: number;
   createdAt: string;
+  /** 對象改過的紀錄：until 之前收到的資料，原本是給 targets 那些角色的。由儲存時自動記 */
+  targetHistory?: { until: string; targets: string }[];
 };
 
 export type BridgeFeedEntry = {
@@ -74,6 +78,8 @@ export type BridgeFeedEntry = {
   actions: string[];
   error?: string;
   receivedAt: string;
+  /** 雲端跑過、這裡已經補做的那條聯動和時間：同一筆再送來不重做 */
+  replayed?: string;
 };
 
 export type BridgeOutboxEntry = {

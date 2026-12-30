@@ -9,21 +9,23 @@ import { useHomeGlass } from "@/components/ui/use-home-glass";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
 import { hasCustomOrder, orderCharacters } from "@/lib/character-view";
-import { MEET_OPTIONS, RELATION_OPTIONS, defaultMeetModeForView } from "@/lib/real-world/relationship";
+import { RELATION_OPTIONS } from "@/lib/real-world/relationship";
 import { getMostRecentCharacterId } from "@/lib/recent-character";
 import { consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
   defaultRealWorldCharacter,
   loadRealWorldSettings,
   saveRealWorldSettings,
+  REAL_WORLD_UPDATED_EVENT,
   WORLD_VIEWS,
+  worldViewValueOf,
   type RealWorldCharacter,
   type RealWorldSettings,
   type UserRhythmMode,
-  type WorldView,
 } from "@/lib/real-world/types";
 import { getAiSelfModelState } from "@/lib/real-world/ai-self-model";
 import { SelfProfileCard, ToneSamplesCard } from "./self-profile-cards";
+import { MeetFields, WorldViewFields } from "./world-view-fields";
 import { readGeoCache, refreshRealWorldWeather } from "@/lib/real-world/weather";
 import { KnowPage, MyLocationCard, PrivacyCard, RwLink, useHereText, ZonesPage } from "./where-pages";
 import { myWeather, WeatherPage } from "./weather-page";
@@ -101,7 +103,9 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
   const [imported, setImported] = useState<ImportedWeatherInfo>({ found: false, cities: [], hasAuthCode: false });
   const [companion, setCompanion] = useState(false);
   const saveTimer = useRef<number | undefined>(undefined);
-  const pending = useRef<RealWorldSettings | null>(null);
+  /** 還沒存的修改。存的時候套在最新的設定上，只蓋掉自己改的欄位 */
+  const edits = useRef<Array<(s: RealWorldSettings) => RealWorldSettings>>([]);
+  const saving = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   /** 從聊天資訊點進來的：返回直接回那間聊天 */
   const chatOrigin = useRef<ReturnType<typeof takeChatInfoOrigin>>(null);
@@ -124,29 +128,41 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
     setCompanion(isWeatherCompanionPluginActive());
   }, []);
 
+  const latest = useCallback(() => edits.current.reduce((s, fn) => fn(s), loadRealWorldSettings()), []);
+
   const flush = useCallback(() => {
     if (saveTimer.current !== undefined) {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = undefined;
     }
-    if (pending.current) {
-      saveRealWorldSettings(pending.current);
-      pending.current = null;
+    if (edits.current.length) {
+      const next = latest();
+      edits.current = [];
+      saving.current = true;
+      try {
+        saveRealWorldSettings(next);
+      } finally {
+        saving.current = false;
+      }
       void refreshRealWorldWeather().then(() => setTick(t => t + 1)).catch(() => { /* 靜默 */ });
     }
-  }, []);
+  }, [latest]);
 
   useEffect(() => () => flush(), [flush]);
 
+  // 別處存了設定（背景補城市、另一個畫面）就跟著換新的；自己存的不重讀，打到一半的空白才不會被吃掉
+  useEffect(() => {
+    const sync = () => { if (!saving.current) setSettings(latest()); };
+    window.addEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, sync);
+  }, [latest]);
+
   const update = useCallback((fn: (s: RealWorldSettings) => RealWorldSettings) => {
-    setSettings(prev => {
-      const next = fn(prev);
-      pending.current = next;
-      if (saveTimer.current !== undefined) window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(flush, 400);
-      return next;
-    });
-  }, [flush]);
+    edits.current.push(fn);
+    setSettings(latest());
+    if (saveTimer.current !== undefined) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(flush, 400);
+  }, [flush, latest]);
 
   const updateChar = (id: string, patch: Partial<RealWorldCharacter>) =>
     update(s => ({ ...s, characters: { ...s.characters, [id]: { ...(s.characters[id] ?? defaultRealWorldCharacter()), ...patch } } }));
@@ -176,14 +192,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
         <div ref={bodyRef} className="rw-body">
           <div className="rw-card">
             <h3 className="rw-title">世界觀</h3>
-            <div className="rw-views">
-              {WORLD_VIEWS.map(v => (
-                <button key={v.id} type="button" className="rw-view" aria-pressed={cfg.worldView === v.id} onClick={() => updateChar(openChar.id, { worldView: v.id as WorldView })}>
-                  <span className="rw-view-name">{v.label}</span>
-                  <span className="rw-view-desc">{v.desc}</span>
-                </button>
-              ))}
-            </div>
+            <WorldViewFields value={worldViewValueOf(openChar.id, settings)} onChange={patch => updateChar(openChar.id, patch)} />
           </div>
           <div className="rw-card">
             <h3 className="rw-title">他在哪裡</h3>
@@ -213,31 +222,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
           )}
           <div className="rw-card">
             <h3 className="rw-title">能不能見面</h3>
-            {cfg.worldView === "ai_self" ? (
-              <p className="rw-hint">本體只能透過手機相處，不能見面</p>
-            ) : (
-              <>
-                {!cfg.meetMode && (cfg.worldView === "parallel" || cfg.worldView === "aware_fiction") && (
-                  <p className="rw-hint">還沒選：目前當作可以見面，請選一個</p>
-                )}
-                <div className="rw-views">
-                  {MEET_OPTIONS.map(o => {
-                    const on = (cfg.meetMode || defaultMeetModeForView(cfg.worldView)) === o.id && (cfg.meetMode !== "" || cfg.worldView !== "parallel" && cfg.worldView !== "aware_fiction");
-                    return (
-                      <button key={o.id} type="button" className="rw-view" aria-pressed={on} onClick={() => updateChar(openChar.id, { meetMode: o.id })}>
-                        <span className="rw-view-name">{o.label}</span>
-                        <span className="rw-view-desc">{o.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {cfg.meetMode === "special" && (
-                  <div className="rw-field">
-                    <input className="rw-input" value={cfg.meetNote} maxLength={100} placeholder="例：只能在夢裡見面" onChange={e => updateChar(openChar.id, { meetNote: e.target.value })} />
-                  </div>
-                )}
-              </>
-            )}
+            <MeetFields value={worldViewValueOf(openChar.id, settings)} onChange={patch => updateChar(openChar.id, patch)} />
           </div>
           <div className="rw-card">
             <h3 className="rw-title">你們的關係</h3>
@@ -302,7 +287,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
                 return (
                   <button key={c.id} type="button" className="rw-char" onClick={() => { tops.current[page] = bodyRef.current?.scrollTop ?? 0; setOpenId(c.id); }}>
                     <span>{c.name}</span>
-                    <span className="rw-char-sub">{[cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
+                    <span className="rw-char-sub">{[cfg?.worldView === "ai_self" ? "" : cfg?.virtualName || cfg?.city, view?.label].filter(Boolean).join("・")}</span>
                   </button>
                 );
               })}
@@ -411,7 +396,7 @@ export function RealWorldApp({ onClose }: { onClose: () => void }) {
         <div className="rw-card rw-links">
           <RwLink label="我們在哪裡" status={hereText} onClick={() => open("where")} />
           <RwLink label="天氣" status={weather.short} onClick={() => open("weather")} />
-          <RwLink label="時間與節日" status={[timeAware ? "" : "時間感知關", settings.holidaysEnabled ? "節假日開" : ""].filter(Boolean).join("・") || "照手機時間"} onClick={() => open("time")} />
+          <RwLink label="時間與節日" status={[timeAware ? "" : "時間感知關", settings.holidaysEnabled ? "節假日開" : "", settings.user.timeZone ? `時區 ${settings.user.timeZone}` : ""].filter(Boolean).join("・") || "照手機時間"} onClick={() => open("time")} />
         </div>
         <div className="rw-card rw-links">
           <RwLink label="進階" status="隱私說明、現實橋" onClick={() => open("more")} />

@@ -6,7 +6,8 @@ import type { ApiConfig, PresetConfig, RegexConfig, WorldBookEntry } from "./set
 import type { CalendarScheduleItem } from "./calendar-types";
 import type { Character } from "./character-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
-import { isWorldBookEntryActivated } from "./llm-prompt-assembler";
+import { GROUP_REST_SILENCE, restedTopicLines, restedTopicsOf } from "./rested-topics";
+import { worldBookMatcher } from "./llm-prompt-assembler";
 import { loadCharacters } from "./character-storage";
 import { getCharacterWorldGroup } from "./character-world-storage";
 import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, loadWorldBooks, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -19,7 +20,7 @@ import { fillCardNames } from "./user-macro";
 import { describeRoutine, loadCharRoutine, REGULARITY_LABEL } from "./char-routine";
 import { buildLifeScheduleLines, lifeStepRules, saveLifeProgress, snapshotLife, type LifeSnapshot } from "./char-life";
 import { isCharacterGone } from "./gone";
-import { cloneWeekPlanWithManualEdits, loadCalendarWeekPlan } from "./calendar-storage";
+import { loadCalendarWeekPlan } from "./calendar-storage";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, parseIsoDate, timeToMinutes } from "./calendar-utils";
 import {
   beginOwnerSchedule,
@@ -33,6 +34,7 @@ import {
   parseScheduleLines,
   remainingWeekDates,
   requestScheduleText,
+  saveGeneratedDays,
   SCHEDULE_DONE_MARK,
   SCHEDULE_ITEM_RULES,
   scheduleLineFormat,
@@ -40,7 +42,7 @@ import {
 } from "./calendar-engine";
 import { buildRelatedScheduleLines } from "./schedule-relations";
 import { loadScheduleThreads, parseThreadLines, saveScheduleThreads } from "./schedule-threads";
-import { isUserPromise, loadUserPlanContext } from "./schedule-user-plan";
+import { isUserPromise, loadUserPlanContext, mayNameUser, type UserPlanContext } from "./schedule-user-plan";
 import { claimAcrossTabs } from "./generation-runs";
 import { beginGenerationJournal, isPageClosing } from "./generation-journal";
 
@@ -71,7 +73,7 @@ export type BatchProgress = Record<string, { status: BatchStatus; note?: string 
 function settingChars(members: readonly Member[]): number {
   const personas = members.map(({ character }) => `${character.persona ?? ""}\n${character.personality ?? ""}`);
   const bookIds = [...new Set(members.flatMap(member => member.bookIds))];
-  return personas.join("").length + joinEntries(activeEntries(bookIds, personas.join("\n"))).length;
+  return personas.join("").length + joinEntries(activeEntries(bookIds, personas.join("\n"), mayFire)).length;
 }
 
 /** 能一起排的角色：不是本體、有綁日曆 API。 */
@@ -146,18 +148,22 @@ function isKept(item: CalendarScheduleItem, member: SavedMember): boolean {
 const fillNames = (text: string, character: Character, userName: string): string => fillCardNames(text, character.name, userName);
 const mentionsSelf = (entry: WorldBookEntry): boolean => /\{\{\s*char\s*\}\}/i.test(entry.content);
 
-function activeEntries(bookIds: readonly string[], context: string): WorldBookEntry[] {
+type Matcher = ReturnType<typeof worldBookMatcher>;
+/** 只估字數、不送出：會抽的都算進去，機率 0 的不算 */
+const mayFire: Matcher = worldBookMatcher(entry => !(entry.useProbability && typeof entry.probability === "number" && entry.probability <= 0));
+
+function activeEntries(bookIds: readonly string[], context: string, matches: Matcher): WorldBookEntry[] {
   const books = filterActiveWorldBooks(loadWorldBooks().filter(book => bookIds.includes(book.id)));
   const candidates = books.flatMap(book => book.entries ?? []).filter(entry => !entry.disable && entryInScenes(entry, ["other_apps"]));
   // 幾個角色共用：名字留給後面各自填，這裡只定隨機抽選
-  return chainForPlace(false, candidates.filter(entry => isWorldBookEntryActivated(entry, context)), candidates, new MacroEngine("{{char}}", "{{user}}"), isWorldBookEntryActivated)
+  return chainForPlace(false, candidates.filter(entry => matches(entry, context)), candidates, new MacroEngine("{{char}}", "{{user}}"), matches)
     .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
 }
 
 const joinEntries = (entries: WorldBookEntry[]): string => entries.map(entry => entry.content.trim()).filter(Boolean).join("\n");
 
 /** 三天內的公開日程：跟使用者有關的、細節一律不帶。 */
-function recentPublicLines(member: Member, userNames: readonly string[]): string[] {
+function recentPublicLines(member: Member, user: UserPlanContext): string[] {
   const lines: string[] = [];
   for (let back = 3; back >= 1; back--) {
     const day = parseIsoDate(member.dates[0]);
@@ -165,7 +171,7 @@ function recentPublicLines(member: Member, userNames: readonly string[]): string
     const date = formatIsoDate(day);
     for (const item of loadCalendarWeekPlan("character", member.character.id, getWeekStartIso(day))?.items ?? []) {
       if (item.date !== date || item.kind === "meetup" || item.agreed || item.source === "manual") continue;
-      if (userNames.some(name => `${item.title}${item.location}`.includes(name))) continue;
+      if (mayNameUser(`${item.title} ${item.location}`, user)) continue;
       lines.push(`${date} ${item.startTime} ${item.title.slice(0, 24)}`);
     }
   }
@@ -174,7 +180,7 @@ function recentPublicLines(member: Member, userNames: readonly string[]): string
 
 const clock = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 /** 第一天是今天、而且已經過了一段：只排剩下的時段 */
-const fromNow = (member: Member): boolean => member.dates[0] === member.today && member.nowMinute > 6 * 60;
+const fromNow = (member: Pick<Member, "dates" | "today" | "nowMinute">): boolean => member.dates[0] === member.today && member.nowMinute > 6 * 60;
 /** 例子的時間也落在剩下的時段裡 */
 const lateExample = (nowMinute: number): string => {
   const start = Math.min(Math.ceil((nowMinute + 1) / 10) * 10, 23 * 60 + 40);
@@ -196,26 +202,28 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     .filter(relation => memberIds.has(relation.fromCharacterId) && memberIds.has(relation.toCharacterId))
     .map(relation => `${members[memberIds.get(relation.fromCharacterId)!].character.name}是${members[memberIds.get(relation.toCharacterId)!].character.name}的${relation.label}`);
   // 共用的世界書只寫一次；寫到 {{char}} 的條目指的是角色自己，改放進每個人自己那段
-  const sharedEntries = activeEntries(sharedIds, personas.join("\n"));
+  const matches = worldBookMatcher();
+  const sharedEntries = activeEntries(sharedIds, personas.join("\n"), matches);
+  // 寫角色自己的條目，各看各的人設才算觸發：別人會插花不代表他也會
+  const selfEntriesOf = (i: number) => activeEntries(sharedIds, personas[i], matches).filter(mentionsSelf);
   const userNames = [...new Set(members.map(userNameOf))];
   const sharedUser = userNames.length === 1 ? userNames[0] : "使用者";
   const sharedBook = fillCardNames(joinEntries(sharedEntries.filter(entry => !mentionsSelf(entry))), "", sharedUser);
-  const selfEntries = sharedEntries.filter(mentionsSelf);
   const names = members.map(member => member.character.name.trim());
 
   const allUserNames = userNames;
   const people = members.map((member, i) => {
     const { character, dates } = member;
-    const userNames = loadUserPlanContext(character.id).names;
+    const user = loadUserPlanContext(character.id);
     const routine = loadCharRoutine(character.id);
-    const ownBook = fillNames(joinEntries([...selfEntries, ...activeEntries(member.bookIds.filter(id => !sharedIds.includes(id)), personas[i])]), character, userNameOf(member));
+    const ownBook = fillNames(joinEntries([...selfEntriesOf(i), ...activeEntries(member.bookIds.filter(id => !sharedIds.includes(id)), personas[i], matches)]), character, userNameOf(member));
     const kept = oldItems(member, weekStart).filter(item => isKept(item, member));
-    const threads = loadScheduleThreads(character.id, dates[0]).filter(thread => !userNames.some(name => thread.text.includes(name)));
+    const threads = loadScheduleThreads(character.id, dates[0]).filter(thread => !mayNameUser(thread.text, user));
     // 批次外的人已經排好、跟他一起的事；批次裡的人這次會一起重排，舊的不看
     const related = buildRelatedScheduleLines(character.id, weekStart, dates, userNameOf(member))
       .filter(line => !names.some(name => new RegExp(`\\d ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}：`).test(line)));
     const hasRelated = related.some(line => /^\d{4}-/.test(line));
-    const recent = recentPublicLines(member, userNames);
+    const recent = recentPublicLines(member, user);
     return [
       `【${codeOf(i)}】${character.name}`,
       allUserNames.length > 1 ? userIsLine(userNameOf(member)) : "",
@@ -226,9 +234,10 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
       routine ? `作息習慣（大概）：${describeRoutine(routine)}（規律程度：${REGULARITY_LABEL[routine.regularity]}）` : "",
       recent.length ? `前幾天排過的（接得上、不要重複）：\n${recent.join("\n")}` : "",
       threads.length ? `還沒做完的事：${threads.map(thread => thread.text).join("；")}` : "",
-      `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: userNames })}`,
+      `他自己的事（同樣只給他用）：\n${buildLifeScheduleLines(character.id, dates, { batch: true, hideNames: user.names, hideIf: text => mayNameUser(text, user) })}`,
       kept.length ? `這些時段已經有安排，繞開它們、不要輸出：${kept.map(item => `${item.date} ${item.startTime}-${item.endTime}`).join("、")}` : "",
       hasRelated ? related.join("\n") : "",
+      restedTopicLines(restedTopicsOf(character.id), [], userNameOf(member), character.name).join("\n"),
     ].filter(Boolean).join("\n");
   });
 
@@ -240,6 +249,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     sharedBook ? `世界設定：\n${sharedBook}` : "",
     relations.length ? `彼此的關係：${relations.join("；")}` : "",
     ...people,
+    members.some(member => restedTopicsOf(member.character.id).length) ? GROUP_REST_SILENCE : "",
   ].filter(Boolean).join("\n\n");
   const user = [
     `請替這 ${members.length} 個人排日程，每個人把自己「要排的日子」全部排完再換下一個人。`,
@@ -275,7 +285,7 @@ export function splitBatchOutput(rawText: string, count: number): string[] {
   return out.map(lines => lines.join("\n"));
 }
 
-type MemberResult = { items: CalendarScheduleItem[]; incomplete: string[] };
+type MemberResult = { items: CalendarScheduleItem[]; incomplete: string[]; /** 有寫出來，但一筆都放不進去 */ blocked?: true };
 
 /** 呼叫一次模型，拆開後各存各的；沒排到的日子保留原本的。 */
 async function runOnce(plan: BatchPlan, weekStart: string): Promise<MemberResult[]> {
@@ -321,16 +331,20 @@ function saveBatchText(members: readonly SavedMember[], weekStart: string, text:
     // 斷掉只會斷在最後寫到的那個人；前面的人只看有沒有漏掉整天
     const incomplete = findIncompleteScheduleDates(finished || i < lastWritten ? `${mine}\n${SCHEDULE_DONE_MARK}` : mine, items, member.dates, cut && i === lastWritten);
     const done = member.dates.filter(date => items.some(item => item.date === date));
-    const kept = oldItems(member, weekStart).filter(item => item.source !== "manual" && done.includes(item.date) && isKept(item, member));
-    const hasPast = kept.some(item => item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute);
+    // 等回覆的時候又過了一段：這段時間結束的也算過完了，照留
+    const wall = ownerToday(member.character.id), wallDate = formatIsoDate(wall), wallMinute = wall.getHours() * 60 + wall.getMinutes();
+    const over = (item: CalendarScheduleItem) => item.date < wallDate || (item.date === wallDate && timeToMinutes(item.endTime) <= wallMinute);
+    const kept = oldItems(member, weekStart).filter(item => item.source !== "manual" && done.includes(item.date) && (isKept(item, member) || over(item)));
+    const hasPast = fromNow(member) || kept.some(item => item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute);
     const overlapsKept = (item: CalendarScheduleItem) => kept.some(other => !other.cancelled && other.date === item.date && timeToMinutes(item.startTime) < timeToMinutes(other.endTime) && timeToMinutes(other.startTime) < timeToMinutes(item.endTime));
     const fresh = items.filter(item => !overlapsKept(item) && !(hasPast && item.date === member.today && timeToMinutes(item.endTime) <= member.nowMinute));
     const life = { ...snapshotLife(member.character.id), ...(refs ? { ongoing: refs[i].ongoing, goals: refs[i].goals } : {}) };
-    cloneWeekPlanWithManualEdits("character", member.character.id, weekStart, [...kept, ...fresh], done);
+    const added = saveGeneratedDays(member.character.id, weekStart, [...kept, ...fresh], done, mine, new Set(kept.map(item => item.id)));
     saveLifeProgress(member.character.id, weekStart, done, mine, life, { keepOld: cut && i === lastWritten, userNames: loadUserPlanContext(member.character.id).names });
     markScheduleDaysRefined(member.character.id, done.filter(date => !incomplete.includes(date)));
-    saveScheduleThreads(member.character.id, done[done.length - 1], parseThreadLines(mine));
-    return { items: fresh, incomplete };
+    const threads = parseThreadLines(mine);
+    if (threads.length > 0 || incomplete.length === 0) saveScheduleThreads(member.character.id, done[done.length - 1], threads);
+    return { items: added, incomplete, ...(added.length === 0 ? { blocked: true as const } : {}) };
   });
 }
 
@@ -361,7 +375,7 @@ export async function generateScheduleBatches(
       progress[member.character.id] = { status: "running" };
     }
     report();
-    const written = new Set<string>();
+    const written = new Set<string>(), blocked = new Set<string>();
     let pending = free;
     let error = "";
     let releases: Array<(() => void) | null> = [];
@@ -374,9 +388,11 @@ export async function generateScheduleBatches(
         const next: Member[] = [];
         results.forEach((result, i) => {
           if (result.items.length > 0) written.add(pending[i].character.id);
+          else if (result.blocked) blocked.add(pending[i].character.id);
           if (result.incomplete.length > 0) next.push({ ...pending[i], dates: result.incomplete });
         });
-        pending = next;
+        // 等的時候刪掉的人：不拿舊的角色卡再送一次
+        pending = next.filter(member => !isCharacterGone(member.character.id));
       }
     } catch (caught) {
       error = caught instanceof Error ? caught.message : "生成失敗";
@@ -387,7 +403,11 @@ export async function generateScheduleBatches(
     for (const member of free) {
       const id = member.character.id;
       const left = pending.find(item => item.character.id === id);
-      progress[id] = !left
+      progress[id] = isCharacterGone(id)
+        ? { status: "failed", note: "這個角色已經刪掉了" }
+        : !left && !written.has(id) && blocked.has(id)
+        ? { status: "failed", note: "跟原本的安排同一個時間，沒有新增" }
+        : !left
         ? { status: "done" }
         : written.has(id)
           ? { status: "partial", note: `${left.dates.map(getWeekdayLabel).join("、")}沒排完` }

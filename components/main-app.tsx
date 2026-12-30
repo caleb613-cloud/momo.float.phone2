@@ -28,7 +28,6 @@ const TEXT = {
 
 const BUILTIN_FONT_URLS = [
   "/fonts/huiwen.woff2",
-  "/fonts/huiwen.woff2",
   "/fonts/special-elite.woff2",
   "/fonts/splash/instrument-serif-regular-400.woff2",
   "/fonts/splash/instrument-serif-italic-400.woff2",
@@ -48,7 +47,6 @@ const BUILTIN_FONT_URLS = [
   "/fonts/interview/press-start-2p.woff2",
   "/fonts/notewall/ximai.woff2",
   "/fonts/notewall/xiaozhitiao.woff2",
-  "/fonts/notewall/huiwen-upload.woff2",
   "/fonts/notewall/chen-yuluoyan-thin.woff2",
   "/fonts/game-hall/fredoka-400.woff2",
   "/fonts/game-hall/fredoka-500.woff2",

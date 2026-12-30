@@ -24,6 +24,14 @@ async function restoreScrubbed(characterId: string, record: ReviseRecord): Promi
         const block = from.block as CognitionBlockId;
         const items = (await loadCognitionState(characterId))[block];
         if (!items) return false;
+        if (from.why) {
+            // 整理時動的：整條放回去，標成她要留的，之後整理不會又拿掉
+            if (items.some(item => item.text === text)) return true;
+            const back = { text, edited: true, editedAt: new Date().toISOString(), ...(from.why === "doubled" ? { kept: true } : {}), ...(from.was?.length ? { was: from.was } : {}), ...(from.since ? { since: from.since } : {}), ...(from.seen ? { seen: from.seen } : {}) };
+            const at = record.content === null ? -1 : items.findIndex(item => item.edited && item.text === record.content);
+            await saveCognitionBlock(characterId, block, at < 0 ? [...items, back] : items.map((item, i) => i === at ? back : item));
+            return true;
+        }
         if (!items.some(item => item.text.includes(text))) await saveCognitionBlock(characterId, block, [...items, { text, ...(from.since ? { since: from.since } : {}), ...(from.seen ? { seen: from.seen } : {}) }]);
         return true;
     }

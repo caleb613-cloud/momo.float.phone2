@@ -1,4 +1,6 @@
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { currentDefaultName } from "./old-default-names";
+import { guardBrokenSave } from "./keep-broken-copy";
+import { kvGet, registerKvMigration } from "./kv-db";
 import type {
   CoCreateCastMember,
   CoCreateChapter,
@@ -17,6 +19,9 @@ const COCREATE_LEGACY_SESSION_KEY = "ai_phone_cocreate_session_v1";
 const COCREATE_LIBRARY_KEY = "ai_phone_cocreate_library_v1";
 registerKvMigration(COCREATE_LEGACY_SESSION_KEY);
 registerKvMigration(COCREATE_LIBRARY_KEY);
+/** 整份讀不懂的作品庫原文 */
+const COCREATE_UNREADABLE_KEY = "ai_phone_cocreate_unreadable_v1";
+registerKvMigration(COCREATE_UNREADABLE_KEY);
 
 const DEFAULT_CAST: CoCreateCastMember[] = [];
 
@@ -181,7 +186,8 @@ export function createDefaultCoCreateSession(
 function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSession | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<CoCreateSession>;
-  if (!Array.isArray(item.messages)) return null;
+  // 缺訊息欄位但章節還在的作品照收，不然下次存檔就整本不見
+  if (!Array.isArray(item.messages) && !Array.isArray(item.chapters)) return null;
   const chapters = Array.isArray(item.chapters)
     ? item.chapters.map((chapter, index) => {
       const num = String(chapter?.num || padChapterNumber(index + 1)).padStart(2, "0");
@@ -201,21 +207,22 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       return {
         id: chapter?.id || createChapterId(num),
         num,
-        title: chapter?.title || title.title,
+        title: currentDefaultName(String(chapter?.title || "")) || title.title,
         titleEn: chapter?.titleEn || title.titleEn,
-        words: Number(chapter?.words || 0),
+        words: Number(chapter?.words ?? String(chapter?.content || "").replace(/\s+/g, "").length),
         content: chapter?.content,
         summary: chapter?.summary,
         memoryEntries,
         archiveNote: chapter?.archiveNote,
         archivedAt,
+        ...(chapter?.restoredAt ? { restoredAt: chapter.restoredAt } : {}),
         createdAt: chapter?.createdAt,
         updatedAt: chapter?.updatedAt,
       } satisfies CoCreateChapter;
     })
     : DEFAULT_CHAPTERS;
-  const activeChapterId = item.activeChapterId || chapters.find((chapter) => !chapter.archivedAt)?.id || chapters[0]?.id || "";
-  const messages = item.messages.map((message) => {
+  const activeChapterId = chapters.find((chapter) => chapter.id === item.activeChapterId)?.id || chapters.find((chapter) => !chapter.archivedAt)?.id || chapters[0]?.id || "";
+  const messages = (Array.isArray(item.messages) ? item.messages : []).filter((message) => message && typeof message === "object").map((message) => {
     const role: CoCreateMessage["role"] = message.role === "tool"
       ? "tool"
       : message.role === "assistant"
@@ -228,6 +235,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       role,
       mode: normalizeMode(message.mode),
       chapterId: message.chapterId || activeChapterId || undefined,
+      ...(!message.chapterId && activeChapterId ? { chapterGuessed: true } : {}),
     };
   });
   const settings = normalizeSettings(item.settings);
@@ -254,6 +262,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
       && typeof (mutation as Partial<CoCreatePendingMutation>).toolName === "string"
       && typeof (mutation as Partial<CoCreatePendingMutation>).summary === "string"
       && typeof (mutation as Partial<CoCreatePendingMutation>).operation === "object"
+      && (mutation as Partial<CoCreatePendingMutation>).operation !== null
     ))
     : [];
   const backendLogs = Array.isArray(item.backendLogs)
@@ -271,6 +280,7 @@ function normalizeSession(value: unknown, fallbackPartnerId = ""): CoCreateSessi
   return {
     ...createDefaultCoCreateSession(fallbackPartnerId),
     ...item,
+    ...(typeof item.title === "string" ? { title: currentDefaultName(item.title) } : {}),
     id: item.id || createId("cocreate_session"),
     partnerCharacterId: item.partnerCharacterId || fallbackPartnerId,
     cast: Array.isArray(item.cast) ? item.cast : DEFAULT_CAST,
@@ -307,6 +317,11 @@ function normalizeLibrary(value: unknown, fallbackPartnerId = ""): CoCreateLibra
   return { activeSessionId, sessions: syncedSessions, settings };
 }
 
+/** 外層完整、每一本都是作品資料才算讀得懂 */
+const wholeLibrary = (value: unknown) => Array.isArray((value as Partial<CoCreateLibrary> | null)?.sessions)
+  && (value as CoCreateLibrary).sessions.every((session) => session && typeof session === "object");
+const librarySave = guardBrokenSave({ key: COCREATE_LIBRARY_KEY, copyKey: COCREATE_UNREADABLE_KEY, readable: (raw) => wholeLibrary(JSON.parse(raw)), what: "共創" });
+
 function loadLegacySession(fallbackPartnerId = ""): CoCreateSession | null {
   if (typeof window === "undefined") return null;
   try {
@@ -329,14 +344,17 @@ export function loadCoCreateLibrary(fallbackPartnerId = ""): CoCreateLibrary {
     return { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
   }
   try {
-    const raw = kvGet(COCREATE_LIBRARY_KEY);
+    const raw = librarySave.read();
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       const normalized = normalizeLibrary(parsed, fallbackPartnerId);
-      if (normalized) return normalized;
+      if (normalized && wholeLibrary(parsed)) librarySave.ok(raw);
+      // 格式不對也一樣先給空的，不蓋
+      return normalized ?? { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
     }
   } catch {
-    // Fall through to legacy migration/default creation.
+    // 讀不出來：先給空的，但不拿空的蓋掉手機裡那份
+    return { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
   }
 
   const legacy = loadLegacySession(fallbackPartnerId);
@@ -354,7 +372,7 @@ export function saveCoCreateLibrary(library: CoCreateLibrary): CoCreateLibrary {
     ? library.activeSessionId
     : sessions[0]?.id || "";
   const next = { activeSessionId, sessions, settings };
-  kvSet(COCREATE_LIBRARY_KEY, JSON.stringify(next));
+  librarySave.write(JSON.stringify(next));
   return next;
 }
 
@@ -365,12 +383,18 @@ export function loadCoCreateSession(fallbackPartnerId = ""): CoCreateSession {
     || createDefaultCoCreateSession(fallbackPartnerId, "未命名共創", library.settings);
 }
 
-export function saveCoCreateSession(session: CoCreateSession): CoCreateSession {
+/** 現在存著的那一本；已經刪掉就是 null */
+export function getStoredCoCreateSession(sessionId: string): CoCreateSession | null {
+  return loadCoCreateLibrary().sessions.find((session) => session.id === sessionId) ?? null;
+}
+
+/** keepActive：人在看別本時存這一本，不要把正在看的換掉 */
+export function saveCoCreateSession(session: CoCreateSession, options: { keepActive?: boolean } = {}): CoCreateSession {
   const library = loadCoCreateLibrary(session.partnerCharacterId);
   const next = { ...session, settings: library.settings, updatedAt: nowIso() };
   const exists = library.sessions.some((item) => item.id === next.id);
   saveCoCreateLibrary({
-    activeSessionId: next.id,
+    activeSessionId: options.keepActive ? library.activeSessionId : next.id,
     sessions: exists
       ? library.sessions.map((item) => (item.id === next.id ? next : item))
       : [next, ...library.sessions],
@@ -419,6 +443,13 @@ export function ensureActiveCoCreateChapter(session: CoCreateSession): CoCreateS
     activeChapterId: nextChapter.id,
     chapters: [...session.chapters, nextChapter],
   };
+}
+
+/** 選著的那章已歸檔時，送出會寫進哪一章（跟送出同一個算法）；沒歸檔就是 null */
+export function redirectedCoCreateChapter(session: CoCreateSession): { num: string; isNew: boolean } | null {
+  if (!getActiveCoCreateChapter(session)?.archivedAt) return null;
+  const target = getActiveCoCreateChapter(ensureActiveCoCreateChapter(session));
+  return target && { num: target.num, isNew: !session.chapters.some((chapter) => chapter.id === target.id) };
 }
 
 export function getActiveCoCreateChapter(session: CoCreateSession): CoCreateChapter | null {

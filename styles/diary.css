@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "NoteWall Huiwen";
-  src: url("/fonts/notewall/huiwen-upload.woff2") format("woff2");
+  src: url("/fonts/huiwen.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -2436,7 +2436,7 @@
   white-space: nowrap;
 }
 .diary-spread-head > * { overflow: hidden; text-overflow: ellipsis; }
-/* 署名在日記結尾的右下角：自己佔一行，名字高一行、簽名圖高兩行，都落在橫線格上 */
+/* 署名在日記結尾的右下角：自己佔一行，名字高一行、簽名圖佔兩行，圖畫小靠右下，落在橫線上 */
 .diary-spread-flow { orphans: 1; widows: 2; }
 .diary-spread-last { break-inside: avoid; }
 .diary-lined .diary-sign {
@@ -2451,14 +2451,21 @@
   vertical-align: top;
 }
 .diary-lined .diary-sign > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
-.diary-lined .diary-sign .char-signature {
+/* 簽名圖高是內文字級的 1.63 倍，跟時光信的比例一樣；字級調大時一起放大 */
+.diary-lined :is(.diary-sign, .diary-leaf-sign) .char-signature {
+  --sign-h: calc(var(--dy-fs) * 1.63);
   display: block;
-  height: calc(var(--dy-l) * 2 - 6px);
-  max-width: calc(37cqw * .72);
-  margin: 3px 0 3px auto;
-  object-position: right center;
-  -webkit-mask-position: right center;
-  mask-position: right center;
+  height: var(--sign-h);
+  margin-block: calc((var(--dy-l) - var(--sign-h)) / 2);
+}
+/* 本子上照舊留兩行的位置，分頁才不會變；很寬的簽名圖最寬到高的三倍，不會只有高度縮、看起來一樣大 */
+.diary-lined .diary-sign .char-signature {
+  max-width: min(37cqw * .72, var(--sign-h) * 3);
+  margin: calc(var(--dy-l) * 2 - var(--sign-h)) 0 0 auto;
+  background-position: right bottom;
+  object-position: right bottom;
+  -webkit-mask-position: right bottom;
+  mask-position: right bottom;
 }
 .diary-spread-view {
   /* 多 2px：行高有小數時才不會少排一行 */
@@ -2759,8 +2766,9 @@
   box-shadow: 1px .5px var(--dy-paper-low), 1.6px 1px var(--dy-edge), 3px 1.5px var(--dy-paper-low), 3.6px 2px var(--dy-edge), 5px 2.5px var(--dy-paper-low), 5.6px 3px var(--dy-edge);
 }
 .diary-leaf-text {
-  --dy-fs: calc(17px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
-  --dy-l: calc(var(--dy-fs) * 1.62);
+  /* 字和行距跟時光信的信紙一樣：19／32 */
+  --dy-fs: calc(19px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  --dy-l: calc(var(--dy-fs) * 1.684);
   min-height: 100%;
   padding: 14px 22px calc(var(--dy-l) * 1.5) 28px;
   background: repeating-linear-gradient(transparent 0 calc(var(--dy-l) - .6px), var(--dy-rule) calc(var(--dy-l) - .6px) var(--dy-l)) 0 14px;
@@ -2770,12 +2778,12 @@
 }
 .diary-leaf-text .diary-leaf-date { color: var(--dy-soft); font-size: calc(var(--dy-fs) * .87); }
 .diary-lined.diary-leaf-text h2 { margin-bottom: 0; font-size: calc(var(--dy-fs) * 1.2); }
-.diary-lined.diary-leaf-text .diary-entry-markers { font-size: calc(13px * var(--app-text-scale, 1)); }
+.diary-lined.diary-leaf-text .diary-entry-markers { font-size: calc(var(--dy-fs) * .77); }
 .diary-entry-retry { padding: 8px 6px; margin: -8px 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .diary-leaf-blocks { padding-top: var(--dy-l); }
 .diary-leaf-blocks > * + * { margin-top: var(--dy-l) !important; }
 .diary-leaf-sign > span { display: inline-block; max-width: 100%; vertical-align: top; }
-.diary-leaf-text .diary-leaf-sign { min-height: calc(var(--dy-l) * 2); margin-top: var(--dy-l); padding: 0 4px; text-align: end; font-size: calc(var(--dy-fs) * 1.09); }
+.diary-leaf-text .diary-leaf-sign { min-height: var(--dy-l); margin-top: var(--dy-l); padding: 0 4px; text-align: end; font-size: calc(var(--dy-fs) * 1.09); }
 .diary-leaf::after {
   content: "";
   position: absolute;

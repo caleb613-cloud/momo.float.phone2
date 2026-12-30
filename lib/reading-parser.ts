@@ -21,12 +21,18 @@ function loadPdfjs(): Promise<any> {
                 lib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/pdf.worker.min.js`;
                 resolve(lib);
             } else {
+                script.remove();
                 reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
             }
         };
-        script.onerror = () => reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+        script.onerror = () => {
+            script.remove();
+            reject(new Error("PDF 閱讀元件沒有載入，檢查網路再試"));
+        };
         document.head.appendChild(script);
     });
+    // 沒載到就忘掉這次，下次才會重抓
+    _pdfjsPromise.catch(() => { _pdfjsPromise = null; });
     return _pdfjsPromise;
 }
 
@@ -116,6 +122,15 @@ export function decodeTxtArrayBuffer(buffer: ArrayBuffer, preferredEncoding?: st
         return { text: "", encoding: preferredEncoding };
     }
 
+    // 整份都是合格的 UTF-8 就是它：純英文、數字、表情用猜的會猜成別的編碼
+    if (!bytes.includes(0)) {
+        try {
+            return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer), encoding: "utf-8" };
+        } catch {
+            // 不是 UTF-8，往下猜
+        }
+    }
+
     let best: TxtDecodeResult | null = null;
     let bestScore = -Infinity;
 
@@ -134,7 +149,7 @@ export function decodeTxtArrayBuffer(buffer: ArrayBuffer, preferredEncoding?: st
 
 // ── Chapter heading patterns ──
 const CHAPTER_PATTERNS = [
-    /^第[零一二三四五六七八九十百千\d]+[章節回捲集篇]/,       // 第X章, 第X節, 第X回...
+    /^第[零一二三四五六七八九十百千\d０-９]+[章節回捲集篇]/,       // 第X章, 第X節, 第X回...
     /^Chapter\s+\d+/i,                                        // Chapter 1
     /^CHAPTER\s+[IVXLCDM\d]+/,                                // CHAPTER IV
     /^卷[零一二三四五六七八九十百千\d]+/,                       // 卷一
@@ -169,7 +184,7 @@ export function parseTxtContent(text: string, fileName?: string, mode: TxtParagr
 
     // auto 模式：對整本書探測一次段落格式，所有章節共用同一結論，
     // 避免短章節裡夾雜的空白行讓個別章節誤判成別的格式。
-    const resolvedMode = mode === "auto" ? detectParagraphMode(lines) : mode;
+    const resolvedMode = mode === "auto" ? detectParagraphMode(trimBlankEdges(lines)) : mode;
 
     // First pass: find chapter boundaries
     const chapterStarts: { lineIdx: number; title: string }[] = [];
@@ -217,6 +232,11 @@ export function parseTxtContent(text: string, fileName?: string, mode: TxtParagr
         if (paragraphs.length > 0) {
             chapters.unshift({ title: "序", paragraphs });
         }
+    }
+
+    // 每一行都長得像章名，章節全是空的：整份當正文留著，不讓文字不見
+    if (chapters.length === 0) {
+        chapters.push({ title: "全文", paragraphs: splitParagraphs(trimBlankEdges(lines), "line") });
     }
 
     return { title: bookTitle, chapters };
@@ -486,7 +506,8 @@ export async function parseEpubFile(arrayBuffer: ArrayBuffer, fileName?: string)
 
     const metadataText = (localName: string): string | undefined => {
         const match = opfXml.match(new RegExp(`<(?:[\\w-]+:)?${localName}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${localName}>`, "i"));
-        const value = match ? decodeXmlEntities(stripHtmlTags(match[1])).trim() : "";
+        // CDATA 先拆開，不然整段書名會被當成標籤拿掉；stripHtmlTags 已經解碼過，不解第二次
+        const value = match ? stripHtmlTags(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).trim() : "";
         return value || undefined;
     };
     const bookTitle = metadataText("title") || fileName?.replace(/\.[^.]+$/, "") || "未命名";
@@ -584,12 +605,13 @@ export async function parseEpubFile(arrayBuffer: ArrayBuffer, fileName?: string)
         });
     }
 
-    if (chapters.length === 0) {
-        return { title: bookTitle, author, chapters: [{ title: "全文", paragraphs: ["（EPUB 解析失敗，未找到文本內容）"] }] };
-    }
+    if (chapters.length === 0) throw new Error(NO_TEXT_IN_BOOK);
 
     return { title: bookTitle, author, chapters };
 }
+
+/** 讀得開，但裡面一個字都沒有 */
+export const NO_TEXT_IN_BOOK = "這份檔案裡沒有可以讀的文字";
 
 const FOOTNOTE_MARKER_RE = /\uE000FN(\d+)\uE001/g;
 
@@ -721,8 +743,12 @@ function extractTextFromHtml(
         });
     }
 
-    const titleMatch = body.match(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/i)
-        || body.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+    // 正文只取 body；head 裡的 <title> 只拿來當沒有標題時的章名
+    const whole = body;
+    body = whole.match(/<body\b[^>]*>([\s\S]*?)(?:<\/body>|$)/i)?.[1] ?? whole;
+    const headingMatch = body.match(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/i);
+    const titleMatch = headingMatch
+        || whole.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
     const title = titleMatch ? stripHtmlTags(titleMatch[1]).replace(FOOTNOTE_MARKER_RE, "").trim() : "";
 
     // Turn block-level boundaries into paragraph breaks, then strip tags.
@@ -736,14 +762,18 @@ function extractTextFromHtml(
     const rawParagraphs = plainText
         .split(/\n{2,}/)
         .map((p) => p.replace(/[ \t\u00A0]+/g, " ").replace(/\n+/g, "\n").trim())
-        .filter((p) => p.length > 0 && p.replace(FOOTNOTE_MARKER_RE, "").trim() !== title);
+        .filter((p) => p.length > 0);
+    // 章名畫面上會另外顯示，拿掉標題那一段就好；正文裡剛好一樣的句子要留著
+    const titleAt = title ? rawParagraphs.findIndex((p) => p.replace(FOOTNOTE_MARKER_RE, "").trim() === title) : -1;
+    if (titleAt === 0 || (titleAt > 0 && headingMatch)) rawParagraphs.splice(titleAt, 1);
 
     const paragraphs: string[] = [];
     const footnotes: ParsedFootnote[] = [];
     for (const raw of rawParagraphs) {
         const paragraphIndex = paragraphs.length;
+        const firstNote = footnotes.length;
         let removedLength = 0;
-        const cleaned = raw.replace(FOOTNOTE_MARKER_RE, (marker, indexText: string, offsetInRaw: number) => {
+        const unmarked = raw.replace(FOOTNOTE_MARKER_RE, (marker, indexText: string, offsetInRaw: number) => {
             const note = pendingNotes[Number(indexText)];
             if (note) {
                 footnotes.push({
@@ -755,7 +785,11 @@ function extractTextFromHtml(
             }
             removedLength += marker.length;
             return "";
-        }).trim();
+        });
+        const cleaned = unmarked.trim();
+        // 段首的空白拿掉了，註腳的位置跟著往前
+        const lead = unmarked.length - unmarked.trimStart().length;
+        for (const note of footnotes.slice(firstNote)) note.offset = Math.min(cleaned.length, Math.max(0, note.offset - lead));
         // A paragraph that was only footnote markers attaches its notes to
         // the previous paragraph instead of leaving an empty paragraph.
         if (!cleaned && paragraphs.length > 0) {
@@ -806,7 +840,10 @@ async function openPdfDocument(source: PdfSource): Promise<{ pdf: any; dispose: 
     const pdfjsLib = await loadPdfjs();
     if (source instanceof Blob) {
         const url = URL.createObjectURL(source);
-        const pdf = await pdfjsLib.getDocument({ url }).promise;
+        const pdf = await pdfjsLib.getDocument({ url }).promise.catch((err: unknown) => {
+            URL.revokeObjectURL(url);
+            throw err;
+        });
         return {
             pdf,
             dispose: async () => {
@@ -861,6 +898,28 @@ export async function parsePdfPageRange(
     options: { startPage: number; endPage: number; fileName?: string },
 ): Promise<{ title: string; author?: string; totalPages: number; chunks: ParsedPdfChunk[] }> {
     const { pdf, dispose } = await openPdfDocument(source);
+    try {
+        return await readPdfPages(pdf, options);
+    } finally {
+        // 中途讀壞了也要關檔、放掉網址
+        try {
+            await pdf.destroy?.();
+        } catch {
+            // Ignore cleanup failures from PDF.js.
+        }
+        await dispose();
+    }
+}
+
+/** 頁碼（12、- 3 -、3/40）不算正文；其餘再短也是書裡的話 */
+function isPdfBodyText(text: string): boolean {
+    return text.length > 5 || /\p{L}/u.test(text);
+}
+
+async function readPdfPages(
+    pdf: any,
+    options: { startPage: number; endPage: number; fileName?: string },
+): Promise<{ title: string; author?: string; totalPages: number; chunks: ParsedPdfChunk[] }> {
     const base = await readPdfBaseMeta(pdf, options.fileName);
     const startPage = Math.max(1, Math.min(base.totalPages, options.startPage));
     const endPage = Math.max(startPage, Math.min(base.totalPages, options.endPage));
@@ -894,13 +953,19 @@ export async function parsePdfPageRange(
         const lines: { text: string; y: number }[] = [];
         let currentLine = "";
         let currentY = -1;
+        let spaced = false;
 
         for (const item of items) {
             const str = item.str || "";
-            if (!str.trim()) continue;
+            if (!str.trim()) {
+                if (str) spaced = true;
+                continue;
+            }
             const y = item.transform ? item.transform[5] : 0;
 
             if (currentY < 0 || Math.abs(y - currentY) < 3) {
+                // 英文單字中間的空格要留；中文排版撐開的空格不留
+                if (spaced && /[!-\u024F]$/.test(currentLine) && /^[!-\u024F]/.test(str)) currentLine += " ";
                 currentLine += str;
                 if (currentY < 0) currentY = y;
             } else {
@@ -908,6 +973,7 @@ export async function parsePdfPageRange(
                 currentLine = str;
                 currentY = y;
             }
+            spaced = false;
         }
         if (currentLine.trim()) lines.push({ text: currentLine.trim(), y: currentY });
 
@@ -920,7 +986,7 @@ export async function parsePdfPageRange(
             } else {
                 const gap = Math.abs(lines[j].y - lines[j - 1].y);
                 if (gap > 20) {
-                    if (paraText.length > 5) {
+                    if (isPdfBodyText(paraText)) {
                         const meta = { text: paraText, pageNum: i, yRatio: Math.max(0, Math.min(1, 1 - paraY / pageHeight)) };
                         chunk.pdfMeta.push(meta);
                         chunk.paragraphs.push(meta.text);
@@ -932,7 +998,7 @@ export async function parsePdfPageRange(
                 }
             }
         }
-        if (paraText.length > 5) {
+        if (isPdfBodyText(paraText)) {
             const meta = { text: paraText, pageNum: i, yRatio: Math.max(0, Math.min(1, 1 - paraY / pageHeight)) };
             chunk.pdfMeta.push(meta);
             chunk.paragraphs.push(meta.text);
@@ -943,13 +1009,6 @@ export async function parsePdfPageRange(
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
     }
-
-    try {
-        await pdf.destroy?.();
-    } catch {
-        // Ignore cleanup failures from PDF.js.
-    }
-    await dispose();
 
     return {
         title: base.title,

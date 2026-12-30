@@ -231,6 +231,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
     const [uploadFiles, setUploadFiles] = useState<File[]>([]);
     const [uploadImages, setUploadImages] = useState<File[]>([]);
     const [uploading, setUploading] = useState(false);
+    // 使用者自己改過的分類、投稿人算草稿的一部分，重開表單時不蓋掉
+    const uploadTouchedRef = useRef({ folder: false, author: false });
     // 提交前的公開性確認（資源會進公開倉庫，先讓人心裡有數）
     const [confirmUpload, setConfirmUpload] = useState(false);
     // 開屏版權提示（勾了「永不顯示」就不再彈）
@@ -343,11 +345,29 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         if (desc) uploadDescRef.current?.setMarkup(desc);
     }, [showUpload]);
 
+    // 有暱稱卻把投稿人清空，就是要匿名：頭像也不帶
+    const avatarFor = (author: string) => (!author.trim() && profile.nickname.trim()
+        ? undefined
+        : avatarBase64(profile.avatarDataUrl) || undefined);
+
+    const activeEntryRef = useRef(activeEntry);
+    activeEntryRef.current = activeEntry;
+
     const reload = useCallback((activeSource: ResourceHubSource, options?: { purge?: boolean }) => {
         setLoadState("loading");
         setLoadError("");
         const run = () => fetchShareIndex(activeSource)
-            .then(data => { setIndex(data); setLoadState("ready"); })
+            .then(data => {
+                setIndex(data);
+                setLoadState("ready");
+                // 開著的詳情頁換成新資料；目錄裡已經沒有就退回清單
+                const open = activeEntryRef.current;
+                if (!open) return;
+                const fresh = data.entries.find(e => e.path === open.path) ?? null;
+                setActiveEntry(fresh);
+                setSelectedFile(current => (current && fresh?.files.includes(current) ? current : fresh?.files[0] ?? null));
+                if (!fresh) showToast("這個資源已經下架了");
+            })
             .catch(err => {
                 setLoadError(err instanceof Error ? err.message : String(err));
                 setLoadState("error");
@@ -359,7 +379,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         } else {
             void run();
         }
-    }, []);
+    }, [showToast]);
 
     useEffect(() => { reload(source); }, [reload, source]);
 
@@ -431,7 +451,9 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         try {
             const sent = await sendFlower(loadUploadConfig().endpoint, entryPath);
             if (sent) showToast("已送出一朵花");
-            else if (!silent) showToast("今天已經給它送過花啦");
+            else if (!silent) showToast(hasSentFlowerToday(entryPath, loadUploadConfig().endpoint)
+                ? "今天已經給它送過花啦"
+                : "送花沒有成功，請稍後再試");
         } finally {
             if (!silent) setSendingFlower(false);
         }
@@ -536,11 +558,11 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         setEditEntry(entry);
         setEditTitle(entry.name);
         setEditDesc(entry.description);
-        setEditAuthor(entry.author?.trim() || profile.nickname);
+        setEditAuthor(entry.author?.trim() || "");
         setEditAddFiles([]);
         setEditAddImages([]);
         setEditRemoved([]);
-    }, [closeRichPickers, myRecordFor, profile.nickname, showToast]);
+    }, [closeRichPickers, myRecordFor, showToast]);
 
     const handleSaveEdit = useCallback(async () => {
         if (!editEntry || !editRecord) return;
@@ -558,7 +580,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 title,
                 author: editAuthor.trim(),
                 description: editDesc.trim(),
-                avatarBase64: avatarBase64(profile.avatarDataUrl) || undefined,
+                avatarBase64: avatarFor(editAuthor),
                 addFiles,
                 removeFiles: editRemoved,
             });
@@ -576,6 +598,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 ? { ...current, entries: current.entries.map(e => (e.path === updated.path ? updated : e)) }
                 : current);
             setActiveEntry(current => (current?.path === updated.path ? updated : current));
+            setSelectedFile(current => (current && editRemoved.includes(current) ? updated.files[0] ?? null : current));
             setEditEntry(null);
             closeRichPickers();
             setEditRecord(null);
@@ -585,19 +608,22 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         } finally {
             setSavingEdit(false);
         }
-    }, [editAddFiles, editAddImages, editAuthor, editDesc, editEntry, editRecord, editRemoved, editTitle, onNotice, profile.avatarDataUrl, showToast, source]);
+    }, [editAddFiles, editAddImages, editAuthor, editDesc, editEntry, editRecord, editRemoved, editTitle, onNotice, profile.avatarDataUrl, profile.nickname, showToast, source]);
 
     const handlePickAvatar = useCallback(async (file: File) => {
         try {
             const dataUrl = await fileToAvatarDataUrl(file);
-            const next = { ...profile, avatarDataUrl: dataUrl };
-            setProfile(next);
-            saveHubProfile(next);
+            // 轉換期間暱稱可能已經改過，要接在最新的資料上
+            setProfile(current => {
+                const next = { ...current, avatarDataUrl: dataUrl };
+                saveHubProfile(next);
+                return next;
+            });
             showToast("頭像已更新（發布新資源時同步）");
         } catch {
             showToast("這張圖片處理失敗，換一張試試");
         }
-    }, [profile, showToast]);
+    }, [showToast]);
 
     const handleDeleteEntry = useCallback(async (entry: ShareIndexEntry) => {
         setDeleting(true);
@@ -672,14 +698,15 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
             ]);
             const result = await uploadResource(source, {
                 folder, name,
-                author: uploadAuthor.trim() || profile.nickname,
+                author: uploadAuthor.trim(),   // 清空就是匿名
                 description: uploadDesc.trim(),
                 files,
                 // 頭像隨資源釋出，別人在詳情頁也能看到作者頭像
-                avatarBase64: avatarBase64(profile.avatarDataUrl) || undefined,
+                avatarBase64: avatarFor(uploadAuthor),
             });
             setShowUpload(false);
             closeRichPickers();
+            uploadTouchedRef.current = { folder: false, author: false };
             setUploadName(""); setUploadDesc("");
             setUploadFiles([]); setUploadImages([]); setUploadFolderCustom("");
             onNotice?.(result.merged
@@ -740,6 +767,12 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
             {colorPickerFor === field && renderColorPanel(field)}
         </>
     );
+
+    // 取消：沒儲存的輸入一律丟掉
+    const closeSourceEditor = () => {
+        setUploadCfg(loadUploadConfig());
+        setShowSourceEditor(false);
+    };
 
     const bodyScroll = useReturnScroll<HTMLDivElement>(activeFolder ?? viewMode, Boolean(activeEntry));
     const title = activeEntry ? activeEntry.name : activeFolder ? activeFolder : "資源集市";
@@ -1047,9 +1080,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                     {renderAuthorAvatar(activeEntry, 40)}
                                     <div className="rh-detail2-head-main">
                                         <div className="rh-detail2-author">
-                                            {activeEntry.author?.trim()
-                                                || (myRecordFor(activeEntry.path) ? profile.nickname : "")
-                                                || "匿名投稿人"}
+                                            {activeEntry.author?.trim() || "匿名投稿人"}
                                         </div>
                                         <div className="rh-detail2-time">{formatEntryDate(activeEntry.updatedAt)}</div>
                                     </div>
@@ -1120,13 +1151,13 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             <div className="rh-detail2-actions">
                                 <button
                                     className="rh-btn rh-flower-btn"
-                                    disabled={sendingFlower || hasSentFlowerToday(activeEntry.path)}
+                                    disabled={sendingFlower || hasSentFlowerToday(activeEntry.path, loadUploadConfig().endpoint)}
                                     title="給作者送一朵花"
                                     onClick={() => void handleSendFlower(activeEntry.path)}
                                 >
                                     {sendingFlower
                                         ? <><BusyHourglass size={13} /> 送出中</>
-                                        : <>{hasSentFlowerToday(activeEntry.path) ? "已送" : "送花"} <StallFlower size={16} /></>}
+                                        : <>{hasSentFlowerToday(activeEntry.path, loadUploadConfig().endpoint) ? "已送" : "送花"} <StallFlower size={16} /></>}
                                 </button>
                                 {activeEntry.files.length > 0 && (
                                     <>
@@ -1179,7 +1210,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             <p className="rh-form-hint">資源倉庫　{source.owner}/{source.repo}</p>
                         </div>
                         <div className="rh-dialog-footer">
-                            <button className="rh-btn" onClick={() => { setShowDirectory(false); setSourceDraft(source); setShowSourceEditor(true); }}>
+                            <button className="rh-btn" onClick={() => { setShowDirectory(false); setSourceDraft(source); setUploadCfg(loadUploadConfig()); setShowSourceEditor(true); }}>
                                 <Settings size={15} />倉庫設定
                             </button>
                             <button className="rh-btn" disabled={loadState === "loading"} onClick={() => { setShowDirectory(false); reload(source, { purge: true }); }}>
@@ -1535,7 +1566,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         </div>
                         <div className="rh-dialog-body rh-form">
                             <label>分類
-                                <select className="rh-input" value={uploadFolder} onChange={e => setUploadFolder(e.target.value)}>
+                                <select className="rh-input" value={uploadFolder} onChange={e => { uploadTouchedRef.current.folder = true; setUploadFolder(e.target.value); }}>
                                     <option value="">請選擇分類...</option>
                                     {(index?.folders ?? []).map(f => <option key={f.name} value={f.name}>{f.name}</option>)}
                                     <option value={CUSTOM_FOLDER}>＋ 自訂新分類</option>
@@ -1562,7 +1593,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 {renderRichPanels("uploadTitle")}
                             </div>
                             <label>投稿人（可選）
-                                <input className="rh-input" value={uploadAuthor} onChange={e => setUploadAuthor(e.target.value)} />
+                                <input className="rh-input" value={uploadAuthor} onChange={e => { uploadTouchedRef.current.author = true; setUploadAuthor(e.target.value); }} />
                             </label>
                             <div className="rh-form-field">
                                 <span>說明文字（可選，會顯示在列表裡。選中文字後點按鈕排版）</span>
@@ -1617,8 +1648,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             <button className="rh-btn" onClick={() => setConfirmUpload(false)}>取消</button>
                             <button className="rh-btn rh-btn-primary" onClick={() => {
                                 setConfirmUpload(false);
-                                setUploadFolder(activeFolder || "");
-                                setUploadAuthor(profile.nickname);
+                                if (!uploadTouchedRef.current.folder) setUploadFolder(activeFolder || "");
+                                if (!uploadTouchedRef.current.author) setUploadAuthor(profile.nickname);
                                 setShowUpload(true);
                                 closeRichPickers();
                             }}>確認</button>
@@ -1792,7 +1823,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
 
             {/* 資源倉庫設定 */}
             {showSourceEditor && (
-                <div className="rh-dialog-overlay" onClick={() => setShowSourceEditor(false)}>
+                <div className="rh-dialog-overlay" onClick={closeSourceEditor}>
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
                         <div className="rh-titlebar"><span className="rh-titlebar-text">資源倉庫</span></div>
                         <div className="rh-dialog-body rh-form">
@@ -1814,7 +1845,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                             </label>
                         </div>
                         <div className="rh-dialog-footer">
-                            <button className="rh-btn" onClick={() => setShowSourceEditor(false)}>取消</button>
+                            <button className="rh-btn" onClick={closeSourceEditor}>取消</button>
                             <button className="rh-btn rh-btn-primary" onClick={() => {
                                 const next: ResourceHubSource = {
                                     owner: sourceDraft.owner.trim(),
@@ -1826,6 +1857,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 saveUploadConfig(uploadCfg);
                                 setUploadCfg(loadUploadConfig());
                                 setSource(next);
+                                setFlowerCounts(null);
                                 setActiveFolder(null);
                                 setActiveEntry(null);
                                 setShowSourceEditor(false);

@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Tv as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, PlaySquare, User, RotateCcw, Eraser } from "lucide-react";
@@ -78,15 +79,17 @@ function parseBilibiliDurationToSeconds(value: string): number {
 }
 
 function calculateBilibiliProgress(progressLabel: string, durationLabel: string): number {
-  if (progressLabel.includes("看完")) return 100;
-  if (progressLabel.includes("剛開始")) return 2;
-
-  const percentMatch = progressLabel.match(/(\d+(?:\.\d+)?)%/);
+  // 全形數字、％ 也要讀得到
+  const label = progressLabel.normalize("NFKC");
+  // 有寫百分比就照百分比；「還沒看完」不是看完
+  const percentMatch = label.match(/(\d+(?:\.\d+)?)\s*%/);
   if (percentMatch) return Math.min(100, Math.max(0, Number(percentMatch[1])));
+  if (/(?<![沒没未]|[沒没未]有|尚未完全|還沒全部)看完/.test(label)) return 100;
+  if (label.includes("剛開始")) return 2;
 
-  const [currentLabel] = progressLabel.split("/");
+  const [currentLabel] = label.split("/");
   const current = parseBilibiliDurationToSeconds(currentLabel ?? "");
-  const total = parseBilibiliDurationToSeconds(durationLabel);
+  const total = parseBilibiliDurationToSeconds(durationLabel.normalize("NFKC"));
   if (current > 0 && total > 0) return Math.min(100, Math.max(0, (current / total) * 100));
 
   return 0;
@@ -98,6 +101,8 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const listRef = useScrollReturn(selectedEntryId ? null : "list");
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "bilibili", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -120,8 +125,9 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
     setDebugParseError(null);
     setDebugNormalizeError(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneBilibiliPayload>(character.id, "bilibili");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -160,6 +166,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setSelectedEntryId(null);
@@ -255,12 +262,13 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
           <div className="cp-bilibili-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有B站內容</p>
-            <span className="cp-bilibili-hint">點重新整理同步觀看記錄和收藏</span>
+            <span className="cp-bilibili-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 B站 內容。"
             error={error}
             debugParseMode={debugParseMode}

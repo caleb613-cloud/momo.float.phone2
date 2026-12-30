@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import type {
     GenerationParameterKey,
     PresetConfig,
@@ -39,6 +40,7 @@ import {
     readRegexesCache, writeRegexesCache,
     hydrateSettingsDb,
 } from "./settings-db";
+import { noteRenames } from "./former-names";
 import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
 import { convertSillyTavernWorldBook } from "./sillytavern-worldbook";
@@ -83,6 +85,7 @@ function isUnsupportedWorldBookFormat(obj: Record<string, unknown>): boolean {
 
 // --- Keys ---
 const API_CONFIGS_KEY = "ai_phone_api_configs_v1";
+const API_CONFIGS_UNREADABLE_KEY = "ai_phone_api_configs_unreadable_v1";
 const VOICE_CONFIGS_KEY = "ai_phone_voice_configs_v1";
 const IMAGE_GENERATION_SETTINGS_KEY = "ai_phone_image_generation_settings_v1";
 const BINDINGS_KEY = "ai_phone_bindings_v1";
@@ -151,6 +154,15 @@ function collectCustomAppPromptOrder(
     return entries;
 }
 
+/** 升版換掉的是條目內容；使用者自己調的溫度這些照留。「重置預設」不走這裡，全部回出廠 */
+const KEPT_GENERATION_FIELDS = ["temperature", "top_p", "top_k", "top_a", "min_p", "frequency_penalty", "presence_penalty", "repetition_penalty", "openai_max_tokens"] as const;
+function keepGenerationParameters(fresh: PresetConfig, previous: PresetConfig): PresetConfig {
+    const kept: Partial<PresetConfig> = {};
+    for (const field of KEPT_GENERATION_FIELDS) if (typeof previous[field] === "number" && Number.isFinite(previous[field])) kept[field] = previous[field];
+    if (Array.isArray(previous.enabled_generation_parameters)) kept.enabled_generation_parameters = [...previous.enabled_generation_parameters];
+    return { ...fresh, ...kept };
+}
+
 function preserveCustomAppPresetPrompts(fresh: PresetConfig, previous: PresetConfig | null | undefined): PresetConfig {
     const customPrompts = collectCustomAppPresetPrompts(previous);
     if (!previous || customPrompts.length === 0) return fresh;
@@ -197,7 +209,7 @@ export function loadPresets(): PresetConfig[] {
             savePresets(presets);
             shouldPersistCleanup = false;
         } else if ((existingBuiltin.builtInVersion ?? 0) < BUILTIN_PRESET_VERSION) {
-            const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin);
+            const fresh = keepGenerationParameters(preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin), existingBuiltin);
             fresh.id = existingBuiltin.id;
             const idx = presets.indexOf(existingBuiltin);
             presets[idx] = fresh;
@@ -370,8 +382,17 @@ export function parsePresetFromJson(text: string, fallbackName: string = "匯入
         // Parse prompts if array
         if (Array.isArray(obj.prompts)) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // 沒帶識別碼、名字又一樣的兩條：各給一個，不然頁面看到第一條、送出去卻是第二條
+            const usedIds = new Set<string>();
+            const uniqueId = (wanted: string): string => {
+                let id = wanted;
+                for (let n = 1; usedIds.has(id); n += 1) id = `${wanted}_${n}`;
+                usedIds.add(id);
+                return id;
+            };
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             preset.prompts = obj.prompts.map((p: any) => normalizePresetPromptScope({
-                identifier: p.identifier || p.name || `prompt_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+                identifier: uniqueId(String(p.identifier || p.name || `prompt_${Date.now()}_${Math.random().toString(36).slice(2)}`)),
                 name: String(p.name || "未命名"),
                 role: String(p.role || "system"),
                 content: String(p.content || ""),
@@ -397,7 +418,8 @@ export function parsePresetFromJson(text: string, fallbackName: string = "匯入
                 preset.prompt_order = rawOrder.map((entry) => {
                     return {
                         identifier: String(entry.identifier),
-                        enabled: entry.enabled !== false,
+                        // 順序表沒寫開關的，照條目自己的
+                        enabled: typeof entry.enabled === "boolean" ? entry.enabled : preset.prompts.find(p => p.identifier === entry.identifier)?.enabled ?? true,
                     };
                 });
             }
@@ -482,14 +504,26 @@ function parseWorldBookEntry(e: any): WorldBookEntry {
     };
 }
 
+/** 檔案裡編號重複的條目，第二條起換新編號：編號一樣的話，刪一條會連另一條一起刪掉 */
+function withUniqueEntryUids(book: WorldBookConfig): WorldBookConfig {
+    const seen = new Set<string>();
+    book.entries = book.entries.map(entry => {
+        let uid = entry.uid;
+        while (seen.has(uid)) uid = generateId("wb-entry");
+        seen.add(uid);
+        return uid === entry.uid ? entry : { ...entry, uid };
+    });
+    return book;
+}
+
 export function parseWorldBookFromJson(text: string, fallbackName?: string): WorldBookConfig | null {
     try {
         const obj = JSON.parse(text);
         if (!obj || typeof obj !== "object") return null;
 
         // 酒館（SillyTavern）世界書：依形狀自動辨識並轉換
-        const st = convertSillyTavernWorldBook(obj, fallbackName || "匯入的世界書", createWorldBook, () => generateId("wb-entry"));
-        if (st) return st;
+        const st = convertSillyTavernWorldBook(obj, fallbackName || "匯入的世界書", createWorldBook, () => generateId("wb-entry"), parseWorldBookEntry);
+        if (st) return withUniqueEntryUids(st);
 
         if (isUnsupportedWorldBookFormat(obj)) throw new Error(UNSUPPORTED_IMPORT_FORMAT);
 
@@ -508,7 +542,7 @@ export function parseWorldBookFromJson(text: string, fallbackName?: string): Wor
             wb.entries = parsedEntries;
         }
 
-        return wb;
+        return withUniqueEntryUids(wb);
     } catch (e) {
         if (e instanceof Error && e.message === UNSUPPORTED_IMPORT_FORMAT) throw e;
         return null;
@@ -537,9 +571,20 @@ function normalizeRegexRuleScope(rule: RegexRule): RegexRule {
     return { ...rule, tags: nextTags };
 }
 
+/** 以前匯入的檔案可能兩條同一個編號：後面那條換一個，刪一條才不會兩條都不見 */
+function uniqueRuleIds<T extends { id: string }>(rules: T[]): T[] {
+    const used = new Set<string>();
+    return rules.map(rule => {
+        let id = rule.id;
+        for (let n = 2; used.has(id); n += 1) id = `${rule.id}_${n}`;
+        used.add(id);
+        return id === rule.id ? rule : { ...rule, id };
+    });
+}
+
 function normalizeRegexGroupScopes(group: RegexConfig): RegexConfig {
     const currentRules = group.rules || [];
-    const rules = currentRules.map(normalizeRegexRuleScope);
+    const rules = uniqueRuleIds(currentRules.map(normalizeRegexRuleScope));
     return rules.every((rule, index) => rule === currentRules[index])
         ? group
         : { ...group, rules };
@@ -599,11 +644,12 @@ export function parseRegexFromJson(text: string, fallbackName: string = "匯入�
         if (obj.description) group.description = String(obj.description);
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        group.rules = rulesArray.map((r: any) => {
+        group.rules = uniqueRuleIds(rulesArray.map((r: any) => {
             // --- placement mapping ---
             // Some imports use promptOnly/markdownOnly flags alongside placement array.
             // If only promptOnly is set and placement is missing, default to [1] (input).
-            let placement: number[] = Array.isArray(r.placement) ? r.placement.map(Number) : [1];
+            // 只作用在歷史訊息的，頁面上固定是「使用者輸入」這一格
+            let placement: number[] = r.historyOnly === true ? [1] : Array.isArray(r.placement) ? r.placement.map(Number) : [1];
             if (r.promptOnly && !r.markdownOnly && placement.length === 0) {
                 placement = [1];
             }
@@ -631,7 +677,7 @@ export function parseRegexFromJson(text: string, fallbackName: string = "匯入�
                 minDepth: typeof r.minDepth === "number" && !isNaN(r.minDepth) ? r.minDepth : undefined,
                 maxDepth: typeof r.maxDepth === "number" && !isNaN(r.maxDepth) ? r.maxDepth : undefined,
             };
-        });
+        }));
 
         return group;
     } catch (e) {
@@ -651,6 +697,8 @@ function normalizeApiConfig(config: LegacyApiConfig): ApiConfig {
     delete rest.toolProtocol;
     return {
         ...(rest as ApiConfig),
+        // 很舊的設定沒有模型這一格：當成還沒選，不然打開編輯按儲存會出錯
+        defaultModel: typeof config.defaultModel === "string" ? config.defaultModel : "",
         enableNativeTools: typeof config.enableNativeTools === "boolean"
             ? config.enableNativeTools
             : true,
@@ -660,13 +708,28 @@ function normalizeApiConfig(config: LegacyApiConfig): ApiConfig {
     };
 }
 
+const isApiConfigRow = (row: unknown): row is LegacyApiConfig => Boolean(row) && typeof row === "object" && typeof (row as ApiConfig).id === "string";
+
+/** 存著東西、但整份或某幾筆讀不懂：開頁時不能拿空白範例蓋掉 */
+export function apiConfigsUnreadable(): boolean {
+    const raw = kvGet(API_CONFIGS_KEY);
+    if (!raw) return false;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        return !Array.isArray(parsed) || parsed.some(row => row !== null && !isApiConfigRow(row));
+    } catch {
+        return true;
+    }
+}
+
 export function loadApiConfigs(): ApiConfig[] {
     if (typeof window === "undefined") return [];
     try {
         const raw = kvGet(API_CONFIGS_KEY);
         if (!raw) return [];
-        const parsed = JSON.parse(raw) as LegacyApiConfig[];
-        return Array.isArray(parsed) ? parsed.map(normalizeApiConfig) : [];
+        const parsed: unknown = JSON.parse(raw);
+        // 壞掉的一筆不連累其他組
+        return Array.isArray(parsed) ? parsed.filter(isApiConfigRow).map(normalizeApiConfig) : [];
     } catch {
         return [];
     }
@@ -674,8 +737,14 @@ export function loadApiConfigs(): ApiConfig[] {
 
 export function saveApiConfigs(configs: ApiConfig[]): void {
     if (typeof window === "undefined") return;
+    // 讀不懂的原文先另存一份（可能有金鑰，只留在這台、不進備份），以前留過的不蓋掉
+    if (apiConfigsUnreadable() && !kvGet(API_CONFIGS_UNREADABLE_KEY)) kvSet(API_CONFIGS_UNREADABLE_KEY, kvGet(API_CONFIGS_KEY) ?? "");
     kvSet(API_CONFIGS_KEY, JSON.stringify(configs.map(normalizeApiConfig)));
 }
+
+/** 舊的簡體預設名字顯示成現在的寫法 */
+const withCurrentNames = <T extends { name?: string }>(rows: T[]): T[] =>
+    Array.isArray(rows) ? rows.map(row => typeof row?.name === "string" ? { ...row, name: currentDefaultName(row.name) } : row) : rows;
 
 // --- Voice Configs ──────────────────────────────────────────
 
@@ -684,7 +753,7 @@ export function loadVoiceConfigs(): VoiceApiConfig[] {
     try {
         const raw = kvGet(VOICE_CONFIGS_KEY);
         if (!raw) return [];
-        return JSON.parse(raw) as VoiceApiConfig[];
+        return withCurrentNames(JSON.parse(raw) as VoiceApiConfig[]);
     } catch {
         return [];
     }
@@ -743,7 +812,7 @@ export const DEFAULT_IMAGE_GENERATION_SETTINGS: ImageGenerationSettings = {
 function normalizeNovelAiPreset(preset: Partial<import("./settings-types").NovelAiPreset> | null | undefined, index: number): import("./settings-types").NovelAiPreset {
     return {
         id: typeof preset?.id === "string" && preset.id.trim() ? preset.id.trim() : `preset_nai_${Date.now()}_${index}`,
-        name: typeof preset?.name === "string" && preset.name.trim() ? preset.name.trim() : `預設 ${index + 1}`,
+        name: typeof preset?.name === "string" && preset.name.trim() ? currentDefaultName(preset.name.trim()) : `預設 ${index + 1}`,
         model: normalizeNovelAiModel(preset?.model),
         resolution: normalizeNovelAiResolution(preset?.resolution),
         steps: normalizeNovelAiSteps(preset?.steps),
@@ -761,7 +830,7 @@ function normalizeNovelAiPreset(preset: Partial<import("./settings-types").Novel
 function normalizeOpenAiPreset(preset: Partial<OpenAiImagePreset> | null | undefined, index: number): OpenAiImagePreset {
     return {
         id: typeof preset?.id === "string" && preset.id.trim() ? preset.id.trim() : `preset_openai_${Date.now()}_${index}`,
-        name: typeof preset?.name === "string" && preset.name.trim() ? preset.name.trim() : "預設方案",
+        name: typeof preset?.name === "string" && preset.name.trim() ? currentDefaultName(preset.name.trim()) : "預設方案",
         requestMode: preset?.requestMode === "server" || preset?.requestMode === "direct" ? preset.requestMode : DEFAULT_IMAGE_GENERATION_SETTINGS.requestMode,
         apiKey: typeof preset?.apiKey === "string" ? preset.apiKey : "",
         baseUrl: typeof preset?.baseUrl === "string" ? preset.baseUrl : DEFAULT_IMAGE_GENERATION_SETTINGS.baseUrl,
@@ -1051,6 +1120,7 @@ export function removeApiConfigReferences(apiConfigId: string): void {
         "mascotApiConfigId",
         "qaApiConfigId",
         "reasoningTranslateApiConfigId",
+        "rerankApiConfigId",
     ] as const;
     for (const field of auxFields) {
         if (next[field] === apiConfigId) {
@@ -1325,7 +1395,7 @@ export function loadUserIdentities(): UserIdentity[] {
     try {
         const raw = kvGet(USER_IDENTITIES_KEY);
         if (!raw) return [];
-        return JSON.parse(raw) as UserIdentity[];
+        return withCurrentNames(JSON.parse(raw) as UserIdentity[]);
     } catch {
         return [];
     }
@@ -1333,6 +1403,7 @@ export function loadUserIdentities(): UserIdentity[] {
 
 export function saveUserIdentities(identities: UserIdentity[]): void {
     if (typeof window === "undefined") return;
+    noteRenames("users", loadUserIdentities(), identities);
     kvSet(USER_IDENTITIES_KEY, JSON.stringify(identities));
     window.dispatchEvent(new CustomEvent(USER_IDENTITIES_UPDATED_EVENT));
 }
@@ -1350,7 +1421,9 @@ export function resolveUserIdentity(characterId?: string, appId?: string): UserI
     const config = loadBindingConfig();
     const resolved = appId ? resolveAppBinding(config, characterId, appId) : resolveBinding(config, characterId);
     if (resolved.userIdentityId) {
-        return identities.find(i => i.id === resolved.userIdentityId) || identities[0];
+        // 指定的那張刪掉了：用全域選的那張（開過套用規則頁、清掉失效的之後也是它），全域也沒有才用第一張
+        return identities.find(i => i.id === resolved.userIdentityId)
+            || identities.find(i => i.id === config.globalDefaults.userIdentityId) || identities[0];
     }
     return identities[0];
 }

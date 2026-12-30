@@ -36,9 +36,10 @@ function loadRecord(): CheckRecord | null {
     }
 }
 
-function saveRecord(patch: Partial<CheckRecord>): void {
+/** forUrl：查的是哪個專案；回來時已經換了專案就不寫 */
+function saveRecord(patch: Partial<CheckRecord>, forUrl?: string): void {
     const url = loadPersonalPushCloudState()?.url;
-    if (!url) return;
+    if (!url || (forUrl && forUrl !== url)) return;
     kvSet(CHECK_KEY, JSON.stringify({ checkedAt: 0, outdated: "", reminded: "", ...loadRecord(), ...patch, url }));
 }
 
@@ -69,15 +70,25 @@ export async function comparePushCloudVersion(): Promise<{ result: "latest" | "o
     return { result: health.bundleVersion === latest ? "latest" : "outdated", latest };
 }
 
+let running: Promise<boolean> | null = null;
+/** 部署完就換一號：部署前開始查的那次不算 */
+let deployTurn = 0;
+
+/** 同時叫兩次只查一次 */
+export function checkPushCloudVersionDaily(now = Date.now()): Promise<boolean> {
+    return running ??= checkOnce(now).finally(() => { running = null; });
+}
+
 /** 打開 App 時在背景查，一天最多一次；沒部署或沒開離線推送的人不查。回傳要不要提醒。 */
-export async function checkPushCloudVersionDaily(now = Date.now()): Promise<boolean> {
+async function checkOnce(now: number): Promise<boolean> {
     if (!isPersonalPushCloudActive()) return false;
     const last = loadRecord();
     if (last && now >= last.checkedAt && now - last.checkedAt < CHECK_EVERY_MS) return shouldRemindPushCloud();
     if (!await hasAccountPushSubscription().catch(() => false)) return false;
+    const url = loadPersonalPushCloudState()?.url, turn = deployTurn;
     saveRecord({ checkedAt: now });
     const { result, latest } = await comparePushCloudVersion();
-    if (result !== "unknown") saveRecord({ outdated: result === "outdated" ? latest : "" });
+    if (result !== "unknown" && turn === deployTurn) saveRecord({ outdated: result === "outdated" ? latest : "" }, url);
     return shouldRemindPushCloud();
 }
 
@@ -98,5 +109,6 @@ export function markPushCloudReminded(): void {
 
 /** 剛部署完：部署的就是現在這一包，標籤和提醒都收掉 */
 export function clearPushCloudOutdated(): void {
+    deployTurn += 1;
     saveRecord({ outdated: "" });
 }

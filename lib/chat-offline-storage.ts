@@ -1,8 +1,10 @@
-import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, withoutPrivateSummaries } from "./round-summary";
-import { loadChatMessages, loadChatSessions } from "./chat-storage";
+import { compareTime } from "./time-order";
+import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, privateSummaryLine, withoutPrivateSummaries } from "./round-summary";
+import { loadChatMessages, loadChatSessions, type ChatSession } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
 import { presenceIn, wasEverIn } from "./group-membership";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
+import { resolveUserIdentity } from "./settings-storage";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 
 const CHAT_OFFLINE_TURNS_PREFIX = "ai_phone_chat_offline_turns:";
@@ -29,6 +31,9 @@ export type ChatOfflineProjectionEntry = {
     groupSessionId?: string;
     timestamp: string;
     content: string;
+    /** 群聊：content 裡有只有部分人知道的事時，另外分開的兩份（大家都知道的、他自己知道的） */
+    sharedContent?: string;
+    ownFacts?: string[];
 };
 
 export type ParsedOfflineResponse = {
@@ -70,6 +75,11 @@ function normalizeTurn(value: unknown): ChatOfflineTurn | null {
     };
 }
 
+/** 按實際時刻排：匯入的資料可能混用 Z 和 +08:00 兩種寫法。認不出的時間照舊比字面 */
+function byTurnTime(a: ChatOfflineTurn, b: ChatOfflineTurn): number {
+    return Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.createdAt.localeCompare(b.createdAt);
+}
+
 export function loadChatOfflineTurns(sessionId: string): ChatOfflineTurn[] {
     try {
         const raw = kvGet(storageKey(sessionId));
@@ -78,7 +88,7 @@ export function loadChatOfflineTurns(sessionId: string): ChatOfflineTurn[] {
         return parsed
             .map(normalizeTurn)
             .filter((turn): turn is ChatOfflineTurn => Boolean(turn))
-            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            .sort(byTurnTime);
     } catch {
         return [];
     }
@@ -171,6 +181,17 @@ function compactProjectionText(text: string, maxLen: number): string {
     return maxLen >= ROUND_SUMMARY_MAX ? clipAtSentence(plain, maxLen) : plain.length > maxLen ? `${plain.slice(0, maxLen)}...` : plain;
 }
 
+/** 這個群的名單上可能出現的名字；同名的列兩次，分不清是哪一位 */
+export function knownGroupNames(session: ChatSession): string[] {
+    const chars = loadCharacters();
+    const here = [
+        ...chars.filter(item => wasEverIn(session, item.id)).map(item => item.name.trim()),
+        ...(session.groupExtras ?? []).map(item => item.name?.trim() ?? ""),
+        resolveUserIdentity(undefined, "group_chat")?.name?.trim() ?? "",
+    ].filter(Boolean);
+    return [...here, ...["使用者", "你", ...chars.map(item => item.name.trim())].filter(item => item && !here.includes(item))];
+}
+
 export function loadChatOfflineProjectionEntries(
     characterId: string,
     options?: { afterTimestamp?: string; excludeSessionId?: string },
@@ -181,25 +202,28 @@ export function loadChatOfflineProjectionEntries(
         return session.contactId === characterId;
     });
 
-    const name = loadCharacters().find(item => item.id === characterId)?.name ?? "";
+    const name = loadCharacters().find(item => item.id === characterId)?.name.trim() ?? "";
     const entries: ChatOfflineProjectionEntry[] = [];
     for (const session of sessions) {
         const present = session.isGroup ? presenceIn(session, loadChatMessages(session.id), characterId, name) : null;
+        let known: string[] | undefined;
         for (const turn of loadChatOfflineTurns(session.id)) {
             if (present && !present(turn.createdAt)) continue;
-            if (options?.afterTimestamp && turn.createdAt <= options.afterTimestamp) continue;
+            if (options?.afterTimestamp && compareTime(turn.createdAt, options.afterTimestamp) <= 0) continue;
             const summaryText = compactProjectionText(turn.summary, ROUND_SUMMARY_MAX);
             if (!summaryText) continue;
             const ts = formatChatTimestamp(turn.createdAt);
             // 只有部分人知道的事：只給名單上的人
-            const mine = session.isGroup ? privateSummaries(turn.rawText, turn.summaryTag || "summary").filter(item => name && item.who.includes(name))
-                .map(item => `（只有${item.who.join("、")}知道，其他人不知情）${compactProjectionText(item.text, ROUND_SUMMARY_MAX)}`) : [];
+            const mine = session.isGroup && turn.rawText?.includes("_private")
+                ? privateSummaries(turn.rawText, turn.summaryTag || "summary", known ??= knownGroupNames(session)).filter(item => name && item.to.includes(name))
+                    .map(item => privateSummaryLine(item, compactProjectionText(item.text, ROUND_SUMMARY_MAX))) : [];
             entries.push({
                 id: `chat_offline_projection_${turn.id}`,
                 sessionId: session.id,
                 ...(session.isGroup ? { groupSessionId: session.id } : {}),
                 timestamp: turn.createdAt,
                 content: [`[事件 ${ts}] ${summaryText}`, ...mine].join("\n"),
+                ...(mine.length ? { sharedContent: `[事件 ${ts}] ${summaryText}`, ownFacts: mine } : {}),
             });
         }
     }
@@ -246,7 +270,8 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     let content = extractXmlField(trimmed, ["content"]);
     if (!content) {
         // 無 <content> 標籤時回退到剝掉摘要標籤後的全文
-        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary");
+        // 只剩標籤、裡面一個字都沒有的，不算有正文
+        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary").replace(/<\/?content>/gi, "").trim();
     }
     return {
         rawText: trimmed,

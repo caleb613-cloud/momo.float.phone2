@@ -3,7 +3,7 @@
 // 管理中心（僅管理員可見）：舉報佇列 / App 審核 / 使用者管理。
 // 依賴 docs/moderation-supabase.sql（role 列 + content_reports 表）。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
 import { ConfirmDialog } from "../ui/modal";
@@ -49,16 +49,30 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<{ kind: "takedown" | "ban"; report: ContentReport } | null>(null);
 
+  const [reportsFailed, setReportsFailed] = useState(false);
+  /** 每次載入換一號，慢回來的舊結果不放進現在這一頁 */
+  const reportTurnRef = useRef(0);
+  const reportStatusRef = useRef(reportStatus);
+  reportStatusRef.current = reportStatus;
+
   const loadReports = useCallback(async (status: "pending" | "resolved" | "dismissed") => {
+    const turn = ++reportTurnRef.current;
     setReportsLoading(true);
+    setReportsFailed(false);
     try {
-      setReports(await fetchReports(status));
+      const list = await fetchReports(status);
+      if (turn === reportTurnRef.current) setReports(list);
     } catch (err) {
+      if (turn !== reportTurnRef.current) return;
+      setReportsFailed(true);
       notice(err instanceof Error ? err.message : "檢舉列表載入失敗");
     } finally {
-      setReportsLoading(false);
+      if (turn === reportTurnRef.current) setReportsLoading(false);
     }
   }, [notice]);
+
+  // 換了一頁：上一頁的先拿掉，載入失敗也不留著能按
+  useEffect(() => { setReports([]); }, [tab, reportStatus]);
 
   useEffect(() => {
     if (tab === "reports") void loadReports(reportStatus);
@@ -69,7 +83,7 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
     try {
       await moderationApi(body);
       notice(successText);
-      await loadReports(reportStatus);
+      await loadReports(reportStatusRef.current);
     } catch (err) {
       notice(err instanceof Error ? err.message : "操作失敗");
     } finally {
@@ -128,6 +142,8 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
   const [shareFiles, setShareFiles] = useState<Record<number, ShareSubmissionFile[] | "loading">>({});
   const [shareRejectFor, setShareRejectFor] = useState<number | null>(null);
   const [shareRejectReason, setShareRejectReason] = useState("");
+  const shareRejectForRef = useRef(shareRejectFor);
+  shareRejectForRef.current = shareRejectFor;
   // 自動審核：開關存在資源倉庫裡，只有對倉庫有寫許可權的人才改得動
   const [autoApprove, setAutoApproveState] = useState(false);
   const [canManageRepo, setCanManageRepo] = useState(false);
@@ -180,7 +196,8 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
   const toggleShareDetail = async (item: ShareSubmission) => {
     if (shareExpanded === item.number) { setShareExpanded(null); return; }
     setShareExpanded(item.number);
-    if (!shareFiles[item.number]) {
+    // 每次打開都重新讀：投稿的內容可能換過
+    if (shareFiles[item.number] !== "loading") {
       setShareFiles(current => ({ ...current, [item.number]: "loading" }));
       try {
         // 找回申請的證明材料在私有保管庫裡，走專用讀取；普通投稿讀 PR 檔案
@@ -213,9 +230,9 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
         await rejectShareSubmission(item.number, reason);
         notice(`已拒絕「${item.title}」`);
       }
-      setShareExpanded(null);
-      setShareRejectFor(null);
-      setShareRejectReason("");
+      // 只收起處理完的這一筆，別筆正在看的、正在打的理由不動
+      setShareExpanded(current => current === item.number ? null : current);
+      if (shareRejectForRef.current === item.number) { setShareRejectFor(null); setShareRejectReason(""); }
       await loadShareItems();
     } catch (err) {
       notice(err instanceof Error ? err.message : "操作失敗");
@@ -229,19 +246,24 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
   const [foundUser, setFoundUser] = useState<FoundUser | null>(null);
   const [userSearched, setUserSearched] = useState(false);
   const [userBusy, setUserBusy] = useState(false);
+  const userTurnRef = useRef(0);
 
   const searchUser = async () => {
     const username = userQuery.trim();
     if (!username) return;
+    const turn = ++userTurnRef.current;
     setUserBusy(true);
+    setFoundUser(null); // 上一個人先收掉，查不到時才不會按到他
+    setUserSearched(false);
     try {
       const data = await moderationApi({ action: "findUser", username });
+      if (turn !== userTurnRef.current) return;
       setFoundUser((data.user as FoundUser | null) ?? null);
       setUserSearched(true);
     } catch (err) {
-      notice(err instanceof Error ? err.message : "查詢失敗");
+      if (turn === userTurnRef.current) notice(err instanceof Error ? err.message : "查詢失敗");
     } finally {
-      setUserBusy(false);
+      if (turn === userTurnRef.current) setUserBusy(false);
     }
   };
 
@@ -251,7 +273,7 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
       const banning = user.status !== "disabled";
       await moderationApi({ action: banning ? "banUser" : "unbanUser", userId: user.id });
       notice(banning ? `已停權 @${user.username}（無法再登入）` : `已解除停權 @${user.username}`);
-      setFoundUser({ ...user, status: banning ? "disabled" : "active" });
+      setFoundUser(current => current?.id === user.id ? { ...user, status: banning ? "disabled" : "active" } : current);
     } catch (err) {
       notice(err instanceof Error ? err.message : "操作失敗");
     } finally {
@@ -311,7 +333,8 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
             </button>
           </div>
           {reportsLoading ? <p style={subStyle}><Loader2 size={13} className="animate-spin" style={{ verticalAlign: -2 }} /> 載入中…</p> : null}
-          {!reportsLoading && reports.length === 0 ? <p style={subStyle}>沒有{reportStatus === "pending" ? "待處理的" : ""}檢舉。</p> : null}
+          {!reportsLoading && reportsFailed && reports.length === 0 ? <p style={subStyle} role="alert">沒有讀到，按「重新整理」再試一次。</p> : null}
+          {!reportsLoading && !reportsFailed && reports.length === 0 ? <p style={subStyle}>沒有{reportStatus === "pending" ? "待處理的" : ""}檢舉。</p> : null}
           {reports.map(report => (
             <div key={report.id} style={cardStyle}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -445,7 +468,7 @@ export function ModerationCenter({ onNotice }: { onNotice?: (msg: string) => voi
                         ? <><Loader2 size={12} className="animate-spin" style={{ verticalAlign: -2 }} /> 處理中…</>
                         : parseShareClaim(item) ? "通過找回" : "通過並上架"}
                     </button>
-                    <button type="button" style={dangerBtn} disabled={!!shareBusy[item.number]} onClick={() => setShareRejectFor(item.number)}>拒絕</button>
+                    <button type="button" style={dangerBtn} disabled={!!shareBusy[item.number]} onClick={() => { setShareRejectReason(""); setShareRejectFor(item.number); }}>拒絕</button>
                   </div>
                 )}
               </div>
