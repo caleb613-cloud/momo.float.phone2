@@ -1976,6 +1976,10 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                     實際標籤：{getPromptTagsInlineLabel(prompt)}
                                                                 </span>
                                                             </div>
+                                                            <button type="button" className="settings-pill is-danger self-start" onClick={() => setConfirmDeleteEntry(prompt.identifier)}>
+                                                                <Trash2 size={15} strokeWidth={1.8} />
+                                                                <span>刪除條目</span>
+                                                            </button>
                                                         </div>
                                                     )}
                                                     </div>

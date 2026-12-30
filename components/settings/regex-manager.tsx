@@ -1107,6 +1107,10 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                 </div>
                                                             );
                                                         })()}
+                                                        <button type="button" className="settings-pill is-danger self-start" onClick={() => setConfirmDeleteTarget({ type: 'rule', id: rule.id, groupId: activeGroupId })}>
+                                                            <Trash2 size={15} strokeWidth={1.8} />
+                                                            <span>刪除規則</span>
+                                                        </button>
                                                     </div>
                                                 )}
                                             </div>
