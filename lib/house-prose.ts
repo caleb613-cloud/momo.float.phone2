@@ -5,6 +5,7 @@ import { swapWholeLines } from "./whole-line";
 import type { WorldBookEntry, WorldBookScene } from "./settings-types";
 import { entryInScenes } from "./worldbook-scenes";
 import { withoutToneLines } from "./tone-rule-text";
+import { PLAIN_PERSON_LINES } from "./writing-habits";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 import { OFFLINE_CONCRETE_RULE, OFFLINE_NOVEL_RULES, offlineProseRules, OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
@@ -24,7 +25,7 @@ const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意�
 
 const COMMON_LINES = {
   weight: "- 重要的地方寫細，過場一兩句帶過，禁止每段一樣濃。禁止連續三段寫同一種東西，禁止每句對話都配一句形容語氣的話，禁止把五感逐一列一遍。",
-  stock: "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了；拿「女人」代稱使用者。",
+  stock: "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了、那一刻、終於明白、這才意識到；拿「女人」代稱使用者。",
   comfort: "- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛、單獨一句「我在」（對方真的問在不在時才說）。要安慰，就說這個人此刻會說的話，或直接做一件事。",
   abstract: "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。禁止替他解說心事的旁白：只有他自己知道、他甚至……、無時無刻不在提醒他……、這份溫柔底下藏著……。禁止提醒讀者：他沒注意到、他不知道的是。",
   image: "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。禁止拿網、火焰、潮水、電流當通用比喻。",
@@ -36,7 +37,7 @@ const COMMON_LINES = {
   adverbs: "- 猛地、狠狠、死死、緩緩、無比、極致、徹底這類空洞副詞連著用；輕輕、微微、故意這類詞一輪用超過一次。",
   reaction: "- 禁止用現成的身體反應起筆或交代情緒：攥緊手、瞪大眼、瞳孔一縮、倒抽一口氣、身體一僵、眉頭一皺。改寫這個人此刻才有的反應。",
   reply: "- 禁止先肯定、打分數、捧場再回應：說得對、問得好、很棒。也禁止簽收式的話：收下了、記在心裡了。說這個人自己的感受、喜好或意見；真心欣賞照個性說。",
-  flip: "- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……。直接寫是什麼。",
+  flip: "- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……、這不叫……這叫……、你不是……你只是……。直接寫是什麼。",
   contrast: "- 禁止硬湊對比來評角色：嘴上……倒是……、剛才還……這會兒……、更／最／真正／令人……的是……、說不清是……還是……。只寫他說了什麼、做了什麼；嘴硬心軟這類反差，讓讀的人自己看出來。",
   turn: "- 禁止拿倒是、反倒、偏偏、居然硬做轉折；事情真的出乎意料才用。",
   opening: "- 禁止第一句先替整段下結論。開頭從他的新反應、動作或直接回話切進去，讓事情往前走一點。",
@@ -47,6 +48,11 @@ const COMMON_LINES = {
   accuse: "- 禁止用「是誰……」「到底是誰……」這種句型追究以前的事、逼人承認。有火氣或想追究，從眼前的東西、沉默或平實的一句話切入，照個性來。",
   mold: "- 禁止套霸總、高冷、深情的通用樣板，禁止把人設的形容詞直接念出來，禁止寫久了變成另一個人。設定裡的不同面都用得到，看當下這件事露出哪一面；禁止每次都是同一種反應。",
 };
+/** 後來加的整行：存過舊版的人送出時補上（見 withAddedLines） */
+const ADDED_COMMON: readonly string[] = [
+  "- 段落長短要有變化，禁止每段一樣長，禁止每段都照總說、分點、總結寫。",
+  ...PLAIN_PERSON_LINES,
+];
 /** 當面說話才用得到：日記、信、專訪不送 */
 const FACE_TO_FACE = new Set([COMMON_LINES.explain, COMMON_LINES.accuse]);
 const FICTION_LINES = {
@@ -84,6 +90,7 @@ const COMMON = [
   COMMON_LINES.explain,
   COMMON_LINES.accuse,
   COMMON_LINES.mold,
+  ...ADDED_COMMON,
   "【比喻與重複】",
   COMMON_LINES.image,
   COMMON_LINES.repeat,
@@ -214,6 +221,9 @@ const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string
     ["- 禁止安慰範本：接住你、穩穩地接住（真的伸手接東西時除外）、承接情緒、我一直都在、把自己交給我、你值得、允許自己脆弱、好好被愛。要安慰，就說這個人此刻會說的話，或直接做一件事。", COMMON_LINES.comfort],
     ["- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。", COMMON_LINES.abstract],
     ["- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。", COMMON_LINES.image],
+    // 上一版：這不叫……這叫……、那一刻這些還沒併進來
+    ["- 禁止先否定再翻轉的句子：不是……，而是……、與其說……不如說……。直接寫是什麼。", COMMON_LINES.flip],
+    ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了；拿「女人」代稱使用者。", COMMON_LINES.stock],
     // 上一版：詞不能重複、「記住了」「乖乖的」還禁止的時候
     ["- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。同一個實詞在一段回覆裡禁止重複用，也禁止沿用前幾輪的；名字、代稱、虛詞、劇情一直在用的東西不算，禁止為了避開就硬換詞。", COMMON_LINES.repeat],
     ["- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了；拿「女人」代稱使用者，拿「乖乖的」形容使用者。", COMMON_LINES.stock],
@@ -249,9 +259,26 @@ const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string
     ["- 同一個動作可以延續好幾段。禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。", FICTION_LINES.pose],
   ],
 };
+/** 存著的共用段還是加這幾行之前的：接在【禁用 AI 腔】最後。只要有一行是這版才有的，就是看過新版再改的，少了哪行都是她自己拿掉；整段都是她自己寫的也不補 */
+function withAddedLines(saved: string, sent: string): string {
+  const has = new Set(saved.split(/\r?\n/).map(line => line.trim())), old = new Set((LINE_UPGRADES.common ?? []).map(([from]) => from));
+  const factory = PROSE_DEFAULTS.common.split("\n");
+  if ([...ADDED_COMMON, COMMON_LINES.flip, COMMON_LINES.stock].some(line => has.has(line)) || ![...has].some(line => line.startsWith("- ") && (old.has(line) || factory.includes(line)))) return sent;
+  const lines = sent.split("\n"), head = lines.findIndex(line => line.startsWith("【禁用 AI 腔】"));
+  if (head < 0) return [...lines, COMMON_HEAD, ...ADDED_COMMON].join("\n");
+  const next = lines.findIndex((line, i) => i > head && line.startsWith("【"));
+  let end = next < 0 ? lines.length : next;
+  while (end > 0 && !lines[end - 1].trim()) end -= 1;
+  lines.splice(end, 0, ...ADDED_COMMON);
+  return lines.join("\n");
+}
 /** 真的要送出去的那一段 */
-const sentProse = (section: ProseSection): string => editedProse(section) === undefined ? PROSE_DEFAULTS[section]
-  : (LINE_UPGRADES[section] ?? []).reduce((text, [from, to]) => swapWholeLines(text, from, to), proseText(section));
+function sentProse(section: ProseSection): string {
+  const saved = editedProse(section);
+  if (saved === undefined) return PROSE_DEFAULTS[section];
+  const text = (LINE_UPGRADES[section] ?? []).reduce((out, [from, to]) => swapWholeLines(out, from, to), saved);
+  return section === "common" ? withAddedLines(saved, text) : text;
+}
 
 
 /** 她改過的那一段；沒改過回 undefined。空字串是她清空了，那段就不送 */
