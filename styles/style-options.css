@@ -1,0 +1,32 @@
+/* 各 App 選文風的地方：底下一句說明（顏色跟著那一頁），和線下輸入列的小選單 */
+.style-note { margin: 6px 0 0; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.6; opacity: .72; text-wrap: balance; }
+.vns-styles + .style-note { margin: -2px 0 0; padding: 0 16px 10px; }
+.diary-entry-style + .style-note, .diary-entry-style .style-note { flex: 1 1 100%; text-align: right; }
+.diary-entry-style:has(.style-note) { flex-wrap: wrap; }
+.dream-night .dream-style-seg + .style-note { margin: 0 0 6px; }
+.dream-writer-note { margin: 0; padding: 0 20px 4px; text-align: center; }
+.story-prose-style-editor .style-note { margin: 0; }
+
+.chat-offline-style { position: relative; display: flex; }
+.chat-input-bar[data-one-row] .chat-input-actions > .chat-offline-style { order: 1; flex: 0 0 auto; }
+.chat-offline-style-menu {
+  position: absolute; bottom: calc(100% + 18px); left: 0; z-index: 30;
+  width: max-content; padding: 6px;
+  border-radius: 14px;
+  /* 跟聊天室長按選單同一組顏色：底下是照片，半透明的面板看不清楚字 */
+  background: var(--ctx-menu-bg); color: var(--ctx-menu-ink, var(--ui-light));
+  box-shadow: var(--ui-shadow-panel);
+}
+.chat-offline-style-menu button {
+  display: block; width: 100%; min-height: 40px; padding: 4px 12px;
+  border: 0; border-radius: 9px; background: none; color: inherit;
+  font: inherit; font-size: calc(14px * var(--app-text-scale, 1)); text-align: start; cursor: pointer;
+}
+.chat-offline-style-menu [aria-checked="true"] { background: color-mix(in srgb, currentcolor 18%, transparent); }
+.chat-offline-style-menu .style-note { margin: 0; padding: 6px 12px 4px; }
+
+/* 320 寬放三顆：字不換行 */
+.vns-styles { gap: 6px; }
+.vns-styles button { padding-inline: 2px; white-space: nowrap; }
+/* 中間那條斜線跟著按鈕走，頁面捲動時才不會留在原地 */
+.dream-seg-btn { position: relative; }

@@ -77,8 +77,8 @@ export function PhotoPickModal({ files, videosAfter, limit, onAdd, onRemove, onS
                         )}
                     </div>
                     {notes.length > 0 && <div className="video-sheet-hint" data-blocked={failed ? "" : undefined}><span>{notes.map(note => <span key={note} className="block">{note}</span>)}</span></div>}
-                    <div className="flex gap-3 w-full">
-                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1">取消</button>
+                    <div className="modal-footer" data-ui="modal-footer">
+                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost">取消</button>
                         <button type="button" onClick={() => void send()} disabled={sending || !shown.length} className="ui-btn ui-btn-success flex-1">傳送</button>
                     </div>
                 </div>

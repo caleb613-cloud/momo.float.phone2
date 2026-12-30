@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as styleTexts from "../../lib/style-texts";
 import * as bridge from "../../lib/chat-offline-bridge";
 import * as journal from "../../lib/generation-journal";
 import * as runs from "../../lib/generation-runs";
@@ -73,7 +74,7 @@ const nodeOf = (list: any[], match: (node: any) => boolean) => list.find(match)?
 const drafts = new Map<string, string>();
 function page(characterId: string, story: dream.DreamStory | null, write: () => Promise<dream.DreamStory>, tab: { runs: typeof runs; journal: typeof journal } = { runs, journal }) {
     const view = mountFile("components/dreams/dream-writer.tsx", "DreamWriter", {
-        "@/lib/chat-offline-bridge": bridge, "@/lib/dream-read-position": position, "@/lib/generation-runs": tab.runs, "@/lib/generation-journal": tab.journal,
+        "@/lib/style-texts": styleTexts, "@/lib/dream-read-position": position, "@/lib/generation-runs": tab.runs, "@/lib/generation-journal": tab.journal,
         "@/lib/dream-story": { ...dream, generateDreamStoryTurn: write }, "@/lib/use-generation-running": { useGenerationRunning: (key: string) => tab.runs.isGenerationRunning(key) },
         "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (next: any) => { drafts.set(key, typeof next === "function" ? next(drafts.get(key) ?? empty) : next); }], readPageDraft, writePageDraft, useDraftOnHide: () => {} },
     }, { document: new EventTarget() });

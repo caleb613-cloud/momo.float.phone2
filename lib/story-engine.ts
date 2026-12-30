@@ -1,3 +1,4 @@
+import { STORY_TAGS } from "./prompt-tags";
 import { isStoryFailureNotice } from "./story-failure";
 import { llmCutReason, type LlmCut } from "./llm-cut";
 import { nextPaint } from "./next-paint";
@@ -25,6 +26,7 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
+import { buildRewriteNote } from "./rewrite-note";
 import { STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
@@ -32,6 +34,8 @@ import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
 import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
 import { mergeTurnProse } from "./house-prose";
+import { bansThoughts } from "./style-texts";
+import { tidyStoryMessages } from "./prompt-once";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
@@ -57,7 +61,7 @@ ${STORY_VOICE_INNER_LINE}
 - 對白標點唯一格式：無論使用者或歷史訊息裡的對話使用什麼標點形式（“”、""、『』、''等），你輸出的角色對白一律使用「」，不要模仿使用者的標點。
 旁白、動作以及使用者的話不得寫進「」；不要解釋這些格式，也不要輸出額外的語音清單。`;
 
-/** 正文語義格式：文風寫明「不用 *心聲*」時不列 *心聲*（否則互相矛盾）；「小說・動作」只是內心寫得少，照列。 */
+/** 正文語義格式：選「小說・動作」、或文風寫明「不用 *心聲*」時不列 *心聲*（否則互相矛盾）。 */
 export function storyVoiceFormatPrompt(allowInner: boolean): string {
   return allowInner ? STORY_VOICE_FORMAT_PROMPT : STORY_VOICE_FORMAT_PROMPT.replace(`${STORY_VOICE_INNER_LINE}\n`, "");
 }
@@ -110,6 +114,8 @@ export type StoryGenerationOptions = {
   fileEdits?: StoryFileEdit[];
   /** 這一局有在記世界狀態才給；沒給就跟以前完全一樣 */
   world?: { edits?: StoryWorldEdit[] };
+  /** 重試時她寫了哪裡不對：只用這一次 */
+  rewrite?: { reason: string; rejected: string };
   signal?: AbortSignal;
 };
 
@@ -301,11 +307,13 @@ export async function generateStoryCompletion(
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "使用者");
+  const rewriteNote = options?.rewrite && buildRewriteNote({ ...options.rewrite, user: userIdentity?.name ?? "使用者", kind: "prose" });
+  if (rewriteNote) llmMessages.push({ role: "system", content: rewriteNote });
 
   let finishReason: string | undefined;
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
-  }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: ["story"], signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
+  }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: STORY_TAGS, signal: options?.signal, onFinishReason: reason => { finishReason = reason; } });
   const newId = (mark: string) => () => `${mark}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   // 世界狀態寫在最後面，先拿走；再拆故事檔案、他那邊、結局。沒寫或寫壞就是沒有，正文照常
   const world = file.world ? extractStoryWorld(rawOutput, { shown: file.world.shown, newId: newId("w"), finished: !llmCutReason(finishReason) }) : { text: rawOutput };
@@ -319,7 +327,7 @@ export async function generateStoryCompletion(
     summaryTag,
     foldTags: effectiveFoldTags,
     macroEngine,
-    activeTags: ["story"],
+    activeTags: STORY_TAGS,
   });
   return {
     rawText: parsed.rawText,
@@ -437,9 +445,13 @@ async function buildStoryPromptMessages(
 
   const now = new Date();
 
+  // 選了「小說・動作」（或她自己的文風也寫了那句）就不寫念頭；文風自己寫明不用 *心聲* 的照舊只是不列心聲
+  const prosePrompt = upgradeStoryProsePrompt(resolveActiveStorySchemes(effectiveStorySettings(settings)).proseStyle?.prompt ?? "");
+  const noThoughts = bansThoughts(prosePrompt), allowInner = !noThoughts && !/不用\s*\*心聲\*/.test(prosePrompt);
   const messages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
+    noThoughts,
     storyMeet: "story",
     character,
     history: truncatedHistory,
@@ -488,9 +500,6 @@ async function buildStoryPromptMessages(
   if (settings?.floatingPhoneInContext && floatingChatContext?.trim()) {
     messages.push({ role: "system", content: `# 懸浮小手機最近線上聊天\n以下記錄用於銜接線上與線下劇情，不要逐字複述：\n${floatingChatContext.trim()}` });
   }
-  // 內心／動作只是側重：只有文風自己寫明不用 *心聲*（使用者自訂）才不列心聲
-  const activeProse = resolveActiveStorySchemes(effectiveStorySettings(settings)).proseStyle;
-  const allowInner = !/不用\s*\*心聲\*/.test(upgradeStoryProsePrompt(activeProse?.prompt ?? ""));
   messages.push({ role: "system", content: storyVoiceFormatPrompt(allowInner) });
   messages.push({ role: "system", content: STORY_HABIT_LINE });
   // 接續：前文用過的描述不再寫、從上一段的狀態接、只按繼續時由角色往前推進
@@ -512,6 +521,7 @@ async function buildStoryPromptMessages(
     persona: participantCharacters.length > 1 ? "" : [character.persona, character.personality].filter(Boolean).join("\n"),
     who: participantCharacters.length > 1 ? "在場的人" : "兩人",
     yieldTo: "上面的文風方案或專屬條目有另外要求時，以那邊為準。",
+    noThoughts,
   });
   if (continuity) messages.push({ role: "system", content: continuity });
   // 每輪貼在最後的寫法提醒：所有文風都套（第三人稱、稱呼、分段對白、配角、換詞、只寫發生過的）
@@ -527,6 +537,7 @@ async function buildStoryPromptMessages(
       length: storyLength(settings),
     })),
   });
+  tidyStoryMessages(messages, { char: character.name, user: names.user }, { multi: participantCharacters.length > 1 });
   return messages;
 }
 
@@ -589,7 +600,7 @@ export function rebuildStorySessionRenderCache(characterId: string, sessionId: s
       summaryTag,
       foldTags: effectiveFoldTags,
       macroEngine,
-      activeTags: ["story"],
+      activeTags: STORY_TAGS,
     });
     return {
       ...message,

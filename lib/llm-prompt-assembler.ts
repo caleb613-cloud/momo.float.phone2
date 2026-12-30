@@ -1,6 +1,7 @@
 // lib/llm-prompt-assembler.ts
 
-import { isSentVideo, sentVideoRule, sentVideoText } from "./video-clip";
+import { promptFitsTags } from "./prompt-tags";
+import { isSentVideo, sentVideoText, withSentVideoView } from "./video-clip";
 import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
@@ -10,6 +11,7 @@ import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
 import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
+import type { OfflineStyle } from "./chat-offline-bridge";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
@@ -52,7 +54,8 @@ export type LLMToolCallPayload = { id: string; name: string; args: Record<string
 
 export type LLMContentPart =
     | { type: "text"; text: string }
-    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } };
+    /** videoFrame：影片抽出來的畫面，只在組請求時認，不送出去 */
+    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" }; videoFrame?: boolean };
 
 export type LLMMessage = {
     role: LLMMessageRole;
@@ -131,7 +134,9 @@ export interface AssemblerInput {
     statusRegionFullExample?: string;        // {{statusRegionFullExample}} — 完整示例中的狀態值+內心行
     offlineBilingualInstruction?: string;    // offline-mode bilingual output rule for {{offlineBilingualInstruction}}
     offlineSummaryTag?: string;              // XML tag used for offline-mode summary output
-    offlineStyle?: "inner" | "action";       // 線下寫法：內心／動作（只換仍是出廠原文的線下格式）
+    offlineStyle?: OfflineStyle;             // 線下寫法（只換仍是出廠原文的線下格式）
+    /** 選了「動作」（劇情）：內建文風不叫他寫念頭 */
+    noThoughts?: boolean;
     checkPhoneBilingualInstruction?: string; // checkphone bilingual output rule for {{checkPhoneBilingualInstruction}}
     xiaohongshuBilingualInstruction?: string; // independent Xiaohongshu bilingual output rule for {{xiaohongshuBilingualInstruction}}
     phoneAppId?: string;
@@ -210,6 +215,7 @@ type PromptBlock = {
     /** 這輪剛傳的照片：送大張；長截圖切開的其他幾塊 */
     imageLarge?: boolean;
     moreImageUrls?: string[];
+    videoFrame?: boolean;
     reasoning?: string;
     openRouterReasoningDetails?: unknown[];
     toolCalls?: LLMToolCallPayload[];
@@ -231,8 +237,11 @@ function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
 }
 
 function formatPhotoDirective(msg: ChatMessage, prefix = ""): string {
-    if (msg.mediaData?.avatarRecommendationForCharacterId) {
-        const status = msg.mediaData.avatarRecommendationStatus;
+    const avatarStatus = msg.mediaData?.avatarRecommendationStatus;
+    // 還沒決定、圖就刪掉了：不再問要不要換成這張
+    const avatarGone = Boolean(msg.mediaData?.mediaDeletedAt) && !msg.mediaUrl && avatarStatus !== "accepted" && avatarStatus !== "declined";
+    if (msg.mediaData?.avatarRecommendationForCharacterId && !avatarGone) {
+        const status = avatarStatus;
         if (status === "accepted") return `${prefix}[頭像推薦:你已接受並使用這張頭像]`;
         if (status === "declined") return `${prefix}[頭像推薦:你已拒絕這張頭像]`;
         return `${prefix}[頭像推薦] 使用者向你推薦這張圖片作為你的新頭像。請根據人設自主決定：願意採用就在本次回覆末尾輸出[接受頭像推薦]；不採用則輸出[拒絕頭像推薦]。兩個控制標記不會展示給使用者。`;
@@ -247,15 +256,9 @@ function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
 }
 
 /** 一則帶好幾張圖：長截圖切開的其他幾塊、影片的其他畫面 */
-function moreVision(msg: ChatMessage): Pick<PromptBlock, "imageLarge" | "moreImageUrls"> {
-    if (msg.visionFrames?.length) return { moreImageUrls: msg.visionFrames.slice(1) };
+function moreVision(msg: ChatMessage): Pick<PromptBlock, "imageLarge" | "moreImageUrls" | "videoFrame"> {
+    if (msg.visionFrames?.length) return { moreImageUrls: msg.visionFrames.slice(1), videoFrame: true };
     return msg.visionLarge ? { imageLarge: true, moreImageUrls: msg.visionMore } : {};
-}
-
-/** 她傳的影片後面接一句他這輪看得到什麼 */
-function withVideoRule(msg: ChatMessage, body: string): string {
-    const rule = sentVideoRule(msg);
-    return rule ? `${body}\n${rule}` : body;
 }
 
 function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
@@ -440,16 +443,6 @@ function buildProcessingOrder(preset: PresetConfig): Prompt[] {
     }
 
     return ordered;
-}
-
-// ── Helper: resolve effective tags for a prompt (new tags field > legacy featureTag + followUpOnly) ──
-function getPromptTags(p: Prompt): string[] | null {
-    if (p.tags && p.tags.length > 0) return p.tags;
-    // Backward compat: convert legacy fields
-    const legacy: string[] = [];
-    if (p.featureTag) legacy.push(p.featureTag);
-    if (p.followUpOnly) legacy.push("followup");
-    return legacy.length > 0 ? legacy : null;
 }
 
 // ── Helper: check if prompt is enabled (prompt_order overrides prompt.enabled) ──
@@ -655,7 +648,7 @@ function pushChronologicalShortTermBlocks(params: {
         body = withDeliveryNote(msg, body);
         if (!body.trim() && !imageUrl) return;
 
-        body = withVideoRule(msg, body);
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -768,7 +761,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags) }) : "";
+    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
@@ -911,10 +904,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
             // Tag-based filtering: entry's tags must ALL be present in activeTags
-            if (filterEnabled && !p.marker) {
-                const entryTags = getPromptTags(p);
-                if (entryTags && !entryTags.every(t => activeTags.includes(t))) continue;
-            }
+            if (filterEnabled && !p.marker && !promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
 
@@ -1180,7 +1170,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             body = withDeliveryNote(msg, body);
 
             if (!body.trim() && !imageUrl) return;
-            body = withVideoRule(msg, body);
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -1300,7 +1290,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,
@@ -2000,7 +1990,7 @@ export interface GroupAssemblerInput {
     statusRegionFullExample?: string;
     offlineBilingualInstruction?: string;
     offlineSummaryTag?: string;
-    offlineStyle?: "inner" | "action";
+    offlineStyle?: OfflineStyle;
     checkPhoneBilingualInstruction?: string;
     xiaohongshuBilingualInstruction?: string;
     nativeToolHistory?: boolean;
@@ -2117,7 +2107,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             imageUrl = visionImageUrl;
         }
 
-        body = withVideoRule(msg, body);
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2182,7 +2172,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     // 每位成員都綁了的才算：只有一個人綁，那本書只在他那一段
     const groupBooks = sharedBooks(members.map(member => member.worldBooks ?? []));
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags) }) : "";
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags), noThoughts: input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
@@ -2500,8 +2490,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
-            const gcTags = getPromptTags(p);
-            if (gcTags && !gcTags.every(t => activeTags.includes(t))) continue;
+            if (!promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
                 // Skip markers (handled in <member> blocks or at group level)
@@ -2661,7 +2650,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 imageUrl = visionImageUrl;
             }
 
-            body = withVideoRule(msg, body);
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2706,7 +2695,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,

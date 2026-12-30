@@ -51,7 +51,7 @@ export type AutoApiFeature = {
   number?: { label: string; unit: string; value: number; min: number; max: number; set: (value: number) => void };
   /** 整個開關；沒有就是看每個角色 */
   toggle?: (on: boolean) => void;
-  /** 名字旁邊的小字；沒有就照一般的「另外設定」 */
+  /** 名字旁邊的小字 */
   note?: (id: string) => string;
   /** 開著的人裡，誰還缺設定；action 是旁邊那顆小按鈕 */
   lacks?: { text: string; action: string; of: (id: string) => boolean };
@@ -140,7 +140,7 @@ export type AutoMemory = { on: boolean; every: number };
 export const loadAutoMemory = (): AutoMemory => { const config = loadMemoryConfig(); return { on: config.autoSummarizeEnabled, every: config.summarizationEventInterval }; };
 export const saveAutoMemory = (on: boolean): void => { saveMemoryConfig({ ...loadMemoryConfig(), autoSummarizeEnabled: on }); };
 
-/** 大部分角色用的那個值；跟它不同的在畫面標出來 */
+/** 大部分角色用的那個值 */
 export function commonValue(people: readonly AutoApiPerson[]): number {
   const count = new Map<number, number>();
   for (const { value } of people) count.set(value, (count.get(value) ?? 0) + 1);

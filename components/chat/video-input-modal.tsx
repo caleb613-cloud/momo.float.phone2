@@ -19,8 +19,8 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
     canSee: boolean;
     /** 他用的 API 一次收幾張；不知道就不給 */
     limit?: number;
-    /** 存好、放進聊天才算完；沒成就留在這個視窗 */
-    onSend: (draft: VideoDraft) => Promise<void>;
+    /** 存好、放進聊天才算完；沒成就留在這個視窗，回傳要寫在視窗裡的話 */
+    onSend: (draft: VideoDraft) => Promise<string | void>;
     onClose: () => void;
 }) {
     const [clip, setClip] = useState<VideoClip | null>(null);
@@ -30,6 +30,7 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
     const [error, setError] = useState("");
     const [page, setPage] = useState(0);
     const [sending, setSending] = useState(false);
+    const [failed, setFailed] = useState("");
     const choices = limit && limit < VIDEO_FRAME_CHOICES[0] ? [limit, ...VIDEO_FRAME_CHOICES] : VIDEO_FRAME_CHOICES;
 
     useEffect(() => {
@@ -83,13 +84,14 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
                     ) : (
                         <div className="ui-placeholder-gradient video-sheet-wait" role="status">{error || "正在讀影片…"}</div>
                     )}
+                    {failed && <div className="video-sheet-hint" role="alert" data-blocked=""><span>{failed}</span></div>}
                     {dropped > 0 && <div className="video-sheet-hint"><span>影片一次一支，另外 {dropped} 支沒放進來</span></div>}
-                    <div className="flex gap-3 w-full">
-                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1">取消</button>
+                    <div className="modal-footer" data-ui="modal-footer">
+                        <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost">取消</button>
                         <button
                             type="button"
                             disabled={!clip || reading || check.blocked || sending}
-                            onClick={() => { if (!clip) return; setSending(true); void onSend({ file, clip, note: note.trim(), coverOnly }).finally(() => setSending(false)); }}
+                            onClick={() => { if (!clip) return; setSending(true); setFailed(""); void onSend({ file, clip, note: note.trim(), coverOnly }).then(message => setFailed(message || "")).finally(() => setSending(false)); }}
                             className="ui-btn ui-btn-success flex-1"
                         >{sending ? "存檔中" : "放進聊天"}</button>
                     </div>

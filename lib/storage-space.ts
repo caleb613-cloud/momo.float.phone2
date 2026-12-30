@@ -140,6 +140,8 @@ function chatMediaClass(message: ChatMessage): ChatMediaClass | null {
   if (isChatImageMessage(message)) {
     return message.mediaUrl || message.mediaData?.imageGenerationMediaRef ? "image" : null;
   }
+  // 只留封面的影片沒有本體，抽出來的畫面照樣清得掉
+  if (message.mediaData?.videoFrames?.length) return "file";
   if (!message.mediaUrl) return null;
   const fileType = message.mediaData?.fileType;
   if (message.mediaType === "audio" || (message.mediaType === "media_file" && fileType === "audio")) return "voice";
@@ -169,7 +171,7 @@ function chatMessageMediaBytes(
   let bytes = 0;
   bytes += mediaRefBytes(message.mediaUrl, seen, mediaBytesById);
   bytes += mediaRefBytes(message.mediaData?.imageGenerationMediaRef, seen, mediaBytesById);
-  for (const ref of message.mediaData?.videoFrames ?? []) bytes += mediaRefBytes(ref, seen, mediaBytesById);
+  for (const ref of [message.mediaData?.videoCover, ...(message.mediaData?.videoFrames ?? [])]) bytes += mediaRefBytes(ref, seen, mediaBytesById);
   const assetId = message.mediaData?.xiaohongshuImageAssetId;
   if (assetId) bytes += themeBytesById.get(assetId) ?? 0;
   return bytes;

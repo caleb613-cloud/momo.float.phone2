@@ -93,8 +93,8 @@ export type ChatSession = {
      * 關掉就只調一次 API，那一輪沒摘要（不進短期記憶的事件流）。按次計費的介面想省一半呼叫時關它。
      */
     offlineSummaryRetry?: boolean;
-    /** 線下寫法（本體以外、線下格式沒改過時生效）："inner" 側重內心（預設）／"action" 側重動作與神情、內心寫得少 */
-    offlineStyle?: "inner" | "action";
+    /** 線下寫法（本體以外、線下格式沒改過時生效）：預設／內心／動作／輕快。沒有這一欄＝沒選過，用預設 */
+    offlineStyle?: "plain" | "inner" | "action" | "brisk";
     /**
      * 角色專屬提示音（私聊聊天資訊裡設定）。按種類覆蓋全域性聊天資訊裡的同名配置：
      * 會話裡顯式設定的欄位優先，其餘（音訊來源、子開關等）繼承全域性；群聊暫無設定入口。
@@ -292,6 +292,8 @@ export type ChatMessage = {
         imageGenerationError?: string;
         mediaCompressedAt?: string;
         mediaCleanedAt?: string;
+        /** 她在「照片和影片」親手刪的；一定同時有 mediaCleanedAt */
+        mediaDeletedAt?: string;
         readingBookTitle?: string; // 閱讀討論所屬書名，用於 prompt 短期記憶邊界
         readingBookId?: string; // 是哪一本（同名的書分得開）；舊訊息沒有
         appId?: string;
@@ -717,7 +719,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         return `${dSender} 拍了拍 ${dTarget}`;
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video") {
-        const note = msg.mediaData.videoCover ? msg.content.trim() : "";
+        const note = msg.role === "user" && (msg.mediaData.videoCover || msg.mediaData.mediaDeletedAt) ? msg.content.trim() : "";
         return note ? `[影片] ${note}` : "[影片]";
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image") {

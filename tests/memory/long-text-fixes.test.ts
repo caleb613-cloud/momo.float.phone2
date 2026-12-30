@@ -155,9 +155,9 @@ test("365 附上最近一次醒來寫的；第一次、別的角色、這場自�
 });
 test("334 醒來那段的最後提醒不提對白；夢裡照舊", () => {
   for (const style of ["inner", "action"] as const) {
-    assert.match(dreamStyleReminder(style, "阿澈", true), /獨處/); assert.doesNotMatch(dreamStyleReminder(style, "阿澈", true), /對白|語氣/);
+    assert.ok(dreamStyleReminder(style, true)); assert.doesNotMatch(dreamStyleReminder(style, true), /對白|對話/);
   }
-  assert.match(dreamStyleReminder("inner", "阿澈"), /每個動作與對白/);
+  assert.equal(dreamStyleReminder("hazy", true), "", "醒了就不再跳"); assert.match(dreamStyleReminder("action"), /對話和場景變化/);
 });
 
 // ── 332、333、335 ──

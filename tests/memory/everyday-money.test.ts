@@ -51,7 +51,7 @@ test("只刪那一則也退；收回過的不退第二次；同一筆在別的�
 test("從前面那則重來：換成新回覆才退，沒生成就原樣放回、錢不動", async () => {
     const retry = async (reply: boolean) => {
         const target = say("assistant", "第一版"), sent = pay(50);
-        const { run, toasts } = room("handleRetry", {
+        const { run, toasts } = room("handleRetry", { buildRewriteNote: () => "", rejectedReply: () => "", rewriteUserName: () => "", rewriteDraftsRef: { current: new Map() }, openRetryDialog() {},
             ...versions, withdrawHisLetters: () => [], loadFutureLetters: () => [], saveFutureLetters: nothing, retryNeedsConfirm: () => false, messages: chat.loadChatMessages(sid),
             flushReveal: async () => { }, activeGenerationRuns: new Set(), isBackgroundReplyGenerating: () => false, setActiveMessageId: nothing, cancelFollowUp: nothing, triggerReply: nothing,
             openReplyFailures: () => [], failedRetryRef: { current: null }, runManagedGeneration: async () => { if (reply) say("assistant", "新的"); },

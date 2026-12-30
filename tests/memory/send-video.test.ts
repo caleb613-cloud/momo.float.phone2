@@ -8,7 +8,12 @@ import { loadApiConfigs, saveApiConfigs } from "@/lib/settings-storage";
 import { applyVisionImagePromptLimit, buildChatPromptMessages, generateChatCompletion, prepareVisionHistory, withCloudSizedImages } from "@/lib/chat-engine";
 import { formatRichMediaForHistory } from "@/lib/llm-prompt-assembler";
 import { directMessageBody } from "@/lib/short-term-assembler";
-import { dropStoredVideo, storeSentVideo, thinFrames, type VideoClip } from "@/lib/video-clip";
+import { dropStoredVideo, quotedText, storeSentVideo, thinFrames, type VideoClip } from "@/lib/video-clip";
+import { searchHaystackOf } from "@/lib/chat-search-text";
+import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
+import { createCharacter, loadCharacters, saveCharacters } from "@/lib/character-storage";
+import { buildProviderRequest, toLlmRequestMessages } from "@/lib/llm-provider-adapter";
+import { cloneMessageForCloud } from "@/lib/weixin-cloud-sync";
 import { createChatRecordExport, importChatRecordFile } from "@/lib/chat-record-transfer";
 import { cleanChatMedia } from "@/lib/media-maintenance";
 import { loadMediaBlob } from "@/lib/media-cache-storage";
@@ -51,7 +56,7 @@ test("傳的那一輪：畫面照順序、跟附言同一則、一次請求送�
     const list = await build(sid);
     assert.deepEqual(pics(list), Array.from({ length: 8 }, (_, i) => `格${i + 1}`));
     const own = list.find(m => Array.isArray(m.content))!;
-    assert.match(words([own]), /\[影片:約7秒\]燈剛好亮起來[\s\S]*沒有收到聲音[\s\S]*禁止假裝聽到/);
+    assert.ok(words([own]).includes("[影片：約 7 秒]接著的 8 張圖是同一支影片依時間先後抽出的畫面，不是分開拍的照片。你只看得到這些畫面，沒有收到聲音。禁止假裝聽到影片裡的說話、音樂或任何聲響；禁止把畫面之間沒看到的事當成看到；禁止逐張報告畫面。\n燈剛好亮起來"), words([own]));
     await generateChatCompletion(session, chat.loadChatMessages(sid), { appTags: ["chat", "text"] });
     assert.equal(calls.length, 1);
 });
@@ -63,14 +68,18 @@ test("之後的回合不再帶畫面、也不說看得到；沒寫附言也不�
     chat.pushChatMessage({ role: "user", sessionId: sid, content: "對啊" });
     const list = await build(sid);
     assert.deepEqual(pics(list), []);
-    assert.match(words(list), /\[影片:約7秒\]\s*（這支影片是先前傳來的/);
+    assert.ok(words(list).includes("[影片：約 7 秒，先前傳來的]現在看不到畫面，也沒有聲音。禁止補出當時對話裡沒提過的內容。"));
+    // 重新生成：他那句拿掉再組一次，畫面要再帶一次
+    const kept = chat.loadChatMessages(sid).slice(0, 1);
+    const again = (await buildChatPromptMessages(chat.loadChatSessions().find(s => s.id === sid)!, kept, { appTags: ["chat", "text"], rewriteNote: "重寫" })).llmMessages;
+    assert.equal(pics(again).length, 8);
 });
 
 test("沒開圖片辨識、圖片名額設 0、雲端代組：不帶畫面，並說沒收到", async () => {
     const { sid } = newChar(); see(false);
     await send(sid, "看");
     assert.deepEqual(pics(await build(sid)), []);
-    assert.match(words(await build(sid)), /\[影片:約7秒\]看\n（這支影片的畫面和聲音都沒有收到/);
+    assert.ok(words(await build(sid)).includes("[影片：約 7 秒]影片的畫面和聲音都沒有收到。禁止假裝看過或聽過，禁止描述或猜測影片內容。\n看"));
     see(true);
     assert.deepEqual(pics(await build(sid, { snapshotForLater: true })), []);
     const zero = applyVisionImagePromptLimit(chat.loadChatMessages(sid).map(m => ({ ...m })), 0);
@@ -90,13 +99,70 @@ test("API 只收 3 張就平均挑 3 張；雲端代回那份裝不下也平均�
     assert.ok(size > 100_000 && size < 520_000, String(size));
 });
 
-test("群聊同一種寫法；預覽、記憶讀到的都是影片，不是工具生成", async () => {
+test("預覽、搜尋、引用寫影片；記憶寫她傳的影片，不是工具生成", async () => {
     const { sid } = newChar();
     const msg = await send(sid, "你們看");
-    assert.equal(formatRichMediaForHistory(msg, "小晴", "群聊", true), "[影片:約7秒]你們看");
-    assert.equal(directMessageBody(msg), "[影片:約7秒]你們看");
+    assert.equal(formatRichMediaForHistory(msg, "小晴", "群聊", true), "[影片：約 7 秒]你們看");
+    assert.equal(directMessageBody(msg), "[傳了一支影片：約 7 秒]你們看");
     assert.equal(chat.getChatMessagePreview(msg), "[影片] 你們看");
+    assert.match(searchHaystackOf(msg), /影片/);
+    assert.equal(quotedText(msg), "你們看");
+    assert.equal(quotedText({ ...msg, content: "" }), "[影片]");
     assert.match(directMessageBody({ ...msg, role: "assistant", content: "", mediaData: { fileType: "video", fileName: "a.mp4" } }), /工具生成的影片/);
+});
+
+test("群聊：一次請求、畫面只帶一次", async () => {
+    newChar(); see(true);
+    const ids = ["甲", "乙"].map((name, i) => { const c = { ...createCharacter({ name, persona: "朋友", avatar: null, tags: [] } as never), id: `g${i}` }; saveCharacters([...loadCharacters(), c as never]); return c.id; });
+    const g = chat.createGroupSession("小群", ids);
+    await send(g.id, "你們看");
+    const bodies: string[] = [], mock = globalThis.fetch;
+    globalThis.fetch = (async (u: string, init?: RequestInit) => { if (!String(u).startsWith("data:")) bodies.push(String(init?.body)); return mock(u, init); }) as typeof fetch;
+    setModel(() => "[甲]: 好\n[乙]: 看到了");
+    try { await generateGroupChatCompletion(g, chat.loadChatMessages(g.id), undefined, { skipMemorySummarization: true }); } finally { globalThis.fetch = mock; }
+    assert.equal(bodies.length, 1);
+    const list = JSON.parse(bodies[0]).messages;
+    assert.equal(pics(list).length, 8);
+    assert.match(words(list), /\]: \[影片：約 7 秒\]接著的 8 張圖[^\n]*\n你們看/);
+    assert.ok(!bodies[0].includes("videoFrame"));
+});
+
+test("Gemini 3：影片畫面指定低解析度；同一包有大張照片、舊款模型就不指定", async () => {
+    const config = (model: string) => ({ id: "a", name: "a", provider: "Google", baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "k", defaultModel: model, enableImageRecognition: true }) as never;
+    const { sid } = newChar(); see(true);
+    await send(sid);
+    const list = await build(sid);
+    const resolution = (model: string, extra: unknown[] = []) => (buildProviderRequest(config(model), null, toLlmRequestMessages([...list, ...extra] as never)).body as { generationConfig?: { mediaResolution?: string } }).generationConfig?.mediaResolution;
+    assert.equal(resolution("gemini-3-flash"), "MEDIA_RESOLUTION_LOW");
+    assert.equal(resolution("gemini-2.5-flash"), undefined);
+    assert.equal(resolution("gemini-3-flash", [{ role: "user", content: [{ type: "image_url", image_url: { url: url("大"), detail: "high" } }] }]), undefined);
+});
+
+test("微信雲端那份只帶文字，不帶畫面", async () => {
+    const { sid } = newChar();
+    const copy = cloneMessageForCloud(await send(sid, "看"));
+    assert.equal(copy.mediaData!.videoFrames, undefined);
+    assert.equal(copy.content, "看");
+});
+
+test("在照片和影片親手刪掉：封面和畫面一起刪，歷史還是她傳的影片", async () => {
+    const { sid } = newChar(); media.clear();
+    const msg = await send(sid, "那天的");
+    await cleanChatMedia(msg, new Date().toISOString(), new Set(), true);
+    assert.equal(media.size, 0);
+    const now = chat.loadChatMessages(sid)[0];
+    assert.equal(directMessageBody(now), "[傳了一支影片：約 7 秒]那天的");
+    assert.equal(chat.getChatMessagePreview(now), "[影片] 那天的");
+    see(true);
+    const text = words(await build(sid));
+    assert.match(text, /\[影片：約 7 秒\]那天的\n\[系統標註：這部影片已經刪掉/);
+    assert.doesNotMatch(text, /畫面和聲音都沒有收到/);
+});
+
+test("只含最近幾天圖片的備份：封面和畫面跟影片同一類，不會影片在、封面不見", async () => {
+    media.clear();
+    await storeSentVideo(film(), clip(4), false);
+    assert.deepEqual([...new Set([...media.values()].map(row => (row as { mediaCategory: string }).mediaCategory))], ["video"]);
 });
 
 test("空間不夠：存到一半的全部拿掉，不留半則；只留封面就不存本體", async () => {

@@ -31,23 +31,42 @@ export function videoFrameLimit(config: Pick<ApiConfig, "baseUrl"> | null | unde
 /** 影片原檔超過這麼大就不整支存，只能留封面 */
 export const VIDEO_FILE_MAX_BYTES = 200 * 1024 * 1024;
 
-/** 她從「＋」傳的影片；角色、工具、外掛給的影片沒有封面，照舊 */
+/** 她從「＋」傳的影片；角色、工具、外掛給的影片沒有封面，照舊。親手刪掉的封面沒了，靠刪除時間認 */
 export const isSentVideo = (msg: Pick<ChatMessage, "role" | "mediaType" | "mediaData">): boolean =>
-    msg.role === "user" && msg.mediaType === "media_file" && msg.mediaData?.fileType === "video" && Boolean(msg.mediaData.videoCover);
+    msg.role === "user" && msg.mediaType === "media_file" && msg.mediaData?.fileType === "video" && Boolean(msg.mediaData.videoCover || msg.mediaData.mediaDeletedAt);
 
-/** 給模型看的那則影片；她寫的話原字接在後面 */
+const clipSeconds = (msg: Pick<ChatMessage, "mediaData">): number => Math.max(1, Math.round(msg.mediaData?.fileDuration ?? 1));
+const clipHead = (msg: Pick<ChatMessage, "mediaData">): string => `[影片：約 ${clipSeconds(msg)} 秒]`;
+
+/** 紀錄裡的那則影片；她寫的話原字接在後面 */
 export function sentVideoText(msg: Pick<ChatMessage, "content" | "mediaData">): string {
-    const seconds = Math.max(1, Math.round(msg.mediaData?.fileDuration ?? 1));
-    return `[影片:約${seconds}秒]${msg.content.trim()}`;
+    return `${clipHead(msg)}${msg.content.trim()}`;
 }
 
-/** 這一輪他看得到什麼：跟在那則影片後面 */
-export function sentVideoRule(msg: ChatMessage): string {
-    if (!isSentVideo(msg)) return "";
-    if (msg.visionFrames?.length) return "（接著的圖是同一支影片依時間先後抽出的畫面，不是分開拍的照片。只看得到這些畫面，沒有收到聲音。禁止假裝聽到影片裡的說話、音樂或任何聲響；禁止把畫面之間沒看到的事當成看到；禁止逐張報告畫面。）";
-    if (msg.visionPast) return "（這支影片是先前傳來的，現在沒有附上畫面，聲音也沒有收到過。禁止補出先前對話裡沒提過的內容。）";
-    return "（這支影片的畫面和聲音都沒有收到。禁止假裝看過或聽過，禁止描述或猜測影片內容。）";
+/** 記憶整理讀的那則：寫明是她傳的，不帶畫面內容 */
+export function sentVideoMemoryText(msg: Pick<ChatMessage, "content" | "mediaData">): string {
+    return `[傳了一支影片：約 ${clipSeconds(msg)} 秒]${msg.content.trim()}`;
 }
+
+/** 組提示詞時把影片那個標記換成這一輪他看得到什麼；她的話另起一行。刪掉的另有標註，不重複說 */
+export function withSentVideoView(msg: ChatMessage, body: string): string {
+    if (!isSentVideo(msg) || msg.mediaData?.mediaDeletedAt) return body;
+    const head = clipHead(msg);
+    const view = msg.visionFrames?.length
+        ? `${head}接著的 ${msg.visionFrames.length} 張圖是同一支影片依時間先後抽出的畫面，不是分開拍的照片。你只看得到這些畫面，沒有收到聲音。禁止假裝聽到影片裡的說話、音樂或任何聲響；禁止把畫面之間沒看到的事當成看到；禁止逐張報告畫面。`
+        : msg.visionPast
+            ? `[影片：約 ${clipSeconds(msg)} 秒，先前傳來的]現在看不到畫面，也沒有聲音。禁止補出當時對話裡沒提過的內容。`
+            : `${head}影片的畫面和聲音都沒有收到。禁止假裝看過或聽過，禁止描述或猜測影片內容。`;
+    // 群聊的內文前面有發話人的名字，所以只認標記本身
+    const at = body.indexOf(head);
+    if (at < 0) return body;
+    const rest = body.slice(at + head.length);
+    return `${body.slice(0, at)}${view}${rest.trim() ? "\n" : ""}${rest}`;
+}
+
+/** 引用框的字：影片沒寫話就寫「[影片]」 */
+export const quotedText = (msg: Pick<ChatMessage, "content" | "mediaType" | "mediaData">): string =>
+    msg.content || (msg.mediaData?.fileType === "video" ? "[影片]" : "");
 
 /** 張數要減少時平均挑，頭尾都留 */
 export function thinFrames<T>(frames: readonly T[], most: number): T[] {

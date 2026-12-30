@@ -156,16 +156,15 @@ test("身體反應：不限次數，禁止的是同一種換說法一直寫", ()
   assert.match(text, /同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）/); assert.doesNotMatch(text, /一段寫超過一次/);
 });
 
-test("側重內心：劇情、寫一場夢、偷看一場夢都叫他寫自己的念頭、禁止旁白解釋情緒；劇情每一種舊出廠都換新，改過的不動", () => {
-  const [inner, action] = STORY_NOVEL_PROSE_STYLE_SCHEMES.map(item => item.prompt), base = inner.slice(0, inner.indexOf("側重內心"));
+test("內心：劇情、寫一場夢、偷看一場夢都叫他寫自己的念頭、禁止旁白解釋情緒；劇情每一種舊出廠都換新，改過的不動", () => {
+  const [inner, action] = STORY_NOVEL_PROSE_STYLE_SCHEMES.map(item => item.prompt), base = inner.slice(0, inner.indexOf("緊貼他的腦子"));
   const oldBase = base.replace("挑一兩個", "先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個").replace("一個特寫；其他動作讓人看得懂就好，禁止一步一步交代。", "一個特寫。");
   const last = "側重內心：貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。", first = "貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡。";
   for (const old of [base + last, oldBase + last, base + first, oldBase + first, inner]) assert.equal(upgradeStoryProsePrompt(old), inner);
   assert.equal(upgradeStoryProsePrompt(action), action);
   for (const mine of [`${base}${last}多寫雨。`, `${base}${last.replace("比重少一些", "少很多")}`, `不要寫成「${last}」這樣。`]) assert.equal(upgradeStoryProsePrompt(mine), mine);
   const parts = proseParts();
-  for (const part of ["劇情文風", "夢境側重"]) { assert.doesNotMatch(parts[part], /情緒(?:的|怎麼互相)?拉扯|心裡的拉扯/); assert.match(parts[part], /心裡真的冒出來的念頭[\s\S]*禁止旁白替[他你]解釋是什麼情緒/); }
-  assert.equal(times(parts["夢境側重"], "一半左右"), 3); assert.match(parts["夢境側重"], /約一半的【字幕】/);
+  for (const part of ["劇情文風", "夢境側重"]) { assert.doesNotMatch(parts[part], /情緒(?:的|怎麼互相)?拉扯|心裡的拉扯/); assert.match(parts[part], /當下冒出來的念頭[\s\S]*禁止旁白替他解釋是什麼情緒/); }
   const dream = textOf(buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "" }, { ...newDreamStory("nobody", ""), style: "inner", turns: [{ role: "char", text: "他推開門。", at: 1 }] }, { kind: "continue" }));
   for (const once of ["輕輕、微微、故意", "看得出是誰的感受", "**不代寫小滿**"]) assert.equal(times(dream, once), 1, once);
 });

@@ -18,6 +18,7 @@ import {
 } from "./settings-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { assemblePromptPayload } from "./llm-prompt-assembler";
+import { tidyCalendarMessages } from "./prompt-once-apps";
 import { buildGoalsScheduleLine } from "./char-goals";
 import { buildLifeScheduleLines, lifeStepRules, saveLifeProgress, snapshotLife, type LifeSnapshot } from "./char-life";
 import { buildWalletScheduleLine } from "./char-wallet";
@@ -139,7 +140,7 @@ export const SCHEDULE_ITEM_RULES: readonly string[] = [
   "交通方式照他自己的人設和世界書：設定裡他有自己的車、飛行器、船艦或固定的移動方式，就用那個。設定寫了不搭、不用的交通工具，禁止安排，也禁止換個名字再排。設定沒寫的，才選他的身分和世界裡合理的方式；禁止沒有依據就排捷運、公車、專車、接駁車。",
   "前幾天的日程、已有的大綱或還沒做完的事，只拿來接續內容：裡面的交通方式、住處、習慣跟人設或世界書衝突時，一律以設定為準，禁止照抄舊的寫法。",
   "作息時間不受限制（早起、夜跑、通宵都可以安排）。",
-  "時間不能跨午夜：跨夜的睡覺、夜班拆成兩條，前一段到 23:59，後一段從隔天 00:00 開始。輪夜班的日子照實際作息排，不必從早上起床寫起。",
+  "時間不能跨午夜：跨夜的睡覺、夜班拆成兩條，前一段到 23:59，後一段從隔天 00:00 開始（隔天不在要排的日期裡就不寫後一段）。輪夜班的日子照實際作息排，不必從早上起床寫起。",
 ];
 
 /** 一行怎麼寫；單人與一起排共用（一起排的最前面多一個代號）。 */
@@ -190,12 +191,13 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
   return [
     single
       ? `請只為${ownerName}生成 ${dayList}這一天的日程安排，其他日期不要生成。`
-      : `請為${ownerName}生成這 ${dates.length} 天的日程安排：${dayList}。每一天都要完整，其他日期不要生成。`,
+      : `請為${ownerName}生成這 ${dates.length} 天的日程安排：${dayList}。其他日期不要生成。`,
     "請參考已有日程；手動寫好的安排已經定了，不要重複輸出，其他事繞開它們排。",
     scheduleLineFormat(),
     `例（只看格式，內容照他自己的生活）：${dates[0]}|${getWeekdayLabel(dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
     ...SCHEDULE_ITEM_RULES,
-    ...CALENDAR_ALIVE_RULES,
+    // 吃的不要重複，下面看是排一天還是好幾天各有一句
+    ...CALENDAR_ALIVE_RULES.map(rule => rule.replace("（不要每天一樣）", "")),
     buildDayTypeLine([...dates]),
     ...buildUserPlanRules(continuity?.userName, continuity?.canMeet),
     ...(continuity?.routine
@@ -219,9 +221,9 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
       : []),
     `${single ? "這一天" : "每一天都"}排 8～14 條（含吃飯與移動），從起床到睡覺，要看得出他這個人怎麼過日子，不是一張工作表。${single ? "" : "後面幾天要跟第一天一樣細，不要越排越少。"}`,
     ...(single
-      ? ["每天的安排要有變化：不要重複前幾天吃過的東西或做過的同類活動；聊天或前幾天日程裡已經發生的狀況（東西壞了、生病）要排後續處理，不要憑空消失。"]
+      ? ["不要重複前幾天吃過的東西或做過的同類活動；聊天或前幾天日程裡已經發生的狀況（東西壞了、生病）要排後續處理，不要憑空消失。"]
       : [
-          "幾天之間要有起伏：工作日和假日不同，有特別忙和特別閒的日子；不要每天同一套，也不要重複吃同樣的東西或做同類活動。",
+          "幾天之間要有起伏：有特別忙和特別閒的日子；不要重複吃同樣的東西或做同類活動。",
           "可以安排一件要花幾天做的小事（組模型、整理房間、準備報告、追一部劇），把每天要做的那一步排進去，不要當天出現當天就消失。",
         ]),
     `排完日程後，若${single ? "" : "到最後一天"}有事情還沒做完（例如模型還沒組好、報告還沒交），另起一行寫「未完：簡短描述」，最多 3 行；沒有就不寫。`,
@@ -531,6 +533,8 @@ async function resolveCalendarAssemblerInput(
     customStickerNames: ownerType === "character" ? getCustomStickerNames(ownerId) : "",
     customStickerExample: ownerType === "character" ? getCustomStickerExample(ownerId) : "",
   } as AssemblerInput);
+
+  tidyCalendarMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
 
   return {
     apiConfig,

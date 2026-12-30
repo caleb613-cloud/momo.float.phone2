@@ -19,21 +19,21 @@ import { GROUP_OFFLINE_WORLD_SETTING_LINE } from "../../lib/world-setting-priori
 
 const factory = (id: string) => createBuiltinPreset().prompts.find(p => p.identifier === id)!.content;
 
-test("線下寫法：預設是內心，只認得 inner／action", () => {
-  assert.equal(DEFAULT_OFFLINE_STYLE, "inner");
-  assert.equal(normalizeOfflineStyle(undefined), "inner");
-  assert.equal(normalizeOfflineStyle("weird"), "inner");
+test("線下寫法：沒選過是「預設」，選過的照選的", () => {
+  assert.equal(DEFAULT_OFFLINE_STYLE, "plain");
+  assert.equal(normalizeOfflineStyle(undefined), "plain");
+  assert.equal(normalizeOfflineStyle("weird"), "plain");
   assert.equal(normalizeOfflineStyle("action"), "action");
-  assert.equal(resolveSessionOfflineStyle({ id: "not-stored" }), "inner");
+  assert.equal(resolveSessionOfflineStyle({ id: "not-stored" }), "plain");
   assert.equal(resolveSessionOfflineStyle({ id: "not-stored", offlineStyle: "action" }), "action");
 });
 
 test("私聊線下：依寫法換上內心或動作那一行，篇幅 1000 字起跳", () => {
   const raw = factory("chat_offline_format");
-  const inner = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false);
-  const innerExplicit = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false, "inner");
+  const plain = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false);
+  const inner = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false, "inner");
   const action = adaptOfflineFormatRules("chat_offline_format", raw, undefined, false, "action");
-  assert.equal(inner, innerExplicit, "沒指定就是內心");
+  assert.ok(plain.includes(OFFLINE_NOVEL_MARKER) && !plain.includes(OFFLINE_STYLE_RULES.inner) && !plain.includes(OFFLINE_STYLE_RULES.action), "沒指定就是預設");
   assert.ok(inner.includes(OFFLINE_STYLE_RULES.inner) && !inner.includes(OFFLINE_STYLE_RULES.action));
   assert.ok(action.includes(OFFLINE_STYLE_RULES.action) && !action.includes(OFFLINE_STYLE_RULES.inner));
   for (const out of [inner, action]) {
@@ -58,7 +58,7 @@ test("私聊線下：本體與改過的格式都不套寫法", () => {
 test("群聊線下：出廠格式換成小說筆法加寫法，改過的不動，其他條目不碰", () => {
   const raw = factory("group_chat_offline_format");
   assert.ok(raw.includes(LEGACY_GROUP_OFFLINE_CONTENT_RULE));
-  const inner = adaptGroupOfflineFormatRules("group_chat_offline_format", raw);
+  const inner = adaptGroupOfflineFormatRules("group_chat_offline_format", raw, "inner");
   const action = adaptGroupOfflineFormatRules("group_chat_offline_format", raw, "action");
   assert.ok(inner.includes(GROUP_OFFLINE_STYLE_RULES.inner) && inner.includes(OFFLINE_NOVEL_MARKER));
   assert.ok(action.includes(GROUP_OFFLINE_STYLE_RULES.action) && !action.includes(GROUP_OFFLINE_STYLE_RULES.inner));
@@ -81,25 +81,22 @@ test("線上聊天不帶小說筆法", () => {
   assert.ok(!online.includes(OFFLINE_STYLE_RULES.action));
 });
 
-test("劇情 App：多兩個小說筆法文風方案，預設啟用的是第一個（小說・內心）；自然文風不再列給新使用者", () => {
+test("劇情 App：預設排第一；自然文風不再列給新使用者", () => {
   const ids = STORY_DEFAULT_PROSE_STYLE_SCHEMES.map(s => s.id);
-  assert.deepEqual(ids, ["style-novel-inner", "style-novel-action", "style-delicate", "style-cinema", "style-daily"]);
+  assert.deepEqual(ids, ["style-novel", "style-novel-inner", "style-novel-action", "style-delicate", "style-cinema", "style-daily"]);
   const action = STORY_NOVEL_PROSE_STYLE_SCHEMES.find(s => s.id === "style-novel-action")!;
-  // 內心／動作只是側重，不是禁令
-  assert.match(action.prompt, /側重看得見的/);
-  assert.match(action.prompt, /內心照常可以寫/);
-  assert.doesNotMatch(action.prompt, /不寫角色心裡在想什麼/);
+  assert.match(action.prompt, /禁止寫出他的念頭和心裡的獨白/);
 });
 
-test("劇情 App：舊倉庫補上三個方案只補一次，刪掉後不再加回，使用者的方案不動", async () => {
+test("劇情 App：舊倉庫補上四個方案只補一次，刪掉後不再加回，使用者的方案不動", async () => {
   const { kvSet, kvGet } = await import("../../lib/kv-db");
   const { loadStorySchemeRepository, saveStorySchemeRepository } = await import("../../lib/story-storage");
   kvSet("ai_phone_story_scheme_repo_v1", JSON.stringify({ proseStyleSchemes: [{ id: "mine", name: "我的", prompt: "我自己的文風" }] }));
   const repo = loadStorySchemeRepository();
-  assert.deepEqual(repo.proseStyleSchemes.map(s => s.id), ["mine", "style-novel-inner", "style-novel-action", "style-daily"]);
-  assert.equal(repo.proseStyleSchemes[0].prompt, "我自己的文風");
+  assert.deepEqual(repo.proseStyleSchemes.map(s => s.id), ["style-novel", "mine", "style-novel-inner", "style-novel-action", "style-daily"]);
+  assert.equal(repo.proseStyleSchemes[1].prompt, "我自己的文風");
   assert.ok(kvGet("ai_phone_story_scheme_repo_v1")?.includes("style-novel-inner"));
-  saveStorySchemeRepository({ ...repo, proseStyleSchemes: repo.proseStyleSchemes.filter(s => s.id !== "style-novel-action" && s.id !== "style-daily") });
+  saveStorySchemeRepository({ ...repo, proseStyleSchemes: repo.proseStyleSchemes.filter(s => s.id !== "style-novel" && s.id !== "style-novel-action" && s.id !== "style-daily") });
   assert.deepEqual(loadStorySchemeRepository().proseStyleSchemes.map(s => s.id), ["mine", "style-novel-inner"]);
 });
 

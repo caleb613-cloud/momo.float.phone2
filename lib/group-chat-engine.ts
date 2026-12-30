@@ -2,7 +2,7 @@
 // Group chat engine: single API call for all characters.
 
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
-import { lastRealMessage } from "./chat-line-notes";
+import { lastRealMessage, withMediaDeletedNote } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { clipText } from "./clip-text";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
@@ -12,7 +12,8 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
-import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
@@ -186,7 +187,7 @@ export function annotateGroupHistory(
             const charName = msg.role === "user"
                 ? (msg.mediaData?.recipientName || "群聊")
                 : senderName;
-            content = formatRichMediaForHistory(msg, userName, charName, true);
+            content = withMediaDeletedNote(msg, formatRichMediaForHistory(msg, userName, charName, true));
         }
 
         return {
@@ -449,6 +450,8 @@ export type GroupChatPromptBuildOptions = {
     disableTools?: boolean;
     /** 收到之後會一則一則出現的線上群聊才帶：請成員標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts） */
     paceMarks?: boolean;
+    /** 重試時她寫了哪裡不對：只用這一次（rewrite-note.ts） */
+    rewriteNote?: string;
     promptProfile?: CustomAppPromptProfile | null;
     /** 這次的回覆撥不出電話（劇情裡的懸浮小手機），別叫他們撥 */
     noCalls?: boolean;
@@ -866,7 +869,7 @@ async function buildGroupChatPromptMessages(
     // 群聊線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶；
     // 小說筆法規則在時（出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
     if (isOfflineMode) {
-        const novel = llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
+        const novel = llmMessages.some(m => typeof m.content === "string" && hasOfflineWriting(m.content)), style = resolveSessionOfflineStyle(session);
         // 接續：前文用過的描述不再寫、從上一段的狀態接；沒打字（圍觀群）時由成員自己往前推進
         const continuity = storyTurnNotes({
             turns: history,
@@ -875,9 +878,11 @@ async function buildGroupChatPromptMessages(
             who: "在場的人",
             userAbsent: session.isSpectator === true,
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
+            noThoughts: style === "action",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) })) });
+        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id), style })) });
+        tidyOfflineMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {
@@ -894,7 +899,9 @@ async function buildGroupChatPromptMessages(
 
     // 用詞和口氣放在整包最後面
     withChatTone(llmMessages);
+    if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages);
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("text")) tidyChatMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 
@@ -1192,6 +1199,7 @@ export async function generateGroupChatCompletion(
         appTags: options?.appTags,
         disableTools: options?.disableTools,
         paceMarks: options?.paceMarks,
+        rewriteNote: options?.rewriteNote,
         promptProfile: options?.promptProfile,
         noCalls: options?.noCalls,
         apiConfigId: options?.apiConfigId,
@@ -1550,7 +1558,7 @@ export type GroupOfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateGroupOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; rewriteNote?: string },
 ): Promise<GroupOfflineChatCompletionResult> {
     const { llmMessages, config, preset, regexes, userName } = await buildGroupChatPromptMessages(
         session,
@@ -1559,6 +1567,7 @@ export async function generateGroupOfflineChatCompletion(
             appTags: ["group_chat", "offline"],
             excludeOfflineSessionId: session.id,
             disableTools: true,
+            rewriteNote: options?.rewriteNote,
         },
     );
     noteOfflineFocus(session.id, llmMessages, "角色們", userName);

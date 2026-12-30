@@ -476,7 +476,16 @@ export function debugMessagesFromRequest(request: LlmRequestPayload): LlmDebugMe
 }
 
 function openAIContent(content: string | LLMContentPart[]): string | LLMContentPart[] {
-    return content;
+    if (typeof content === "string") return content;
+    return content.map(part => part.type === "image_url" && part.videoFrame ? { type: part.type, image_url: part.image_url } : part);
+}
+
+/** Gemini 3 沒指定時每張圖一千多 token：有影片畫面就指定低解析度。整包只能設一個，同一包有大張照片就不動 */
+function wantsLowResolution(model: string, messages: LlmRequestMessage[]): boolean {
+    const version = /gemini-(\d+(?:\.\d+)?)/.exec(model)?.[1];
+    if (!version || Number(version) < 3) return false;
+    const images = messages.flatMap(message => Array.isArray(message.content) ? message.content : []).filter(part => part.type === "image_url");
+    return images.some(part => part.type === "image_url" && part.videoFrame) && !images.some(part => part.type === "image_url" && part.image_url.detail === "high");
 }
 
 function parseDataUrl(url: string): { mimeType: string; data: string } | null {
@@ -704,6 +713,7 @@ function buildGeminiRequest(
     } else if (enabled.has("max_tokens") && preset?.openai_max_tokens && preset.openai_max_tokens > 0) {
         generationConfig.maxOutputTokens = preset.openai_max_tokens;
     }
+    if (wantsLowResolution(config.defaultModel, rest)) generationConfig.mediaResolution = "MEDIA_RESOLUTION_LOW";
     const body: Record<string, unknown> = {
         contents: compactGeminiContents(rest),
         // 沒選就維持原本的 BLOCK_NONE；選了照 API 設定裡的官方門檻

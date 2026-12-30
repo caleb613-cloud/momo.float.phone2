@@ -72,15 +72,16 @@ import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds"
 import { FloatInviteSection } from "@/components/chat/float-invite-section";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
 import { PeekPhoneSection } from "@/components/chat/peek-phone-section";
+import { ChatAlbumPage } from "@/components/chat/chat-album-page";
 import { ChatTextImportDialog } from "@/components/chat/chat-text-import-dialog";
-import { ChevronRight, Image as ImageIcon, Video, Mic, UserMinus, UserPlus, Users, Pin, Ban, MessageSquare, Search, AlertCircle, Code, Laptop, Trash2, Smile, Sparkles, X, Play, Upload, Download, Save, FolderOpen, Camera, RefreshCw, type LucideIcon } from "lucide-react";
+import { ChevronRight, Image as ImageIcon, Images, Video, Mic, UserMinus, UserPlus, Users, Pin, Ban, MessageSquare, Search, AlertCircle, Code, Laptop, Trash2, Smile, Sparkles, X, Play, Upload, Download, Save, FolderOpen, Camera, RefreshCw, type LucideIcon } from "lucide-react";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { useDiscardGuard } from "./use-discard-guard";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
-import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, OFFLINE_STYLE_NOTES, OFFLINE_STYLES, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { PageShell } from "@/components/ui/page-shell";
 import { AfterPaint } from "@/components/ui/after-paint";
@@ -495,6 +496,7 @@ export function ChatSettingsPanel({
     const cssGuard = useDiscardGuard(customCSS !== savedCSS, () => { setCustomCSS(savedCSS); setEditingCSS(false); });
     const [showScreenEffects, setShowScreenEffects] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
+    const [showAlbum, setShowAlbum] = useState(false);
     // TA 的電腦：翻看角色雲端電腦（連線了角色電腦才顯示入口）
     const [showComputer, setShowComputer] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -1151,6 +1153,11 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group"><span className="menu-label">查詢聊天記錄</span></div>
                         <div className="menu-right"><ChevronRight size={16} /></div>
                     </button>
+                    <button className="menu-item" onClick={() => setShowAlbum(true)}>
+                        <ChatInfoIcon icon={Images} color={BINDING_ACCENTS.api} />
+                        <div className="menu-label-group"><span className="menu-label">照片和影片</span></div>
+                        <div className="menu-right"><ChevronRight size={16} /></div>
+                    </button>
                     {!session.isGroup && isAgentComputerConfigured() && (
                         <button className="menu-item" onClick={() => setShowComputer(true)}>
                             <ChatInfoIcon icon={Laptop} color={BINDING_ACCENTS.memory} />
@@ -1582,7 +1589,7 @@ export function ChatSettingsPanel({
                                 <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                                 <div className="menu-label-group">
                                     <span className="menu-label">線下寫法</span>
-                                    <span className="menu-desc">只是描寫的側重：內心多寫想法和感受；動作多寫動作、神情和場景，內心寫得少</span>
+                                    <span className="menu-desc">{OFFLINE_STYLE_NOTES[offlineStyle]}</span>
                                 </div>
                                 <div className="menu-right">
                                     <select
@@ -1595,8 +1602,7 @@ export function ChatSettingsPanel({
                                             updateSession({ offlineStyle: v });
                                         }}
                                     >
-                                        <option value="inner">{OFFLINE_STYLE_LABELS.inner}</option>
-                                        <option value="action">{OFFLINE_STYLE_LABELS.action}</option>
+                                        {OFFLINE_STYLES.map(id => <option key={id} value={id}>{OFFLINE_STYLE_LABELS[id]}</option>)}
                                     </select>
                                 </div>
                             </div>
@@ -2135,6 +2141,15 @@ export function ChatSettingsPanel({
                     characterId={session.contactId}
                     characterName={characterName}
                     onClose={() => setShowComputer(false)}
+                />
+            )}
+
+            {/* 子頁：照片和影片 */}
+            {showAlbum && (
+                <ChatAlbumPage
+                    sessionId={session.id}
+                    onClose={() => setShowAlbum(false)}
+                    onJump={messageId => { onJumpToMessage?.(messageId); setShowAlbum(false); onClose(); }}
                 />
             )}
 
