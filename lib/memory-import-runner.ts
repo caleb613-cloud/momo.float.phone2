@@ -7,6 +7,7 @@ import { loadMemoryConfig, loadMemoryEntries, saveMemoryBatch, saveMemoryEntry }
 import { loadApiConfigs, loadBindingConfig, resolveAuxiliaryApiConfig, resolveBinding } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { generateEmbedding, resolveEmbeddingModel } from "./memory-embedding";
+import { isEmptyBox } from "./memory-boxes";
 import { addLinks, buildAutoLinks, pruneCharacterLinks, resetLinkBackfill } from "./memory-links";
 import { markMemoryBusy, unmarkMemoryBusy } from "./memory-busy";
 import { CHARACTER_GONE_MESSAGE, assertCharacterHere, isCharacterGone, isCharacterGoneError } from "./gone";
@@ -86,7 +87,11 @@ export async function removeMemoryImport(characterId: string, importId: string):
             removed.add(id);
             return "delete" as const;
         } })),
-        ...plan.boxUpdates.map(({ id }) => ({ id, change: (current: MemoryEntry) => withoutBoxMembers(current, removed) })),
+        ...plan.boxUpdates.map(({ id }) => ({ id, change: (current: MemoryEntry) => {
+            const next = withoutBoxMembers(current, removed);
+            // 沒寫過經過、盒裡一條都不剩：空盒一起收
+            return next && isEmptyBox(next, member => !removed.has(member) && entries.some(entry => entry.id === member)) ? "delete" as const : next;
+        } })),
     ]);
     if (!saved) throw new Error("記憶資料庫打不開");
     pruneCharacterLinks(characterId, new Set(entries.filter(entry => !removed.has(entry.id)).map(entry => entry.id)));

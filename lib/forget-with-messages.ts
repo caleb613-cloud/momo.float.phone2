@@ -2,7 +2,7 @@
 // 只看存好的來源編號，不猜、不問模型。她手寫、手改的，還有別的來源的，或說不清來源的，一律留著。
 import { deleteWithBackup } from "./memory-delete-backup";
 import { onlyFrom } from "./memory-revise";
-import { isBox } from "./memory-boxes";
+import { boxesEmptiedBy, isBox } from "./memory-boxes";
 import { deleteMemoryEntries, deleteMemoryEntry, loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
 import type { MemoryEntry } from "./memory-types";
 
@@ -23,7 +23,9 @@ export async function memoriesOnlyFromMessages(characterIds: readonly string[], 
 export async function forgetWithMessages(characterIds: readonly string[], messageIds: readonly string[]): Promise<number> {
   let count = 0;
   for (const { characterId, entries } of await memoriesOnlyFromMessages(characterIds, messageIds)) {
-    await deleteWithBackup(characterId, entries, { remove: deleteMemoryEntry, removeAll: async list => { await deleteMemoryEntries(list); }, save: saveMemoryEntry });
+    // 盒裡只有這幾條的，空盒一起收、一起備份
+    const emptied = boxesEmptiedBy(new Set(entries.map(entry => entry.id)), await loadMemoryEntriesByType(characterId, "long_term"));
+    await deleteWithBackup(characterId, [...entries, ...emptied], { remove: deleteMemoryEntry, removeAll: async list => { await deleteMemoryEntries(list); }, save: saveMemoryEntry });
     count += entries.length;
   }
   return count;
