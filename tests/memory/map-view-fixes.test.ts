@@ -1,4 +1,5 @@
 import "./helpers/env";
+import * as chatApis from "../../lib/chat-api-configs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -81,6 +82,7 @@ function rig(options: any = {}) {
         "@/lib/character-storage": { loadCharacters: () => people },
         "@/lib/app-styles": { appStyle: (_: string, s: string) => ({ id: s || "old" }) },
         "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (v: string) => drafts.set(key, v)] },
+        "@/lib/chat-api-configs": chatApis,
         "@/lib/settings-storage": { resolveBinding: () => ({}), loadApiConfigs: () => [api], loadBindingConfig: () => ({}), resolveUserIdentity: () => ({ name: "小滿" }), resolveAuxiliaryApiConfig: () => api },
         "./map-text-stream": { ADVENTURE_THEMES: [{ name: "白" }] },
         "@/lib/map-rpg-engine": {

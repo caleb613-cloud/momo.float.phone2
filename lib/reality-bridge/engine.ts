@@ -1,11 +1,12 @@
 "use client";
 
+import { chatApiConfigs } from "../chat-api-configs";
 import { isAutoApiPaused } from "../auto-api-pause";
 import { addBridgeWaiting } from "./storage";
 import { unwrapModelFence } from "../model-wrap";
 import { NO_API_MESSAGE } from "../provider-error-text";
 import { simpleLLMCall } from "../api-helpers";
-import { loadApiConfigs, resolveAuxiliaryApiConfig, resolveUserIdentity } from "../settings-storage";
+import { loadApiConfigs, loadBindingConfig, resolveAuxiliaryApiConfig, resolveUserIdentity } from "../settings-storage";
 import { loadCharacters } from "../character-storage";
 import { MacroEngine } from "../macro-engine";
 import {
@@ -79,7 +80,7 @@ async function processText(rule: BridgeRule, item: BridgeItem): Promise<{ text: 
   }
   if (mode === "ai") {
     if (!rule.process.prompt?.trim()) throw new Error("AI 指令沒有填，後面的動作都沒有做");
-    const config = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? loadApiConfigs()[0];
+    const config = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? chatApiConfigs(loadApiConfigs(), loadBindingConfig())[0];
     if (!config) throw new Error(`${NO_API_MESSAGE}。後面的動作都沒有做`);
     const prompt = fillBridgeTemplate(rule.process.prompt, item);
     const result = await simpleLLMCall(config, [

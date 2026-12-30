@@ -3,6 +3,7 @@
 // 同步到服務端。快照用前臺同一條組裝鏈路構建，服務端只做佔位符替換。
 // 觸發時機：規則變更、App 切後臺、啟動後延遲一次。內容沒變則跳過上傳。
 
+import { chatApiConfigs } from "./chat-api-configs";
 import { buildChatPromptMessages } from "./chat-engine";
 import { buildProviderRequest, stripPromptCacheControl, toLlmRequestMessages } from "./llm-provider-adapter";
 import {
@@ -39,7 +40,7 @@ import {
     personalPushFetch,
 } from "./personal-push-cloud";
 import { isSelfHostedModeEnabled } from "./self-hosting";
-import { loadApiConfigs, resolveAuxiliaryApiConfig } from "./settings-storage";
+import { loadApiConfigs, loadBindingConfig, resolveAuxiliaryApiConfig } from "./settings-storage";
 import {
     bridgeConnection,
     getBridgeRuleRunsMap,
@@ -127,7 +128,7 @@ function toServerRule(rule: BridgeRule): (ServerBridgeRule & { actions: BridgeRu
 /** ai 加工模式：預掛一個輕量加工請求（提示詞裡的 {payload} 也換成哨兵） */
 function buildProcessRequest(rule: BridgeRule): Record<string, unknown> | undefined {
     if (rule.process?.mode !== "ai" || !rule.process.prompt?.trim()) return undefined;
-    const auxConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? loadApiConfigs()[0];
+    const auxConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? chatApiConfigs(loadApiConfigs(), loadBindingConfig())[0];
     if (!auxConfig) return undefined;
     const prompt = fillBridgeTemplate(rule.process.prompt, {
         type: rule.matchType === "*" ? "資料" : rule.matchType,

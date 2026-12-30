@@ -4,6 +4,7 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
+import { chatApiConfigs } from "../chat-api-configs";
 import { withToneLast } from "../tone-rule";
 import { PLAIN_TALK_RULE } from "../plain-talk";
 import { houseProse } from "../house-prose";
@@ -154,7 +155,7 @@ export function resolveMixApiConfig(): ApiConfig | null {
         const found = configs.find((c) => c.id === id);
         if (found) return found;
     }
-    return configs[0] ?? null;
+    return chatApiConfigs(configs, binding)[0] ?? null;
 }
 
 /** 從方案快照裝配提示詞（材料從酒櫃按 id 現取；角色卡被刪則報錯） */
