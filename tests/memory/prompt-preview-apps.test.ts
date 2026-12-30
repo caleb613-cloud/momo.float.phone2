@@ -2,7 +2,12 @@
 import { newChar, put } from "./helpers/memory-kit";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { kvEntries, kvSet } from "../../lib/kv-db";
+import { kvEntries, kvGet, kvSet } from "../../lib/kv-db";
+import { loadCharacters, saveCharacters } from "../../lib/character-storage";
+import { MEMORY_TALK_KEY } from "../../lib/memory-lifelike";
+import { loadRecallStats } from "../../lib/memory-dynamics";
+import { buildChatPromptMessages, previewPromptRequestSnapshot } from "../../lib/chat-engine";
+import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import * as settings from "../../lib/settings-storage";
 import * as chat from "../../lib/chat-storage";
 import * as letters from "../../lib/future-letters";
@@ -145,4 +150,24 @@ test("開了向量和重排序：看的時候一次都不打，也不順便補�
     settings.saveBindingConfig({ ...settings.loadBindingConfig(), rerankApiConfigId: "v" });
     assert.ok(!(await quiet()).includes("忘在燈塔"), "重排序排出來的猜不到，不放");
     await letters.writeFutureLetter(id).catch(() => undefined); assert.ok(urls.some(url => /embeddings/.test(url)), "真的送出照舊會用向量");
+});
+
+test("連開三次檢視：聊過幾次、放幾天、自己想起的那件一個字都不變；真的送出才變", async () => {
+    const { id, sid } = await setup(), mine = chat.loadChatSessions(), people = loadCharacters(), other = newChar({ name: "林澄" }), group = "g_preview";
+    saveCharacters([...people, ...loadCharacters().filter(item => item.id === other.id)]);
+    chat.saveChatSessions([...mine, { id: group, contactId: "group_x", isGroup: true, groupName: "河堤", participantIds: [id, other.id], unreadCount: 0, isPinned: false, updatedAt: "" } as Any]);
+    for (const [role, content] of [["assistant", "想到妳把圍巾忘在燈塔"], ["user", "晚餐吃什麼"]] as const) for (const session of [sid, group]) chat.pushChatMessage({ sessionId: session, role, content, ...(role === "assistant" && session === group ? { senderCharacterId: id, senderName: "周遠" } : {}), createdAt: new Date(NOW - 1000).toISOString() } as Any);
+    // 上一次給過他這幾條，另外剛好輪到自己想起一件
+    const items = [0, 1, 2].map(i => ({ id: `m${id}${i}`, words: ["圍巾", "燈塔"], rest: true }));
+    kvSet(MEMORY_TALK_KEY, JSON.stringify({ [id]: { pending: [{ session: sid, at: NOW - 5000, items }, { session: group, at: NOW - 5000, items }], spark: { next: NOW - DAY } } }));
+    const session = chat.loadChatSessions().find(item => item.id === sid)!, room = chat.loadChatSessions().find(item => item.id === group)!;
+    const state = () => [kvGet(MEMORY_TALK_KEY), JSON.stringify(loadRecallStats(id))];
+    await flushed(); const before = state(), all = saved();
+    for (let i = 0; i < 3; i += 1) {
+        await previewPromptRequestSnapshot(session, chat.loadChatMessages(sid)); await previewGroupPromptRequestSnapshot(room, chat.loadChatMessages(group));
+        await threads.previewThreadsReplyPrompt({ id: "t1", text: "燈塔今天沒亮", timestamp: new Date(NOW).toISOString() }, id, []);
+    }
+    assert.deepEqual(state(), before); assert.deepEqual(changed(all).filter(key => /memory/.test(key)), []); assert.deepEqual(urls, []);
+    await buildChatPromptMessages(session, chat.loadChatMessages(sid));
+    assert.notEqual(kvGet(MEMORY_TALK_KEY), before[0]);
 });
