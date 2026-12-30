@@ -526,6 +526,15 @@ function ChatCSSEditor({ onBack }: { onBack: () => void }) {
    Follow-Up Settings Editor (sub-page)
    ══════════════════════════════════════════ */
 function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
+    return (
+        <PageShell title="追發設定" onBack={onBack} className="absolute inset-0 z-[100]">
+            <div className="page-menu profile-settings-menu"><FollowUpSettingsFields /></div>
+        </PageShell>
+    );
+}
+
+/** 追發的設定本體：聊天主頁那一頁、設定 › 主動功能點開的都是這一份 */
+export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }) {
     const defaults = getDefaultFollowUpConfig();
     const [config, setConfig] = useState<FollowUpConfig>(defaults);
 
@@ -537,17 +546,18 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
         const next = { ...config, ...patch };
         setConfig(next);
         saveFollowUpConfig(next);
+        onChanged?.();
     };
 
     const [confirming, setConfirming] = useState(false);
     const handleResetDefaults = () => {
         setConfig(defaults);
         saveFollowUpConfig(defaults);
+        onChanged?.();
     };
 
     return (
-        <PageShell title="追發設定" onBack={onBack} className="absolute inset-0 z-[100]">
-            <div className="page-menu profile-settings-menu">
+        <>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.preset} />
@@ -610,7 +620,6 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                     </button>
                 </div>
 
-            </div>
             {confirming && (
                 <ConfirmDialog
                     title="恢復預設？"
@@ -621,7 +630,7 @@ function FollowUpSettingsEditor({ onBack }: { onBack: () => void }) {
                     onCancel={() => setConfirming(false)}
                 />
             )}
-        </PageShell>
+        </>
     );
 }
 
@@ -1227,30 +1236,11 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
     const [quietEnabled, setQuietEnabled] = useState(Boolean(storedQuiet));
     const [quietStart, setQuietStart] = useState(storedQuiet ? `${storedQuiet[1].padStart(2, "0")}:${storedQuiet[2]}` : "23:00");
     const [quietEnd, setQuietEnd] = useState(storedQuiet ? `${storedQuiet[3].padStart(2, "0")}:${storedQuiet[4]}` : "08:00");
-    const [timedSchedules, setTimedSchedules] = useState<TimedWakeSchedule[]>([]);
-    const [idleRules, setIdleRules] = useState<IdleReconnectRule[]>([]);
-    const [tmMode, setTmMode] = useState<"idle" | "once">("idle");
-    const [tmCharId, setTmCharId] = useState("");
-    const [tmValue, setTmValue] = useState("60");
-    const [tmUnit, setTmUnit] = useState<"minute" | "hour" | "day">("minute");
-    const [tmIdleValue, setTmIdleValue] = useState("5");
-    const [tmIdleUnit, setTmIdleUnit] = useState<"minute" | "hour" | "day">("minute");
-    const [tmHint, setTmHint] = useState<string | null>(null);
-    const [tmBusy, setTmBusy] = useState(false);
-    /** 按了刪除、等著確認的那一筆 */
-    const [tmDeleting, setTmDeleting] = useState<(() => void) | null>(null);
-
-    const refreshTimedSchedules = () => {
-        setTimedSchedules(loadTimedWakeSchedules().slice().sort((a, b) => a.fireAt - b.fireAt));
-        setIdleRules(loadIdleReconnectRules().slice().sort((a, b) => a.createdAt - b.createdAt));
-    };
-
     useEffect(() => {
         setIsShellApp(isShellEnvironment());
         setPersonalCloudActive(isPersonalPushCloudActive());
         if (isPersonalPushCloudActive()) void refreshCloudCapReached().then(setCloudCapReached);
         void getOfflinePushState().then(setOfflinePushState);
-        refreshTimedSchedules();
     }, []);
 
     const handleOfflinePushToggle = async (enabled: boolean) => {
@@ -1294,104 +1284,12 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
         savePushQuietHours(enabled && start && end ? `${start}-${end}` : "");
     };
 
-    const UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const;
-    const UNIT_LABEL = { minute: "分鐘", hour: "小時", day: "天" } as const;
-
-    const handleCreateIdleRule = async () => {
-        if (tmBusy) return;
-        if (!tmCharId) { setTmHint("請選擇角色。"); return; }
-        const amount = Number(tmIdleValue);
-        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的沉默時長。"); return; }
-        const exactMinutes = amount * UNIT_MS[tmIdleUnit] / 60000;
-        if (exactMinutes < 1) { setTmHint("沉默閾值至少 1 分鐘。"); return; }
-        if (exactMinutes > 72 * 60) { setTmHint("最長 72 小時。"); return; }
-        const totalMinutes = Math.round(exactMinutes);
-        if (loadIdleReconnectRules().filter(item => item.characterId !== tmCharId).length >= IDLE_RECONNECT_MAX_RULES) { setTmHint(`最多 ${IDLE_RECONNECT_MAX_RULES} 條，先刪掉用不到的。`); return; }
-        addChatContact(tmCharId);
-        const session = createOrGetSession(tmCharId);
-        const rule: IdleReconnectRule = {
-            id: `idle_${tmCharId}_${Date.now().toString(36)}`,
-            characterId: tmCharId,
-            sessionId: session.id,
-            intervalMinutes: totalMinutes,
-            intent: "",
-            consecutiveCount: 0,
-            createdAt: Date.now(),
-        };
-        for (const old of upsertIdleReconnectRule(rule)) void cancelBailoutPrefix(`idle:${old.id}:`);
-        setTmBusy(true);
-        setTmHint("已儲存本機規則，正在預約離線推送...");
-        const armResult = await armIdleReconnectBailout(rule);
-        setTmBusy(false);
-        setTmHint(armResult.ok
-            ? `已建立：超過 ${totalMinutes === exactMinutes ? `${amount}${UNIT_LABEL[tmIdleUnit]}` : `${totalMinutes}分鐘`}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
-            : `已儲存本機規則，目前無法預約離線推送：${armResult.reason}`);
-        refreshTimedSchedules();
-    };
-
-    const handleDeleteIdleRule = (rule: IdleReconnectRule) => {
-        removeIdleReconnectRule(rule.id);
-        void cancelBailoutPrefix(`idle:${rule.id}:`);
-        refreshTimedSchedules();
-    };
-
-    const handleCreateTimedMsg = async () => {
-        if (tmBusy) return;
-        if (!tmCharId) { setTmHint("請選擇角色。"); return; }
-        const amount = Number(tmValue);
-        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的時間間隔。"); return; }
-        const delayMs = amount * UNIT_MS[tmUnit];
-        if (delayMs < 60_000) { setTmHint("間隔至少 1 分鐘。"); return; }
-        if (delayMs > 7 * 86_400_000) { setTmHint("間隔最長 7 天。"); return; }
-        addChatContact(tmCharId);
-        const session = createOrGetSession(tmCharId);
-        const now = Date.now();
-        const schedule: TimedWakeSchedule = {
-            id: makeTimedWakeId(session.id),
-            sessionId: session.id,
-            characterId: tmCharId,
-            createdAt: now,
-            fireAt: now + delayMs,
-            delayMinutes: Math.max(1, Math.round(delayMs / 60000)),
-            intent: "主動聯絡",
-            source: "user",
-        };
-        for (const old of saveTimedWakeSchedule(schedule)) cancelBailoutKey(`timedwake:${old.id}`);
-        setTmBusy(true);
-        setTmHint("已儲存本機定時，正在預約離線推送...");
-        const armResult = await armTimedWakeBailout(schedule);
-        setTmBusy(false);
-        setTmHint(armResult.ok
-            ? `已建立：${amount}${UNIT_LABEL[tmUnit]}後角色會主動來找你；伺服器離線推送已預約。`
-            : `已儲存本機定時，目前無法預約離線推送：${armResult.reason}`);
-        refreshTimedSchedules();
-    };
-
-    const handleDeleteTimedMsg = (schedule: TimedWakeSchedule) => {
-        forgetSaidWake(schedule);
-        removeTimedWakeSchedule(schedule.id);
-        cancelBailoutKey(`timedwake:${schedule.id}`);
-        refreshTimedSchedules();
-    };
-
-    const formatFireAt = (fireAt: number) => {
-        const remainMinutes = Math.max(0, Math.round((fireAt - Date.now()) / 60000));
-        const remain = remainMinutes >= 1440
-            ? `${Math.round(remainMinutes / 1440 * 10) / 10} 天後`
-            : remainMinutes >= 60
-                ? `${Math.round(remainMinutes / 60 * 10) / 10} 小時後`
-                : `${remainMinutes} 分鐘後`;
-        const absolute = new Date(fireAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-        return `${remain}（${absolute}）`;
-    };
-
     // 兩邊都是一組一張卡、標題收在卡片裡；從設定打開用設定的樣子（styles/home-glass.css），從聊天打開用聊天的（styles/chat-list.css）
     const Section = paper ? PaperSection : CardSection;
     const SectionTitle = paper ? PaperSectionTitle : CardSectionTitle;
     const group = paper ? "menu-group" : "menu-group-part";
 
     return (
-      <>
         <PageShell title="離線推送" onBack={onBack} className={`absolute inset-0 z-[100]${paper ? " settings-shell" : ""}`}>
             <div className={`page-menu profile-settings-menu${paper ? " settings-inner" : ""}`}>
                 {(
@@ -1543,6 +1441,133 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                         </Section>
                     </>
                 )}
+                <TimedMessageSettings paper={paper} />
+            </div>
+        </PageShell>
+    );
+}
+
+/** 定時主動訊息和已排程的清單：離線推送那一頁、設定 › 主動功能點開的都是這一份 */
+export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boolean; onChanged?: () => void }) {
+    const [timedSchedules, setTimedSchedules] = useState<TimedWakeSchedule[]>([]);
+    const [idleRules, setIdleRules] = useState<IdleReconnectRule[]>([]);
+    const [tmMode, setTmMode] = useState<"idle" | "once">("idle");
+    const [tmCharId, setTmCharId] = useState("");
+    const [tmValue, setTmValue] = useState("60");
+    const [tmUnit, setTmUnit] = useState<"minute" | "hour" | "day">("minute");
+    const [tmIdleValue, setTmIdleValue] = useState("5");
+    const [tmIdleUnit, setTmIdleUnit] = useState<"minute" | "hour" | "day">("minute");
+    const [tmHint, setTmHint] = useState<string | null>(null);
+    const [tmBusy, setTmBusy] = useState(false);
+    /** 按了刪除、等著確認的那一筆 */
+    const [tmDeleting, setTmDeleting] = useState<(() => void) | null>(null);
+
+    /** 隨機找你的不列：說了幾點就不隨機了 */
+    const refreshTimedSchedules = () => {
+        setTimedSchedules(loadTimedWakeSchedules().filter(item => item.source !== "random").sort((a, b) => a.fireAt - b.fireAt));
+        setIdleRules(loadIdleReconnectRules().slice().sort((a, b) => a.createdAt - b.createdAt));
+        onChanged?.(); // 外面那一列的數字也跟著
+    };
+    useEffect(refreshTimedSchedules, []);
+
+
+    const UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const;
+    const UNIT_LABEL = { minute: "分鐘", hour: "小時", day: "天" } as const;
+
+    const handleCreateIdleRule = async () => {
+        if (tmBusy) return;
+        if (!tmCharId) { setTmHint("請選擇角色。"); return; }
+        const amount = Number(tmIdleValue);
+        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的沉默時長。"); return; }
+        const exactMinutes = amount * UNIT_MS[tmIdleUnit] / 60000;
+        if (exactMinutes < 1) { setTmHint("沉默閾值至少 1 分鐘。"); return; }
+        if (exactMinutes > 72 * 60) { setTmHint("最長 72 小時。"); return; }
+        const totalMinutes = Math.round(exactMinutes);
+        if (loadIdleReconnectRules().filter(item => item.characterId !== tmCharId).length >= IDLE_RECONNECT_MAX_RULES) { setTmHint(`最多 ${IDLE_RECONNECT_MAX_RULES} 條，先刪掉用不到的。`); return; }
+        addChatContact(tmCharId);
+        const session = createOrGetSession(tmCharId);
+        const rule: IdleReconnectRule = {
+            id: `idle_${tmCharId}_${Date.now().toString(36)}`,
+            characterId: tmCharId,
+            sessionId: session.id,
+            intervalMinutes: totalMinutes,
+            intent: "",
+            consecutiveCount: 0,
+            createdAt: Date.now(),
+        };
+        for (const old of upsertIdleReconnectRule(rule)) void cancelBailoutPrefix(`idle:${old.id}:`);
+        setTmBusy(true);
+        setTmHint("已儲存本機規則，正在預約離線推送...");
+        const armResult = await armIdleReconnectBailout(rule);
+        setTmBusy(false);
+        setTmHint(armResult.ok
+            ? `已建立：超過 ${totalMinutes === exactMinutes ? `${amount}${UNIT_LABEL[tmIdleUnit]}` : `${totalMinutes}分鐘`}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
+            : `已儲存本機規則，目前無法預約離線推送：${armResult.reason}`);
+        refreshTimedSchedules();
+    };
+
+    const handleDeleteIdleRule = (rule: IdleReconnectRule) => {
+        removeIdleReconnectRule(rule.id);
+        void cancelBailoutPrefix(`idle:${rule.id}:`);
+        refreshTimedSchedules();
+    };
+
+    const handleCreateTimedMsg = async () => {
+        if (tmBusy) return;
+        if (!tmCharId) { setTmHint("請選擇角色。"); return; }
+        const amount = Number(tmValue);
+        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的時間間隔。"); return; }
+        const delayMs = amount * UNIT_MS[tmUnit];
+        if (delayMs < 60_000) { setTmHint("間隔至少 1 分鐘。"); return; }
+        if (delayMs > 7 * 86_400_000) { setTmHint("間隔最長 7 天。"); return; }
+        addChatContact(tmCharId);
+        const session = createOrGetSession(tmCharId);
+        const now = Date.now();
+        const schedule: TimedWakeSchedule = {
+            id: makeTimedWakeId(session.id),
+            sessionId: session.id,
+            characterId: tmCharId,
+            createdAt: now,
+            fireAt: now + delayMs,
+            delayMinutes: Math.max(1, Math.round(delayMs / 60000)),
+            intent: "主動聯絡",
+            source: "user",
+        };
+        for (const old of saveTimedWakeSchedule(schedule)) cancelBailoutKey(`timedwake:${old.id}`);
+        setTmBusy(true);
+        setTmHint("已儲存本機定時，正在預約離線推送...");
+        const armResult = await armTimedWakeBailout(schedule);
+        setTmBusy(false);
+        setTmHint(armResult.ok
+            ? `已建立：${amount}${UNIT_LABEL[tmUnit]}後角色會主動來找你；伺服器離線推送已預約。`
+            : `已儲存本機定時，目前無法預約離線推送：${armResult.reason}`);
+        refreshTimedSchedules();
+    };
+
+    const handleDeleteTimedMsg = (schedule: TimedWakeSchedule) => {
+        forgetSaidWake(schedule);
+        removeTimedWakeSchedule(schedule.id);
+        cancelBailoutKey(`timedwake:${schedule.id}`);
+        refreshTimedSchedules();
+    };
+
+    const formatFireAt = (fireAt: number) => {
+        const remainMinutes = Math.max(0, Math.round((fireAt - Date.now()) / 60000));
+        const remain = remainMinutes >= 1440
+            ? `${Math.round(remainMinutes / 1440 * 10) / 10} 天後`
+            : remainMinutes >= 60
+                ? `${Math.round(remainMinutes / 60 * 10) / 10} 小時後`
+                : `${remainMinutes} 分鐘後`;
+        const absolute = new Date(fireAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+        return `${remain}（${absolute}）`;
+    };
+
+    const Section = paper ? PaperSection : CardSection;
+    const SectionTitle = paper ? PaperSectionTitle : CardSectionTitle;
+    const group = paper ? "menu-group" : "menu-group-part";
+
+    return (
+      <>
                 <Section>
                 <SectionTitle>定時主動訊息</SectionTitle>
                 <div className={group}>
@@ -1680,8 +1705,6 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                         </div>
                     </Section>
                 )}
-            </div>
-        </PageShell>
         {tmDeleting && (
             <ConfirmDialog
                 title="確認刪除？"

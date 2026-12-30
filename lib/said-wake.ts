@@ -28,7 +28,7 @@ const NEAR_MS = 30 * MIN;
 const TAIL = 120;
 
 // ── 時間 ──
-const isBusy = (characterId: string, at: number): boolean => ["busy", "dnd", "sleep"].includes(getPresence(characterId, new Date(at))?.status ?? "");
+export const isBusy = (characterId: string, at: number): boolean => ["busy", "dnd", "sleep"].includes(getPresence(characterId, new Date(at))?.status ?? "");
 
 /** 他這段忙到什麼時候；看不出在忙就回 null。work：下班、下課那種，看今天最後一段工作 */
 function busyUntil(characterId: string, at: number, work: boolean): number | null {
@@ -114,7 +114,7 @@ function readMessage(messages: readonly ChatMessage[], index: number, characterI
 const saidWakes = (sessionId?: string): TimedWakeSchedule[] => loadTimedWakeSchedules().filter(item => item.source === "said" && (!sessionId || item.sessionId === sessionId));
 
 /** 她設的「沉默超過多久」下一次什麼時候會來；沒有就 null */
-function idleDueAt(sessionId: string): number | null {
+export function idleDueAt(sessionId: string): number | null {
   const rule = loadIdleReconnectRules().find(item => item.sessionId === sessionId);
   const hers = rule && [...loadChatMessages(sessionId)].reverse().find(item => item.role === "user");
   if (!rule || !hers) return null;
@@ -180,7 +180,7 @@ export function noteSaidWake(sessionId: string, now = Date.now()): TimedWakeSche
   // 上次說了來過、她還沒回：這次又說晚點再來，不再接著排
   const hers = [...messages].reverse().find(isHers), since = hers ? Date.parse(hers.createdAt) : 0;
   if (used.some(item => item.came && item.sessionId === sessionId && item.at > since)) return null;
-  const mine = loadTimedWakeSchedules().filter(item => item.sessionId === sessionId && !item.cancelled);
+  const mine = loadTimedWakeSchedules().filter(item => item.sessionId === sessionId && !item.cancelled && item.source !== "random");
   if (mine.some(item => item.source !== "said" || item.said?.messageId === message.id)) return null;
   const said: SaidWakeSource = { messageId: message.id, quote: hit.quote.slice(0, 80), at, when: hit.when, jitter: Math.random() };
   const due = saidWakeTime(session.contactId, said);

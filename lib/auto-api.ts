@@ -20,6 +20,8 @@ import { loadCloudDailyCap, saveCloudDailyCap } from "./push-cloud-cap";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadFollowUpConfig } from "./settings-storage";
 import { isSaidWakeOn, setSaidWakeOn } from "./said-wake-store";
+import { setRandomVisit, visitHint } from "./random-visits";
+import { isRandomVisitOn, visitPrefs } from "./random-visits-store";
 import { loadTimedWakeSchedules } from "./timed-wake-storage";
 
 export { isAutoApiPaused, setAutoApiPaused } from "./auto-api-pause";
@@ -47,8 +49,12 @@ export type AutoApiFeature = {
   number?: { label: string; unit: string; value: number; min: number; max: number; set: (value: number) => void };
   /** 整個開關；沒有就是看每個角色 */
   toggle?: (on: boolean) => void;
-  /** 只能到原本的地方設 */
-  where?: string;
+  /** 名字旁邊的小字；沒有就照一般的「另外設定」 */
+  note?: (id: string) => string;
+  /** 點開就放原本那一頁的設定，或每個角色自己的時段和次數 */
+  body?: "followup" | "timed" | "visit";
+  /** 設定在別的 App 裡：按了直接過去，返回時回到這頁 */
+  go?: { label: string; app: "appmarket" };
 };
 
 const DAY_HOURS = 24;
@@ -81,8 +87,9 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const cares = people(id => care.periodCareEnabled && care.periodCareCharacterIds.includes(id) ? 1 : 0);
   const aftertalks = people(id => isAftertalkOn(id) ? 1 : 0), aftertalkCap = getAftertalkCap(), aftertalkUsed = aftertalkUsedLately(7);
   const calendar = loadCalendarConfig();
-  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled && item.source !== "said").length;
+  const reminders = loadIdleReconnectRules().length + loadTimedWakeSchedules().filter(item => !item.cancelled && item.source !== "said" && item.source !== "random").length;
   const saids = people(id => isSaidWakeOn(id) ? 1 : 0);
+  const visits = people(id => isRandomVisitOn(id) ? 1 : 0), visitCap = visits.reduce((sum, p) => sum + (p.value ? visitPrefs(p.id).cap : 0), 0);
   // 取消、做完的不會再執行，不算
   const tasks = loadCustomAppTasks().filter(task => task.status === "pending" || task.status === "running").length;
   const cap = loadCloudDailyCap();
@@ -93,9 +100,10 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   return [
     { id: "invite", group: "reach", name: "主動約你", desc: "約你出門，或約線上的事", ...each(invites), cost: inviteTimes ? perWeek(inviteTimes) : none, people: invites, setPerson: setInviteInterval, days: { max: INVITE_INTERVAL_MAX, preset: 5 } },
     { id: "letter", group: "reach", name: "主動寫信", desc: "想寫的時候，跟著回覆一起寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => { if (value > 0) setHisLetterDays(id, value); setHisLettersOn(id, value > 0); }, days: { max: HIS_LETTER_DAYS_MAX, preset: HIS_LETTER_DAYS, keep: getHisLetterDays } },
-    { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", where: "聊天 › 主頁 › 追發規則與延遲控制" },
-    { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, where: "聊天 › 主頁 › 離線推送與定時訊息" },
+    { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "追一次用 1 次", body: "followup" },
+    { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來找你", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "每到一次時間用 1 次" : none, body: "timed" },
     { id: "said", group: "reach", name: "說了晚點就會來", desc: "他說忙完再找你，時間到真的來", ...each(saids), cost: saids.some(p => p.value) ? "來一次用 1 次 API" : none, people: saids, setPerson: (id, value) => { setSaidWakeOn(id, value > 0); if (!value) void import("./said-wake").then(mod => mod.dropSaidWakesOf(id)).catch(() => undefined); } },
+    { id: "random", group: "reach", name: "隨機找你", desc: "不一定哪天、什麼時候，想到就來", ...each(visits), cost: visitCap ? `來一次用 1 次 API，一天最多${visits.filter(p => p.value).length > 1 ? "共" : ""} ${visitCap} 次` : none, people: visits, setPerson: (id, value) => setRandomVisit(id, { on: value > 0 }), note: visitHint, body: "visit" },
     { id: "aftertalk", group: "reach", name: "群聊完私下找你", desc: "群裡聊得夠多，停下來後才可能", ...each(aftertalks), cost: `${aftertalks.some(p => p.value) ? `一次用 1 次，一天最多 ${aftertalkCap} 次` : none}。最近 7 天用了 ${aftertalkUsed} 次`, people: aftertalks, setPerson: (id, value) => setAftertalkOn(id, value > 0), number: { label: "一天最多", unit: "次", value: aftertalkCap, min: 1, max: AFTERTALK_CAP_MAX, set: setAftertalkCap } },
     { id: "care", group: "reach", name: "經期關心", desc: "快來、正在來、結束時問候你", ...each(cares), cost: cares.some(p => p.value) ? "每次週期每位最多 3 次" : none, people: cares, setPerson: (id, value) => {
       const now = loadMenstrualConfig();
@@ -115,7 +123,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
     }, number: { label: "隔多久寫一篇", unit: "小時", value: diary.intervalHours, min: 1, max: 720, set: value => saveDiaryEntryTimerSettings(applyDiaryTimerPatch(loadDiaryEntryTimerSettings(), { intervalHours: value }, allIds, Date.now())) } },
     { id: "schedule", group: "life", name: "自動排行程", desc: "這週還沒排的日子一次排完", ...each(schedules), cost: scheduleOn ? `約每週 ${scheduleOn} 次` : none, people: schedules, setPerson: (id, value) => setAutoScheduleEnabled(id, value > 0) },
     { id: "calendar", group: "life", name: "打開日曆時排行程", desc: "打開日曆，那週空著就排", on: calendar.autoGenerateEnabled, status: calendar.autoGenerateEnabled ? "開" : "關", cost: calendar.autoGenerateEnabled ? "看到空的那週用 1 次" : none, toggle: on => saveCalendarConfig({ ...loadCalendarConfig(), autoGenerateEnabled: on }) },
-    { id: "apps", group: "life", name: "安裝的 App 定時工作", desc: "從應用市場裝的 App 自己排的", on: tasks > 0, status: tasks ? `${tasks} 個` : "沒有", cost: tasks ? "看那個 App 怎麼寫，算不準" : none, where: "應用市場 › 那個 App" },
+    { id: "apps", group: "life", name: "安裝的 App 定時工作", desc: "從應用市場裝的 App 自己排的", on: tasks > 0, status: tasks ? `${tasks} 個` : "沒有", cost: tasks ? "看那個 App 怎麼寫，算不準" : none, go: { label: "打開應用市場", app: "appmarket" } },
 
     { id: "mood", group: "reply", name: "心情評估", desc: "回完再想一次他現在的心情", ...each(moods), cost: moods.some(p => p.value) ? "開著的角色，每次回覆多 1 次" : none, people: moods, setPerson: (id, value) => setMoodTrackEnabled(id, value > 0) },
     { id: "wallet", group: "reply", name: "錢包記帳", desc: "照他做完的行程估花了多少", ...each(wallets), cost: wallets.some(p => p.value) ? "有行程做完時多 1 次，最快隔 30 分鐘" : none, people: wallets, setPerson: (id, value) => setCharWalletEnabled(id, value > 0) },

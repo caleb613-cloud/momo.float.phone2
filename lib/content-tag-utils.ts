@@ -15,6 +15,7 @@ const EXTRA_TAG_LABELS: Record<string, string> = {
     period_care: "經期關心",
     group_aftertalk: "群聊後私下找你",
     said_wake: "說了晚點就會來",
+    random_visit: "隨機找你",
     text: "文字",
     voice: "語音",
     video: "影片",
