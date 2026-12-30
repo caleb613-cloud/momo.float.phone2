@@ -24,3 +24,9 @@
 }
 .chat-offline-style-menu [aria-checked="true"] { background: color-mix(in srgb, currentcolor 18%, transparent); }
 .chat-offline-style-menu .style-note { margin: 0; padding: 6px 12px 4px; }
+
+/* 320 寬放三顆：字不換行 */
+.vns-styles { gap: 6px; }
+.vns-styles button { padding-inline: 2px; white-space: nowrap; }
+/* 中間那條斜線跟著按鈕走，頁面捲動時才不會留在原地 */
+.dream-seg-btn { position: relative; }
