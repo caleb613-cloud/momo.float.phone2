@@ -16,7 +16,7 @@
 .ui-config-card > .mem-api-form { padding: 6px 0 2px; }
 .mem-api-providers { display: flex; flex-wrap: wrap; gap: 12px 5px; }
 .phone-shell .mem-api-providers > .settings-pill.settings-pill.api-mini { padding-inline: 8px; font-size: calc(12px * var(--app-text-scale, 1)); letter-spacing: 0; &::after { inset: -6px -2px; } }
-.mem-api-filled .menu-desc > span { display: inline-block; max-width: 100%; }
+:is(.mem-api-filled .menu-desc, .mem-api-tip) > span { display: inline-block; max-width: 100%; }
 .mem-api-filled { display: flex; align-items: center; justify-content: space-between; gap: 10px; & > .menu-desc { min-width: 0; overflow-wrap: anywhere; } & > button { flex: none; } }
 .mem-api-key { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; & > :last-child { grid-column: 1 / -1; } }
 .mem-api-note details { margin-top: 4px; }
@@ -35,3 +35,5 @@
 .api-zone-head > .ui-link-btn::after { inset: -14px -10px; }
 .api-zone-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .api-zone .api-other-row:first-child { margin-top: 4px; }
+/* 換行時兩行差不多長，不留單獨一個字或一個詞 */
+:is(.mem-api-form > .menu-desc, .mem-api-slot > .menu-item .menu-desc, .mem-api-fill > .menu-desc, .mem-api-group + .menu-group-desc) { text-wrap: balance; }
