@@ -8,7 +8,7 @@
 }
 .mem-source-page { padding: 6px 16px; }
 .mem-source-notes {
-  display: grid; gap: 8px;
+  display: grid; gap: 3px;
   & > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; }
   & dt { color: var(--c-text-title); }
   & dd { margin: 0; text-wrap: pretty; }

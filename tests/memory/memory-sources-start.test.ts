@@ -208,6 +208,6 @@ test("頁面：名字跟桌面一樣，沒開關的寫清楚跟著誰", () => {
     const options = code.slice(code.indexOf("const MEMORY_SOURCE_OPTIONS"), code.indexOf("type MemoryEditorState"));
     for (const [key, label] of [["chat", "私聊"], ["reading", "一起看書"], ["group_chat", "群聊"], ["story", "劇情"], ["vn", "漫卷"], ["adventure", "冒險"], ["interview_magazine", "在場"], ["custom_app", "另外安裝的 App"], ["hotnews", "熱點"], ["music", "音樂"]])
         assert.ok(options.includes(`{ key: "${key}", label: "${label}" }`), label);
-    for (const text of ["跟著「私聊」", "跟著「劇情」", "他不會記得", "黑市的小劇場", "夢境劇場、攻略本"]) assert.ok(options.includes(text), text);
+    for (const text of ["跟著「私聊」", "跟著「劇情」", "他不會記得", "黑市小劇場", "夢境劇場、攻略本"]) assert.ok(options.includes(text), text);
     assert.doesNotMatch(options, /上下文|自訂應用/);
 });
