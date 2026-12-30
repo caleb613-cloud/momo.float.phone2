@@ -12,7 +12,7 @@
 .modal-dialog:not(#_):not([data-call-art] *) {
   --confirm-btn: 32px;
   & > .modal-footer { gap: 10px; }
-  & > .modal-footer .ui-btn { position: relative; min-height: var(--confirm-btn); height: auto; padding-block: 4px 5.5px; font-size: calc(12.6px * var(--app-text-scale, 1)); border-radius: 999px; line-height: 1.4; }
+  & > .modal-footer .ui-btn { position: relative; min-height: var(--confirm-btn); height: auto; padding-block: 4px 4.8px; font-size: calc(12.6px * var(--app-text-scale, 1)); border-radius: 999px; line-height: 1.4; }
   /* 字距會在最後一個字後面多留一格，置中時字就偏左：前面補一樣寬的 */
   & > .modal-footer .ui-btn, & .rewrite-reason .ui-chip { letter-spacing: .03em; text-indent: .03em; }
   & > .modal-header .modal-title { letter-spacing: .04em; text-indent: .04em; }
