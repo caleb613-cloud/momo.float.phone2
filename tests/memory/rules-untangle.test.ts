@@ -25,8 +25,8 @@ test("語音條、通話、接話：照各自的講法；禁止只順著接龍�
   assert.match(CHAT_TURN_LINES.at(-1)!, /語音條照它自己那段的講法/);
   for (const text of [CALL_TALK_RULES, CALL_TURN_LINES.join()]) assert.doesNotMatch(text, /簡訊|打字|則訊息|長短隨意/);
   assert.equal(CALL_TALK_RULES.split("\n").length, CHAT_TALK_RULES.split("\n").length);
-  for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES]) { assert.match(lines[0], /對方剛說了話就先回那句/); assert.match(lines[0], /禁止只順著最近一兩句接龍/); }
-  assert.doesNotMatch(LONG_TURN_LINES[0], /先回那句/, "長文那份沒動");
+  for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES]) { assert.match(lines[0], /對方剛說了話就先回應那件事，不用複述/); assert.match(lines[0], /禁止只順著最近一兩句接龍/); }
+  assert.doesNotMatch(LONG_TURN_LINES[0], /先回應那件事/, "長文那份沒動");
 });
 
 test("示例只留格式：沒有能照抄的口氣；存著的上一版換新，改過的不動", () => {
