@@ -79,6 +79,7 @@
 @import "../styles/power-save.css";
 @import "../styles/keyboard-fit.css";
 @import "../styles/rewrite-reason.css";
+@import "../styles/confirm-dialog.css";
 
 @theme {
   /* 間距 (4px 基準) */

@@ -1,0 +1,12 @@
+/* 確認視窗（components/ui/modal.tsx 的 ConfirmDialog）的字級：每一頁都同一套，字體和顏色照各頁。
+   以前各頁自己寫，標題 15.3～18、按鈕 12.6～15，同一件事看起來大小不一。要調只改這裡。
+   :not(#_) 只是讓它蓋過各頁自己寫的大小 */
+.modal-dialog.confirm-dialog:not(#_) {
+  --confirm-title: 15.3px;
+  --confirm-text: 12.6px;
+  & > .modal-header .modal-title { font-size: calc(var(--confirm-title) * var(--app-text-scale, 1)); }
+  & > .modal-body p { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
+  & > .modal-footer .ui-btn { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
+}
+/* 聊天室裡的跟聊天資訊的同一種字體 */
+.chat-room-wrapper .room-sheet .modal-dialog.confirm-dialog:not(#_) > .modal-footer .ui-btn { font-family: inherit; letter-spacing: normal; }
