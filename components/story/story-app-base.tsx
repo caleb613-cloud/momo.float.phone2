@@ -1637,9 +1637,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
       if (requestId !== voiceRequestIdRef.current) return false;
       if (!blob) throw new Error("語音服務沒有返回音訊");
 
-      const playback = playAudioBlobViaMediaElement(blob);
+      let blocked = false;
+      const playback = playAudioBlobViaMediaElement(blob, () => { blocked = true; });
       voicePlaybackRef.current = playback;
       await playback.promise;
+      // 沒真的播出來：說一聲，這句不算播過
+      if (blocked) throw new Error("瀏覽器擋下了播放，請再按一次播放語音。");
       return requestId === voiceRequestIdRef.current;
     } catch (error) {
       if (requestId === voiceRequestIdRef.current) {

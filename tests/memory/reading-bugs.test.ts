@@ -414,3 +414,16 @@ test("RE106 批註寫到上限停在半句：最後那則不留，前面寫完�
     assert.deepEqual(await run("[批註:1]霧很好看。[/批註]\n[批註:2]我們說好了。"), ["霧很好看。", "我們說好了。"]);
     assert.deepEqual(await run("[批註:1]霧很好看[/批註]\n[批註:2]再走一段", "stop"), ["霧很好看", "再走一段"]); assert.deepEqual(await run("[批註:1]我們說好在"), ["我們說好在"]);
 });
+
+test("RE21 EPUB 書名：寫在 CDATA 裡的讀得到；書名本來就有 &lt; 這幾個字時照樣，不多解一次", async () => {
+    const titled = async (title: string) => {
+        const zip = new (await import("jszip")).default();
+        zip.file("META-INF/container.xml", '<container><rootfile full-path="b.opf"/></container>');
+        zip.file("b.opf", `<package><metadata><dc:title>${title}</dc:title></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`);
+        zip.file("c.xhtml", "<html><p>雨</p></html>");
+        return (await parser.parseEpubFile(await zip.generateAsync({ type: "arraybuffer" }), "檔名.epub")).title;
+    };
+    assert.equal(await titled("<![CDATA[晴天]]>"), "晴天");
+    assert.equal(await titled("寫出 &amp;lt;"), "寫出 &lt;");
+    assert.equal(await titled("茶 &amp; 雨"), "茶 & 雨");
+});
