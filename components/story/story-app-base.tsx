@@ -61,6 +61,7 @@ import { usePageDraft } from "@/lib/use-page-draft";
 import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story-html-renderer";
 import { senderNameNow } from "@/lib/group-sender-name";
 import { userPronouns } from "@/lib/user-pronouns";
+import { stripStoryAccents } from "@/lib/story-accent";
 import { readStoryVoiceSegments, storySpeechText } from "@/lib/story-voice-groups";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
@@ -2626,7 +2627,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
                             >
                               <div className="story-ctx-time">{speakerName} · {formatStoryTime(message.createdAt)}</div>
                               <div style={{ display: "flex" }}>
-                                <button onClick={() => handleStoryCopy(message.rawContent)} className="story-ctx-btn">複製</button>
+                                <button onClick={() => handleStoryCopy(stripStoryAccents(message.rawContent))} className="story-ctx-btn">複製</button>
                                 <button onClick={() => handleStoryEditStart(message)} className="story-ctx-btn">編輯</button>
                                 {(message.role === "assistant" || message.role === "user") && (
                                   <button onClick={() => askStoryDelete("retry", message.id)} className="story-ctx-btn story-ctx-btn-danger">重試</button>
