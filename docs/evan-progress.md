@@ -2,6 +2,14 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2026-12-30 iPhone 鍵盤不再蓋住彈窗（分支 evan/batch-1230e，只推分支）
+
+- 原因：貼在下面的視窗沒有跟著鍵盤移，原本的上移只給 Android。
+- 改在共用的地方（`lib/keyboard-fit.ts`、`components/ui/use-keyboard-fit.ts`、`styles/keyboard-fit.css`，desktop-shell 掛一次）：正在打字的彈窗，遮罩縮到看得見的那一塊，貼下面的停在鍵盤上緣，置中的在剩下的地方置中；太高時裡面捲，標題和 X 留在狀態列下面；鍵盤收起回原位。BottomSheet、置中對話框和各 App 自己寫的遮罩都算，不用一個一個補。
+- 不碰：Android、聊天室 `.chat-viewport`、通話、特調的編輯視窗（本來就有自己的做法）、整頁畫面裡的輸入框。
+- 測試：`tests/memory/keyboard-fit.test.ts`；瀏覽器裡假造鍵盤，跑過實際畫面 5 個、遮罩樣式 29 種。
+- 沒證明：真的 iPhone（鍵盤高度、頁面被往上推多少是模擬的）。
+
 ## 2026-12-30 收新手說明第二輪、世界書移到分組，補兩處畫面（分支 evan/batch-1230e，只推分支）
 
 - 底：main 2df3b5cd。收 claude/newcomer-fixes-2 c0c08cc1、claude/worldbook-group-move ab332f57。
