@@ -322,7 +322,7 @@ export function previewMixPrompt(sessionId: string, userText = ""): PromptPrevie
     const apiConfig = resolveMixApiConfig();
     if (!apiConfig) throw new ChatEngineError("還沒設定 API 介面，請先到設定裡新增。");
     if (resolveMixRecipeMaterials(saved.recipe).materials.mechanism?.some((m) => /beforeSend/i.test(JSON.stringify(m)))) {
-        throw new ChatEngineError("這一局的機括會在送出前改內容，這裡沒辦法先算出來。");
+        throw new ChatEngineError("這一局送出前會自己改內容，這裡看不到。");
     }
     const session = withCurrentNames(saved), text = userText.trim();
     const { messages } = text

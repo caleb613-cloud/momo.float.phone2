@@ -75,14 +75,14 @@ test("一段提示詞：收起時整塊都能按、有看全文；展開後全�
     const open = await block(plain({ role: "user", content: long, _debugMeta: { marker: "History [3] + History [2] + main", depth: 4, order: 100 } }), true, turn);
     assert.equal(open.root.props.onClick, undefined, "按內文不能收起，不然選不了字"); assert.equal(open.all.find((node: Node) => node.props.className === "pv-msg-body")!.props.children, long);
     let stopped = 0; open.all.find((node: Node) => node.type === "button")!.props.onClick({ stopPropagation() { stopped += 1; } }); assert.deepEqual([turned, stopped], [2, 1]);
-    assert.ok(open.text.includes("對話、預設・放在倒數第 4 則前面，順序 100"));
+    assert.ok(open.text.includes("對話、預設・放在倒數第 4 則前面"));
     assert.ok(!(await block(plain(), false)).text.includes("看全文"), "短的本來就看得完");
     assert.ok((await block(plain({ role: "assistant" }), false)).text.startsWith("角色"));
 });
 
 test("畫面上不出現代號：角色名稱、組成的代號、空的提示", async () => {
     assert.deepEqual(registry.partNames("shortTermMemory-open + WB: 燈塔 + chat_output_format + memoryCore + Weird + 線上規則 + main"), ["最近的對話", "世界書", "這次要做的事", "核心記憶", "其他設定", "線上規則", "預設"]);
-    assert.equal(registry.placeText(0, Number.MAX_SAFE_INTEGER), "放在最後面"); assert.equal(registry.placeText(undefined, 3), "");
+    assert.equal(registry.placeText(0), "放在最後面"); assert.equal(registry.placeText(undefined), "");
     const page = viewer({}), words = page.draw().map(node => [node.props.children].flat(9).filter((kid: any) => typeof kid === "string").join("")).join("|");
     assert.doesNotMatch(words, /Prompt|XML|content|ON|OFF|tokens|字元|條訊息|system/);
 });

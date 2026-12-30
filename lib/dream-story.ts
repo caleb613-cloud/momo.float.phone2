@@ -459,7 +459,7 @@ export async function previewDreamStoryPrompt(characterId: string, story?: Dream
   const page = story ?? newDreamStory(characterId, step, loadDreamStyle());
   if (isDreamStoryEnded(page)) throw new Error("這場夢已經醒了");
   const { ctx, messages } = await buildDreamStoryRequest(page, !story ? { kind: "start" } : step.trim() ? { kind: "user", text: step } : { kind: "continue" }, recallForPreview);
-  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", ...(story ? {} : { note: "夢的方向每次重新抽，真的做夢時可能抽到別的" }) };
+  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", ...(story ? {} : { note: "每次的夢都不一樣，這只是其中一種" }) };
 }
 
 /**

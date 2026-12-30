@@ -136,7 +136,7 @@ function TextRow({ label, value, placeholder, type, onChange }: { label: string;
 function PromptBlock({ message, open, onToggle }: { message: UnifiedMessage; open: boolean; onToggle: () => void }) {
     const text = stringifyContent(message.content);
     const long = text.length > 60 || text.split("\n", 4).length > 3;
-    const about = open ? [partNames(message.marker).join("、"), placeText(message.depth, message.order)].filter(Boolean).join("・") : "";
+    const about = open ? [partNames(message.marker).join("、"), placeText(message.depth)].filter(Boolean).join("・") : "";
     return (
         <div className="pv-msg" data-open={open ? "" : undefined} onClick={open ? undefined : onToggle}>
             <button type="button" className="pv-msg-header" aria-expanded={open} onClick={event => { event.stopPropagation(); onToggle(); }}>
@@ -396,7 +396,7 @@ export function DebugPromptPanel() {
             setResult({ ...next, recallNote: NO_RECALL.has(mode) ? "" : recallPreviewNote() });
             setExpandedIdx(new Set());
             setInsideIdx(null);
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, Math.max(0, (resultsRef.current?.offsetTop ?? 0) - 4)); });
+            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
         } catch (e) {
             if (!current()) return;
             setResult(null);
@@ -885,13 +885,13 @@ export function DebugPromptPanel() {
     }
 
     const extraWarnings: Partial<Record<ExtraPromptAppId, string>> = {
-        reading: "實際會照你看到的那一段來，這裡用整章代替",
-        dwelling: dwellingMode === "explore" ? "實際照你點的房間和物品，這裡用第一個物品代替" : "",
-        notewall: noteWallMode === "reply" ? "實際照那一次遇到的便籤和評論，這裡拿現有的便籤代替" : "",
-        xiaohongshu: "實際照那一次遇到的筆記和評論，這裡拿現有的代替",
-        cocreate: "只算已經存著的內容，正在打的字不算",
-        interview: "實際會帶著前面的採訪內容，這裡當成剛開始",
-        adventure: "照最近的存檔算，這一輪才發生的不算",
+        reading: "這裡用整章代替你正在看的那一段",
+        dwelling: dwellingMode === "explore" ? "這裡用第一個物品代替你點的那個" : "",
+        notewall: noteWallMode === "reply" ? "這裡用牆上現有的便籤代替" : "",
+        xiaohongshu: "這裡用現有的筆記代替",
+        cocreate: "正在打的字不算在內",
+        interview: "這裡當成採訪剛開始",
+        adventure: "這裡照最近一次的存檔",
     };
     const note = result?.note || (isExtraPromptMode(mode) ? extraWarnings[mode] : "");
 
@@ -906,8 +906,8 @@ export function DebugPromptPanel() {
     /** 後來加的幾個 App 要她打字的那一欄 */
     const extraTextRow = () => {
         const field = (label: string, placeholder: string) => <TextRow label={label} placeholder={placeholder} value={extraText} onChange={setExtraText} />;
-        if (extraAppId === "letters") return extraItem === "write" ? field("你想跟他說的話", "可以不填") : null;
-        if (extraAppId === "dreams") return extraItem === "inner" || extraItem === "action" ? null : field(extraItem === "new" ? "主題或開頭" : "你在夢裡做什麼", "可以不填");
+        if (extraAppId === "letters") return extraItem === "write" ? field("想跟他說", "可以不填") : null;
+        if (extraAppId === "dreams") return extraItem === "inner" || extraItem === "action" ? null : field(extraItem === "new" ? "主題或開頭" : "你在夢裡", "要做什麼，可以不填");
         if (extraAppId === "strategy") return extraItem === "next" ? field("你的回應", "不填就當你選第一個") : null;
         if (extraAppId === "black_market") return field("你這一步", "要做什麼或說什麼");
         if (extraAppId === "mixology") return field("你這一句", "不填就是按「繼續」");
@@ -960,7 +960,7 @@ export function DebugPromptPanel() {
                     <span className="quick-action-title-icon"><FileText size={18} /></span>
                     <div>
                         <h3>提示詞檢視器</h3>
-                        <p>{[appLabel, result?.characterName].filter(Boolean).join("・")}</p>
+                        <p>{result ? [result.characterName, result.model, result.presetName].filter(Boolean).join("・") : appLabel}</p>
                     </div>
                 </div>
                 {insideIdx !== null ? <button type="button" className="quick-action-clear-btn pv-fold" onClick={() => closeInside(insideIdx)}>收起這段</button> : null}
@@ -996,7 +996,7 @@ export function DebugPromptPanel() {
                             options={chatSessionOptions.map(option => ({ id: option.session.id, label: option.label }))} onChange={setSelectedChatSessionId} />
                         <PickRow label="哪一種" value={chatKind} onChange={kind => { setOfflinePreviewMode(kind === "offline"); setFollowUpMode(kind === "followup"); }}
                             options={[{ id: "reply", label: "平常回覆" }, ...(mode === "chat" ? [{ id: "followup", label: "你沒回，他再傳一則" }] : []), { id: "offline", label: "線下見面" }]} />
-                        {offlinePreviewMode && <TextRow label="你下一句線下訊息" placeholder="可以不填" value={offlinePendingText} onChange={setOfflinePendingText} />}
+                        {offlinePreviewMode && <TextRow label="你下一句" placeholder="可以不填" value={offlinePendingText} onChange={setOfflinePendingText} />}
                     </>
                 )}
                 {mode === "moments" && (
@@ -1016,24 +1016,23 @@ export function DebugPromptPanel() {
                 {mode === "vn" && charRow(vnCharacterId, setVnCharacterId)}
                 {isExtraPromptMode(mode) && extraControls()}
 
-                <button type="button" className="quick-action-chip pv-go" data-selected="true" disabled={loading || !ready} onClick={() => runPreview(look)}>
-                    <span>{loading ? "正在整理" : result ? "重新整理" : "看提示詞"}</span>
-                </button>
+                <div className="quick-action-section-heading pv-bar">
+                    <small>{result ? `${displayMessages.length} 段，共 ${totalChars.toLocaleString()} 字` : "只是看，不會送給角色"}</small>
+                    <span>
+                        {displayMessages.length > 0 ? <button type="button" className="quick-action-clear-btn" onClick={allMessagesExpanded ? collapseAll : expandAll}>{allMessagesExpanded ? "全部收起" : "全部展開"}</button> : null}
+                        <button type="button" className="quick-action-chip" data-selected="true" disabled={loading || !ready} onClick={() => runPreview(look)}>
+                            <span>{loading ? "正在整理" : result ? "重新整理" : "看提示詞"}</span>
+                        </button>
+                    </span>
+                </div>
 
                 {error && <div className="pv-error" role="alert">{error}</div>}
                 {[note, result?.recallNote].map(line => line && !error ? <p key={line} className="pv-note">{line}</p> : null)}
 
                 {displayMessages.length > 0 ? (
                     <div ref={resultsRef} className="pv-results">
-                        <div className="quick-action-section-heading">
-                            <small>{`${displayMessages.length} 段，共 ${totalChars.toLocaleString()} 字`}</small>
-                            <button type="button" className="quick-action-clear-btn" onClick={allMessagesExpanded ? collapseAll : expandAll}>{allMessagesExpanded ? "全部收起" : "全部展開"}</button>
-                        </div>
-                        <p className="pv-note">{[`模型：${result!.model || "沒寫"}`, result!.presetName && `預設：${result!.presetName}`].filter(Boolean).join("・")}</p>
                         {displayMessages.map((message, idx) => <PromptBlock key={idx} message={message} open={expandedIdx.has(idx)} onToggle={() => toggleExpand(idx)} />)}
                     </div>
-                ) : !error ? (
-                    <div className="quick-action-empty pv-empty">按「看提示詞」列出要送出的內容<br />只是看，不會送給角色</div>
                 ) : null}
             </div>
         </div>

@@ -128,7 +128,7 @@ test("真的送出照舊：向量、重排序都有用到，想起的那幾條�
 
 test("沒開向量和重排序：預覽跟真的送出一樣想得起來；那句說明只在有開時出現", async () => {
     const world = await setup();
-    assert.match(recallPreviewNote(), /^想起的記憶可能跟實際送出的略有不同；有開重排序/);
+    assert.equal(recallPreviewNote(), "想起的記憶這裡先不放，會跟實際送出的略有不同");
     settings.saveBindingConfig({ ...settings.loadBindingConfig(), rerankApiConfigId: undefined });
     assert.equal(recallPreviewNote(), "想起的記憶可能跟實際送出的略有不同");
     saveMemoryConfig({ ...loadMemoryConfig(), vectorRecallEnabled: false }); assert.equal(recallPreviewNote(), "");

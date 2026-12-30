@@ -480,7 +480,7 @@ async function buildDreamRequest(characterId: string, style: "inner" | "action",
 /** 提示詞檢視：方向另外抽一次，只看不存，跟下一場真的夢抽到的不會一樣 */
 export async function previewDreamPrompt(characterId: string, style: "inner" | "action" = "inner"): Promise<PromptPreview> {
   const { ctx, messages } = await buildDreamRequest(characterId, style, drawPeekPlan(characterId), recallForPreview);
-  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", note: "夢的方向每次重新抽，真的做夢時可能抽到別的" };
+  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", note: "每次的夢都不一樣，這只是其中一種" };
 }
 
 export async function generateDream(characterId: string, style: "inner" | "action" = "inner"): Promise<Dream> {
