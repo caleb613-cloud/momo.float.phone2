@@ -1,5 +1,6 @@
 // lib/chat-engine.ts
 
+import { toolCrashNotice, toolNotices } from "./tool-notice";
 import { isReplyFailure } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { savingBlocked } from "./save-gate";
@@ -3379,7 +3380,7 @@ async function generateNativeChatCompletion(
             throwIfAborted(options?.signal);
         } catch (err) {
             throwIfAborted(options?.signal);
-            const errMsg = `⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`;
+            const errMsg = toolCrashNotice(err);
             callbacks?.onToolNotice?.(errMsg);
             parts.push({ text: "", toolNotice: errMsg });
             break;
@@ -3440,9 +3441,7 @@ async function generateNativeChatCompletion(
             nativeBundle = buildNativeChatTools(enabledTools, expandedSourceIds, nativeToolBuildOptions);
         }
 
-        const notices = outcomes.map(item => (
-            item.result.userNotice || (item.result.success ? `✓ ${item.result.name} 執行成功` : `✗ ${item.result.name}: ${item.result.error}`)
-        )).filter(Boolean).join("；");
+        const notices = toolNotices(outcomes.map(item => item.result));
         throwIfAborted(options?.signal);
         if (notices) callbacks?.onToolNotice?.(notices);
 
@@ -3913,11 +3912,11 @@ async function generateChatCompletionCore(
                     } : undefined,
                 });
                 throwIfAborted(options?.signal);
-                const resultNotices = results.map(r => r.userNotice || (r.success ? `✓ ${r.name} 執行成功` : `✗ ${r.name}: ${r.error}`)).join("；");
-                callbacks?.onToolNotice?.(resultNotices);
+                const resultNotices = toolNotices(results);
+                if (resultNotices) callbacks?.onToolNotice?.(resultNotices);
             } catch (err) {
                 throwIfAborted(options?.signal);
-                const errMsg = `⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`;
+                const errMsg = toolCrashNotice(err);
                 callbacks?.onToolNotice?.(errMsg);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;

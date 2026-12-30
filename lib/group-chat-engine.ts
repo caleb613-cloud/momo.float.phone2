@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { toolCrashNotice, toolNotices } from "./tool-notice";
 import { lastRealMessage } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { clipText } from "./clip-text";
@@ -1036,7 +1037,7 @@ async function runNativeGroupToolLoop(params: {
             }));
         } catch (err) {
             throwIfAborted(signal);
-            callbacks?.onToolNotice?.(`⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`);
+            callbacks?.onToolNotice?.(toolCrashNotice(err));
             break;
         }
 
@@ -1093,9 +1094,7 @@ async function runNativeGroupToolLoop(params: {
             nativeBundle = buildNativeChatTools(enabledTools, expandedSourceIds, nativeToolBuildOptions);
         }
 
-        const notices = outcomes.map(item => (
-            item.result.userNotice || (item.result.success ? `✓ ${item.result.name} 執行成功` : `✗ ${item.result.name}: ${item.result.error}`)
-        )).filter(Boolean).join("；");
+        const notices = toolNotices(outcomes.map(item => item.result));
         throwIfAborted(signal);
         if (notices) callbacks?.onToolNotice?.(notices);
 
@@ -1349,11 +1348,11 @@ export async function generateGroupChatCompletion(
                     return attachGroupToolActor(result!, actor);
                 }));
                 throwIfAborted(options?.signal);
-                const notices = results.map(r => r.userNotice || (r.success ? `✓ ${r.name} 執行成功` : `✗ ${r.name}: ${r.error}`)).join("；");
-                callbacks?.onToolNotice?.(notices);
+                const notices = toolNotices(results);
+                if (notices) callbacks?.onToolNotice?.(notices);
             } catch (err) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(`⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`);
+                callbacks?.onToolNotice?.(toolCrashNotice(err));
                 break;
             }
 

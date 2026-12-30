@@ -120,6 +120,7 @@ import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
 import { getMusicControlBridge, type PlayResult } from "@/lib/music-control-bridge";
 import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib/music-service";
+import { toolNotice } from "@/lib/tool-notice";
 import { approveMemoryWriteRequest } from "@/lib/tool-executor";
 import type { MemoryWriteRequest, ToolResult } from "@/lib/tool-executor";
 import { formatBubbleTime, formatChatUiTime, formatDayStamp } from "@/lib/chat-time";
@@ -3710,7 +3711,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             }));
         }
 
-        persistToolNotice(result.userNotice || (result.success ? "已寫入長期記憶" : (result.error || "記憶寫入失敗")));
+        persistToolNotice(result.success ? result.userNotice || "已寫入長期記憶" : toolNotice(result));
     };
 
     const handleIgnoreMemoryWrite = (msg: ChatMessage) => {

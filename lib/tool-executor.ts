@@ -154,6 +154,7 @@ export type ToolResult = {
     mediaAttachments?: MediaAttachment[];
 };
 
+import { weatherInsteadOfSearch } from "./real-world/weather-lookup";
 import { extractBase64Blocks, storeMediaBase64, storeMediaBlob, detectMediaType, MEDIA_STORE_PROTOCOL } from "./media-cache-storage";
 
 const MAX_RESULT_LENGTH = 2000;
@@ -546,7 +547,7 @@ async function executeSingleToolCall(
             && toolNameMatches(t.name, call.name, nameMacroContext)
             && (!t.packageId || !restPackageIds.has(t.packageId) || enabledRestPackageIds.has(t.packageId))
         ));
-        if (restTool) return executeRestTool(restTool, call.args, context?.signal);
+        if (restTool) return executeRestTool(restTool, call.args, context?.signal, context?.characterId);
         return null;
     };
 
@@ -4163,7 +4164,10 @@ async function executeWebReaderTool(tool: RestToolConfig, args: Record<string, u
     }
 }
 
-async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal, characterId?: string): Promise<ToolResult> {
+    // 天氣手上有就不連網；虛擬地名不拿去搜
+    const weather = tool.id === "builtin_web_search" ? weatherInsteadOfSearch(String(args.query ?? args.q ?? args.keyword ?? ""), characterId) : null;
+    if (weather) return { name: tool.name, success: true, data: weather, userNotice: "" };
     if (tool.id === "builtin_web_search") return executeWebSearchTool(tool, args, signal);
     if (tool.id === "builtin_web_reader") return executeWebReaderTool(tool, args, signal);
     try {
