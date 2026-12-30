@@ -7434,7 +7434,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     onConfirm={handleDeleteConfirmed}
                     onCancel={() => { setDeleteRequest(null); setForgetToo(false); setRewriteReason(""); }}
                 >
-                    {(deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry") && <RewriteReason value={rewriteReason} onChange={setRewriteReason} />}
+                    {(deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry") && <RewriteReason value={rewriteReason} onChange={setRewriteReason} persona={loadCharacters().find(c => c.id === (session.isGroup ? messages.find(m => m.id === deleteRequest.id)?.senderCharacterId : session.contactId))?.persona} />}
                     {(deleteRequest.kind === "one" || deleteRequest.kind === "below") && (
                         <ForgetMemoriesOption characterIds={memoryOwnerIds} messageIds={listChatMessagesToDelete(deleteRequest.id, deleteRequest.kind === "below").map(m => m.id)} checked={forgetToo} onChange={setForgetToo} />
                     )}

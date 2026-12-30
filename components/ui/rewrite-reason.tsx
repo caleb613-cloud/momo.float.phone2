@@ -1,9 +1,9 @@
 "use client";
 
-import { REWRITE_PICKS, REWRITE_REASON_MAX, togglePick } from "@/lib/rewrite-note";
+import { rewritePicks, REWRITE_REASON_MAX, togglePick } from "@/lib/rewrite-note";
 
 /** 重試的確認視窗裡那一格「哪裡不對」：可以不填。聊天、線下、劇情共用 */
-export function RewriteReason({ value, onChange }: { value: string; onChange: (reason: string) => void }) {
+export function RewriteReason({ value, onChange, persona }: { value: string; onChange: (reason: string) => void; /** 被重試的角色的角色卡：看怎麼稱呼 */ persona?: string }) {
   const picked = value.split(/[、，,]/).map(part => part.trim());
   return (
     <div className="rewrite-reason">
@@ -18,7 +18,7 @@ export function RewriteReason({ value, onChange }: { value: string; onChange: (r
         placeholder="寫了他會照著改"
       />
       <div className="rewrite-reason-picks">
-        {REWRITE_PICKS.map(pick => (
+        {rewritePicks(persona).map(pick => (
           <button key={pick} type="button" className="ui-chip" aria-pressed={picked.includes(pick)} data-selected={picked.includes(pick) ? "" : undefined} onClick={() => onChange(togglePick(value, pick))}>{pick}</button>
         ))}
       </div>
