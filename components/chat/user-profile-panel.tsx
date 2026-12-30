@@ -45,6 +45,7 @@ import { disableOfflinePush, enableOfflinePush, getOfflinePushState, isShellEnvi
 import { isPersonalPushCloudActive, setPersonalPushCloudScheduled } from "@/lib/personal-push-cloud";
 import { loadPushCloudScheduled, savePushCloudScheduled } from "@/lib/cloud-deploy-status";
 import { armIdleReconnectBailout, armTimedWakeBailout, cancelBailoutKey, cancelBailoutPrefix } from "@/lib/push-bailout-client";
+import { forgetSaidWake } from "@/lib/said-wake";
 import { loadTimedWakeSchedules, makeTimedWakeId, removeTimedWakeSchedule, saveTimedWakeSchedule, type TimedWakeSchedule } from "@/lib/timed-wake-storage";
 import { IDLE_RECONNECT_MAX_CONSECUTIVE, IDLE_RECONNECT_MAX_RULES, loadIdleReconnectRules, removeIdleReconnectRule, upsertIdleReconnectRule, type IdleReconnectRule } from "@/lib/idle-reconnect-storage";
 import { addChatContact, createOrGetSession } from "@/lib/chat-storage";
@@ -1367,6 +1368,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
     };
 
     const handleDeleteTimedMsg = (schedule: TimedWakeSchedule) => {
+        forgetSaidWake(schedule);
         removeTimedWakeSchedule(schedule.id);
         cancelBailoutKey(`timedwake:${schedule.id}`);
         refreshTimedSchedules();
@@ -1669,7 +1671,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                     <div key={schedule.id} className="menu-item">
                                         <div className="menu-label-group" style={{ minWidth: 0, flex: 1, opacity: schedule.cancelled ? 0.5 : undefined }}>
                                             <span className="menu-label">{charName} · {formatFireAt(schedule.fireAt)}</span>
-                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : "固定時間後主動來找你"}</span>
+                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : schedule.said ? `說過「${schedule.said.quote}」` : "固定時間後主動來找你"}</span>
                                         </div>
                                         <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
                                     </div>

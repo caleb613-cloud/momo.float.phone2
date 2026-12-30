@@ -438,6 +438,8 @@ type ChatPromptBuildOptions = {
     periodCareContext?: string;
     /** 群聊剛結束，他私下來找：那一段話接在最後（見 group-aftertalk） */
     groupAftertalk?: string;
+    /** 他說過晚點會來，現在到了：整段說明由 said-wake-prompt 組好 */
+    saidWake?: string;
     appId?: string;
     appTags?: string[];
     attachedImages?: string[];
@@ -2244,6 +2246,8 @@ export type PrivateChatTailContext = {
     proactiveTurn: boolean;
     /** 群聊剛完來私下找她：這次要講的是群裡的事，不帶「上次沒下文的可以從這裡開口」 */
     groupAftertalk?: boolean;
+    /** 他說過晚點會來：這次接剛才那段對話，不另外找由頭 */
+    saidWake?: boolean;
     /** 語音、視訊通話：回覆會唸出來，不帶邀請卡、備註標記這些要輸出標記的段落（[內心] 照帶，通話畫面會收起來） */
     isCall?: boolean;
     /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
@@ -2494,7 +2498,7 @@ export function renderPrivateChatTailSection(
             return followUp && !repeatsHeldTopic(ctx, followUp) ? quiet(followUp) : [];
         }
         case "proactiveFollowUp": {
-            if (!ctx.proactiveTurn || ctx.groupAftertalk) return [];
+            if (!ctx.proactiveTurn || ctx.groupAftertalk || ctx.saidWake) return [];
             const proactiveFollowUp = buildProactiveFollowUpLine(historyForPrompt, userName, now.getTime(), ctx.pins ?? "");
             return proactiveFollowUp ? quiet(proactiveFollowUp) : [];
         }
@@ -2765,6 +2769,7 @@ export async function buildChatPromptMessages(
         || options?.timedWakeElapsedMinutes != null
         || Boolean(options?.periodCareContext)
         || Boolean(options?.groupAftertalk)
+        || Boolean(options?.saidWake)
         || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
         retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
@@ -2907,6 +2912,7 @@ export async function buildChatPromptMessages(
         proactiveTurn,
         corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
         groupAftertalk: Boolean(options?.groupAftertalk),
+        saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
         // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
@@ -2916,6 +2922,7 @@ export async function buildChatPromptMessages(
     // 晚點才送的訊息早就備好了，裡面還是舊的約定：重新準備（只重傳，不呼叫模型）
     if (privateTail.corrections?.length && typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds: [character.id] } }));
     if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
+    if (options?.saidWake) llmMessages.push({ role: "user", content: options.saidWake });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule(character.name) });

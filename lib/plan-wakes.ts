@@ -55,7 +55,7 @@ const LATE_MS = 6 * HOUR;
 /** 對一次行程：約定不在了就拿掉提醒，時間地點改了就跟著改。沒綁的不看。 */
 export function syncPlanWakes(now = Date.now()): PlanWakeChange {
   const change: PlanWakeChange = { removed: [], held: [], moved: [] };
-  const wakes = loadTimedWakeSchedules().filter(wake => wake.source !== "user" || wake.plan);
+  const wakes = loadTimedWakeSchedules().filter(wake => wake.source !== "said" && (wake.source !== "user" || wake.plan));
   for (const id of new Set(wakes.map(wake => wake.characterId))) settleCancelledPlans(id, now);
   for (const saved of wakes) {
     let wake = saved;
