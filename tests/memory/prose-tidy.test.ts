@@ -31,7 +31,7 @@ type History = { lines: string[]; versions: Array<{ commit: string; common: numb
 const history = fixture("house-prose-history.json") as History;
 const textAt = (version: History["versions"][number], section: "common" | "fiction") => version[section].map(i => history.lines[i]).join("\n");
 /** 這次動到的每一條 */
-const CHANGED = ["- 用這一刻才有的細節", "- 內容要往下走", "- 別人的心情只能從", "- 佔有、霸總：", "- 身體反應：", "- 眼神、聲音、外貌：", "- 氣氛、感嘆：", "- 禁止習慣性用表態", "- 禁止用破折號", "- 禁止對仗宣言", "- 禁止沉默蔓延", "- 同一個動作可以延續", "- 一句話單獨成段", "- 油膩樣板", "- 極端的深情話", "- 「不A不B」", "- 塑料詞", "- 貼標籤", "- 旁白和對白都禁止一直強調", "- 解剖詞", "- 禁止連著否定", "- 禁止翻譯腔", "- 禁止寫他沒有做什麼", "- 燒水", "- 禁止搬出角色", "- 情緒濃的時候", "- 禁止沒有現實前提", "- 禁止連續堆", "- 換段看時機", "- 禁止寫成碎行"].map(head => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(head))!);
+const CHANGED = ["- 用這一刻才有的細節", "- 內容要往下走", "- 別人的心情只能從", "- 佔有、霸總：", "- 身體反應：", "- 眼神、聲音、外貌：", "- 氣氛、感嘆：", "- 禁止習慣性用表態", "- 禁止用破折號", "- 禁止對仗宣言", "- 禁止沉默蔓延", "- 同一個動作可以延續", "- 一句話單獨成段", "- 油膩樣板", "- 極端的深情話", "- 「不A不B」", "- 塑料詞", "- 貼標籤", "- 旁白和對白都禁止一直強調", "- 解剖詞", "- 禁止連著否定", "- 禁止翻譯腔", "- 禁止寫他沒有做什麼", "- 燒水", "- 禁止搬出角色", "- 情緒濃的時候", "- 禁止沒道理的擺拍", "- 禁止連續堆", "- 換段看時機", "- 禁止寫成碎行"].map(head => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(head))!);
 
 test("出廠過的每一版（最早到上一版）存著、又加了自己一句的：這次動到的都換新、各一次，自己那句還在", () => {
   newChar();
