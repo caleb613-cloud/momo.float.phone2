@@ -62,8 +62,11 @@ export const PREV_CHAT_RESPOND_RULE =
 /** 上一版：不先捧場、不簽收那幾句收進 CHAT_TALK_RULES，這裡回到只管接話 */
 export const PREV2_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，也禁止先肯定、打分數、捧場，或用「收下了」「記在心裡了」這類簽收的話開頭，第一句就說你自己的感受、喜好或意見；真心欣賞照個性說。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_RESPOND_RULE =
+/** 上一版：反問、調侃對方剛說的話也一起禁止 */
+export const PREV3_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，第一句就說你自己的反應。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+export const CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
 /** 上一版出廠原文：逐字相同才換新 */
 export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
@@ -172,6 +175,7 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   for (const old of [PREV_CHAT_STYLE_RULE, PREV2_CHAT_STYLE_RULE]) next = swapWholeLines(next, old, CHAT_STYLE_RULE);
   next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV3_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   for (const old of [PREV_CHAT_NO_REPEAT_RULE, PREV2_CHAT_NO_REPEAT_RULE]) next = swapWholeLines(next, old, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);

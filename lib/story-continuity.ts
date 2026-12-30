@@ -191,7 +191,9 @@ export type UsedPhraseInput = {
   userTexts?: readonly string[];
 };
 
-export type UsedPhrases = { phrases: string[]; similes: string[]; patterns: string[]; traits: string[] };
+type UsedKind = "phrases" | "patterns" | "similes" | "traits";
+type UsedItem = { kind: UsedKind; /** 各留一個名額的分類：短詞和整句描述分開算 */ group: string; text: string; n: number };
+export type UsedPhrases = Record<UsedKind, string[]> & { /** 全部照重複次數排，最多的在前 */ ranked: UsedItem[] };
 
 const FIXED_CUE = /逐字|一字不[差漏改]|照[念唸著]|固定(?:說|回|用|叫)|每次都?(?:說|回|喊|叫)|暗號|口號|口頭禪|稱呼|台詞|叫(?:我|他|她|你|妳)/;
 /**
@@ -234,7 +236,8 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   const fixedText = fixed.map(line => line.replace(nameRx, "\u0001"));
   const allowed = (text: string) => !latest.includes(text) && !fixedText.some(line => line.includes(text));
 
-  const metaphor = pick(similes(plain).filter(hit => !hit.text.includes("\u0001") && allowed(hit.text)), 6);
+  const likes = similes(plain).filter(hit => !hit.text.includes("\u0001") && allowed(hit.text));
+  const metaphor = pick(likes, 6);
   const using = plain.slice(-2);
   const held = (text: string) => using.some(last => inUse(text, last));
   const personaRuns = runsOf(clean(persona).replace(nameRx, "\u0001"));
@@ -245,12 +248,14 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   // 兩、三個字的詞只看最近幾段：隔一陣子就能再用。佔用同一份清單的名額，不另外加長
   const heard = userTexts.slice(-6).join("\n");
   const words = repeatedShortWords(plain, word => !allowed(word) || heard.includes(word) || held(word) || bodily(word) || jobThing(word) || persona.includes(word));
-  const grams = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1)), 14 - words.length);
+  const gramHits = repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1));
+  const grams = pick(gramHits, 14 - words.length);
   const phrases = [...words, ...grams];
 
   // 照規定說的那句不算句型：先拿掉再看
   const recent = plain.slice(-PATTERN_WINDOW).map(text => fixedText.reduce((out, line) => out.split(line).join(""), text).replace(/[「『“][，。！？!?…、\s]*[」』”]/g, "").trim());
-  const patterns = PATTERNS.filter(({ used }) => recent.filter(used).length >= 2).map(({ label }) => label);
+  const patternHits = PATTERNS.map(({ label, used }) => ({ text: label, n: recent.filter(used).length })).filter(hit => hit.n >= 2);
+  const patterns = patternHits.map(hit => hit.text);
 
   const traitHits = new Map<string, Hit>();
   for (const run of personaRuns) {
@@ -271,25 +276,35 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   for (const hit of [...traitHits.values()].sort((a, b) => b.text.length - a.text.length || b.n - a.n)) {
     if (allowed(hit.text) && !traits.some(t => overlaps(t.text, hit.text))) traits.push(hit);
   }
-  return { phrases, similes: metaphor, patterns, traits: pick(traits, 5) };
+  const wordHits = words.map(text => ({ text, n: plain.slice(-6).filter(turn => turn.includes(text)).length }));
+  // 動作、神態排在景物前面，跟上面挑描述時一樣
+  const rank = (kind: UsedKind, group: string, hits: ReadonlyArray<{ text: string; n: number }>, score = (hit: { text: string; n: number }) => hit.n): UsedItem[] =>
+    hits.map(hit => ({ kind, group, text: hit.text, n: score(hit) }));
+  const ranked = [...rank("phrases", "short", wordHits), ...rank("phrases", "long", gramHits, hit => weight(hit as Hit)), ...rank("patterns", "patterns", patternHits), ...rank("similes", "similes", likes), ...rank("traits", "traits", traits)].sort((a, b) => b.n - a.n);
+  return { phrases, similes: metaphor, patterns, traits: pick(traits, 5), ranked };
 }
 
-/** 整份清單最多這麼長，不蓋過劇情 */
-export const USED_PHRASES_MAX_CHARS = 520;
+/** 整份清單（含標題）最多這麼長，不蓋過劇情；裝不下的整個不列，不切在一半 */
+export const USED_PHRASES_MAX_CHARS = 150;
+const USED_TITLE = "【前文用過，禁止再用】換幾個字、意思一樣也算；人名、地名、正在用的東西，和規定照唸的台詞、暗號、稱呼除外。";
+const USED_LABELS: ReadonlyArray<readonly [UsedKind, string]> = [["phrases", "描述與動作"], ["similes", "比喻"], ["patterns", "句型"], ["traits", "特徵"]];
+/** 只列重複最多的幾個。先每種各留一個，免得全是同一種；有空位再照次數補 */
+const USED_ITEMS = 5;
 
 /** 每輪附上的「禁止再用」；前文還沒有重複就回空字串 */
 export function usedPhrasesNote(input: UsedPhraseInput): string {
-  const { phrases, similes: metaphor, patterns, traits } = collectUsedPhrases(input);
-  if (!phrases.length && !metaphor.length && !patterns.length && !traits.length) return "";
-  const lines = [
-    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫；規定要照唸的台詞、暗號、固定稱呼照說，不算重複。",
-    ...(phrases.length ? [`- 描述與動作：${phrases.join("、")}`] : []),
-    ...(metaphor.length ? [`- 比喻：${metaphor.join("、")}`] : []),
-    ...(patterns.length ? [`- 句型：${patterns.join("、")}`] : []),
-    ...(traits.length ? [`- ${input.names.char}的特徵已經交代過，禁止這一段再提：${traits.join("、")}`] : []),
-  ];
-  const text = lines.join("\n");
-  return text.length > USED_PHRASES_MAX_CHARS ? `${text.slice(0, USED_PHRASES_MAX_CHARS).replace(/、[^、\n]*$/, "")}` : text;
+  const { ranked } = collectUsedPhrases(input);
+  const chosen: UsedItem[] = [];
+  const write = (items: readonly UsedItem[]) => [USED_TITLE, ...USED_LABELS.flatMap(([kind, label]) => {
+    const texts = items.filter(item => item.kind === kind).map(item => item.text);
+    return texts.length ? [`- ${label}：${texts.join("、")}`] : [];
+  })].join("\n");
+  const add = (item: UsedItem) => {
+    if (chosen.length < USED_ITEMS && !chosen.includes(item) && write([...chosen, item]).length <= USED_PHRASES_MAX_CHARS) chosen.push(item);
+  };
+  for (const item of ranked) if (item.n > 1 && !chosen.some(other => other.group === item.group)) add(item);
+  ranked.forEach(add);
+  return chosen.length ? write(chosen) : "";
 }
 
 // ── 劇情、線下：每輪貼在最後的接續提醒 ──
