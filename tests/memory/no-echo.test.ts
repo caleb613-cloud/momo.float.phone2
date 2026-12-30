@@ -9,7 +9,7 @@ import { generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { savePresets } from "../../lib/settings-storage";
 import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
 
-const FULL = /禁止照抄對方剛說的話，禁止把對方剛說的話、剛做的事只換句話重講一遍，也禁止把原句加個問號丟回去；[^\n]*帶新內容的反問、調侃和自己的看法可以/, SHORT = /照抄或換句話重講對方剛說、剛做的、原句加問號丟回去（帶新內容的反問、調侃、看法可以/;
+const FULL = /禁止照抄對方剛說的話，禁止把對方剛說的話、剛做的事只換句話重講一遍，也禁止把原句加個問號丟回去；[^\n]*帶新內容的反問、調侃和自己的看法可以/, SHORT = /照抄或換句話重講對方剛說剛做的、原句加問號丟回去（帶新內容的反問、調侃、看法可以/;
 const textOf = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
 
 test("答過、聊完的事不隔幾輪又拿出來問；不每輪先評論她這句話；她再提起可以接", () => {
