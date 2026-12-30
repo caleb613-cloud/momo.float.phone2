@@ -7020,6 +7020,18 @@ input[type="checkbox"].float-check.float-check:checked {
   padding: 0 14px;
 }
 
+/* 第一排選書，第二排「移到分組」和「刪除」各半 */
+.wb-select-bar { flex-wrap: wrap; }
+.wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
+.wb-select-actions .mem-select-btn { flex: 1; }
+
+/* 「加入世界書」：書多時只捲清單，按鈕留在下面 */
+.wb-add-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-bottom: 0;
+}
+
 .wb-delete-dialog .modal-body p {
   max-height: 44vh;
   overflow-y: auto;

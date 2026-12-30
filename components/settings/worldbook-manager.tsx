@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderPlus, Pencil, Check, CheckSquare, RotateCcw, X } from "lucide-react";
+import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderInput, FolderPlus, Pencil, Check, CheckSquare, RotateCcw, X } from "lucide-react";
 import {
     loadWorldBooks,
     saveWorldBooks,
@@ -31,6 +31,7 @@ import {
     createWorldBookGroup,
     groupOfBook,
     loadWorldBookGroups,
+    moveBooksToGroup,
     saveWorldBookGroups,
     type WorldBookGroup,
 } from "@/lib/worldbook-groups";
@@ -91,7 +92,10 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     const [importError, setImportError] = useState<string | null>(null);
     // 外層分組（整組開關）；書的分組與整本開關存在書上
     const [groups, setGroups] = useState<WorldBookGroup[]>(() => loadWorldBookGroups());
-    const [groupSheet, setGroupSheet] = useState<{ mode: "new" | "rename"; id?: string; name: string; assignBookId?: string } | null>(null);
+    const [groupSheet, setGroupSheet] = useState<{ mode: "new" | "rename"; id?: string; name: string; assignBookIds?: string[] } | null>(null);
+    // 多選「移到分組」的選單；分組裡「加入世界書」的勾選單
+    const [moveSheetOpen, setMoveSheetOpen] = useState(false);
+    const [addSheet, setAddSheet] = useState<{ groupId: string; ids: ReadonlySet<string> } | null>(null);
     const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<WorldBookGroup | null>(null);
 
     // 多選刪除：選取中點卡片只會勾選，不會打開書
@@ -158,6 +162,24 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         saveWorldBookGroups(next);
     }, []);
 
+    /** 只改書的分組；內容、書自己的開關、綁給誰都不變 */
+    const moveBooks = (ids: Iterable<string>, group?: WorldBookGroup) => {
+        const moving = new Set(ids);
+        // 小助手剛填的內容還在等寫入：畫面上已經有了，這裡一起存，免得稍後舊的又蓋回來
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        pendingSaveRef.current = null;
+        persist(moveBooksToGroup(books, moving, group?.id, group ? [...groups.filter(g => g.id !== group.id), group] : groups));
+        if (viewMode === "list") {
+            window.dispatchEvent(new CustomEvent("global-notice", {
+                detail: `${moving.size} 本已移到${group ? `「${group.name}」` : "未分組"}${group?.enabled === false ? "，這組已關，先不會用到" : ""}`,
+            }));
+        }
+        setMoveSheetOpen(false);
+        setAddSheet(null);
+        exitSelectMode();
+    };
+
     const submitGroupSheet = () => {
         if (!groupSheet) return;
         const name = groupSheet.name.trim();
@@ -167,10 +189,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         } else {
             const group = createWorldBookGroup(name);
             persistGroups([...groups, group]);
-            if (groupSheet.assignBookId) {
-                const bookId = groupSheet.assignBookId;
-                persist(books.map(b => b.id === bookId ? { ...b, groupId: group.id, updatedAt: Date.now() } : b));
-            }
+            if (groupSheet.assignBookIds) moveBooks(groupSheet.assignBookIds, group);
         }
         setGroupSheet(null);
     };
@@ -838,6 +857,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         </button>
     );
 
+    const addTarget = addSheet ? groups.find(group => group.id === addSheet.groupId) : undefined;
     const ungroupedBooks = books.filter(b => !groupOfBook(b, groups));
 
     // 內頁「用在哪裡」：只在換書、切回來、套用規則有改時重算
@@ -946,8 +966,18 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                 </>}
                                             </div>
                                             {inGroup.length === 0
-                                                ? <span className="menu-desc ts-12 mx-2">還沒有世界書，到書裡的「分組」選這組</span>
+                                                ? <span className="menu-desc ts-12 mx-2">還沒有世界書</span>
                                                 : renderBookGrid(inGroup)}
+                                            {!selectMode && inGroup.length < books.length && (
+                                                <button
+                                                    type="button"
+                                                    className="mem-select-btn self-start"
+                                                    aria-label={`加入世界書到 ${group.name}`}
+                                                    onClick={() => setAddSheet({ groupId: group.id, ids: new Set() })}
+                                                >
+                                                    <Plus size={15} strokeWidth={1.8} /> 加入世界書
+                                                </button>
+                                            )}
                                         </section>
                                     );
                                 })}
@@ -971,9 +1001,14 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 {books.every(book => selectedIds.has(book.id)) ? "全不選" : "全選"}
                             </button>
                             <button type="button" className="mem-select-btn" onClick={exitSelectMode}>取消</button>
-                            <button type="button" className="mem-select-btn is-danger" disabled={selectedIds.size === 0 || batchBusy} onClick={() => setConfirmBatchDelete(true)}>
-                                <Trash2 size={15} strokeWidth={1.8} /> 刪除
-                            </button>
+                            <div className="wb-select-actions">
+                                <button type="button" className="mem-select-btn" disabled={selectedIds.size === 0 || batchBusy} onClick={() => setMoveSheetOpen(true)}>
+                                    <FolderInput size={15} strokeWidth={1.8} /> 移到分組
+                                </button>
+                                <button type="button" className="mem-select-btn is-danger" disabled={selectedIds.size === 0 || batchBusy} onClick={() => setConfirmBatchDelete(true)}>
+                                    <Trash2 size={15} strokeWidth={1.8} /> 刪除
+                                </button>
+                            </div>
                         </div>
                     )}
                 </>
@@ -1045,7 +1080,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                         onChange={(e) => {
                                             const value = e.target.value;
                                             if (value === "__new__") {
-                                                setGroupSheet({ mode: "new", name: "", assignBookId: activeBook.id });
+                                                setGroupSheet({ mode: "new", name: "", assignBookIds: [activeBook.id] });
                                                 return;
                                             }
                                             updateBook(activeBook.id, { groupId: value || undefined });
@@ -1497,6 +1532,78 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                     }}
                     onCancel={() => setConfirmDeleteTarget(null)}
                 />
+            )}
+
+            {moveSheetOpen && (
+                <BottomSheet title={`移動 ${selectedIds.size} 本到…`} onClose={() => setMoveSheetOpen(false)}>
+                    <div className="binding-sheet-list">
+                        {[undefined, ...groups].map(group => {
+                            const here = [...selectedIds].every(id => groupOfBook(books.find(b => b.id === id) ?? {}, groups)?.id === group?.id);
+                            return (
+                                <button
+                                    key={group?.id ?? ""}
+                                    type="button"
+                                    className="binding-sheet-option"
+                                    data-selected={here}
+                                    disabled={here}
+                                    onClick={() => moveBooks(selectedIds, group)}
+                                >
+                                    <span className="binding-sheet-check">{here && <Check size={15} />}</span>
+                                    <span className="binding-sheet-option-text">{group?.name ?? "未分組"}</span>
+                                    {here ? <span className="menu-desc ts-12 shrink-0">目前在這裡</span>
+                                        : group?.enabled === false && <span className="menu-desc ts-12 shrink-0">整組已關，移入會停用</span>}
+                                </button>
+                            );
+                        })}
+                        <button
+                            type="button"
+                            className="binding-sheet-option"
+                            onClick={() => { setMoveSheetOpen(false); setGroupSheet({ mode: "new", name: "", assignBookIds: [...selectedIds] }); }}
+                        >
+                            <span className="binding-sheet-check"><FolderPlus size={15} /></span>
+                            <span className="binding-sheet-option-text">新增分組</span>
+                        </button>
+                    </div>
+                </BottomSheet>
+            )}
+
+            {addSheet && addTarget && (
+                <BottomSheet title={`加入「${addTarget.name}」`} onClose={() => setAddSheet(null)}>
+                    <div className="flex flex-col gap-3">
+                        {!addTarget.enabled && <p className="menu-desc ts-12 !mt-0 mx-1">這組已關，加進來的書會跟著停用。</p>}
+                        <div className="binding-sheet-list wb-add-list">
+                            {books.filter(book => book.groupId !== addTarget.id).map(book => {
+                                const on = addSheet.ids.has(book.id);
+                                return (
+                                    <button
+                                        key={book.id}
+                                        type="button"
+                                        className="binding-sheet-option"
+                                        data-selected={on}
+                                        aria-pressed={on}
+                                        onClick={() => {
+                                            const ids = new Set(addSheet.ids);
+                                            if (on) ids.delete(book.id); else ids.add(book.id);
+                                            setAddSheet({ ...addSheet, ids });
+                                        }}
+                                    >
+                                        <span className="wb-select-mark !m-0 shrink-0" data-on={on ? "true" : undefined} aria-hidden="true">{on && <Check size={14} strokeWidth={2.4} />}</span>
+                                        <span className="binding-sheet-option-text">{book.name}</span>
+                                        <span className="menu-desc ts-12 truncate max-w-[45%]">{groupOfBook(book, groups)?.name ?? "未分組"}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <button
+                            type="button"
+                            className="ui-btn ui-btn-primary w-full min-h-[44px]"
+                            disabled={addSheet.ids.size === 0}
+                            onClick={() => moveBooks(addSheet.ids, addTarget)}
+                        >
+                            {addSheet.ids.size === 0 ? "先勾要加入的書" : `加入 ${addSheet.ids.size} 本`}
+                        </button>
+                    </div>
+                </BottomSheet>
             )}
 
             {groupSheet && (
