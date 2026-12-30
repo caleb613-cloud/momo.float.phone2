@@ -5,6 +5,7 @@
  * Messages are saved to storage; UI is notified via CustomEvent.
  */
 
+import { withVoiceTone } from "./voice-tone";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { pushReplyFailure } from "./reply-failure";
 import { aftertalkPromptFor, isAftertalkWanted, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
@@ -1391,7 +1392,7 @@ export async function parseAndSaveResponse(
     for (let i = 0; i < filteredParts.length; i++) {
         await reveal?.wait(filteredParts[i], isGroup ? options?.senderName : undefined);
         if (i === markerPartIdx) saveShortcutMarkerPair();
-        const generatedPart = buildGeneratedFollowUpImageMessage(filteredParts[i]);
+        const generatedPart = buildGeneratedFollowUpImageMessage({ ...filteredParts[i], mediaData: withVoiceTone(sessionId, filteredParts[i].mediaType, filteredParts[i].mediaData) });
         const createdAt = nextCreatedAt();
         const saved = pushChatMessage({
             sessionId,

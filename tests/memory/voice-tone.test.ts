@@ -2,7 +2,7 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asksForTone, buildToneRule, readToneMarks, stripVoiceTone, takeToneMarks, voiceDelivery, withVoiceTone } from "../../lib/voice-tone";
+import { asksForTone, buildToneRule, readToneMarks, stripVoiceTone, takeSpokenTone, takeToneMarks, voiceDelivery, withVoiceTone } from "../../lib/voice-tone";
 import { parseAIResponse } from "../../lib/rich-message-parser";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptPresetFactoryText, GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT } from "../../lib/preset-factory-compat";
@@ -40,13 +40,41 @@ test("標過的那份只跟著那條語音，拿過就沒了；整段就是語�
 
 test("換成服務的選項：情緒、語速、停頓、聲音；不支援的不送也不唸", () => {
     const tone = "{難過，慢}我今天{停}有點累{嘆氣}先睡了", said = "我今天有點累先睡了";
-    assert.deepEqual(voiceDelivery(said, tone, voice()), { text: "我今天<#0.5#>有點累(sighs)先睡了", emotion: "sad", speed: 0.92 });
-    assert.deepEqual(voiceDelivery(said, tone, voice({ model: "speech-02-hd" })), { text: "我今天<#0.5#>有點累先睡了", emotion: "sad", speed: 0.92 });
+    assert.deepEqual(voiceDelivery(said, tone, voice()), { text: "我今天<#0.7#>有點累(sighs)先睡了", emotion: "sad", speed: 0.92 });
+    assert.deepEqual(voiceDelivery(said, tone, voice({ model: "speech-02-hd" })), { text: "我今天<#0.7#>有點累先睡了", emotion: "sad", speed: 0.92 });
     assert.deepEqual(voiceDelivery(said, tone, voice({ provider: "OpenAI" })), { text: said });
     assert.deepEqual(voiceDelivery("改過的字", tone, voice()), { text: "改過的字" }); assert.deepEqual(voiceDelivery(said, undefined, voice()), { text: said });
     assert.equal(voiceDelivery("好", "{停}{停}好{停}", voice()).text, "好"); assert.equal(voiceDelivery("好……走", "好……{停}{停久一點}走", voice()).text, "好……<#1#>走");
     assert.deepEqual(voiceDelivery("晚安", "{悄悄話}晚安", voice()), { text: "晚安" }); assert.equal(voiceDelivery("晚安", "{悄悄話}晚安", voice({ model: "speech-2.6-hd" })).emotion, "whisper");
     assert.deepEqual(voiceDelivery("晚安", "{亂寫}晚安", voice()), { text: "晚安" });
+});
+
+test("心情換算：溫柔、煩躁不指定情緒；自己寫了快慢就照寫的", () => {
+    assert.deepEqual(voiceDelivery("過來", "{溫柔}過來", voice()), { text: "過來", speed: 0.92 });
+    assert.deepEqual(voiceDelivery("煩死了", "{煩躁}煩死了{哼一聲}", voice()), { text: "煩死了(snorts)" });
+    assert.deepEqual(voiceDelivery("我知道", "{難過}我知道", voice()), { text: "我知道", emotion: "sad", speed: 0.94 });
+    assert.equal(voiceDelivery("我知道", "{難過，快}我知道", voice()).speed, 1.08);
+});
+
+test("每個聲音都是官方的拼法", () => {
+    const official = "laughs chuckle coughs clear-throat groans breath pant inhale exhale gasps sniffs sighs snorts burps lip-smacking humming hissing emm sneezes".split(" ");
+    const words = buildToneRule(voice()).match(/停久一點、([^。]+)。一條/)![1].split("、");
+    assert.equal(words.length, 14);
+    for (const word of words) assert.ok(official.includes(voiceDelivery("好", `好{${word}}`, voice()).text.slice(2, -1)), word);
+    for (const tag of official) assert.equal(voiceDelivery("好", `好(${tag})`, voice()).text, `好(${tag})`);
+});
+
+test("語音世界書寫的英文標記：2.8 照送、其他拿掉，字裡看不到；一般括號不動", () => {
+    const raw = "[語音條:（Sighs）我好累<#0.8#>先睡(gasp)了（真的）(ok)]";
+    assert.equal(takeToneMarks(raw, "w1", false), "[語音條:我好累先睡了（真的）(ok)]");
+    const { label, voiceTone } = withVoiceTone("w1", "audio", { label: "我好累先睡了（真的）(ok)" }) as { label: string; voiceTone?: string };
+    assert.equal(voiceDelivery(label, voiceTone, voice()).text, "(sighs)我好累<#0.8#>先睡了（真的）(ok)");
+    assert.equal(voiceDelivery(label, voiceTone, voice({ model: "speech-02-hd" })).text, "我好累<#0.8#>先睡了（真的）(ok)");
+    assert.equal(voiceDelivery(label, voiceTone, voice({ provider: "OpenAI" })).text, label);
+    assert.equal(parseAIResponse(raw, []).parts[0].mediaData!.label, label);
+    assert.equal(readToneMarks("(sighs) 打字的不動", false).text, "(sighs) 打字的不動");
+    assert.equal(takeSpokenTone("{溫柔}(breath)晚安", "w2"), "晚安");
+    assert.equal((withVoiceTone("w2", "audio", { label: "晚安" }) as { voiceTone?: string }).voiceTone, "{溫柔}(breath)晚安");
 });
 
 test("語速在她設定的上面小幅調", async () => {

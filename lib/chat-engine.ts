@@ -1041,7 +1041,7 @@ export async function sendLLMStreamRequest(
         }
         let rawOutput = options?.skipTimestampStrip ? streamedContent.trim() : stripHallucinatedTimestamps(streamedContent.trim());
         if (asksForPace(requestMessages)) rawOutput = takePaceMarks(rawOutput, options?.debugSessionId, true);
-        if (asksForTone(requestMessages)) rawOutput = takeToneMarks(rawOutput, options?.debugSessionId);
+        rawOutput = takeToneMarks(rawOutput, options?.debugSessionId, asksForTone(requestMessages));
         if (asksForFeeling(requestMessages)) rawOutput = takeFeelingMark(rawOutput, options?.debugSessionId, true);
         rawOutput = await applyChatPluginLlmResponse(rawOutput, pluginPurpose, options?.debugSessionId);
 
@@ -1183,10 +1183,8 @@ export async function sendLLMRequest(
             rawOutput = takePaceMarks(rawOutput, options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripPaceMarks(parsed.reasoning, true);
         }
-        if (asksForTone(requestMessages)) {
-            rawOutput = takeToneMarks(rawOutput, options?.debugSessionId);
-            if (parsed.reasoning) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
-        }
+        rawOutput = takeToneMarks(rawOutput, options?.debugSessionId, asksForTone(requestMessages));
+        if (parsed.reasoning && asksForTone(requestMessages)) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
         if (asksForFeeling(requestMessages)) {
             rawOutput = takeFeelingMark(rawOutput, options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripFeelingMark(parsed.reasoning, true);
@@ -1495,7 +1493,7 @@ export async function sendLLMToolStreamRequest(
             await callbacks?.onDelta?.(content);
         }
         if (asksForPace(messages)) content = takePaceMarks(content, options?.debugSessionId, true);
-        if (asksForTone(messages)) content = takeToneMarks(content, options?.debugSessionId);
+        content = takeToneMarks(content, options?.debugSessionId, asksForTone(messages));
         if (asksForFeeling(messages)) content = takeFeelingMark(content, options?.debugSessionId, true);
         content = await applyChatPluginLlmResponse(content, pluginPurpose, options?.debugSessionId);
 
@@ -1601,10 +1599,8 @@ export async function sendLLMToolRequest(
             parsed.content = takePaceMarks(parsed.content || "", options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripPaceMarks(parsed.reasoning, true);
         }
-        if (asksForTone(messages)) {
-            parsed.content = takeToneMarks(parsed.content || "", options?.debugSessionId);
-            if (parsed.reasoning) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
-        }
+        parsed.content = takeToneMarks(parsed.content || "", options?.debugSessionId, asksForTone(messages));
+        if (parsed.reasoning && asksForTone(messages)) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
         if (asksForFeeling(messages)) {
             parsed.content = takeFeelingMark(parsed.content || "", options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripFeelingMark(parsed.reasoning, true);
