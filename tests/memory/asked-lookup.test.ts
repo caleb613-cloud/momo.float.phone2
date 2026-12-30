@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { asksToLookUp, lookupLine } from "../../lib/asked-lookup";
 import { WEB_TALK_NOTE } from "../../lib/tool-executor";
+import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 const tools = [{ name: "網頁搜尋" }, { name: "檢視網頁" }] as never;
 const line = (role: string, content: string, mediaType?: string) => ({ id: content, sessionId: "s", role, content, mediaType, createdAt: "2026-12-30T00:00:00Z" });
@@ -31,4 +32,11 @@ test("四個查到東西的地方都帶：先回對方問的、只挑一兩件�
   const source = readFileSync("lib/tool-executor.ts", "utf8");
   assert.equal(source.match(/WEB_RESULT_NOTE/g)?.length, 5);
   for (const file of ["lib/chat-engine.ts", "lib/group-chat-engine.ts"]) assert.match(readFileSync(file, "utf8"), /lookupLine\(history, enabledTools/);
+});
+
+test("每輪提醒：同一招不連用、撒嬌不當挑釁，私聊、通話、本體都有；原本的禁止還在", () => {
+  for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES, AI_SELF_TURN_LINES]) {
+    const line = lines.find(item => item.includes("禁止每輪同一種反應"))!;
+    assert.match(line, /禁止霸總、高冷、深情的樣板.*這一輪換別的方式.*鬧著玩、討你理，禁止當成挑釁.*照自己的個性/);
+  }
 });
