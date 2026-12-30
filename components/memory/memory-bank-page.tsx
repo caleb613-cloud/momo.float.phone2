@@ -140,9 +140,9 @@ const MEMORY_SOURCE_OPTIONS: Array<{ key: MemorySourceKey; label: string }> = [
 
 /** 沒有自己開關的 App：跟著誰，或者他本來就不會知道。只是說明，改了哪個 App 記不記得要一起改這裡 */
 const MEMORY_SOURCE_NOTES: Array<{ title: string; text: string }> = [
-    { title: "跟著「私聊」", text: "通話、一起聽歌、時光信、購物請他代付、專注、背單字、記帳的回顧" },
-    { title: "跟著「劇情」", text: "黑市的小劇場" },
-    { title: "一直都知道", text: "他自己的日曆、現實世界" },
+    { title: "跟著「私聊」", text: "通話、一起聽歌、時光信、購物代付、專注、背單字、記帳回顧" },
+    { title: "跟著「劇情」", text: "黑市小劇場" },
+    { title: "一直都知道", text: "他的日曆、現實世界" },
     { title: "他不會記得", text: "夢境劇場、攻略本、獨家特調、包裹、築境" },
 ];
 
@@ -2421,7 +2421,7 @@ export function MemoryBankPage({
 
                 {settingsPage === "sources" ? (
                     <>
-                        <p className="menu-group-desc mx-2">關掉的不會整理成記憶，聊天時也不帶它的近況。</p>
+                        <p className="menu-group-desc mx-2">關掉後，那邊發生的事他不會記得。</p>
                         <div className="menu-group mem-source-page">
                                 <div className="memory-source-list">
                                     {MEMORY_SOURCE_OPTIONS.map(source => {
