@@ -19,7 +19,6 @@ import {
   Clapperboard,
   Heart,
   MessageCircle,
-  Music,
   Play,
   RefreshCw,
   Send,
@@ -527,9 +526,9 @@ export function CheckPhoneDouyinPage({
             <MessageCircle size={27} strokeWidth={1.9} />
             <span>{formatCount(video.commentCount ?? video.comments.length)}</span>
           </button>
-          <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-douyin-rail-item">
+          <div className="cp-douyin-rail-item" aria-hidden="true">
             <Send size={25} strokeWidth={1.9} />
-          </button>
+          </div>
           <div className="cp-douyin-rail-item" {...(selectedTab === "saved" ? { "data-saved": "" } : {})}>
             <Bookmark size={26} strokeWidth={1.9} />
             {hasCount(video.saveCount) ? <span>{formatCount(video.saveCount)}</span> : null}
@@ -563,10 +562,7 @@ export function CheckPhoneDouyinPage({
               </>
             ) : null}
           </div>
-          <div className="cp-douyin-meta">
-            <span className="cp-douyin-audio"><Music size={12} strokeWidth={2} /><span>{videoAuthor} · 原創音訊</span></span>
-            {hasCount(video.playCount) ? <span className="cp-douyin-plays">{`${formatCount(video.playCount)} 次播放`}</span> : null}
-          </div>
+          {hasCount(video.playCount) ? <div className="cp-douyin-plays">{`${formatCount(video.playCount)} 次播放`}</div> : null}
         </div>
       </div>
     );
@@ -644,10 +640,6 @@ export function CheckPhoneDouyinPage({
                     {payload.profile.handle ? <span>{formatProfileHandle(payload.profile.handle)}</span> : null}
                     <p><CheckPhoneBilingualText text={payload.profile.bio} tone="instagram" /></p>
                   </div>
-                  <div className="cp-instagram-profile-actions">
-                    <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">編輯個人檔案</button>
-                    <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button">分享個人檔案</button>
-                  </div>
                 </section>
 
                 <div className="cp-douyin-tabs cp-pinned-tabs" role="tablist">
@@ -717,7 +709,7 @@ export function CheckPhoneDouyinPage({
           {renderDetailMovingLayer(activeVideo, detailMovableStyle)}
 
           <button type="button" className="cp-douyin-video-commentbar" onClick={() => setCommentsOpen(true)}>
-            <span>新增留言…</span>
+            <span>{totalComments ? `查看 ${formatCount(totalComments)} 則留言` : "還沒有留言"}</span>
           </button>
 
           {commentsOpen && (

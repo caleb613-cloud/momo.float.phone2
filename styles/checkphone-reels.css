@@ -156,10 +156,7 @@
 .cp-douyin-caption[data-expanded] { max-height: 38vh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 .cp-douyin-caption-measure { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 .cp-douyin-more { padding: 0; border: 0; background: none; color: rgb(255 255 255 / 74%); font: inherit; }
-.cp-douyin-meta { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: calc(12px * var(--app-text-scale, 1)); color: rgb(255 255 255 / 86%); }
-.cp-douyin-audio { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.cp-douyin-audio span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-douyin-audio svg, .cp-douyin-plays { flex: none; }
+.cp-douyin-plays { margin-top: 8px; font-size: calc(12px * var(--app-text-scale, 1)); color: rgb(255 255 255 / 80%); }
 
 .cp-douyin-video-commentbar {
   position: absolute;

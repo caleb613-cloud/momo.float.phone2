@@ -8680,7 +8680,7 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
   const homePosts = [...extractTopLevelTaggedBlocks(source, "首頁Threads"), ...extractTopLevelTaggedBlocks(source, "首頁微博")].map((entry, index) =>
     parseWeiboPostFields(entry.fields, `home_post_${entry.order}`, index),
   );
-  const trendingTopics = extractTopLevelTaggedBlocks(source, "熱搜").map((entry) => ({
+  const trendingTopics = [...extractTopLevelTaggedBlocks(source, "熱門話題"), ...extractTopLevelTaggedBlocks(source, "熱搜")].map((entry) => ({
     id: `trend_${entry.order}`,
     title: entry.fields["標題"] || "",
     heatLabel: entry.fields["熱度"] || "",
@@ -8694,7 +8694,7 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
       name: entry.fields["名稱"] || "",
       type,
       unread: parseBlockBoolean(entry.fields["未讀"]),
-      tagLabel: entry.fields["標籤"] || (type === "group" ? "群聊" : "私信"),
+      tagLabel: entry.fields["標籤"] || (type === "group" ? "群聊" : "私訊"),
       messages: parseSocialThreadMessages(entry.fields, `weibo_thread_${entry.order}`),
     };
   });
@@ -8716,7 +8716,7 @@ function parseWeiboBlockPayload(text: string): PhoneBlockParseResult {
         name: profileFields["暱稱"] || "",
         handle: profileFields["帳號"] || "",
         bio: profileFields["簡介"] || "",
-        followingCount: parseBlockInteger(profileFields["關注"]),
+        followingCount: parseBlockInteger(profileFields["追蹤"] || profileFields["關注"]),
         followerCount: parseBlockInteger(profileFields["粉絲"]),
         likedTotal: parseBlockInteger(profileFields["獲贊"]),
       },
@@ -8844,7 +8844,7 @@ function normalizeWeiboPayload(payload: unknown, characterName?: string): CheckP
     const id = typeof item.id === "string" ? item.id.trim() : "";
     const name = typeof item.name === "string" ? normalizeWeiboName(item.name) : "";
     const type = item.type === "direct" || item.type === "group" ? item.type : "direct";
-    const tagLabel = typeof item.tagLabel === "string" && item.tagLabel.trim() ? item.tagLabel.trim() : type === "group" ? "群聊" : "私信";
+    const tagLabel = typeof item.tagLabel === "string" && item.tagLabel.trim() ? item.tagLabel.trim() : type === "group" ? "群聊" : "私訊";
     const messages = (Array.isArray(item.messages) ? item.messages : [])
       .map((message) => normalizeThreadMessage(message))
       .filter(Boolean) as CheckPhoneWeiboPayload["messageThreads"][number]["messages"];

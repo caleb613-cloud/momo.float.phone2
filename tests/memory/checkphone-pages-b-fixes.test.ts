@@ -144,7 +144,7 @@ test("Reels：滾輪往下看下一支，到頭的那一下不擋反向；播放
     assert.equal(page.title(), "第一支");
     page.layer().onWheel(wheel(70));
     assert.equal(page.title(), "第二支");
-    assert.ok(page.view().some(n => n.type === "span" && n.props.children === "9 次播放"));
+    assert.ok(page.view().some(n => n.props.children === "9 次播放"));
 });
 
 test("Reels：跟 Instagram 頁同一套上半頁，獲讚、互關、訂單那些不顯示；舊存檔的收藏、喜歡都還在，點得開", async () => {
@@ -246,8 +246,9 @@ test("表情開頭的名稱，各頁頭像都是完整的字；一般名稱照�
     }
     const weibo = open("weibo", { cached: payloads.weibo });
     await weibo.ready();
-    weibo.view().find(n => n.type === "button" && n.props.children?.[1]?.props?.children === "我")!.props.onClick();
-    assert.equal(weibo.view().find(n => n.props.style?.width === "62px")!.props.children, "🍍");
+    weibo.label("個人檔案")!.onClick();
+    const large = weibo.view().find(n => n.props.className === "cp-weibo-avatar--large")!;
+    assert.equal((large.type as (props: unknown) => any)(large.props).props.children, "🍍");
 });
 
 test("Telegram：預覽不切壞表情、同時間的訊息預覽跟詳情最後一則一致、對方沒讀維持單勾", async () => {
@@ -263,14 +264,14 @@ test("Telegram：預覽不切壞表情、同時間的訊息預覽跟詳情最後
     }
 });
 
-test("Instagram 與微博：只附部分留言時不說成全部，有留言數沒內容時不說沒有評論", async () => {
+test("Instagram 與 Threads：只附部分留言時不說成全部，有留言數沒內容時不說沒有評論", async () => {
     for (const [commentCount, expected] of [[23, "查看其中 2 則留言"], [2, "查看全部 2 則留言"]] as const) {
         const page = open("instagram", { cached: { ...payloads.instagram, posts: [{ ...payloads.instagram.posts[0], commentCount }] } });
         await page.ready();
         page.cls("cp-instagram-tile")!.onClick();
         assert.ok(page.view().some(n => n.type === "button" && n.props.children === expected), expected);
     }
-    for (const [commentCount, expected] of [[12, "這次沒有附上評論內容。"], [0, "這則串文暫時還沒有評論。"]] as const) {
+    for (const [commentCount, expected] of [[12, "這次沒有附上回覆內容。"], [0, "這則串文暫時還沒有回覆。"]] as const) {
         const page = open("weibo", { cached: { ...payloads.weibo, homePosts: [{ ...payloads.weibo.homePosts[0], commentCount }] } });
         await page.ready();
         page.view().find(n => n.props.post)!.props.onOpen();
