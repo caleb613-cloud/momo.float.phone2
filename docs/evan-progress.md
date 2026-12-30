@@ -5040,3 +5040,12 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 只動長文：內建文風照詞彙、句型、敘事與收尾分類，禁用詞拆小組，加進 Amber 的新條文（舊存檔就地換新、補一次）、每輪那段（LONG_TURN_LINES）收短並改身體反應的意思、線下「不代寫」「只寫發生過的」併成一條、劇情和夢境的「側重內心」照線下改。每輪那段跟內建重複的（輕輕微微、配角視角）只在內建有送時拿掉（`mergeTurnProse`）。
 - 對照表、改後全文、字數：`docs/qa/prose-tidy/README.md`。逐條比對在 `tests/memory/prose-tidy.test.ts`；`fixtures/house-prose-history.json` 是可以改內建文風以來 16 版出廠原文。
 - 提示詞快照只有「線下」變，線上六種情境一個字沒變。沒證明：沒打真模型，寫出來的差別沒看過。
+
+## 2026-12-31 設定裡的「更新 Float」（evan/update-button，從 main c2df1102 開，等擁有者看圖）
+- 給 fork 出去自己架的人。平常在進階與關於，有新版時移到設定首頁最上面；來源倉庫自己、上一層不是來源的都不顯示，判斷不出來只留進階與關於那一列。
+- 來源倉庫自己也是別人的 fork，所以看的是「上一層是不是來源」（倉庫編號 1493101377），不是「是不是 fork」。網站從哪個倉庫做的，由 `next.config.mjs` 讀 Vercel／Netlify 建置時給的值；沒有就請她填。
+- 查新版一天最多一次，不帶鑰匙。同步用工坊的 `syncQaForkWithUpstream`（GitHub 的 merge-upstream）；衝突時 GitHub 不會動 fork，這裡也不強推。
+- 等部署只問自己網站的 `/api/version`，提交號變了才說新版好了；15 分鐘沒變就請她去看部署。
+- 鑰匙 `float_update_key_v1` 跟工坊的分開存，不進備份，本地資料工具和工坊工具讀不到。
+- **每次上線要在 `data/whats-new.json` 最上面加一版**（版本寫日期，同一天第二次加 `-2`；白話最多六行）。沒加的話，朋友只會看到「有新版，這次沒有另外寫說明」。
+- 測試 `tests/memory/float-update.test.ts`，全部假網路。沒對真的 GitHub 送過寫入，沒在 iPhone 和真的 Vercel 上看。

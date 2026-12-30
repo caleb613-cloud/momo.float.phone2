@@ -64,6 +64,11 @@ export type QaGithubValidation = {
     private?: boolean;
     defaultBranch?: string;
     fullName?: string;
+    id?: number;
+    /** fork 的上一層；不是 fork 就沒有 */
+    parentId?: number;
+    /** HTTP 狀態；連不上時沒有 */
+    status?: number;
     error?: string;
 };
 
@@ -72,20 +77,20 @@ export async function validateQaGithubConfig(config: QaGithubConfig, signal?: Ab
     try {
         const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}`, signal);
         if (response.status === 404) {
-            return { ok: false, error: "倉庫不存在，或是私有倉庫但 PAT 無權限。檢查 owner/repo 拼寫，或填入有該倉庫權限的 fine-grained PAT。" };
+            return { ok: false, status: 404, error: "倉庫不存在，或是私有倉庫但 PAT 無權限。檢查 owner/repo 拼寫，或填入有該倉庫權限的 fine-grained PAT。" };
         }
-        if (response.status === 401) return { ok: false, error: "PAT 無效或已過期。" };
+        if (response.status === 401) return { ok: false, status: 401, error: "PAT 無效或已過期。" };
         if (response.status === 403) {
             const remaining = response.headers.get("x-ratelimit-remaining");
-            if (remaining === "0") return { ok: false, error: "GitHub API 速率超限（未登入每小時 60 次）。填入 PAT 可提升到每小時 5000 次。" };
-            return { ok: false, error: "存取被拒絕（403）。" };
+            if (remaining === "0") return { ok: false, status: 403, error: "GitHub API 速率超限（未登入每小時 60 次）。填入 PAT 可提升到每小時 5000 次。" };
+            return { ok: false, status: 403, error: "存取被拒絕（403）。" };
         }
-        if (!response.ok) return { ok: false, error: `GitHub 返回 ${response.status}` };
-        const data = (await response.json()) as { private?: boolean; default_branch?: string; full_name?: string };
+        if (!response.ok) return { ok: false, status: response.status, error: `GitHub 返回 ${response.status}` };
+        const data = (await response.json()) as { private?: boolean; default_branch?: string; full_name?: string; id?: number; parent?: { id?: number } };
         if (typeof data?.full_name !== "string" && typeof data?.default_branch !== "string") {
             return { ok: false, error: "回傳的內容不是倉庫資料。檢查 API 位址或代理設定。" };
         }
-        return { ok: true, private: data.private, defaultBranch: data.default_branch, fullName: data.full_name };
+        return { ok: true, private: data.private, defaultBranch: data.default_branch, fullName: data.full_name, id: data.id, parentId: data.parent?.id, status: response.status };
     } catch (error) {
         return { ok: false, error: `連線失敗：${error instanceof Error ? error.message : String(error)}（瀏覽器直連 GitHub，檢查網路）` };
     }
@@ -95,6 +100,18 @@ async function resolveBranch(config: QaGithubConfig, signal?: AbortSignal): Prom
     if (config.branch) return config.branch;
     const validation = await validateQaGithubConfig(config, signal);
     return validation.defaultBranch || "main";
+}
+
+/** head（同一個 fork 網路裡的「帳號:分支」）比 config 的分支少了幾個提交。
+ *  只要數字：從第二頁拿，GitHub 就不會附上整份檔案差異。 */
+export async function countQaCommitsBehind(config: QaGithubConfig, head: string, signal?: AbortSignal): Promise<number> {
+    const branch = await resolveBranch(config, signal);
+    const range = `${encodeURIComponent(head)}...${encodeURIComponent(branch)}`;
+    const response = await ghFetch(config, `/repos/${config.owner}/${config.repo}/compare/${range}?per_page=1&page=2`, signal);
+    if (!response.ok) throw new Error(`比較版本失敗：HTTP ${response.status}`);
+    const data = (await response.json()) as { ahead_by?: number };
+    if (typeof data.ahead_by !== "number") throw new Error("比較版本失敗：回傳的內容不對");
+    return data.ahead_by;
 }
 
 export type QaGithubTreeEntry = { path: string; type: "blob" | "tree"; size?: number };
