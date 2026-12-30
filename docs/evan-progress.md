@@ -4745,3 +4745,10 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 剛跑完多出的 134 條新紅，都是假環境少載新檔：`old-default-names`、`group-sender-name`、`real-world/card`、`character-deeplink`、`story-shelf`。補上後全綠。順便補好日曆、時光信、共創、遊戲、陪讀本來就缺的，多驗到 100 多條。
 - 標高還紅的 59 條：測試過時 42；以前決定不改 17（MX01～03、IZ06～09、IZ11、IZ12、VN97、AV25、CW47、48、88、89、RB43、MA85）。
 - LE42（全部暫停時，她寄的信到期仍會自動回）這次才露出來；以前就列在「沒有改的」，照舊。
+
+## 移除用完的檢查截圖（evan/drop-qa-shots）
+
+- `docs/qa/` 底下的圖全部移除，文字報告留著。移除前的版本是 main `0dc47a3a`，要找回：`git show 0dc47a3a:<路徑> > <檔名>`。歷史沒有改寫。
+- 沒有程式、測試、腳本讀這些圖。報告裡指到圖的連結會開不到，照上面的方法找回。
+- 沒動：`docs/gpt-redesign`（432 張）、`docs/ui-from-art`（23 張）。
+- 之後檢查圖放圖片專用的分支，`.gitignore` 擋住 `docs/qa/` 的圖。
