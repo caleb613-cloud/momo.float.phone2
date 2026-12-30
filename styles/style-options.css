@@ -12,8 +12,9 @@
 .chat-offline-style-menu {
   position: absolute; bottom: calc(100% + 18px); left: 0; z-index: 30;
   width: max-content; padding: 6px;
-  border: 1px solid var(--c-panel-border); border-radius: 14px;
-  background: var(--c-panel); color: var(--c-text-title);
+  border-radius: 14px;
+  /* 跟聊天室長按選單同一組顏色：底下是照片，半透明的面板看不清楚字 */
+  background: var(--ctx-menu-bg); color: var(--ctx-menu-ink, var(--ui-light));
   box-shadow: var(--ui-shadow-panel);
 }
 .chat-offline-style-menu button {
@@ -21,5 +22,5 @@
   border: 0; border-radius: 9px; background: none; color: inherit;
   font: inherit; font-size: calc(14px * var(--app-text-scale, 1)); text-align: start; cursor: pointer;
 }
-.chat-offline-style-menu [aria-checked="true"] { background: var(--ui-press); color: var(--c-icon-active); }
+.chat-offline-style-menu [aria-checked="true"] { background: color-mix(in srgb, currentcolor 18%, transparent); }
 .chat-offline-style-menu .style-note { margin: 0; padding: 6px 12px 4px; }
