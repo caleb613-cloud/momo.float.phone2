@@ -9,6 +9,7 @@ import { synthesizeCustomAppSpeech } from "../../lib/custom-app-host-api";
 import { loadBindingConfig, saveBindingConfig, saveVoiceConfigs } from "../../lib/settings-storage";
 import { groupVoiceQuotes, readStoryVoiceSegments } from "../../lib/story-voice-groups";
 import { resolveVoiceConfig, synthesizeSpeech } from "../../lib/tts-service";
+import { buildToneRule } from "../../lib/voice-tone";
 import { frameVoiceEmotion, quoteVoiceEmotions } from "../../lib/voice-emotion";
 import { parseVnResponse } from "../../lib/vn-parser";
 import { loadChatMessages, loadChatSessions } from "../../lib/chat-storage";
@@ -95,12 +96,12 @@ test("選哪一組：電話、劇情、漫卷、小應用都是同一組；沒�
 test("語音條重寫：一條一次，照講電話的樣子，帶著原本要說的話；沒寫出來就用原本的", async () => {
     const { sid } = newChar(), calls: any[][] = [];
     const run = (reply: unknown) => localFn("components/chat/chat-room.tsx", "regenerateVoiceMessageLabel", {
-        session: loadChatSessions().find(item => item.id === sid), loadChatMessages, VOICE_REGEN_TIMEOUT_MS: 1000, isAbortLikeError: () => false,
+        session: loadChatSessions().find(item => item.id === sid), loadChatMessages, buildToneRule, resolveVoiceConfig, VOICE_REGEN_TIMEOUT_MS: 1000, isAbortLikeError: () => false,
         generateChatCompletion: async (...args: any[]) => { calls.push(args); return reply; }, extractVoiceSpokenText: (text: string) => text || null,
     })("到家了。");
     assert.equal(await run("我到家了啦，剛脫鞋。"), "我到家了啦，剛脫鞋。"); assert.equal(calls.length, 1);
     const note = calls[0][1].at(-1).content;
     assert.deepEqual(calls[0][2].appTags, ["chat", "voice"]);
-    for (const part of ["「到家了。」", "照你講電話的樣子", "長短照你的個性和當下心情", "意思、人和事都不變"]) assert.ok(note.includes(part), part);
+    for (const part of ["「到家了。」", "照你講電話的樣子", "原本短就短短說完", "意思、人和事都不變"]) assert.ok(note.includes(part), part);
     assert.equal(await run(""), null);
 });

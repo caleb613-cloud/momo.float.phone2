@@ -1,4 +1,5 @@
 // 劇情查錯：整頁真的跑（沒有 DOM，模型用假的，存檔、聊天、解析都是真的）——草稿不跑到別人那裡、內心不傳出去、續寫不刪剛聊的、離開再回來
+import { replaceStoryAccents } from "../../lib/story-accent";
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -406,7 +407,7 @@ test("書頁：標籤裡、強調裡、場景裡的對白都看得到，錢號�
     const { marked } = await import("marked");
     const html = (content: string, voice = true) => {
         const render = localFn("components/ui/story-html-renderer.tsx", "MarkdownSegment", {
-            groupVoiceQuotes, quoteVoiceEmotions,
+            groupVoiceQuotes, quoteVoiceEmotions, replaceStoryAccents,
             useMemo: (make: () => unknown) => make(), useRef: () => ({ current: null }), useEffect() {}, useLayoutEffect() {}, marked, isSafeTag: (tag: string) => /^(?:div|p|b|em|span|small|aside|br)$/i.test(tag), scopeStyles: (x: string) => x, markStyledTags: (x: string) => x,
             escapeHtmlAttribute: (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"), encodeSpoken: localFn("components/ui/story-html-renderer.tsx", "encodeSpoken"), parseLegacyStoryVoiceMarker: (text: string) => ({ text }),
             exports: {}, require: () => ({ jsx: (_: unknown, p: object) => p, jsxs: (_: unknown, p: object) => p }),

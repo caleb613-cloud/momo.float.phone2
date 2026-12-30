@@ -8,6 +8,7 @@ import { loadCharacters } from "./character-storage";
 import { loadChatMessages, loadChatSessions, pushChatMessage, type ChatMessage, type ChatSession } from "./chat-storage";
 import { stripPaceMarks } from "./pace-mark";
 import { stripFeelingMark } from "./feeling-mark";
+import { readToneMarks } from "./voice-tone";
 import { parseAIResponse, type ParsedMessagePart } from "./rich-message-parser";
 import { parseAndSaveResponse } from "./follow-up-service";
 import { giveBackInput, takeInterruptedGenerations, trimPartialReply, type GenerationJournalEntry } from "./generation-journal";
@@ -16,6 +17,7 @@ import { cancelBailoutKey } from "./push-bailout-client";
 import { isPersonalPushCloudActive } from "./personal-push-cloud";
 import { onlyExtraWords, withExtras } from "./group-extras";
 import { takeLetterFromReply } from "./letter-tag";
+import { rawWithoutCall } from "./call-marker";
 import { recoverBatchText } from "./calendar-batch";
 import { saveScheduleText } from "./calendar-engine";
 
@@ -72,7 +74,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             mediaData: part.mediaData,
             createdAt: new Date(after += 1).toISOString(),
             responseBatchId: batchId,
-            rawResponseText: segment.text,
+            rawResponseText: rawWithoutCall(segment.text, true),
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
             ...(batch?.followUpIndex ? { followUpIndex: batch.followUpIndex } : {}),
@@ -84,7 +86,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
 async function recoverChat(entry: GenerationJournalEntry, session: ChatSession): Promise<void> {
     const complete = entry.receivedAt !== undefined;
     // 夾著的信沒收完就不算，也不能露在泡泡或可以改的原文裡
-    const text = takeLetterFromReply(stripFeelingMark(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), !session.isGroup), { asked: !session.isGroup }).cleaned;
+    const text = takeLetterFromReply(readToneMarks(stripFeelingMark(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), !session.isGroup), { asked: true, shown: true }).text, { asked: !session.isGroup }).cleaned;
     const baseAt = entry.receivedAt ?? entry.startedAt + 1_000;
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)

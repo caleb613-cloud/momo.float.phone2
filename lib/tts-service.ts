@@ -1,6 +1,7 @@
 // lib/tts-service.ts — 語音合成服務
 
 import type { VoiceApiConfig, ContentAppId } from "./settings-types";
+import { speakableText } from "./voice-tone";
 import { loadVoiceConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 
 export type VoiceApiConfigResolved = VoiceApiConfig;
@@ -48,14 +49,14 @@ export function joinSpeechPieces(pieces: readonly string[], provider: string): s
 export async function synthesizeSpeech(
     input: string | readonly string[],
     voiceConfig: VoiceApiConfig,
-    options?: { emotion?: string },
+    options?: { emotion?: string; /** 在設定的語速上再乘多少 */ speed?: number },
 ): Promise<Blob | null> {
     const provider = voiceConfig.provider;
-    const text = typeof input === "string" ? input : joinSpeechPieces(input, provider);
+    const text = speakableText(typeof input === "string" ? input : joinSpeechPieces(input, provider), voiceConfig);
     if (!text.trim()) return null;
 
     if (provider === "Minimax") {
-        return synthesizeMinimax(text, voiceConfig, options?.emotion);
+        return synthesizeMinimax(text, voiceConfig, options?.emotion, options?.speed);
     }
 
     if (provider === "OpenAI") {
@@ -115,13 +116,13 @@ function normalizeMinimaxPitch(pitch: number | undefined): number {
     return Math.min(MINIMAX_PITCH_MAX, Math.max(MINIMAX_PITCH_MIN, Math.round(pitch)));
 }
 
-async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?: string): Promise<Blob | null> {
+async function synthesizeMinimax(text: string, config: VoiceApiConfig, emotion?: string, pace = 1): Promise<Blob | null> {
     if (!config.apiKey) throw new Error("Minimax API Key 還沒設定");
 
     const baseUrl = (config.baseUrl || "https://api.minimaxi.com/v1").replace(/\/$/, "");
     const voiceSetting: Record<string, unknown> = {
         voice_id: config.defaultVoice || "male-qn-qingse",
-        speed: normalizeMinimaxSpeed(config.speechSpeed),
+        speed: pace === 1 ? normalizeMinimaxSpeed(config.speechSpeed) : normalizeMinimaxSpeed(Math.round(normalizeMinimaxSpeed(config.speechSpeed) * pace * 100) / 100),
         vol: 1.0,
         pitch: normalizeMinimaxPitch(config.speechPitch),
     };

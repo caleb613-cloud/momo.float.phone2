@@ -3,7 +3,7 @@
 import { LengthSettings } from "@/components/settings/length-settings";
 import { loadLengthLimits } from "@/lib/length-limits";
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, BatteryMedium, Bell, Check, ChevronRight, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Users, Wrench, X, Zap } from "lucide-react";
+import { Activity, BatteryMedium, Bell, Check, ChevronRight, CircleArrowUp, CloudUpload, Database, FileText, Fingerprint, Gauge, Globe, HardDrive, LetterText, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MapPin, MessageSquare, Mic, PanelRightClose, UserCircle, Users, Wrench, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -21,6 +21,8 @@ import { RegexManager } from "./settings/regex-manager";
 import { DataManagement } from "./settings/data-management";
 import { UserIdentitySettings } from "./settings/user-identity";
 import { AboutDeclaration } from "./settings/about-declaration";
+import { UpdatePage } from "./settings/update-page";
+import { checkForUpdate, currentVersion, updatePlace } from "@/lib/float-update";
 import { BindingManager } from "./settings/binding-manager";
 import { WeixinSettings } from "./settings/weixin-settings";
 import { LineSettings } from "./settings/line-settings";
@@ -77,6 +79,7 @@ type SubPage =
     | "toolbox"
     | "agentComputer"
     | "moderation"
+    | "update"
     | "about";
 
 const SETTINGS_MENU = [
@@ -231,6 +234,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             ? ""
             : currentPage === "moderation"
                 ? "管理中心"
+                : currentPage === "update" ? "更新 Float"
                 : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "設定";
     const title = subpageTitle || defaultTitle;
 
@@ -334,6 +338,26 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     // 回到首頁時重讀一次：剛在內頁改過的馬上看得到
     const status = useMemo(() => (currentPage === "main" ? readSettingsStatus() : {}), [currentPage]);
 
+    // 更新 Float：有新版移到最上面；打開首頁時才查，一天最多一次
+    const [updateChecked, setUpdateChecked] = useState(0);
+    const updateAt = useMemo(() => (currentPage === "main" ? updatePlace() : "hidden"), [currentPage, updateChecked]);
+    useEffect(() => {
+        if (currentPage !== "main") return;
+        let gone = false;
+        void checkForUpdate().then(() => { if (!gone) setUpdateChecked(count => count + 1); });
+        return () => { gone = true; };
+    }, [currentPage]);
+    const updateRow = (fresh: boolean) => (
+        <button type="button" className="menu-item settings-row settings-row-link" onClick={() => openPage("update")}>
+            <span className="settings-row-icon" aria-hidden="true"><CircleArrowUp size={19} strokeWidth={1.75} /></span>
+            <span className="settings-tools-menu-copy">
+                <span className="menu-label">{fresh ? "有新版可以更新" : "更新 Float"}</span>
+                <span className="menu-desc settings-tools-menu-desc">{fresh ? "看看多了什麼" : `目前是 ${currentVersion()} 版`}</span>
+            </span>
+            <ChevronRight size={16} className="settings-account-chevron" aria-hidden="true" />
+        </button>
+    );
+
     const renderSubPage = () => {
         switch (currentPage) {
             case "api":
@@ -343,7 +367,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "imageGeneration":
                 return <ImageGenerationSettings />;
             case "autoApi":
-                return <AutoApiPage opened={autoApiOpen.current} onOpened={id => { autoApiOpen.current = id; }} onOpenPush={() => openPage("push")} />;
+                return <AutoApiPage opened={autoApiOpen.current} onOpened={id => { autoApiOpen.current = id; }} onOpenPush={() => openPage("push")} onOpenVoice={() => openPage(loadVoiceConfigs().length ? "binding" : "voice")} />;
             case "presets":
                 return <PresetManager isActive />;
             case "worldbook":
@@ -382,6 +406,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <ModerationCenter onNotice={onNotice} />;
             case "identity":
                 return <UserIdentitySettings />;
+            case "update":
+                return <UpdatePage onOpenBackup={() => openPage("data")} />;
             case "about":
                 return <AboutDeclaration />;
             default:
@@ -449,6 +475,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             <PageShell className="settings-shell" title={title} onBack={handleBack} rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined} bodyRef={pageBodyRef}>
                 {currentPage === "main" && (
                     <div className="page-menu settings-main-menu" data-back={leftHome.current ? "" : undefined}>
+                        {/* 不用 section：下面幾段的顏色是照第幾個 section 排的 */}
+                        {updateAt === "top" && <div className="settings-section float-update-top"><div className="menu-group settings-paper">{updateRow(true)}</div></div>}
                         {!selfHostedMode && (
                             <button type="button" className="settings-account-card" onClick={() => setAccountSheetOpen(true)}>
                                 <span className="settings-account-avatar"><GlassIcon name="account" /></span>
@@ -525,6 +553,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                         <ChevronRight size={16} className="settings-account-chevron" aria-hidden="true" />
                                     </button>
                                 ) : null}
+                                {updateAt === "about" && updateRow(false)}
                                 {linkRow("about")}
                             </div>
                         </section>

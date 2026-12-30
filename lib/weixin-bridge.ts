@@ -8,6 +8,7 @@ import { dropCrossWorldMoneyParts } from "./real-world/money";
 import { type WeixinBotConfig } from "./weixin-storage";
 import { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage, getLatestCharacterStateValues } from "./chat-storage";
 import { generateChatCompletion, flattenCompletionResult } from "./chat-engine";
+import { voiceDelivery, withVoiceTone } from "./voice-tone";
 import type { MediaAttachment } from "./tool-executor";
 import { loadMediaBlob, isMediaStoreRef } from "./media-cache-storage";
 import { parseAIResponse, type ParsedMessagePart } from "./rich-message-parser";
@@ -781,7 +782,9 @@ async function partToWeixinOutgoing(part: ParsedMessagePart, charName: string, c
         const voiceConfig = resolveVoiceConfig(characterId, "chat");
         if (voiceConfig?.enableTTS) {
             try {
-                const audioBlob = await synthesizeSpeech(speechText || transcript, voiceConfig);
+                const tone = part.mediaData?.voiceTone;
+                const say = voiceDelivery(speechText || transcript, tone && getVoiceSpeechText(tone), voiceConfig);
+                const audioBlob = await synthesizeSpeech(say.text, voiceConfig, { emotion: say.emotion, speed: say.speed });
                 if (audioBlob) {
                     const [audioDataUrl, audioDuration] = await Promise.all([
                         blobToAudioDataUrl(audioBlob),
@@ -909,7 +912,7 @@ async function handleIncomingMessage(
     window.dispatchEvent(new CustomEvent("weixin-generating", { detail: { sessionId: session.id, generating: true } }));
 
     try {
-        rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, userMsg], { appTags: ["chat", "text"] }, {
+        rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, userMsg], { appTags: ["chat", "text"], voiceBooks: true, noCalls: true }, {
             onToolNotice: (notice) => {
                 pushChatMessage({ sessionId: session.id, role: "system", content: notice, mediaType: "tool_notice" });
                 notifyUI(session.id);
@@ -952,7 +955,7 @@ async function handleIncomingMessage(
     const parsedReply = parseAIResponse(rawReply, previousState, { splitLines: true });
     const { stateValues, freshStateValues, statusPanel, innerMonologue } = parsedReply;
     // 隔著世界的角色給不了真的錢：轉帳／紅包／代付卡不送出
-    const parts = dropCrossWorldMoneyParts(parsedReply.parts, bot.characterId);
+    const parts = dropCrossWorldMoneyParts(parsedReply.parts, bot.characterId).map(part => ({ ...part, mediaData: withVoiceTone(session.id, part.mediaType, part.mediaData) }));
 
     // 自定義狀態列渲染戳：不蓋的話 custom 模式下 [狀態列] 原文按 markdown 渲染，看著像掉格式
     const statusRegionMode = statusPanel && isCustomStatusRegionActive(getStatusRegionConfig(session.id))
@@ -967,10 +970,10 @@ async function handleIncomingMessage(
     const visibleParts: ParsedMessagePart[] = [];
     const weixinOutbox: WeixinOutgoing[] = [];
     for (const p of parts) {
+        if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue; // 微信撥不了：也不傳「向你發起了通話」過去
         const outgoing = await partToWeixinOutgoing(p, charName, bot.characterId);
         if (outgoing) weixinOutbox.push(outgoing);
 
-        if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
         if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
             || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
             || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") continue;

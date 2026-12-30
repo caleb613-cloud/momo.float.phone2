@@ -43,6 +43,9 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "offline_push_revamp_notice_2026_08_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
+  // 更新 Float 的 GitHub 鑰匙，和這台查到哪一版：只留在這支手機
+  "float_update_key_v1",
+  "float_update_state_v1",
   // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
   "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
@@ -88,6 +91,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_auto_api_paused_v1",
           "float_group_aftertalk_v1",
           "float_said_wake_v1",
+          "float_char_calls_v1",
           "float_random_visits_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",

@@ -275,7 +275,7 @@ test("自動播放在回顧、隱藏、回放確認時停住，關掉後照常�
 test("語音本文卡住也會超時；瀏覽器擋下播放會通知，自己按停不算", async () => {
     const timers = new Set<() => void>(); let signal!: AbortSignal; let blocked = 0; const body = wait();
     class Audio { setAttribute() {} removeAttribute() {} pause() {} load() {} async play() { throw new Error("禁止播放"); } }
-    const tts = mountFile("lib/tts-service.ts", "synthesizeSpeech", {}, {
+    const tts = mountFile("lib/tts-service.ts", "synthesizeSpeech", { "./voice-tone": { speakableText: (text: string) => text } }, {
         window: { addEventListener() {} }, Audio,
         fetch: async (_: string, init: RequestInit) => { signal = init.signal!; return { ok: true, blob: () => body.pending }; },
         setTimeout: (run: () => void) => { timers.add(run); return run; }, clearTimeout: (run: () => void) => timers.delete(run),

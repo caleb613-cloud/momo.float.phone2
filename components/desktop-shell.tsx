@@ -2,6 +2,7 @@
 
 import { contentForApps } from "@/lib/retracted-messages";
 import { useKeyboardFit } from "@/components/ui/use-keyboard-fit";
+import { answerCall } from "@/lib/char-calls";
 import { replyToDeclinedCall } from "@/lib/declined-call-reply";
 import { useMinuteClock, useVisibleInterval } from "@/lib/use-visible-timer";
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
@@ -2048,6 +2049,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     const trigger = (sessionId: string, callTs: number, answered: boolean) => {
       if (!sessionId) return;
       if (callTs > 0 && Date.now() - callTs > CALL_VALID_MS) return;
+      answerCall(sessionId); // 雲端撥來的沒有準備第一句，別拿到上一通沒接的
       if (answered) {
         // 殼上已經按過接聽：跳過橫幅，直接開聊天進通話屏（同橫幅接聽鍵的路徑）
         setActiveApp("chat" as IconId);
@@ -4624,6 +4626,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       onClick={() => {
                         const call = incomingCall;
                         const callLabel = call.type === "voice" ? "語音通話" : "視訊通話";
+                        answerCall(call.sessionId); // 拒接：他準備好的那句丟掉
                         playChatSoundOnce("hangup", findChatSessionById(call.sessionId)); // 拒接也是結束通話：播結束通話音
                         pushChatMessage({
                           sessionId: call.sessionId,

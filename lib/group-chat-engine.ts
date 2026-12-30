@@ -61,6 +61,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
+import { callLines, dropCallFormats } from "./char-calls";
 import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
@@ -103,8 +104,12 @@ import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-term-assembler";
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
+import { buildToneRule } from "./voice-tone";
+import { buildVoiceBookNote } from "./voice-books";
+import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
-import { buildReplyCountRule } from "./reply-count";
+import { buildPaceHint } from "./chat-rhythm";
+import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
@@ -115,7 +120,7 @@ import { formatToolsForPrompt, formatGroupToolsForPrompt, formatToolSchema } fro
 import { parseToolCalls, parseToolFetches, executeToolCalls, formatToolResults, type ToolCall } from "./tool-executor";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { isHiddenBlockName } from "./hidden-blocks";
-import { buildGroupRosterMacro } from "./group-admin";
+import { buildGroupRosterMacro, isGroupMuted } from "./group-admin";
 import type { LlmCut } from "./llm-cut";
 import { knownGroupNames, parseOfflineResponse, extractThinkingTag, type ParsedOfflineResponse } from "./chat-offline-storage";
 import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages, type LlmRequestMessage, type LlmToolCall } from "./llm-provider-adapter";
@@ -444,6 +449,8 @@ export type GroupChatPromptBuildOptions = {
     /** 收到之後會一則一則出現的線上群聊才帶：請成員標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts） */
     paceMarks?: boolean;
     promptProfile?: CustomAppPromptProfile | null;
+    /** 這次的回覆撥不出電話（劇情裡的懸浮小手機），別叫他們撥 */
+    noCalls?: boolean;
     apiConfigId?: string;
     /** 自訂 App 多人生成：世界書照這個 App 的綁定找（跟單人同一套），不看群聊的 */
     worldBookAppId?: string;
@@ -801,9 +808,22 @@ async function buildGroupChatPromptMessages(
     // 她這次是叫他們上網查：沒真的查就禁止說查完了
     const lookup = isOfflineMode || session.isSpectator || promptProfile || !activeAppTags.includes("group_chat") ? "" : lookupLine(history, enabledTools, "成員");
     if (lookup) llmMessages.push({ role: "system", content: lookup });
+    // 打電話：誰撥得出來、怎麼撥、禁止用打字演。被禁言的撥不了
+    if (!promptProfile && activeAppTags.includes("group_chat") && activeAppTags.includes("text")) {
+        const callers = members.map(({ character }) => character).filter(({ id }) => !isGroupMuted(session, id));
+        const calls = callLines({ people: callers, history, userName, place: session.isSpectator || options?.noCalls ? "none" : "ring", group: true });
+        if (!calls.includes("[我向")) dropCallFormats(llmMessages);
+        llmMessages.push({ role: "system", content: calls });
+    }
     // 越聊越衝的那個成員才提醒
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
         if (sharpStreak(history, character.id)) llmMessages.push({ role: "system", content: sharpLine(character.name) });
+    }
+    // 每輪都一樣幾則、每則都是工整長句的成員：各看各的，有犯才點
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
+        const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session), fixedCount = count.limited && count.min === count.max;
+        const pace = members.map(({ character }) => buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })).filter(Boolean);
+        if (pace.length) llmMessages.push({ role: "system", content: pace.join("\n") });
     }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
@@ -817,6 +837,11 @@ async function buildGroupChatPromptMessages(
     }
     if (options?.paceMarks && !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
+        const toneRule = members.map(({ character }) => buildToneRule(resolveVoiceConfig(character.id), "說話那位")).find(Boolean);
+        if (toneRule) llmMessages.push({ role: "system", content: toneRule });
+        // 「只限語音」的世界書：只帶設好語音的成員的，註明只用在語音條
+        const voiceNote = buildVoiceBookNote(members.filter(({ character }) => resolveVoiceConfig(character.id)?.enableTTS), { place: "group", history: promptHistory, userName, activation: options?.worldBookActivationContext, cross: wbCrossAppContext, named: members.length > 1 });
+        if (voiceNote) llmMessages.push({ role: "system", content: voiceNote });
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
@@ -1169,6 +1194,7 @@ export async function generateGroupChatCompletion(
         disableTools: options?.disableTools,
         paceMarks: options?.paceMarks,
         promptProfile: options?.promptProfile,
+        noCalls: options?.noCalls,
         apiConfigId: options?.apiConfigId,
     });
     const chars = loadCharacters();
