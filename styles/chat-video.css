@@ -25,6 +25,7 @@
   border-radius: 999px;
   background: var(--film-shade);
   color: var(--film-ink);
+  font-weight: 400;
   font-size: calc(10.8px * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
