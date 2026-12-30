@@ -59,6 +59,8 @@ import type { ShoppingCartItem, ShoppingCategory, ShoppingOrder, ShoppingProduct
 import {
   getWalletBalance,
   loadWalletState,
+  PAY_SHORT_HELP,
+  payErrorHelp,
   payWithWalletAccount,
   WALLET_BALANCE_ACCOUNT_ID,
   WALLET_UPDATED_EVENT,
@@ -1126,7 +1128,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     });
     if (!paymentResult.ok || !paymentResult.transaction) {
       setWalletState(paymentResult.state);
-      setPaymentError(paymentResult.error ?? "付款失敗。");
+      setPaymentError(payErrorHelp(paymentResult.error) ?? "付款失敗。");
       return;
     }
     setWalletState(paymentResult.state);
@@ -1927,7 +1929,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           {paymentError || (selectedPaymentSource && !selectedPaymentSourceCanPay) ? (
             <p className="shop-error">
               <AlertCircle size={15} strokeWidth={1.3} />
-              <span>{paymentError ?? "該付款方式餘額不足，無法完成付款。"}</span>
+              <span>{paymentError ?? PAY_SHORT_HELP[selectedPaymentSource?.id === WALLET_BALANCE_ACCOUNT_ID ? "balance" : "card"]}</span>
             </p>
           ) : null}
 

@@ -31,7 +31,7 @@ import { formatCharacterRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
-import { normalizeScriptForMatch } from "./simplified-normalizer";
+import { mergeSimplifiedHomographs, normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { adaptChatOutputRules } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
@@ -1589,7 +1589,11 @@ function matchWorldBookKey(key: string, ctx: string, lowerCtx: string, useRegex:
     }
     const needle = caseSensitive ? k : k.toLowerCase();
     const hay = caseSensitive ? ctx : lowerCtx;
-    if (!wholeWords || !/^[\w\s'-]+$/.test(needle)) return hay.includes(needle);
+    if (!wholeWords || !/^[\w\s'-]+$/.test(needle)) {
+        if (hay.includes(needle)) return true;
+        // 「头发」和「頭髮」：簡體寫成同一個字的，兩個字以上才放寬比
+        return /\p{Script=Han}{2}/u.test(needle) && mergeSimplifiedHomographs(hay).includes(mergeSimplifiedHomographs(needle));
+    }
     // 整字只對西文關鍵字有意義；中日文沒有詞界，維持子字串比對
     const re = new RegExp("(?<![\\w])" + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])", caseSensitive ? "" : "i");
     return re.test(hay);

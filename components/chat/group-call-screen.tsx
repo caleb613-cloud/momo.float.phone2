@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
@@ -9,6 +9,7 @@ import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
+import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
@@ -218,10 +219,12 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
     };
 
+    /** 只要有一位設了語音就會有聲音；一位都沒有才提醒 */
+    const hasVoice = useMemo(() => characters.some(char => Boolean(resolveVoiceConfig(char.id))), [characters]);
     const stateLabel = (): string => {
         switch (callState) {
             case "CONNECTING": return initiator === "character" ? "來電..." : "正在呼叫...";
-            case "IDLE": return isMuted && !holdToTalk ? "已靜音" : (holdToTalk && inputMode === "voice" ? "按住麥克風說話" : "通話中");
+            case "IDLE": return isMuted && !holdToTalk ? "已靜音" : (holdToTalk && inputMode === "voice" ? "按住麥克風說話" : callIdleLabel({ spoken: subtitles.length > 0, typing: inputMode === "text", normal: "通話中" }));
             case "USER_SPEAKING": return holdToTalk ? "鬆開傳送" : "正在聆聽...";
             case "PROCESSING": return holdToTalk && holdInput.recState === "transcribing" ? "辨識中..." : "對方正在思考...";
             case "AI_SPEAKING": return "對方正在說話...";
@@ -759,6 +762,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
                 {/* Subtitle overlay at bottom */}
                 <div className="call-subtitles-log call-subtitles-log-video" ref={subtitleScrollRef}>
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div
                             key={sub.id}
@@ -859,6 +863,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 {/* Subtitle overlay */}
                 <div className="gcall-subtitle-overlay" ref={subtitleScrollRef}>
                     <div className="gcall-subtitle-spacer" aria-hidden="true" />
+                    {!hasVoice && callState !== "CONNECTING" && callState !== "ENDED" && <div className="call-subtitle" data-role="assistant" role="note">{CALL_NO_VOICE_NOTE}</div>}
                     {subtitles.map((sub) => (
                         <div key={sub.id} className="gcall-subtitle-bubble" data-role={sub.role}>
                             {sub.senderName && <div className="gcall-subtitle-sender">{sub.senderName}</div>}

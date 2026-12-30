@@ -897,6 +897,7 @@ export function PhoneCalendarApp({
       {editingItem && (
         <CalendarEventEditModal
           draft={editingItem}
+          mine={selectedOwner?.ownerType === "user"}
           onChange={next => setEditingItem(prev => (prev ? { ...prev, ...next } : next))}
           onSave={handleSaveDraft}
           onDelete={() => setDeleteRequest({ label: "刪除該事項", confirm: handleDeleteItem })}

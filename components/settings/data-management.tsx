@@ -306,6 +306,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [selectedClearModules, setSelectedClearModules] = useState<DataModuleId[]>([]);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [pendingExport, setPendingExport] = useState<PendingExport | null>(null);
+  /** 上一次按了取消：檔案還沒存到 */
+  const [exportCancelled, setExportCancelled] = useState(false);
   const [exportSaving, setExportSaving] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [incompleteImport, setIncompleteImport] = useState<{ moduleIds: DataModuleId[]; overwrite: boolean; gaps: BackupGap[] } | null>(null);
@@ -500,6 +502,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     // 否則使用者會帶著一個"看起來成功、實際缺整庫"的備份走（使用者實報踩坑）
     const warnNote = warnings.length > 0 ? `⚠️ ${warnings.join("；")}` : "";
     if (isIOSBrowser() || isAndroidBrowser()) {
+      setExportCancelled(false);
       setPendingExport({ blob, manifest });
       return `備份檔案已生成：${manifest.modules.length} 個模組，${formatBytes(manifest.totalBytes)}${note}。請點「儲存備份檔案」。${warnNote}`;
     }
@@ -510,11 +513,17 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const savePendingExport = async () => {
     if (!pendingExport || exportSaving) return;
     setExportSaving(true);
+    setExportCancelled(false);
     try {
       const useNativeShare = isIOSBrowser();
-      await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      const result = await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      // 關掉分享面板＝沒有存：視窗留著，備份還在，可以再按一次
+      if (result === "cancelled") {
+        setExportCancelled(true);
+        return;
+      }
       setPendingExport(null);
-      onNotice?.(useNativeShare ? "已開啟系統分享，請選擇「儲存到檔案」。" : "已開始下載備份檔案。");
+      onNotice?.(useNativeShare ? "已交給系統。到「檔案」App 確認有 ai-phone-backup 開頭的檔案。" : "已開始下載備份檔案。");
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "無法開啟系統分享，請稍後再試。");
     } finally {
@@ -679,7 +688,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           <div className="menu-item data-readonly-item">
             <div className="menu-label-group">
               <span className="menu-label">本機匯出·不含圖片/多媒體</span>
-              <span className="menu-desc">只影響下面的「匯出備份」：去掉桌布、聊天圖、朋友圈圖等大檔案（保留角色頭像），檔案更小、匯出不卡。雲端備份已支援分片上傳，會完整備份圖片，不受此開關影響。</span>
+              <span className="menu-desc">只影響下面的「匯出備份」：去掉桌布、聊天圖、朋友圈圖和你加入的歌（還原後歌要重新加入），角色頭像會留著。檔案更小、匯出不卡。雲端備份已支援分片上傳，會完整備份圖片，不受此開關影響。</span>
             </div>
             <span className="menu-right">
               <Toggle checked={cloudConfig.excludeMedia} onChange={(checked) => updateCloud({ excludeMedia: checked })} />
@@ -1114,6 +1123,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                   ? "iOS 需要從系統分享面板儲存備份檔案。請點選下方按鈕，然後選擇「儲存到檔案」。"
                   : "備份檔案已準備好。請點選下方按鈕下載檔案。"}
               </p>
+              {pendingExport.manifest.mediaExcluded && <p className="menu-desc" style={{ marginTop: 12 }}>這份沒有圖片，也沒有你加入的歌。</p>}
+              {exportCancelled && <p className="menu-desc" role="alert" style={{ marginTop: 12, color: "var(--c-danger)", opacity: 1 }}>還沒存到檔案。再按一次「分享/儲存檔案」，選「儲存到檔案」。</p>}
             </div>
             <div className="modal-footer" data-ui="modal-footer" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <button type="button" className="ui-btn ui-btn-primary" style={{ width: "100%", whiteSpace: "nowrap" }} onClick={() => void savePendingExport()} disabled={exportSaving}>
@@ -1138,7 +1149,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p className="menu-desc" style={{ marginBottom: 12 }}>
                 {formatTime(pendingImport.manifest.createdAt)} · {formatBytes(pendingImport.manifest.totalBytes)}
-                {pendingImport.manifest.mediaExcluded ? " · 不含圖片" : ""}
+                {pendingImport.manifest.mediaExcluded ? " · 不含圖片和歌" : ""}
                 {pendingImport.manifest.dynamicImageDays ? ` · 動態圖片最近${pendingImport.manifest.dynamicImageDays}天` : ""}
               </p>
               <div className="data-inline-actions" style={{ marginBottom: 10 }}>
@@ -1223,7 +1234,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           }
           message={
             confirmRequest.type === "export"
-              ? `將匯出以下模組：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "本次不包含圖片/多媒體。" : confirmRequest.dynamicImageDays ? `聊天與朋友圈動態圖片僅包含最近${confirmRequest.dynamicImageDays}天，頭像與主題資源完整保留。` : "本次包含全部圖片/多媒體。"}是否繼續？`
+              ? `將匯出以下模組：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "這份不會有圖片，也不會有你加入的歌；要一起備份，請先關掉「不含圖片/多媒體」。" : confirmRequest.dynamicImageDays ? `聊天與朋友圈動態圖片僅包含最近${confirmRequest.dynamicImageDays}天，頭像與主題資源完整保留。` : "本次包含全部圖片/多媒體。"}是否繼續？`
               : confirmRequest.type === "import"
                 ? confirmRequest.overwrite
                   ? `覆蓋匯入會用備份中的資料覆蓋已選模組：${confirmRequest.labels}。${pendingImport?.manifest.mediaExcluded || pendingImport?.manifest.dynamicImageDays ? "這份備份沒有帶齊圖片，手機上原有的圖片會留著。" : ""}建議先匯出目前資料。是否繼續？`

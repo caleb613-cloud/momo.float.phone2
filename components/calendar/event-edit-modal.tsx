@@ -50,12 +50,15 @@ export function isCalendarDraftChanged(opened: CalendarEventDraft, draft: Calend
 
 export function CalendarEventEditModal({
   draft,
+  mine = false,
   onChange,
   onSave,
   onDelete,
   onClose,
 }: {
   draft: CalendarEventDraft;
+  /** 記在自己的日曆：角色看不到 */
+  mine?: boolean;
   onChange: (next: CalendarEventDraft) => void;
   onSave: () => void;
   onDelete: () => void;
@@ -150,6 +153,7 @@ export function CalendarEventEditModal({
                 {CALENDAR_MEETUP_LABEL}
               </button>
             </div>
+            {mine && draft.kind === "meetup" && <p className="menu-desc ml-1" role="note">他平常看不到你的日曆。想讓他知道，要記在他的日曆。</p>}
           </div>
 
           <div className="flex flex-col gap-1">

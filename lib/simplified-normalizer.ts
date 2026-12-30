@@ -277,6 +277,21 @@ for (let i = 0; i + 1 < PAIR_CHARS.length; i += 2) {
     if (PAIR_CHARS[i] !== "\uFFFD" && PAIR_CHARS[i + 1] !== "\uFFFD") SIMPLIFIED_CHAR_MAP.set(PAIR_CHARS[i], PAIR_CHARS[i + 1]);
 }
 
+// 同一個字的台灣寫法 → 上表用的寫法（啟／啓、裡／裏）。上表照 OpenCC 的標準繁體，沒有這些，「开启」就對不到「開啟」
+const TW_VARIANT_PAIRS = [
+    "么幺汙污洩泄為爲偽僞啟啓眾衆缽鉢著着痺痹睪睾稜棱裡裏嫻嫺踴踊顎齶簷檐韁繮媯嬀溈潙蒍蔿潀潨鯰鮎",
+].join("");
+// 簡體併成同一個字的另一個繁體字（髮→發、麵→面、曆→歷）。不是同一個字，只給兩個字以上的關鍵字用
+const MERGED_PAIRS = [
+    "弔吊朮術氾泛汎泛佈布沖衝併並卹恤彿佛拚拼昇升係系侷局冑胄剋克姦奸枴拐牴抵盃杯倖幸託托迴回陞升隻只乾幹唸念崑昆崙侖彫雕捲卷捱挨捨舍桿杆淒悽硃朱絃弦紮扎脩修逕徑釦扣鹵滷傢家勛勳痠酸睏困",
+    "菸煙菴庵註注証證週周閑閒剷鏟塚冢彙匯慄栗綑捆裊嫋鉅巨彆別摺折榦幹箇個綵彩蓆席蒐搜製制誌志貍狸輓挽閤合颱臺嘩譁慼戚慾欲樑梁歎嘆穀谷緻致蔔卜複復颳刮髮發儘盡噹當曆歷瘺瘻禦御簑蓑錶表霑沾",
+    "鬨哄嚐嘗濛蒙濕溼燬毀盪蕩縴纖薑姜谿溪醣糖鍊煉闆板餵喂嚮向檯臺瀋沈璿璇癒愈罈壇薹苔蹟跡鎚錘鞦秋鬆松鼕冬嚥咽矇蒙穫獲簽籤繫系鬍胡麴曲孃娘瀰彌癥症糰團譟噪鐘鍾饑飢麵面齣出襬擺臟髒鑒鑑鬚須",
+    "囌蘇纔才艷豔韆千讚贊扞捍彔錄泝溯俬私柺拐凈淨旂旗埰採寀採淩凌厤歷琱雕衕同袷夾鈅鑰塤壎搧扇碕埼綄𬘫葯藥鉆鑽廕蔭獃呆劄札噁惡氂犛翫玩舖鋪蔘參衚胡曏向蕓芸踰逾遶繞錼鎿懞蒙擣搗殭僵謚諡鍼針",
+    "闇暗餬糊嚙齧鎌鐮鎲钂覈核鏇旋鵰雕譭毀鶿鷀纍累衊蔑灕漓鷴鷳銹鏽墻牆",
+].join("");
+const pairMap = (pairs: string) => { const list = Array.from(pairs); return new Map(list.flatMap((ch, i) => (i % 2 ? [] : [[ch, list[i + 1]] as const]))); };
+const TW_VARIANTS = pairMap(TW_VARIANT_PAIRS), MERGED = pairMap(MERGED_PAIRS);
+
 /**
  * 把文字 canonicalize 為繁體寫法，僅供跨簡繁比對（世界書觸發鍵比對）。
  * 先跑結構詞表（處理片語，如 视频→影片），再逐字對照單字表。
@@ -287,10 +302,21 @@ export function normalizeScriptForMatch(text: string): string {
     const words = normalizeSimplifiedText(text);
     let out = "";
     for (const ch of words) {
-        out += SIMPLIFIED_CHAR_MAP.get(ch) ?? ch;
+        out += SIMPLIFIED_CHAR_MAP.get(ch) ?? TW_VARIANTS.get(ch) ?? ch;
     }
     return out;
 }
+
+/** 已經過 normalizeScriptForMatch 的字，再把簡體寫成同一個字的併在一起：「头发」對得到「頭髮」。單一個字不用，「麵」才不會被「見面」打開 */
+export function mergeSimplifiedHomographs(normalized: string): string {
+    // 一本書的每個關鍵字都拿同一段聊天來比：長的那段記著，不必每次重算
+    if (normalized === lastMerged.from) return lastMerged.to;
+    let out = "";
+    for (const ch of normalized) out += MERGED.get(ch) ?? ch;
+    if (normalized.length > 200) lastMerged = { from: normalized, to: out };
+    return out;
+}
+let lastMerged = { from: "", to: "" };
 
 /** 把模型輸出的結構詞彙由簡體正規化為繁體。等長替換，字串長度與 index 不變。 */
 export function normalizeSimplifiedText(text: string): string {
