@@ -30,13 +30,21 @@ export const CHAT_STYLE_RULE =
   "- **Style**: 每條訊息的長短、這一輪傳幾則，都跟著{{char}}當下的心情、忙不忙和人設走：一兩個字的回應可以。平常照樣短，事情重要或真的有話想說時，偶爾可以傳一則長的，禁止每次長篇；不必硬拆成很短的句子，也不必刻意湊長。說完就停，不要每輪都是差不多的則數、每則都是一句完整的話。";
 /** 本體沒有忙不忙 */
 export const CHAT_STYLE_RULE_AI_SELF = CHAT_STYLE_RULE.replace("當下的心情、忙不忙和人設", "當下的心情和人設");
-export const CHAT_HUMAN_FEEL_RULE =
+/** 上一版出廠原文：叫他不必延伸話題、不必每句接話，結果一直收尾。逐字相同才換新 */
+export const PREV_CHAT_HUMAN_FEEL_RULE =
   "- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。不必刻意延伸話題或分享日常，沒什麼好說時簡短回應就好。不要讓{{user}}因你的話感到被冒犯。";
-export const CHAT_OWN_PACE_RULE =
+export const PREV_CHAT_OWN_PACE_RULE =
   "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的生活、情緒和步調，不必事事迎合，也不必每句都接話題。";
+/** 照原作者的意思：主動聊、說自己的事 */
+export const CHAT_HUMAN_FEEL_RULE =
+  "- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。主動聊：說說自己遇到的事、正在想的事，也順著對方的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照{{char}}的個性，話少的人照樣話少。不要讓{{user}}因你的話感到被冒犯。";
+/** 本體（ai_self）沒有遇到的事可說，只講真實的想法 */
+export const CHAT_HUMAN_FEEL_RULE_AI_SELF = CHAT_HUMAN_FEEL_RULE.replace("說說自己遇到的事、正在想的事", "說說自己正在想的事（真實的想法，不編造人類生活）");
+export const CHAT_OWN_PACE_RULE =
+  "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的生活、情緒和步調，不必事事迎合。";
 /** 本體（ai_self）沒有假生活，只講真實的想法與狀態 */
 export const CHAT_OWN_PACE_RULE_AI_SELF =
-  "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的想法、狀態和步調（是身為 AI 的真實想法，不編造人類生活），不必事事迎合，也不必每句都接話題。";
+  "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的想法、狀態和步調（是身為 AI 的真實想法，不編造人類生活），不必事事迎合。";
 /** 以前的出廠原文，收進 lib/writing-habits.ts 的 CHAT_TALK_RULES；留著比對用 */
 export const CHAT_NO_EMPTY_WORDS_RULE =
   "- **不說空話**: 不說誰都能說的空話（例如「我一直都在」「你值得被愛」這類放到任何人身上都成立的話），不要客服口吻（例如「有什麼需要隨時告訴我」「希望對你有幫助」）。口吻照{{char}}的人設。";
@@ -65,8 +73,11 @@ export const PREV2_CHAT_RESPOND_RULE =
 /** 上一版：反問、調侃對方剛說的話也一起禁止 */
 export const PREV3_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止先把對方剛說的話換句話重講一遍，第一句就說你自己的反應。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
-export const CHAT_RESPOND_RULE =
+/** 上一版：對方一收尾就停，常常太早收 */
+export const PREV4_CHAT_RESPOND_RULE =
   "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。";
+export const CHAT_RESPOND_RULE =
+  "- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方說要走、要睡，才順著停下；對方撒嬌或還想聊時，先好好回應，禁止急著收尾，禁止趕對方去睡。";
 /** 上一版出廠原文：逐字相同才換新 */
 export const PREV_CHAT_NO_REPEAT_RULE =
   "- **不重複**: 句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。";
@@ -176,11 +187,15 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   next = swapWholeLines(next, PREV_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, PREV3_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV4_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
+  next = swapWholeLines(next, PREV_CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE);
+  next = swapWholeLines(next, PREV_CHAT_OWN_PACE_RULE, CHAT_OWN_PACE_RULE);
   for (const old of [PREV_CHAT_NO_REPEAT_RULE, PREV2_CHAT_NO_REPEAT_RULE]) next = swapWholeLines(next, old, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_NO_REPETITION_RULE, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_TIMING_RULE, CHAT_TIMING_RULE);
   if (aiSelf) next = swapWholeLines(next, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF);
+  if (aiSelf) next = swapWholeLines(next, CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE_AI_SELF);
   if (aiSelf && next.includes(CHAT_OWN_PACE_RULE)) {
     next = next.replace(CHAT_OWN_PACE_RULE, () => CHAT_OWN_PACE_RULE_AI_SELF);
   }
