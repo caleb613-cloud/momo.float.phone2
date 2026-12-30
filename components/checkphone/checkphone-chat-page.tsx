@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { MessagesSquare as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -1095,7 +1096,7 @@ export function CheckPhoneChatPage({
           <div className="cp-chat-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有聊天內容</p>
-            <span className="cp-chat-hint">點重新整理同步對話群聊朋友圈與聯絡人</span>
+            <span className="cp-chat-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

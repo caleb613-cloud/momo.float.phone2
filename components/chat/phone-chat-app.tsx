@@ -365,7 +365,7 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
                         }}
                     />
                 )}
-                {activeTab === "feeds" && <MomentsFeed onCloseApp={onClose} />}
+                {activeTab === "feeds" && <MomentsFeed onCloseApp={onClose} onAddFriend={() => setActiveTab("contacts")} />}
                 {activeTab === "me" && (
                     <SkyPage>
                         <ArtBackdrop src="/art/chat/sky.webp" darkSrc="/art/chat/sky-room-dark.webp" tone="#92acd5" className="chat-list-sky" />

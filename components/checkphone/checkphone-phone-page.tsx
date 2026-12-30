@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Phone as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -294,7 +295,7 @@ export function CheckPhonePhonePage({ character, onBack }: CheckPhonePhonePagePr
           <div className="cp-phone-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有電話內容</p>
-            <span className="cp-phone-hint">點重新整理同步最近通話聯絡人和語音留言</span>
+            <span className="cp-phone-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

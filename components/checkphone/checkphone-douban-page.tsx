@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Library as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -287,7 +288,7 @@ export function CheckPhoneDoubanPage({ character, onBack }: CheckPhoneDoubanPage
           <div className="cp-douban-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有豆瓣內容</p>
-            <span className="cp-douban-hint">點重新整理同步個人主頁和動態</span>
+            <span className="cp-douban-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

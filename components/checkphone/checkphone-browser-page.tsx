@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Globe as EmptyMark } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -187,7 +188,7 @@ export function CheckPhoneBrowserPage({ character, onBack }: CheckPhoneBrowserPa
           <div className="cp-browser-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有瀏覽內容</p>
-            <span className="cp-browser-hint">點重新整理同步歷史記錄和收藏夾</span>
+            <span className="cp-browser-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

@@ -66,6 +66,8 @@ function describeNotifs(notifs: ReturnType<typeof getUnreadMomentsNotifications>
 
 type MomentsFeedProps = {
     onCloseApp: () => void;
+    /** 還沒有好友時，帶去聯絡人那一頁 */
+    onAddFriend: () => void;
 };
 
 /** 朋友圈一律用新版：美化包的樣式都認 <html data-float-dark~="moments">，開著時先把這個字拿掉，離開放回去（跟聊天室同一個做法） */
@@ -88,9 +90,10 @@ function muteMomentsPack(): () => void {
     };
 }
 
-export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
+export function MomentsFeed({ onCloseApp, onAddFriend }: MomentsFeedProps) {
     useLayoutEffect(muteMomentsPack, []);
     const [posts, setPosts] = useState<MomentPost[]>([]);
+    const [noFriends, setNoFriends] = useState(() => loadChatContacts().length === 0);
     const [showCompose, setShowCompose] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     // 後臺生圖失敗：彈一次彈窗提示，關掉即消失（同時多條失敗只提示第一條）
@@ -168,6 +171,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
         if (topPostRef.current !== undefined && isNewTop) setFreshPostId(top.id);
         topPostRef.current = top?.id ?? null;
         setPosts(nextPosts);
+        setNoFriends(contactIds.size === 0);
         setUnreadNotifs(getUnreadMomentsNotifications());
     }, []);
 
@@ -430,7 +434,7 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
             setRefreshing(true);
             window.dispatchEvent(new CustomEvent("global-notice", { detail: "正在產生新貼文" }));
         } else {
-            window.dispatchEvent(new CustomEvent("global-notice", { detail: "暫時沒有新貼文" }));
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: loadChatContacts().length === 0 ? "還沒有好友，加了好友才會有新貼文" : "暫時沒有新貼文" }));
         }
     };
 
@@ -643,7 +647,14 @@ export function MomentsFeed({ onCloseApp }: MomentsFeedProps) {
                 </div>
 
                 {/* Posts list */}
-                {posts.length === 0 ? (
+                {noFriends && (
+                    <div className="feed-empty-state feed-no-friends px-6 py-10 text-center text-[var(--c-icon)] ts-14">
+                        <p className="text-balance">還沒有好友，所以沒有人發文，你發的也不會有人按讚或留言。</p>
+                        <p className="text-balance mt-2">角色建好後，還要到「聯絡人」加好友。</p>
+                        <button type="button" className="system-primary" onClick={onAddFriend}>去加好友</button>
+                    </div>
+                )}
+                {posts.length === 0 ? !noFriends && (
                     <div className="feed-empty-state py-10 text-center text-[var(--c-icon)] ts-14">
                         還沒有貼文，發一則吧
                         <button type="button" className="system-primary" onClick={() => setShowCompose(true)}>發布朋友圈</button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Bookmark as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent, type UIEvent, type WheelEvent } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -920,7 +921,7 @@ export function CheckPhoneXiaohongshuPage({ character, onBack }: CheckPhoneXiaoh
           <div className="cp-xhs-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有小紅書內容</p>
-            <span className="cp-xhs-hint">點重新整理同步推薦影片訊息和個人主頁</span>
+            <span className="cp-xhs-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

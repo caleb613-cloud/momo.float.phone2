@@ -1310,3 +1310,6 @@ export function isCheckPhoneAppId(value: string): value is CheckPhoneAppId {
 export function formatCheckPhoneOptionalPoolText(): string {
   return CHECKPHONE_OPTIONAL_POOL_APP_IDS.map((id) => `${id}（${CHECKPHONE_APP_SPECS[id].label}）`).join("、");
 }
+
+/** 某個 App 還沒有內容時的說明：每個 App 要各自生成，而且正在看的那一頁生成好就記一筆他知道你看過 */
+export const CHECKPHONE_EMPTY_HINT = "按右上角的圓圈箭頭才會生成這一頁，用 1 次 API。生成後，他會知道你看過。";

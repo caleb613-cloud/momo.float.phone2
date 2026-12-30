@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Clapperboard as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -399,7 +400,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
           <div className="cp-youtube-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有 YouTube 內容</p>
-            <span className="cp-youtube-hint">重新整理就會產生觀看紀錄、稍後觀看和喜歡的影片。</span>
+            <span className="cp-youtube-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
