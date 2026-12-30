@@ -8,6 +8,8 @@ import { ensureNoPendingWrites, waitForWrites } from "../durable-table";
 import { isDiaryEntriesKey } from "../diary-entry-storage";
 import { unsavedMessageCount } from "../chat-db";
 import { resetAllLinkBackfill } from "../memory-links";
+import { restoreMemorySourcesStart } from "../memory-sources-start";
+import { isFreshMemoryStart, setFreshMemoryStart } from "../memory-storage";
 import { createMediaCollector, estimateValueBytes, utf8Bytes, type MediaCollector, type MediaResolver } from "./serializers";
 import type {
   BackupEnvelope,
@@ -688,7 +690,7 @@ export async function importBackupBlob(blob: Blob, moduleIds?: DataModuleId[], o
       // 匯出的時候這個庫就打不開，備份裡是空的：不能當成還原好了
       if (sourcePayload.type === "indexeddb" && sourcePayload.error) total.errors.push(`「${getDataModule(modulePayload.moduleId)?.label ?? modulePayload.moduleId}」有一部分在備份的時候就沒讀出來，這份備份裡沒有`);
       markRestorePending(true);
-      const result = await importSource(sourcePayload, Boolean(options.overwrite), resolver, undefined, keepMedia);
+      const result = await importSource(restoreMemorySourcesStart(modulePayload.moduleId, sourcePayload), Boolean(options.overwrite), resolver, undefined, keepMedia);
       total.added += result.added;
       total.skipped += result.skipped;
       total.overwritten += result.overwritten;
@@ -714,6 +716,8 @@ export async function clearModules(moduleIds: DataModuleId[]): Promise<ClearResu
   if (moduleIds.length === 0) return { removed: 0, errors: [] };
   const selected = getSelectedModules(moduleIds);
   const total: ClearResult = { removed: 0, errors: [] };
+  // 清掉記憶設定是回到這支手機一開始的樣子，不是變成全開
+  const fresh = isFreshMemoryStart();
   if (selected.some(dataModule => dataModule.id === "memory")) resetAllLinkBackfill();
 
   for (const dataModule of selected) {
@@ -723,6 +727,7 @@ export async function clearModules(moduleIds: DataModuleId[]): Promise<ClearResu
       total.errors.push(...result.errors);
     }
   }
+  if (fresh) setFreshMemoryStart(true);
   await settleAfterBulk(total.errors);
 
   return total;

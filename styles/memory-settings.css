@@ -7,6 +7,12 @@
   &[open] > summary > svg { transform: rotate(90deg); }
 }
 .mem-source-page { padding: 6px 16px; }
+.mem-source-notes {
+  display: grid; gap: 8px;
+  & > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px; }
+  & dt { color: var(--c-text-title); }
+  & dd { margin: 0; text-wrap: pretty; }
+}
 .memory-settings-menu .mem-set-title { margin: 0; padding: 14px 18px 2px; color: var(--c-text); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--float-art-serif); letter-spacing: .08em; }
 
 /* 重複的記憶（components/memory/duplicate-list.tsx）：卡片和按鈕都是同一頁的，這裡只排版 */

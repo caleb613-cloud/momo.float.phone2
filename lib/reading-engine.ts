@@ -130,6 +130,7 @@ async function resolveReadingInput(
     // Short-term context
     const { recentBlocks, truncatedHistory, unifiedRecentItems } = prepareShortTermContext(characterId, "chat", {
         history,
+        readingRoom: true,
         userName: userIdentity?.name ?? "使用者",
         // 批註沒有對話紀錄，最近的私聊要從時間軸帶；陪讀聊天的紀錄就是同一個私聊，再帶一次同一句話會送兩遍
         includeDirectChatEntries: !history?.length,

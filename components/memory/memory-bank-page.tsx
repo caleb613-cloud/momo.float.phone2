@@ -116,25 +116,34 @@ class MemoryDetailBoundary extends Component<{ children?: ReactNode }, { failed:
 
 type MemorySourceKey = keyof NonNullable<MemoryConfig["shortTermAllowedSources"]>;
 
-/** 記憶來源開關：同時作用於短期上下文與長期總結 */
+/** 記憶來源開關：同時作用於短期上下文與長期總結。名字跟桌面上的 App 一樣，只改顯示、鍵不變 */
 const MEMORY_SOURCE_OPTIONS: Array<{ key: MemorySourceKey; label: string }> = [
-    { key: "chat", label: "私聊上下文" },
-    { key: "group_chat", label: "群聊上下文" },
+    { key: "chat", label: "私聊" },
+    { key: "reading", label: "一起看書" },
+    { key: "group_chat", label: "群聊" },
     { key: "moments", label: "朋友圈" },
     { key: "checkphone", label: "查手機" },
-    { key: "diary", label: "手記便籤" },
+    { key: "diary", label: "手記" },
     { key: "xiaohongshu", label: "小紅書" },
-    { key: "interview_magazine", label: "在場訪談" },
+    { key: "interview_magazine", label: "在場" },
     { key: "cocreate", label: "共創" },
-    { key: "game", label: "內建小遊戲" },
-    { key: "story", label: "劇情小劇場" },
+    { key: "game", label: "遊戲" },
+    { key: "story", label: "劇情" },
     { key: "vn", label: "漫卷" },
-    { key: "adventure", label: "地圖冒險" },
-    { key: "custom_app", label: "自訂應用" },
+    { key: "adventure", label: "冒險" },
+    { key: "custom_app", label: "另外安裝的 App" },
     { key: "threads", label: "脆" },
     { key: "dwelling", label: "棲所" },
-    { key: "hotnews", label: "熱點日報" },
-    { key: "music", label: "音樂播放" },
+    { key: "hotnews", label: "熱點" },
+    { key: "music", label: "音樂" },
+];
+
+/** 沒有自己開關的 App：跟著誰，或者他本來就不會知道。只是說明，改了哪個 App 記不記得要一起改這裡 */
+const MEMORY_SOURCE_NOTES: Array<{ title: string; text: string }> = [
+    { title: "跟著「私聊」", text: "通話、一起聽歌、時光信、購物請他代付、專注、背單字、記帳的回顧" },
+    { title: "跟著「劇情」", text: "黑市的小劇場" },
+    { title: "一直都知道", text: "他自己的日曆、現實世界" },
+    { title: "他不會記得", text: "夢境劇場、攻略本、獨家特調、包裹、築境" },
 ];
 
 type MemoryEditorState = {
@@ -2435,6 +2444,9 @@ export function MemoryBankPage({
                                     })}
                                 </div>
                         </div>
+                        <dl className="mem-source-notes menu-group-desc mx-2">
+                            {MEMORY_SOURCE_NOTES.map(note => <div key={note.title}><dt>{note.title}</dt><dd>{note.text}</dd></div>)}
+                        </dl>
                     </>
                 ) : null}
 

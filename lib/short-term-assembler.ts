@@ -67,6 +67,7 @@ export type NativeTimelineEntry = {
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     byUser?: true; // 私聊、群聊：這則是使用者自己說的
+    reading?: true; // 一起看書：陪讀時說的話、共讀紀錄（有自己的來源開關）
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
     groupSessionId?: string; // for group chat: which group session
@@ -350,6 +351,8 @@ export function loadNativeTimeline(
         directChatNeedsLastUser?: boolean;
         /** 短期上下文照預算截斷時用：私聊條目從最新往回產生到「更早的一定會被截掉」為止，條件見 DirectChatBudgetStop。 */
         directChatBudget?: DirectChatBudgetStop;
+        /** 私聊、一起看書的來源開關；關掉的那種連條目都不產生。不給就都產生 */
+        directSources?: { chat: boolean; reading: boolean };
     }
 ): NativeTimelineEntry[] {
     const entries: NativeTimelineEntry[] = [];
@@ -480,9 +483,12 @@ export function loadNativeTimeline(
             if (msg.isRetracted) return;
             if (isPromptHiddenChatMessage(msg)) return;
             if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) return;
+            const isReading = isReadingDiscussMessage(msg);
+            if (options?.directSources && !options.directSources[isReading ? "reading" : "chat"]) return;
+            const reading = isReading ? { reading: true as const } : {};
 
             // 陪讀時說的話寫明在聊哪本書，不跟平常的私聊混在一起
-            const msgLabel = formatPromptEventLabel(isReadingDiscussMessage(msg) ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
+            const msgLabel = formatPromptEventLabel(isReading ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
             const role = speakerRole(msg);
 
             if (msg.role === "system") {
@@ -495,6 +501,7 @@ export function loadNativeTimeline(
                     entries.push({
                         id: msg.id,
                         sourceApp: "chat",
+                        ...reading,
                         // 內部備註/頭像等事件明確進入私聊短期記憶；普通手動系統指令
                         // 仍保留 system 分類，避免改變已有記憶行為。
                         sourceDetail: msg.mediaData?.shortTermMemoryEvent ? "direct" : "system",
@@ -510,6 +517,7 @@ export function loadNativeTimeline(
                         id: msg.id,
                         sourceApp: "chat",
                         sourceDetail: "system",
+                        ...reading,
                         timestamp: msg.createdAt,
                         content: `${msgLabel} ${mTitle}未被檢索到，播放失敗`,
                     });
@@ -519,6 +527,7 @@ export function loadNativeTimeline(
                     id: msg.id,
                     sourceApp: "chat",
                     sourceDetail: "system",
+                    ...reading,
                     timestamp: msg.createdAt,
                     content: `${msgLabel} ${msg.content || ""}`,
                 });
@@ -538,6 +547,7 @@ export function loadNativeTimeline(
                 // 現實橋、自訂 App 可以指定「角色記成誰說的」：跟聊天送出去的同一個說法
                 authorType: role === "user" ? "user" : role === "assistant" ? "character" : undefined,
                 ...(role === "user" ? { byUser: true as const } : {}),
+                ...reading,
                 timestamp: msg.createdAt,
                 content: role === "system" ? `${msgLabel} ${content}` : `${msgLabel} ${sender}: ${content}`,
             });
@@ -1275,16 +1285,9 @@ export function filterTimelineByAllowedSources(
 ): NativeTimelineEntry[] {
     const rules = allowed ?? loadMemoryConfig().shortTermAllowedSources ?? {};
     return entries.filter(entry => {
-        const source = entry.sourceApp;
-        if (source === "chat") {
-            // 群聊的線下也算群聊
-            if (entry.sourceDetail === "group" || (entry.sourceDetail === "chat_offline" && entry.groupSessionId)) return rules.group_chat !== false;
-            return rules.chat !== false;
-        }
-        if (source === "story") return rules.story !== false;
-        if (source === "vn") return rules.vn !== false;
-        if (source === "map") return rules.adventure !== false;
-        return isShortTermSourceAllowed(rules, source);
+        // 群聊的線下也算群聊
+        const inGroup = entry.sourceApp === "chat" && (entry.sourceDetail === "group" || (entry.sourceDetail === "chat_offline" && entry.groupSessionId));
+        return isShortTermSourceAllowed(rules, inGroup ? "group_chat" : entry.reading ? "reading" : entry.sourceApp);
     });
 }
 
@@ -1316,6 +1319,7 @@ export function loadReadingTogetherEntries(characterId: string, options: {
         id: `${READING_ENTRY_PREFIX}${record.id}`,
         sourceApp: "chat",
         sourceDetail: "system",
+        reading: true,
         timestamp: record.at,
         content: `${formatPromptEventLabel("共讀紀錄", record.at, resolvePromptTimeAware(options.timeAware), options.promptTimestampOptions)} ${readingTogetherText(record, names)}${options.withRule && i === list.length - 1 ? `\n${readingTogetherRule(names)}` : ""}`,
     }));
@@ -1391,6 +1395,8 @@ export function prepareShortTermContext(
         maxOtherEvents?: number;
         /** 這幾筆（事件 id）不帶：共創刪掉的章留下的總結 */
         excludeEvents?: ReadonlySet<string>;
+        /** 現在就是陪讀的對話：「一起看書」關著，這份對話自己的內容照送 */
+        readingRoom?: boolean;
         /** 私聊：帶上共讀紀錄 */
         includeReading?: boolean;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
@@ -1413,10 +1419,13 @@ export function prepareShortTermContext(
     const allowedRules = memConfig.shortTermAllowedSources;
     // 私聊這一輪：私聊本身由聊天紀錄送，時間軸上的私聊條目只會用到最後 10 筆（世界書觸發、想起記憶），不必整段格式化
     const directChatOnlyTail = (appId === "chat" && !options?.includeDirectChatEntries) || options?.activationOnly === true;
-    // 其他 App（劇情、日記、查手機……）要私聊條目：私聊來源關掉就一筆都不會留；開著就照短期預算往回產生到夠用為止
-    const chatSourceOff = allowedRules?.chat === false;
+    // 其他 App（劇情、日記、查手機……）要私聊條目：私聊和一起看書都關掉就一筆都不會留；開著就照短期預算往回產生到夠用為止
+    const directSources = { chat: isShortTermSourceAllowed(allowedRules, "chat"), reading: isShortTermSourceAllowed(allowedRules, "reading") };
+    const chatSourceOff = !directSources.chat && !directSources.reading;
+    // 自己關掉「一起看書」：私聊的對話紀錄裡，陪讀時說的話也不帶。沒碰過這個開關的照舊
+    const history = allowedRules?.reading === false && !options?.readingRoom ? (options?.history ?? []).filter(msg => !isReadingDiscussMessage(msg)) : options?.history ?? [];
     const directChatBudget = !directChatOnlyTail && !chatSourceOff
-        ? resolveDirectChatBudgetStop(characterId, memConfig, options?.history ?? [], options?.includeNativeToolHistory)
+        ? resolveDirectChatBudgetStop(characterId, memConfig, history, options?.includeNativeToolHistory)
         : undefined;
     let timeline = loadNativeTimeline(characterId, {
         userName: options?.userName,
@@ -1428,6 +1437,7 @@ export function prepareShortTermContext(
         ...(directChatOnlyTail ? { directChatTail: RECENT_TIMELINE_TAIL } : {}),
         ...(!directChatOnlyTail && chatSourceOff && directChatBudgetWalkEnabled ? { directChatTail: 0 } : {}),
         ...(directChatBudget ? { directChatBudget } : {}),
+        directSources,
         // 關掉的來源連讀取都跳過
         crossAppSources: {
             threads: isShortTermSourceAllowed(allowedRules, "threads"),
@@ -1446,7 +1456,6 @@ export function prepareShortTermContext(
     const wbCrossAppContext = buildWbCrossAppContext(timeline, appId);
     const budget = memConfig.shortTermTokenBudget;
     const currentTag = getFeatureTag(appId);
-    const history = options?.history ?? [];
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
     const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
@@ -1611,7 +1620,7 @@ export function prepareShortTermContext(
     // 整理過的原文不再整段送：長期記憶已整理到的部分只留最近幾則銜接，其餘靠記憶想起。
     // 對話本身只有私聊／群聊在總結讀的時間線裡，而且那個來源要開著；跨 App 動態總結不讀。
     const sourceRules = memConfig.shortTermAllowedSources ?? {};
-    const historySummarizable = (appId === "chat" && sourceRules.chat !== false) || (appId === "group_chat" && sourceRules.group_chat !== false);
+    const historySummarizable = (appId === "chat" || appId === "group_chat") && isShortTermSourceAllowed(sourceRules, appId);
     const lateIds = lateMessageIds(characterId);
     const skip = summarizedRawSkip(pool, memConfig, characterId, item => item.kind === "history"
         ? historySummarizable && !lateIds.has(history[item.msgIdx].id)
@@ -1971,7 +1980,7 @@ export function prepareGroupShortTermContext(
 
     // 整理過的原文不再整段送（跟私聊同一套）：每個成員都整理到的部分只留最近幾則銜接，其餘靠記憶想起。
     // 群聊本身要「群聊」來源開著才算總結讀得到。
-    const groupSummarizable = allowed.group_chat !== false;
+    const groupSummarizable = isShortTermSourceAllowed(allowed, "group_chat");
     const lateIds = new Set(uniqueCharacterIds.flatMap(id => [...lateMessageIds(id)]));
     const skip = summarizedRawSkip(pool, memConfig, uniqueCharacterIds, item => item.kind === "history"
         ? groupSummarizable && !lateIds.has(history[item.msgIdx].id)
