@@ -4943,3 +4943,12 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 指令換成創作者、追蹤、私訊、熱門話題；新舊標籤都讀，舊存檔欄位沒變。存著的舊出廠行送出時換新，自己改過的不動。
 - 樣式在 `styles/checkphone-threads.css`，舊的 `.cp-weibo` 樣式已刪；代號還是 weibo。
 - 測試 `checkphone-threads.test.ts`。沒打真的模型，沒在 iPhone 上看。
+
+### 懸浮球快捷操作：世界書照分組、API 收成一列（evan/quick-float-groups，從 main 05af15ec 開，等擁有者看圖）
+
+- 世界書照世界書頁的分組順序，每組一列、預設收起；沒分組的放最後；關掉的組寫「這組已關閉」；沒有書的組不列。
+- 最上面那列只寫「已掛 N 本」，只算還在的書，按了不清。角色跟著全域時寫「繼承全域：已掛 N 本」。清空只剩右邊那顆，先問一次。
+- API 收成跟角色一樣的一列，選完自動收起。選的 API 已經刪掉時寫請重選（送出時本來就會報錯，不會改用別個）。
+- 只改顯示：存的勾選不變，刪掉的書留著的舊編號不自動清，復原刪除照樣掛得回去。
+- 可共用的樣式：`quick-action-select-shell`（按鈕版）、`quick-action-group`、`quick-action-option`、`quick-action-chip`，外層要有 `--qa-line`、`--qa-soft`。
+- 測試 `tests/memory/quick-action-groups.test.ts`。沒在 iPhone 上看。
