@@ -439,3 +439,18 @@ test("RX15 群組小手機：等的時候切去看另一群，先前那群的回
     const seen = (showing: string, from: string) => localFn(APP, { expr: "floatingPhoneOpenRef.current && mountedRef.current && (" }, { floatingPhoneOpenRef: { current: true }, mountedRef: { current: true }, floatingShownIdRef: { current: showing }, chatSession: { id: from } })();
     assert.equal(seen("二", "一"), false); assert.equal(seen("一", "一"), true);
 });
+
+test("VN174 劇情語音被瀏覽器擋下：說一聲，這句不算播過；正常播完的照舊", async () => {
+    const run = async (blocked: boolean) => {
+        const notices: string[] = [];
+        const play = localFn(APP, { has: "playAudioBlobViaMediaElement(", inner: true }, {
+            useCallback: (fn: unknown) => fn, uiPrefs: { voiceEnabled: true }, activeCharacterId: "a", playingVoiceSegmentId: null,
+            showVoiceNotice: (text: string) => { notices.push(text); }, voiceRequestIdRef: { current: 0 }, voicePlaybackRef: { current: null }, setPlayingVoiceSegmentId() {},
+            resolveVoiceConfig: () => ({ id: "v", enableTTS: true }), unlockAudioPlayback() {}, storySpeechText: (text: string) => text, storyVoiceCache: new Map(), cacheStoryVoice() {}, synthesizeSpeech: async () => new Blob(["a"]),
+            playAudioBlobViaMediaElement: (_: Blob, onBlocked?: () => void) => { if (blocked) onBlocked?.(); return { promise: Promise.resolve(), abort() {} }; },
+        });
+        return [await play({ id: "s", text: "好。", pieces: ["好。"] }), notices.length] as const;
+    };
+    assert.deepEqual(await run(true), [false, 1]);
+    assert.deepEqual(await run(false), [true, 0]);
+});

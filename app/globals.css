@@ -73,6 +73,7 @@
 @import "../styles/theme-pack.css";
 @import "../styles/power-save-surfaces.css";
 @import "../styles/power-save.css";
+@import "../styles/keyboard-fit.css";
 
 @theme {
   /* 間距 (4px 基準) */

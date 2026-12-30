@@ -283,6 +283,7 @@ test("真心話接話：大冒險要照實際回答判斷有沒有做到；真�
     await g.t.charReact(reactor, { name: "小滿" }, "dare", "任務", "我沒做");
     await g.t.charReact(reactor, { name: "小滿" }, "truth", "問題", "回答");
     assert.ok(JSON.stringify(g.calls[0]).includes("有沒有做到，一律依小滿實際的回答判斷"));
+    assert.ok(!JSON.stringify(g.calls[0]).includes("完成了"), "沒做也不能先說他完成了");
     assert.ok(!JSON.stringify(g.calls[1]).includes("有沒有做到"));
 });
 

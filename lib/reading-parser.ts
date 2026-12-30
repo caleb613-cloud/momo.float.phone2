@@ -506,7 +506,8 @@ export async function parseEpubFile(arrayBuffer: ArrayBuffer, fileName?: string)
 
     const metadataText = (localName: string): string | undefined => {
         const match = opfXml.match(new RegExp(`<(?:[\\w-]+:)?${localName}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${localName}>`, "i"));
-        const value = match ? decodeXmlEntities(stripHtmlTags(match[1])).trim() : "";
+        // CDATA 先拆開，不然整段書名會被當成標籤拿掉；stripHtmlTags 已經解碼過，不解第二次
+        const value = match ? stripHtmlTags(match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).trim() : "";
         return value || undefined;
     };
     const bookTitle = metadataText("title") || fileName?.replace(/\.[^.]+$/, "") || "未命名";

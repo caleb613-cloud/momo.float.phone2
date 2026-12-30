@@ -1706,7 +1706,7 @@ export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameP
             {editing ? (() => {
                 const editingTurn = session.turns.find((t) => t.id === editing.id);
                 return (
-                    <div className="mix-sheet-mask" ref={editMaskRef} onClick={() => {
+                    <div className="mix-sheet-mask" data-kb-own="" ref={editMaskRef} onClick={() => {
                         // 改過就不收，免得手滑點到旁邊整段白改；要放棄按「取消」
                         if (editingTurn && editing.draft === mixTurnRawText(editingTurn)) setEditing(null);
                     }}>
