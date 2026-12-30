@@ -32,7 +32,7 @@ test("連按 1、2、5 次繼續：照心意往下走，不叫他換動作；她
   const typed = storyTurnNotes({ turns: [{ role: "assistant", content: "他握著她的手。" }, { role: "user", content: "「我想回家」" }], names });
   assert.match(typed, /剛寫的這一步為準/);
   assert.doesNotMatch(typed, /由阿澈推進/);
-  assert.match(dreamProseReminder(names), /每一段都要往下走，禁止換句話重說/);
+  assert.match(dreamProseReminder(names), /同一層意思換句話講[\s\S]*每一段都要往下走/);
   assert.doesNotMatch(dreamProseReminder(names), OLD);
 });
 

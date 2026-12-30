@@ -37,11 +37,11 @@ const CELL = 74, CELL_MIN = 66;
 /** 選單左右的留白加框線 */
 const PADDING = 14;
 
-/** 一排幾格、每格多寬。九個、十個時一排五格（剛好兩排），放不下就照平常一排四格；永遠不超出畫面。 */
+/** 一排幾格、每格多寬。九個、十個時一排五格（剛好兩排），放不下時九個一排三格（不會剩一個自己一排）、十個照平常一排四格；永遠不超出畫面。 */
 export function messageMenuGrid(count: number, frameWidth: number, textScale = 1): { columns: number; cell: number } {
     const room = frameWidth - EDGE * 2 - PADDING;
     const fits = (columns: number) => Math.min(CELL * textScale, room / columns);
-    const columns = (count === 9 || count === 10) && fits(5) >= CELL_MIN * textScale ? 5 : Math.min(4, Math.max(1, count));
+    const columns = (count === 9 || count === 10) && fits(5) >= CELL_MIN * textScale ? 5 : count === 9 ? 3 : Math.min(4, Math.max(1, count));
     return { columns, cell: Math.floor(fits(columns) * 10) / 10 };
 }
 

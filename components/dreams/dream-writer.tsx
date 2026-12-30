@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, Feather, PenLine, Send, Sparkles, Sunrise } from "lucide-react";
-import { OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { DREAM_STYLE_LABELS, DREAM_STYLE_NOTES, DREAM_STYLES, type DreamStyle } from "@/lib/style-texts";
 import {
     DREAM_CUT_MESSAGES,
     DREAM_STORY_FAIL_MESSAGE,
@@ -33,7 +33,6 @@ type Props = {
     onClose: () => void;
 };
 
-const STYLES: OfflineStyle[] = ["inner", "action"];
 
 /** 寫一場夢：開頭可給主題或第一句（或留空），之後每輪她寫一步、或按「繼續」讓夢自己往下。 */
 export function DreamWriter({ characterId, characterName, story: initial, onClose }: Props) {
@@ -41,7 +40,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     // 還沒開始就返回，主題留著（每個角色分開，開始後清掉）
     const [seed, setSeed] = usePageDraft<string>(`dream-seed:${characterId}`, "");
     // 新的一場照夢境劇場上次選的；打開舊的照那場自己的
-    const [style, setStyle] = useState<OfflineStyle>(() => initial?.style ?? loadDreamStyle());
+    const [style, setStyle] = useState<DreamStyle>(() => initial?.style ?? loadDreamStyle());
     // 他知不知道這是夢：開場選，開始後固定
     const [aware, setAware] = useState<boolean>(initial?.aware === true);
     // 接著寫的那句還沒送出就離開：照這場夢記著，回來還在
@@ -261,7 +260,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
         el.scrollTo({ top: Math.max(0, target), behavior: "auto" });
     }, [turnCount, busy, story]);
 
-    function changeStyle(next: OfflineStyle) {
+    function changeStyle(next: DreamStyle) {
         setStyle(next);
         saveDreamStyle(next);
         if (story && story.turns.length > 0 && story.style !== next) {
@@ -320,14 +319,15 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
                 <button className="dream-back-btn" onClick={onClose} aria-label="返回"><ChevronLeft size={20} /></button>
                 <h2 className="dream-title">寫一場夢</h2>
                 <div className="dream-seg" role="radiogroup" aria-label="寫法">
-                    {STYLES.map(s => (
+                    {DREAM_STYLES.map(s => (
                         <button key={s} role="radio" aria-checked={style === s} className="dream-seg-btn" data-active={style === s}
                             onClick={() => changeStyle(s)} disabled={busy}>
-                            {OFFLINE_STYLE_LABELS[s]}
+                            {DREAM_STYLE_LABELS[s]}
                         </button>
                     ))}
                 </div>
             </div>
+            <p className="style-note dream-writer-note" aria-live="polite">{DREAM_STYLE_NOTES[style]}</p>
 
             <div className="dream-writer-scroll" ref={scrollRef} onScroll={onReadScroll} onWheel={markUserScroll} onTouchMove={markUserScroll}>
                 {!started ? (

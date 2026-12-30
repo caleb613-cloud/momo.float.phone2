@@ -128,11 +128,13 @@ import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { mergeTurnProse } from "./house-prose";
-import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
+import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
+import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
 import { asksForTone, readToneMarks, takeToneMarks } from "./voice-tone";
 import { buildLiveNowPromptLine } from "./now-moment";
@@ -481,6 +483,8 @@ type ChatPromptBuildOptions = {
     paceMarks?: boolean;
     /** 這次的語音條收到後不會再重說一遍、但會真的唸出來（微信）：把「只限語音」的世界書註明用途一起帶 */
     voiceBooks?: boolean;
+    /** 重試時她寫了哪裡不對：這一段放在最後，只用這一次（rewrite-note.ts） */
+    rewriteNote?: string;
     /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
     mayWriteLetter?: boolean;
     /** 這次的回覆撥不出電話（轉到 LINE、微信，剛拒接…），別叫他撥 */
@@ -2425,7 +2429,8 @@ export function renderPrivateChatTailSection(
         case "offlineReminder": {
             // 線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶（含本體與改過格式的人）；
             // 小說筆法規則在時（本體以外、出廠格式或按過「加進去」）再帶篇幅、對白、換詞與隨機切入點
-            const novel = !aiSelf && state.llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_NOVEL_MARKER));
+            const novel = !aiSelf && state.llmMessages.some(m => typeof m.content === "string" && hasOfflineWriting(m.content));
+            const style = aiSelf ? undefined : resolveSessionOfflineStyle(session);
             const noMeeting = aiSelf || offlineNoMeeting(character.id);
             // 接續：前文用過的描述不再寫、從上一段的狀態接（隔空互動沒有共同的姿勢可換，不叫他換）
             const continuity = storyTurnNotes({
@@ -2435,6 +2440,7 @@ export function renderPrivateChatTailSection(
                 who: noMeeting ? character.name : "兩人",
                 canAdvance: !noMeeting,
                 yieldTo: "上面的線下格式另有要求時，以那邊為準。",
+                noThoughts: style === "action",
             });
             // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
             const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
@@ -2448,6 +2454,7 @@ export function renderPrivateChatTailSection(
                 noMeeting: noMeeting && !specialMeetNote(character.id),
                 met: !aiSelf && meetsOffline(character.id) ? character.name : undefined,
                 focus: offlineFocusTurn(ctx.session.id),
+                style,
             }))];
         }
         case "now": {
@@ -2940,7 +2947,7 @@ export async function buildChatPromptMessages(
         statusRegionFullExample: resolveStatusRegionFullExample(statusRegionCfg),
         offlineBilingualInstruction,
         offlineSummaryTag: preset?.story_summary_tag?.trim() || "summary",
-        offlineStyle: isOfflineMode ? resolveSessionOfflineStyle(session) : undefined,
+        offlineStyle: isOfflineMode && !aiSelf ? resolveSessionOfflineStyle(session) : undefined,
         nativeToolHistory: usesNativeActions,
     });
     // 只有線上打字聊天才講打電話；線下、劇情、通話中、自訂 App 都照舊
@@ -3002,6 +3009,11 @@ export async function buildChatPromptMessages(
         const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: wbCrossAppContext });
         if (note) llmMessages.push({ role: "system", content: note });
     }
+    // 回她的時候偶爾可以自己傳語音條；他主動找她、線下、通話、群聊都不加
+    if (options?.paceMarks && !proactiveTurn && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
+        const rule = buildVoiceSometimesRule(historyForPrompt, aiSelf);
+        if (rule) llmMessages.push({ role: "system", content: rule });
+    }
     // 跟快慢一樣只在手機自己收得到的回覆才請他記（雲端代回、通話、線下都不附）；看不出有情緒也不附
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         const feelingRule = buildFeelingRule(character.id, historyForPrompt, now.getTime());
@@ -3034,8 +3046,11 @@ export async function buildChatPromptMessages(
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
+    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     withChatTone(llmMessages);
+    if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
+    if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };
@@ -3124,7 +3139,7 @@ export function closeCutOffline(text: string, finishReason: string | undefined, 
 export async function generateOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; rewriteNote?: string },
 ): Promise<OfflineChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
         session,
@@ -3132,6 +3147,7 @@ export async function generateOfflineChatCompletion(
         {
             appTags: ["chat", "offline"],
             excludeOfflineSessionId: session.id,
+            rewriteNote: options?.rewriteNote,
         },
     );
     notePromptSent(llmMessages);
@@ -3576,7 +3592,7 @@ async function generateNativeChatCompletion(
 /** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
 const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
 /** 標快慢、記心情那兩段也一樣：雲端收到的回覆沒有人替它拿掉標記 */
-const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isFeelingRule(message));
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isVoiceSometimesRule(message) && !isFeelingRule(message));
 
 /** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
 type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };

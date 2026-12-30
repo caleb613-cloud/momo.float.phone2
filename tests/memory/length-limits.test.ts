@@ -55,7 +55,7 @@ test("她這一輪講的長短最優先，填的數字排第二", () => {
     assert.match(dreamLengthRule("你"), /先看你在主題或這一步有沒有寫明.*沒有寫明，這一段禁止少於 300 字，最多 600 字/);
     assert.match(letterLengthRule("你", 100, 400), /先照你交代的，沒交代就禁止少於 300 字，最多 600 字/);
     assert.match(lengthLimitRule("blackmarket", "正文", "你"), /先看你這一輪有沒有交代/);
-    assert.match(wake(), /沒有寫明就照最後那段寫的字數/);
+    assert.match(wake(), /長短照最後那段寫的/);
 });
 
 test("入夢的醒來固定短短一段，不跟著填的夢境字數；寫一場夢照填的", () => {

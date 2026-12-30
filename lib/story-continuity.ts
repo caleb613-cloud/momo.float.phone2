@@ -4,6 +4,7 @@
 import { estimateTokens } from "./token-counter";
 import { repeatedShortWords } from "./short-repeats";
 import { isStoryAside } from "./story-file";
+import { withoutThoughts } from "./style-texts";
 
 /** 前文最多帶多少（估算 token）：約九萬個中文字，一般的夢、劇情到不了；常見模型的上限都裝得下 */
 export const STORY_HISTORY_TOKEN_BUDGET = 60_000;
@@ -345,6 +346,8 @@ export type StoryTurnNotesInput = {
   userTexts?: readonly string[];
   /** 她自己設定的寫法優先的那一句 */
   yieldTo?: string;
+  /** 選了「動作」：推進那段不叫他寫念頭 */
+  noThoughts?: boolean;
 };
 
 /** 用過的描述＋從上一段接＋這一輪誰推進。還沒有前文、或斷在半路接著寫時回空字串。 */
@@ -366,7 +369,7 @@ export function storyTurnNotes(input: StoryTurnNotesInput): string {
   return [
     used && yieldTo ? `${used}\n${yieldTo}` : used,
     storyJoinNote(texts[texts.length - 1], who),
-    quiet ? (canAdvance ? storyAdvanceNote(names, Math.max(1, streak), userAbsent) : "") : storyFollowNote(names),
+    quiet ? (canAdvance ? (input.noThoughts ? withoutThoughts : (text: string) => text)(storyAdvanceNote(names, Math.max(1, streak), userAbsent)) : "") : storyFollowNote(names),
   ].filter(Boolean).join("\n\n");
 }
 

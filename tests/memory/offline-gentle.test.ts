@@ -26,10 +26,10 @@ const [section, now] = (Object.entries(PROSE_DEFAULTS) as Array<[ProseSection, s
   assert.match(houseProse("base"), /實打實、大概率。/); saveProse(section, null);
 });
 
-test("側重內心：寫他自己冒出來的念頭，旁白不替他解釋情緒；側重看得見的沒動", () => {
+test("內心：寫他自己冒出來的念頭，旁白不替他解釋情緒；動作：不寫念頭", () => {
   for (const rules of [OFFLINE_STYLE_RULES, GROUP_OFFLINE_STYLE_RULES]) {
-    assert.match(rules.inner, /心裡真的冒出來的念頭.*禁止旁白替他們?解釋是什麼情緒.*動作和神情照常寫，只是比重少一些/);
-    assert.match(rules.action, /情緒多半從細節裡透出來/);
+    assert.match(rules.inner, /當下冒出來的念頭.*用他平常說話的口氣.*禁止旁白替他解釋是什麼情緒/);
+    assert.match(rules.action, /表現自己看出來。禁止寫出他的念頭和心裡的獨白/);
   }
   // 篇幅那行旁邊已經有「不換句話重講」
   assert.match(LONG_TURN_LINES.join("\n"), /同一層意思換句話講/);

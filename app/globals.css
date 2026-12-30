@@ -23,7 +23,9 @@
 @import "../styles/chat-input-row.css";
 @import "../styles/chat-room-motion.css";
 @import "../styles/chat-room-art.css";
+@import "../styles/style-options.css";
 @import "../styles/chat-info-art.css";
+@import "../styles/chat-album.css";
 @import "../styles/chat-call-art.css";
 @import "../styles/chat-sheets-art.css";
 @import "../styles/chat-message-menu.css";
@@ -77,6 +79,8 @@
 @import "../styles/power-save-surfaces.css";
 @import "../styles/power-save.css";
 @import "../styles/keyboard-fit.css";
+@import "../styles/rewrite-reason.css";
+@import "../styles/confirm-dialog.css";
 
 @theme {
   /* 間距 (4px 基準) */

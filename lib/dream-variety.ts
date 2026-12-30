@@ -18,7 +18,7 @@ const DIRECTIONS: Record<DreamDirection, { label: string; rule: string; elsewher
   timeline: { label: "另一條時間線", elsewhere: false, rule: "整場發生在另一條時間線：某個關鍵的地方走了不同的路，兩人的處境和認識的方式因此不一樣。直接寫那條線上的生活，禁止拿來跟原本的對比或解釋。" },
   absurd: { label: "稀奇古怪", elsewhere: false, rule: "整場稀奇古怪、不講道理：事情的因果、東西的用途、人和空間的樣子都可以亂來，裡面的人照樣認真對待。" },
   offkey: { label: "普通日常但有一處不對", elsewhere: false, rule: "整場是很普通的日常，但有一處不對，而且從頭到尾就是那一處；那一處要具體、開場就看得出來，兩人照常過下去，禁止再加別的怪事。" },
-  memory: { label: "最近的回憶", elsewhere: false, rule: "整場圍著你們最近真的發生過的一件事，挑一件就好，好好夢到它，寫成一段完整的故事；地方、經過和細節可以跟原本不一樣。禁止照抄原句，禁止把聊天重演一遍。" },
+  memory: { label: "最近的回憶", elsewhere: false, rule: "整場圍著你們最近真的發生過的一件事，好好夢到它，寫成一段完整的故事；地方和經過也可以跟原本不一樣。" },
 };
 export const DREAM_DIRECTIONS = Object.keys(DIRECTIONS) as DreamDirection[];
 
@@ -30,21 +30,18 @@ export const dreamDirectionLabel = (direction: DreamDirection) => DIRECTIONS[dir
 
 /** 這場夢有多怪：plain 正常的故事、one 只有一處不對、wild 稀奇古怪。跟方向一起抽、一起存；舊的夢沒有。 */
 export type DreamOddness = "plain" | "one" | "wild";
-const ODDNESS: Record<DreamOddness, { label: string; rule: string; short: string }> = {
+const ODDNESS: Record<DreamOddness, { label: string; rule: string }> = {
   plain: {
     label: "正常的故事",
     rule: "整場是一條看得懂的故事線：誰、在哪裡、發生什麼事、怎麼變化都寫清楚，前一件事帶出後一件事，有開頭、經過和收尾，讀的人不用猜。事情照那個世界自己的道理走。禁止不合邏輯的事，禁止無關的意象，禁止沒有交代就換場。",
-    short: "這是正常的故事，前後有因果，禁止不合邏輯的事",
   },
   one: {
     label: "只有一處不對",
     rule: "整場照正常的故事寫：誰、在哪裡、發生什麼事、怎麼變化都看得懂，前後有因果。只有一處不對，從頭到尾就是那一處，夢裡的人照常過下去。禁止再加別的怪事，禁止無關的意象，禁止沒有交代就換場。",
-    short: "只有一處不對，其他照正常的故事寫，禁止再加別的怪事",
   },
   wild: {
     label: "稀奇古怪",
     rule: "這場可以不合常理，畫面可以錯置、跳躍；但每一刻都要看得懂有誰在、正在做什麼。禁止只堆零碎的意象，讓人讀不出發生什麼。",
-    short: "可以不合常理，但人和正在做的事要看得懂",
   },
 };
 export function normalizeDreamOddness(value: unknown): DreamOddness | undefined {
@@ -166,15 +163,31 @@ type Names = { char: string; user: string };
 /** 這場夢照誰的：抽到的方向、她寫的主題，或（舊的夢）前文 */
 export type DreamBasis = { direction?: DreamDirection; seed?: string; oddness?: DreamOddness; cast?: DreamCast };
 
-/** 這場夢的方向；給主題的夢只說照她寫的，舊的夢不加。 */
-export function dreamDirectionLines(basis: DreamBasis, { user }: Names): string[] {
+/** 程式替這種程度準備的方向，跟多怪那段講的是同一件事：方向只留那邊沒寫的 */
+const OWN_RULES: Partial<Record<DreamDirection, { oddness: DreamOddness; rule: string }>> = {
+  absurd: { oddness: "wild", rule: "整場不講道理：事情的因果、東西的用途、人和空間的樣子都可以亂來，裡面的人照樣認真對待。" },
+  offkey: { oddness: "one", rule: "整場是很普通的日常。" },
+};
+const ownRule = ({ direction, oddness }: DreamBasis) => {
+  const own = direction && OWN_RULES[direction];
+  return own && own.oddness === oddness ? own.rule : undefined;
+};
+
+/**
+ * 這場夢的方向；給主題的夢只說照她寫的，舊的夢不加。
+ * opened：前文已經定下世界，改成照著寫下去。alone：這次請求沒有帶「禁止照抄聊天」那一條（補寫收尾），這裡自己帶。
+ */
+export function dreamDirectionLines(basis: DreamBasis, { user }: Names, { opened = false, alone = false } = {}): string[] {
   if (basis.seed) return [`【這場夢的方向】以${user}寫的主題或開頭為準：世界、身分、年代、時間照${user}寫的，沒寫到的才由你補。`];
   if (!basis.direction) return [];
   const { label, rule, elsewhere } = DIRECTIONS[basis.direction];
+  const pick = `禁止選最先想到、最常見的那一種${elsewhere ? "，也禁止直接拿角色設定裡的職業和世界當場景" : ""}。`;
   return [
     `【這場夢的方向】${label}`,
-    rule,
-    `具體是什麼樣子由你決定，要明確、寫得出細節，開場就看得出來；禁止選最先想到、最常見的那一種${elsewhere ? "，也禁止直接拿角色設定裡的職業和世界當場景" : ""}。整場照同一個方向，定下來的世界、身分、年代禁止中途換掉。`,
+    `${ownRule(basis) ?? rule}${alone && basis.direction === "memory" ? "禁止照抄原句，禁止把聊天重演一遍。" : ""}`,
+    opened
+      ? `前文定下的世界、身分、年代照著寫下去，禁止中途換掉；前文沒寫到的由你決定，要明確、寫得出細節，${pick}`
+      : `具體是什麼樣子由你決定，要明確、寫得出細節，開場就看得出來；${pick}整場照同一個方向，定下來的世界、身分、年代禁止中途換掉。`,
   ];
 }
 
@@ -182,9 +195,8 @@ export function dreamDirectionLines(basis: DreamBasis, { user }: Names): string[
 export function dreamOddnessLines(basis: DreamBasis, { user }: Names): string[] {
   if (basis.seed) return [`【這場夢有多怪】照${user}寫的主題：主題寫了怪事才怪；沒寫到，就當一段看得懂、前後有因果的故事寫，禁止硬加不合邏輯的事。`];
   if (!basis.oddness) return [];
-  return [`【這場夢有多怪】${ODDNESS[basis.oddness].label}`, ODDNESS[basis.oddness].rule];
+  return [`【這場夢有多怪】${ownRule(basis) && basis.direction === "absurd" ? "" : ODDNESS[basis.oddness].label}`, ODDNESS[basis.oddness].rule];
 }
-export const dreamOddnessShort = (oddness: DreamOddness) => ODDNESS[oddness].short;
 
 /** 夢裡的其他人。給主題的照主題；舊的夢沒抽過，不加。 */
 export function dreamCastLines(basis: DreamBasis, { char, user }: Names): string[] {
@@ -212,14 +224,8 @@ export function dreamCastWakeRule(cast: DreamCast | undefined, { char }: Names):
   return [];
 }
 
-/** 夢裡哪些照設定、哪些可以換。只限夢裡。 */
-export function dreamIdentityRule(basis: DreamBasis, { char, user }: Names): string {
+/** 夢裡哪些照設定、哪些可以換。只限夢裡。story：寫一場夢把口吻併在這裡；她在夢裡是誰，跟「不代寫」寫在一起（dream-story.ts 的 dreamSceneNote）。 */
+export function dreamIdentityRule(basis: DreamBasis, { char, user }: Names, story = false): string {
   const by = basis.seed ? `${user}寫的主題` : basis.direction ? "這場夢的方向" : "這場夢的前文";
-  return `- **夢裡的人**：${char}的性格、說話方式和對${user}的感情照上面的設定；身分、職業、世界、年代、兩人在夢裡怎麼認識，可以照${by}換，跟世界設定衝突時以${by}為準。${user}在夢裡是什麼人也可以由這場夢決定。這些只限這場夢，禁止當成你們真的發生過的事，也禁止說成${user}真的做過或說過。`;
-}
-
-/** 貼在最後的一句：方向離動筆的地方太遠，寫幾輪就會滑回平常的樣子。 */
-export function dreamDirectionReminder(basis: DreamBasis, opened: boolean): string {
-  if (basis.seed || !basis.direction) return "";
-  return `（這場夢的方向：${dreamDirectionLabel(basis.direction)}。${opened ? "前文定下的世界、身分、年代照著寫下去，禁止中途換掉" : "開場就要看得出來"}；${basis.direction === "memory" ? "只圍著那一件事，細節可以變，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題或情節"}${basis.oddness ? `；${ODDNESS[basis.oddness].short}` : ""}。）`;
+  return `- **夢裡的人**：${char}的性格、說話方式、${story ? "用詞、" : ""}情緒反應和對${user}的感情照上面的設定${story ? "，不要變成通用的文藝腔" : ""}；身分、職業、世界、年代、兩人在夢裡怎麼認識，可以照${by}換，跟世界設定衝突時以${by}為準。${story ? "" : `${user}在夢裡是什麼人也可以由這場夢決定。`}這些只限這場夢，禁止當成你們真的發生過的事，也禁止說成${user}真的做過或說過。`;
 }

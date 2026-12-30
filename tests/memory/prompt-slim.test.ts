@@ -68,12 +68,14 @@ test("雙語：看不出外語送短版，寫法一樣；人設、語言設定�
 
 test("照片寫法：私聊、群聊第二份指回上面；上面那份還在；朋友圈自己那份不動", async () => {
   const plain = await send();
-  assert.equal(times(plain, "描述開頭寫清楚誰入鏡"), 1); assert.equal(times(plain, PHOTO_SEE_ABOVE), 1);
-  assert.ok(plain.indexOf("### 發照片") < plain.indexOf("描述開頭寫清楚誰入鏡") && plain.indexOf("描述開頭寫清楚誰入鏡") < plain.indexOf(PHOTO_SEE_ABOVE));
+  // 朋友圈那邊兩行（參考圖、描述）併成一行，一樣指回上面（lib/prompt-once.ts）
+  const see = "照片要不要用參考圖、描述怎麼寫，都照上面「發照片」的寫法";
+  assert.equal(times(plain, "描述開頭寫清楚誰入鏡"), 1); assert.equal(times(plain, see), 1); assert.equal(times(plain, "就使用參考圖"), 1);
+  assert.ok(plain.indexOf("### 發照片") < plain.indexOf("描述開頭寫清楚誰入鏡") && plain.indexOf("描述開頭寫清楚誰入鏡") < plain.indexOf(see));
   const { id } = newChar(), gid = chat.createGroupSession("倉庫群", [id]).id, group = chat.loadChatSessions().find(s => s.id === gid)!;
   const real = globalThis.fetch; let sent = "";
   globalThis.fetch = (async (url: string, init: { body: string }) => { sent ||= init.body; return real(url, init as never); }) as never; setModel(() => "[阿澈]: 早");
   try { await generateGroupRawCompletion(group, messages(gid, HI) as never, { appTags: ["group_chat", "text"] } as never).catch(() => undefined); } finally { globalThis.fetch = real; }
-  assert.equal(times(sent, "描述開頭寫清楚誰入鏡"), 1); assert.equal(times(sent, PHOTO_SEE_ABOVE), 1); assert.match(sent, /【雙語】/); assert.equal(times(sent, DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT.split("\n")[0]), 0);
+  assert.equal(times(sent, "描述開頭寫清楚誰入鏡"), 1); assert.equal(times(sent, see), 1); assert.match(sent, /【雙語】/); assert.equal(times(sent, DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT.split("\n")[0]), 0);
   const alone = [{ content: "- 描述開頭寫清楚誰入鏡、誰拍的：甲\n- 描述開頭寫清楚誰入鏡、誰拍的：甲" }]; slimChatPrompt(alone); assert.doesNotMatch(alone[0].content, /照上面/, "前面沒有發照片那段就不指");
 });
