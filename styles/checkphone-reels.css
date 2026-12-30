@@ -1,12 +1,14 @@
 /* 查手機的 Reels：上半頁、格子、留言視窗用 Instagram 頁那一套（.cp-instagram-*），這裡只放它沒有的。
-   影片是深色畫面，字固定用白；底色從這頁的 --mini-accent 調出來。 */
+   影片是深色畫面，字固定用白；底色是灰，帶一點這頁的 --mini-accent。 */
 .cp-douyin-module {
   --cp-douyin-like: #ff4a5e;
+  --cp-douyin-film: color-mix(in srgb, var(--mini-accent, gray) 10%, slategray); /* 影片的底：灰，帶一點這頁的顏色 */
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; /* 跟 Instagram 頁同一組字 */
 }
 
 /* ── 個人檔案 ── */
@@ -74,7 +76,7 @@
   gap: 4px;
   padding: 0 10px;
 }
-.cp-douyin-detail-topbar button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: white; }
+.cp-fullscreen-inner[data-app-open] .cp-douyin-detail-topbar button[aria-label] { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none !important; box-shadow: none; color: white !important; }
 .cp-douyin-detail-topbar span { color: white; font-size: calc(17px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); }
 .cp-douyin-detail-layer { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
 .cp-douyin-visual {
@@ -88,7 +90,7 @@
   padding: 90px 74px 260px 34px;
   background:
     radial-gradient(circle at 50% 34%, rgb(255 255 255 / 15%), transparent 38%),
-    linear-gradient(165deg, color-mix(in srgb, var(--mini-accent, gray) 34%, black), color-mix(in srgb, var(--mini-accent, gray) 14%, black));
+    linear-gradient(165deg, color-mix(in srgb, var(--cp-douyin-film) 34%, black), color-mix(in srgb, var(--cp-douyin-film) 15%, black));
 }
 .cp-douyin-visual-icon { font-size: calc(58px * var(--app-text-scale, 1)); line-height: 1.1; filter: drop-shadow(0 10px 24px rgb(0 0 0 / 30%)); }
 .cp-douyin-visual-text {
