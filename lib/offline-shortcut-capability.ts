@@ -147,7 +147,7 @@ export function maybeAppendWeixinChannel(llmMessages: LLMMessage[], characterId:
     role: "system",
     content: "（可選能力：對方現在沒有在看你們的聊天，這條訊息TA可能不會馬上看到。"
       + "你和TA在現實中的真實微信上也有聯絡——如果你更想把這條訊息發到TA的真實微信"
-      + "（注意：是TA現實裡的微信 App，不是你們這臺手機裡的微信），"
+      + "（注意：是TA現實裡的微信 App，不是你們這臺手機裡的 LINE），"
       + "就在回覆的第一行單獨輸出【發到微信】，從第二行開始照常寫正文。"
       + "不合適就不要輸出，也不要提及本條說明。）",
   });
