@@ -220,18 +220,31 @@ async function stillSameMedia(message: ChatMessage): Promise<ChatMessage | null>
     && now.mediaData?.xiaohongshuImageAssetId === message.mediaData?.xiaohongshuImageAssetId ? now : null;
 }
 
-/** 刪掉訊息的檔案本體，氣泡留著。回傳釋放多少；那則已經不在或換過了回 null */
-export async function cleanChatMedia(message: ChatMessage, nowIso: string, stillUsed: ReadonlySet<string> = new Set()): Promise<number | null> {
+/** 影片的封面；沒有這一欄的就是沒有 */
+export function chatVideoCover(message: ChatMessage): string | undefined {
+  const cover = (message.mediaData as { videoCover?: unknown } | undefined)?.videoCover;
+  return typeof cover === "string" && cover ? cover : undefined;
+}
+
+/** 刪掉訊息的檔案本體，氣泡留著。回傳釋放多少；那則已經不在或換過了回 null。
+ *  byHer：她在「照片和影片」親手刪的，封面一起刪，畫面寫「已刪除」 */
+export async function cleanChatMedia(message: ChatMessage, nowIso: string, stillUsed: ReadonlySet<string> = new Set(), byHer = false): Promise<number | null> {
   if (!await stillSameMedia(message)) return null;
-  const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef];
+  const cover = byHer ? chatVideoCover(message) : undefined;
+  const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef, cover];
   const seen = new Set<string>(stillUsed);
   let freedBytes = 0;
   for (const ref of refs) freedBytes += await deleteMediaRefWithSize(ref, seen);
-  if (message.mediaUrl && !isMediaStoreRef(message.mediaUrl)) freedBytes += estimateValueBytes(message.mediaUrl);
+  for (const own of [message.mediaUrl, cover]) if (own && !isMediaStoreRef(own)) freedBytes += estimateValueBytes(own);
   const now = await stillSameMedia(message);
   if (!now) return null;
   const mediaData: ChatMessage["mediaData"] = { ...now.mediaData, mediaCleanedAt: nowIso };
   delete mediaData.imageGenerationMediaRef;
+  if (byHer) {
+    mediaData.mediaDeletedAt = nowIso;
+    delete (mediaData as { videoCover?: string }).videoCover;
+    if (mediaData.imageGenerationStatus === "pending") mediaData.imageGenerationStatus = "generated"; // 上次重畫到一半的，不再顯示接收中
+  }
   const cached = updateChatMessage(message.id, { mediaUrl: undefined, mediaData });
   await dbWriteMessage(cached ?? { ...now, mediaUrl: undefined, mediaData });
   return freedBytes;
@@ -608,7 +621,7 @@ function scanStringForAssetIds(rawValue: string, knownIds: Set<string>, referenc
 /** 深掃任意結構裡的每個字串葉子。scan 回撥自己決定匹配什麼 id。 */
 export type StorageStringScanner = (value: string) => void;
 
-function scanValueWithScanner(value: unknown, scan: StorageStringScanner, seen = new WeakSet<object>()): void {
+export function scanValueWithScanner(value: unknown, scan: StorageStringScanner, seen = new WeakSet<object>()): void {
   if (typeof value === "string") {
     scan(value);
     return;
@@ -662,9 +675,11 @@ async function scanIndexedDbSourceWithScanner(dbName: string, scan: StorageStrin
 /** 掃描整個應用儲存（kv、localStorage、所有已註冊模組的 IndexedDB）裡的
  *  每個字串，供「誰還引用這個資源」類的孤兒判定使用。孤兒清理的安全性
  *  完全依賴這裡覆蓋到所有可能藏引用的地方——新增儲存位置時必須登記進
- *  data-management/modules.ts（本函式按那份契約遍歷）。有一處讀不出來就整個丟錯。 */
-export async function scanAllStorageStrings(scan: StorageStringScanner, excludeDbNames: string[] = []): Promise<void> {
-  for (const { key, value } of kvEntries()) {
+ *  data-management/modules.ts（本函式按那份契約遍歷）。有一處讀不出來就整個丟錯。
+ *  readKv：某些鍵要先拿掉一部分再掃（例如同一則訊息自己的副本）。 */
+export async function scanAllStorageStrings(scan: StorageStringScanner, excludeDbNames: string[] = [], readKv?: (key: string, value: string) => string): Promise<void> {
+  for (const { key, value: raw } of kvEntries()) {
+    const value = readKv ? readKv(key, raw) : raw;
     scan(key);
     // JSON 值走結構化深掃（每個字串葉子都會被掃到），不再對原始 JSON 串
     // 整體重掃一遍——大值雙重掃描是清理假死的幫兇之一。

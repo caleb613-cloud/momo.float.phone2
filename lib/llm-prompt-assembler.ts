@@ -227,8 +227,11 @@ function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
 }
 
 function formatPhotoDirective(msg: ChatMessage, prefix = ""): string {
-    if (msg.mediaData?.avatarRecommendationForCharacterId) {
-        const status = msg.mediaData.avatarRecommendationStatus;
+    const avatarStatus = msg.mediaData?.avatarRecommendationStatus;
+    // 還沒決定、圖就刪掉了：不再問要不要換成這張
+    const avatarGone = Boolean(msg.mediaData?.mediaDeletedAt) && !msg.mediaUrl && avatarStatus !== "accepted" && avatarStatus !== "declined";
+    if (msg.mediaData?.avatarRecommendationForCharacterId && !avatarGone) {
+        const status = avatarStatus;
         if (status === "accepted") return `${prefix}[頭像推薦:你已接受並使用這張頭像]`;
         if (status === "declined") return `${prefix}[頭像推薦:你已拒絕這張頭像]`;
         return `${prefix}[頭像推薦] 使用者向你推薦這張圖片作為你的新頭像。請根據人設自主決定：願意採用就在本次回覆末尾輸出[接受頭像推薦]；不採用則輸出[拒絕頭像推薦]。兩個控制標記不會展示給使用者。`;
