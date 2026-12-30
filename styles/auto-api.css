@@ -37,7 +37,7 @@
 .auto-api-embed .menu-item:has(select) .menu-label-group { flex: 1 0 auto; }
 .phone-shell .auto-api-embed .menu-right:has(input) { flex: none; gap: 0; max-width: none; }
 .auto-api-embed .menu-right input + select { flex: none; }
-.phone-shell .auto-api-embed .menu-right .num-field { width: 40px; padding: 0; text-align: right; }
+.phone-shell .auto-api-embed .menu-right .num-field { text-align: right; }
 .phone-shell[data-home-glass] .settings-inner .auto-api-embed .menu-item:has(select) { gap: 4px; padding-block: 0; }
 /* 小按鈕：跟設定首頁列上的同一個大小，按得到的範圍往外補 */
 .phone-shell[data-home-glass] .auto-api-embed .ui-btn { position: relative; width: auto; min-height: 32px; padding: 4px 14px; align-self: flex-end; font-size: calc(12px * var(--app-text-scale, 1)); }
