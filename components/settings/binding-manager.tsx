@@ -1,6 +1,6 @@
 "use client";
 
-import { chatApiConfigs, withNonChatNote } from "@/lib/chat-api-configs";
+import { chatApiConfigs, nonChatNote } from "@/lib/chat-api-configs";
 import { useState, useEffect, useContext, useRef, type CSSProperties } from "react";
 import { consumeBindingPlaceLink, consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
@@ -585,10 +585,10 @@ export function BindingManager() {
         }
     };
 
-    const getBindingFieldOptions = (field: BindingField): { id: string; name: string }[] => {
+    const getBindingFieldOptions = (field: BindingField): { id: string; name: string; note?: string }[] => {
         switch (field) {
             case "apiConfigId":
-                return apiConfigs.map(c => ({ id: c.id, name: withNonChatNote(c.name || c.provider, c, config) }));
+                return apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider, note: nonChatNote(c, config) }));
             case "imageConfigId":
                 return imageSettings ? getImageGenerationBindingOptions(imageSettings) : [];
             case "voiceConfigId":
@@ -670,8 +670,8 @@ export function BindingManager() {
 
     /** 向量、重排序之外的小幫手都要能聊天 */
     const getAuxOptions = (field: AuxBindingField) => (OPTIONAL_AUX_FIELDS.has(field)
-        ? apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider }))
-        : chatApiConfigs(apiConfigs, config, config[field]).map(c => ({ id: c.id, name: withNonChatNote(c.name || c.provider, c, config) })));
+        ? apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider, note: undefined }))
+        : chatApiConfigs(apiConfigs, config, config[field]).map(c => ({ id: c.id, name: c.name || c.provider, note: nonChatNote(c, config) })));
 
     const updateAuxField = (field: AuxBindingField, value: string | undefined) => {
         persist({ ...loadBindingConfig(), [field]: value || undefined });
@@ -700,7 +700,7 @@ export function BindingManager() {
                     {renderAuxFieldIcon(field)}
                     <span className="binding-card-copy">
                         <span className="binding-choice-label">{label}</span>
-                        <span className="binding-choice-desc">{getAuxFieldDescription(field)}</span>
+                        <span className="binding-choice-desc">{selectedOption?.note ?? getAuxFieldDescription(field)}</span>
                     </span>
                     <span className="binding-choice-row">
                         <span className={selectedOption ? "binding-choice-value" : "binding-choice-value is-empty"}>{displayValue}</span>
@@ -729,6 +729,8 @@ export function BindingManager() {
             : ["presetId", "worldBookIds", "regexIds"];
         const renderBindingCard = (field: BindingField) => {
             const display = getSlotFieldDisplay(slot, field, emptyText);
+            // 誤選到不能聊天的（或跟著的那組是）：說明那行直接寫出來
+            const note = field === "apiConfigId" ? nonChatNote(apiConfigs.find(c => c.id === (slot.apiConfigId || inheritedSlot.apiConfigId)), config) : undefined;
             const valueClassName = [
                 "binding-choice-value",
                 display.isEmpty ? "is-empty" : "",
@@ -748,7 +750,7 @@ export function BindingManager() {
                         {renderBindingFieldIcon(field, 23)}
                         <span className="binding-card-copy">
                             <span className="binding-choice-label">{getBindingFieldLabel(field)}</span>
-                            <span className="binding-choice-desc">{getBindingFieldDescription(field)}</span>
+                            <span className="binding-choice-desc">{note ?? getBindingFieldDescription(field)}</span>
                         </span>
                     </span>
                     <span className="binding-choice-row">
@@ -868,7 +870,7 @@ export function BindingManager() {
                                             }}
                                         >
                                             <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                            <span className="binding-sheet-option-text">{option.name}</span>
+                                            <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                         </button>
                                     );
                                 })
@@ -993,7 +995,7 @@ export function BindingManager() {
                                             }}
                                         >
                                             <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                            <span className="binding-sheet-option-text">{option.name}</span>
+                                            <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                         </button>
                                     );
                                 })

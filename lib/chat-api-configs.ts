@@ -34,8 +34,14 @@ export function nonChatApiKind(config: Pick<ApiConfig, "id" | "provider" | "defa
 
 /** 名字後面要不要補一句「不能聊天」：已經選到向量或重排序的，照樣顯示，讓人看得出來。 */
 export function withNonChatNote(name: string, config: Pick<ApiConfig, "id" | "provider" | "defaultModel"> | undefined, binding: SearchBinding): string {
+    const note = nonChatNote(config, binding);
+    return note ? `${name}（${note}）` : name;
+}
+
+/** 選到不能聊天的那組時要補的一句；能聊天就沒有 */
+export function nonChatNote(config: Pick<ApiConfig, "id" | "provider" | "defaultModel"> | undefined, binding: SearchBinding): string | undefined {
     const kind = config ? nonChatApiKind(config, binding) : null;
-    return kind ? `${name}（${NON_CHAT_API_NOTES[kind]}）` : name;
+    return kind ? NON_CHAT_API_NOTES[kind] : undefined;
 }
 
 /** 選聊天 API 時要列的。keepId＝現在選的那組：就算選到不能聊天的也留著，讓人看得到。 */

@@ -396,8 +396,8 @@ export function ApiSettings() {
                 <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
             </div>
 
-            <div className="flex flex-col gap-3">
-            <h3 className="card-section-label m-0 mx-2 !font-normal !text-[calc(14.4px*var(--app-text-scale,1))] leading-tight !text-[var(--c-text-title)]">聊天模型</h3>
+            <section className="ui-config-card flex flex-col gap-3" style={{ padding: "12px" }}>
+            <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
             {chatList.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
@@ -439,7 +439,7 @@ export function ApiSettings() {
                     ))}
                 </div>
             )}
-            </div>
+            </section>
 
             <MemoryApiZone slot="memorySummaryApiConfigId" data={{ configs, binding }} onSaved={reload} />
 
@@ -450,7 +450,7 @@ export function ApiSettings() {
                             <div key={config.id} className="api-other-row">
                                 <span className="flex min-w-0 flex-col">
                                     <span className="menu-label truncate">{config.name || config.provider}</span>
-                                    <span className="menu-desc truncate">{nonChatApiKind(config, binding) === "rerank" ? `重排序用，${config.defaultModel}` : config.defaultModel || "還沒選模型"}</span>
+                                    <span className="menu-desc truncate">{nonChatApiKind(config, binding) === "rerank" ? `重排序用，${config.defaultModel}` : `${config.id === binding.embeddingApiConfigId ? "使用中，" : ""}${config.defaultModel || "還沒選模型"}`}</span>
                                 </span>
                                 {cardActions(config)}
                             </div>

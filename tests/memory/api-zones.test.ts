@@ -143,7 +143,7 @@ test("兩區寫現在用哪一組：沒選跟著全域預設；誤選到向量�
     assert.match(show("embeddingApiConfigId"), /^向量記憶讓他照意思想起舊事，不能拿來聊天還沒設定設定向量$/);
     start(loadApiConfigs(), { globalDefaults: { apiConfigId: "聊天" }, memorySummaryApiConfigId: "向量組", embeddingApiConfigId: "向量組" });
     assert.match(show("memorySummaryApiConfigId"), /使用中：向量組（這是向量模型，不能聊天）/);
-    assert.match(show("embeddingApiConfigId"), /使用中：向量組更改$/);
+    assert.match(show("embeddingApiConfigId"), /^向量記憶讓他照意思想起舊事，不能拿來聊天更改$/);
 });
 
 test("API 設定頁：聊天模型只列能聊天的，向量那幾組在向量記憶裡，一樣能編輯和刪除；別處改了選擇會跟著變", async () => {
@@ -167,13 +167,13 @@ test("API 設定頁：聊天模型只列能聊天的，向量那幾組在向量�
 
 test("API 套用規則：選聊天 API 的小幫手不列向量的，向量和重排序照列", async () => {
     const { localFn } = await import("./helpers/local-fn");
-    const { withNonChatNote } = await import("../../lib/chat-api-configs");
+    const { nonChatNote } = await import("../../lib/chat-api-configs");
     const apiConfigs = [api("聊天", "chat-a"), api("向量組", "bge-m3")];
     const config = { globalDefaults: {}, characterBindings: [], qaApiConfigId: "向量組" };
-    const bindings = { apiConfigs, config, chatApiConfigs, withNonChatNote, OPTIONAL_AUX_FIELDS: new Set(["rerankApiConfigId", "embeddingApiConfigId"]) };
+    const bindings = { apiConfigs, config, chatApiConfigs, nonChatNote, OPTIONAL_AUX_FIELDS: new Set(["rerankApiConfigId", "embeddingApiConfigId"]) };
     const aux = localFn("components/settings/binding-manager.tsx", "getAuxOptions", bindings);
     assert.deepEqual(aux("mascotApiConfigId").map((o: any) => o.id), ["聊天"]);
-    assert.deepEqual(aux("qaApiConfigId").map((o: any) => o.name), ["聊天", "向量組（這是向量模型，不能聊天）"]);
+    assert.deepEqual(aux("qaApiConfigId").map((o: any) => [o.name, o.note]), [["聊天", undefined], ["向量組", "這是向量模型，不能聊天"]]);
     assert.equal(aux("embeddingApiConfigId").length, 2);
     const pick = localFn("components/settings/binding-manager.tsx", "getPickableOptions", { ...bindings, getBindingFieldOptions: () => apiConfigs });
     assert.deepEqual(pick("apiConfigId", undefined).map((o: any) => o.id), ["聊天"]);

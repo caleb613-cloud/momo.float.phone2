@@ -7,7 +7,7 @@ import { AuxApiPickerDialog } from "@/components/settings/aux-api-picker-dialog"
 import { Input } from "@/components/ui/form";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
 import { explainApiFailure } from "@/lib/api-failure";
-import { chatApiConfigs, withNonChatNote } from "@/lib/chat-api-configs";
+import { chatApiConfigs, nonChatApiKind, nonChatNote, withNonChatNote } from "@/lib/chat-api-configs";
 import { apiConfigDisplayName, EMBEDDING_UNSET_EXPLAINER } from "@/lib/embedding-setup";
 import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding";
 import { embeddingCooldownUntilForConfig } from "@/lib/embedding-cooldown";
@@ -62,7 +62,7 @@ function slotState(slot: MemoryApiSlot, data: SlotData): string | null {
 }
 
 const ZONES = {
-    memorySummaryApiConfigId: { title: "整理記憶", desc: "把聊天整理成記憶。沒另外選，就跟著全域預設的聊天 API。", none: "還沒有可用的聊天 API", add: "另外選一組" },
+    memorySummaryApiConfigId: { title: "整理記憶", desc: "把聊天整理成記憶。沒選就跟著全域預設。", none: "還沒有可用的聊天 API", add: "另外選一組" },
     embeddingApiConfigId: { title: "向量記憶", desc: "讓他照意思想起舊事，不能拿來聊天", none: "還沒設定", add: "設定向量" },
 } as const;
 
@@ -84,16 +84,21 @@ export function MemoryApiZone({ slot, data, onSaved, focus = 0, children }: {
         return () => clearTimeout(timer);
     }, [focus]);
     const chosen = data.configs.find(config => config.id === data.binding[slot]) ?? null;
+    const state = slotState(slot, data) ?? zone.none;
+    // 向量那組在下面自己有一列，正常用著就不重複寫
+    const listed = slot === "embeddingApiConfigId" && chosen && nonChatApiKind(chosen, data.binding) && state.startsWith("使用中");
     return (
-        <section ref={box} className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-            <h3 className="m-0 font-normal text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{zone.title}</h3>
+        <section ref={box} className="ui-config-card api-zone flex flex-col gap-2" style={{ padding: "12px" }}>
+            <div className="api-zone-head">
+                <span className="api-zone-title" role="heading" aria-level={3}>{zone.title}</span>
+                {open ? <button type="button" className="ui-link-btn ts-13" aria-expanded onClick={() => setOpen(false)}>收起</button> : null}
+            </div>
             <span className="menu-desc">{zone.desc}</span>
-            <span className="menu-label">{slotState(slot, data) ?? zone.none}</span>
+            {listed ? null : <span className="api-zone-state">{state}</span>}
             {children}
-            <button type="button" className="ui-btn ui-btn-outline self-start" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-                {open ? "收起" : chosen ? "更改" : zone.add}
-            </button>
-            {open ? <SlotForm item={item} data={data} current={chosen} onSaved={onSaved} /> : null}
+            {open ? <SlotForm item={item} data={data} current={chosen} onSaved={onSaved} /> : (
+                <button type="button" className="ui-btn ui-btn-outline self-start" aria-expanded={false} onClick={() => setOpen(true)}>{chosen ? "更改" : zone.add}</button>
+            )}
             {slot === "embeddingApiConfigId" ? <VectorBackfill /> : null}
         </section>
     );
@@ -250,7 +255,7 @@ function SlotForm({ item, data, current, onSaved }: {
                 </>
             ) : (
                 <div className="mem-api-filled">
-                    <span className="menu-desc">{`已填好：${form.baseUrl.replace(/^https?:\/\//i, "")}，${form.model}`}</span>
+                    <span className="menu-desc"><span>{`已填好：${form.baseUrl.replace(/^https?:\/\//i, "")}，`}</span><span>{form.model}</span></span>
                     <button type="button" className="ui-link-btn ts-13" disabled={testing} onClick={() => setEditing(true)}>修改</button>
                 </div>
             )}
@@ -279,7 +284,7 @@ function SlotForm({ item, data, current, onSaved }: {
                 <AuxApiPickerDialog
                     label={label}
                     emptyLabel={item.empty}
-                    options={options.map(config => ({ id: config.id, name: slot === "memorySummaryApiConfigId" ? withNonChatNote(apiConfigDisplayName(config), config, data.binding) : apiConfigDisplayName(config) }))}
+                    options={options.map(config => ({ id: config.id, name: apiConfigDisplayName(config), note: slot === "memorySummaryApiConfigId" ? nonChatNote(config, data.binding) : undefined }))}
                     selectedValue={current?.id}
                     onSelect={value => {
                         const picked = data.configs.find(config => config.id === value);
