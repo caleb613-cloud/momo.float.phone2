@@ -206,6 +206,9 @@ type PromptBlock = {
     marker: string;
     fromHistory?: boolean;
     imageUrl?: string;      // vision: image URL/data URL attached to this prompt block
+    /** 這輪剛傳的照片：送大張；長截圖切開的其他幾塊 */
+    imageLarge?: boolean;
+    moreImageUrls?: string[];
     reasoning?: string;
     openRouterReasoningDetails?: unknown[];
     toolCalls?: LLMToolCallPayload[];
@@ -649,6 +652,7 @@ function pushChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
         });
 
         if (msg.isRetracted) {
@@ -1172,6 +1176,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
             });
 
             // Retracted: keep the original message above, then append a system notice
@@ -1278,7 +1283,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" } });
             finalPayload.push({
                 role: b.role,
                 content: parts,
@@ -2106,6 +2111,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
         });
     });
 
@@ -2649,6 +2655,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
             });
         });
     }
@@ -2679,7 +2686,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" } });
             finalPayload.push({
                 role: b.role,
                 content: parts,

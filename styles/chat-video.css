@@ -71,4 +71,19 @@
 .video-sheet-hint > :last-child:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .video-sheet-hint[data-blocked] { color: var(--c-danger); }
 .video-sheet textarea.ui-input { resize: none; }
-.video-sheet-pick { width: 100%; min-height: 120px; color: var(--c-icon); font-size: calc(12.5px * var(--app-text-scale, 1)); cursor: pointer; }
+.video-sheet-wait { display: grid; place-items: center; width: 100%; min-height: 120px; color: var(--c-icon); font-size: calc(12.5px * var(--app-text-scale, 1)); }
+
+/* 選好的照片：一張放大看，好幾張三張一排、全部看得到 */
+.photo-pick { overflow-y: auto; }
+.photo-pick > * { flex-shrink: 0; }
+.photo-pick-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.photo-pick-item { position: relative; aspect-ratio: 1; }
+.photo-pick-item img { display: block; width: 100%; height: 100%; border-radius: 12px; object-fit: cover; }
+.photo-pick-item b { position: absolute; left: 5px; bottom: 5px; min-width: 17px; padding: 1px 5px; border-radius: 999px; background: rgb(0 0 0 / 55%); color: #fff; font-size: 10px; font-weight: 400; line-height: 1.4; text-align: center; text-shadow: none; }
+.photo-pick-item button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; cursor: pointer; }
+.photo-pick-item button > span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; }
+.photo-pick-add { display: grid; place-items: center; aspect-ratio: 1; border: 1px dashed var(--c-input-border); border-radius: 12px; background: none; color: var(--c-icon); cursor: pointer; }
+.photo-pick-list[data-one] { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.photo-pick-list[data-one] .photo-pick-item { aspect-ratio: auto; min-width: 0; }
+.photo-pick-list[data-one] img { width: auto; max-width: 100%; height: auto; max-height: 240px; }
+.photo-pick-list[data-one] .photo-pick-add { flex: 0 0 52px; }

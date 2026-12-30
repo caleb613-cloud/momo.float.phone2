@@ -166,6 +166,9 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天外掛自定義訊息型別（由註冊該 kind 的外掛渲染氣泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background" | "story_floating_phone";
     mediaUrl?: string;
+    /** 只在組提示詞的那份副本上：這輪剛傳的照片用大張；長截圖切開後，第二塊起放 visionMore。不存 */
+    visionLarge?: boolean;
+    visionMore?: string[];
     mediaData?: {
         amount?: number;          // 紅包/轉賬金額
         count?: number;           // 紅包個數
@@ -609,7 +612,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     xiaohongshu_note_share: "[小紅書分享]",
     app_card: "[應用卡片]",
     tool_notice: "[執行動作]",
-    system_instruction: "[系統指令]",
+    system_instruction: "[旁白]",
     media_file: "[檔案]",
 };
 
@@ -665,7 +668,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (isSystemInstructionMessage(msg)) {
         const content = getSystemInstructionDisplayContent(msg.content);
         if (msg.mediaData?.compactSystemInstruction) return content;
-        return content ? `[系統指令] ${content}` : "[系統指令]";
+        return content ? `[旁白] ${content}` : "[旁白]";
     }
 
     // Action notifications: show natural language with user name → "你"
