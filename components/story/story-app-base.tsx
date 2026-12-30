@@ -2845,7 +2845,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           onConfirm={confirmStoryDelete}
           onCancel={() => { setPendingDelete(null); setRewriteReason(""); }}
         >
-          {pendingDelete.kind === "retry" && <RewriteReason value={rewriteReason} onChange={setRewriteReason} />}
+          {pendingDelete.kind === "retry" && <RewriteReason value={rewriteReason} onChange={setRewriteReason} persona={currentCharacter?.persona} />}
         </ConfirmDialog>
       )}
 

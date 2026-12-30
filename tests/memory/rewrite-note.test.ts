@@ -3,7 +3,7 @@ import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildRewriteNote, rejectedReply, REWRITE_PICKS, togglePick } from "../../lib/rewrite-note";
+import { buildRewriteNote, rejectedReply, rewritePicks, togglePick } from "../../lib/rewrite-note";
 import { describeChatDelete, describeLastRetry } from "../../lib/chat-delete-confirm";
 
 const note = (over = {}) => buildRewriteNote({ reason: "太兇", rejected: "妳又忘了。\n下次別這樣。", user: "小晴", kind: "chat", ...over });
@@ -23,9 +23,16 @@ test("被退回的那一輪：到她下一次說話為止；收回的、工具�
     assert.equal(rejectedReply(removed), "嗯。\n[語音條:晚安]"); assert.equal(rejectedReply(removed, true), "[周遠]: 嗯。\n[阿澈]: [語音條:晚安]");
 });
 
-test("快選：點了接上去，再點拿掉，自己寫的字留著", () => {
-    assert.equal(togglePick("", "太長"), "太長"); assert.equal(togglePick("太長", "太兇"), "太長、太兇"); assert.equal(togglePick("太長、太兇", "太長"), "太兇");
-    assert.equal(togglePick("他不會這樣說", REWRITE_PICKS[0]), "他不會這樣說、太長"); assert.equal(togglePick("他不會這樣說、太長", "太長"), "他不會這樣說");
+test("快選：三個到處一樣；點了接上去，再點拿掉；太長太短只留一個；自己寫的字留著", () => {
+    assert.deepEqual(rewritePicks(), ["太長", "太短", "不像他"]); assert.deepEqual(rewritePicks("性別：女\n怕吵"), ["太長", "太短", "不像她"]); assert.equal(rewritePicks("喜歡女主角的歌")[2], "不像他");
+    assert.equal(togglePick("", "太長"), "太長"); assert.equal(togglePick("太長", "不像他"), "太長、不像他"); assert.equal(togglePick("太長、不像他", "太長"), "不像他");
+    assert.equal(togglePick("太長、不像他", "太短"), "太短、不像他"); assert.equal(togglePick("太短", "太長"), "太長");
+    assert.equal(togglePick("他不會這樣說", "太短"), "他不會這樣說、太短"); assert.equal(togglePick("他不會這樣說、太短", "太短"), "他不會這樣說");
+});
+
+test("太短：長文寫完整寫細，聊天多說一點，都禁止灌水；沒選不帶", () => {
+    assert.match(note({ reason: "太短", kind: "prose" }), /寫完整、寫細[^\n]*禁止灌水/); assert.match(note({ reason: "不像他、太短" }), /多說一點[^\n]*禁止灌水/);
+    assert.doesNotMatch(note({ reason: "太長" }), /灌水/);
 });
 
 test("視窗：只重寫最後那次用平常的樣子，會少掉後面的照舊警告", () => {
