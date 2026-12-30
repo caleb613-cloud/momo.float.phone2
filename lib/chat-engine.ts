@@ -129,6 +129,7 @@ import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, norm
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { mergeTurnProse } from "./house-prose";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { tidyCallMessages } from "./prompt-once-more";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
@@ -3051,6 +3052,7 @@ export async function buildChatPromptMessages(
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
+    if (!promptProfile && effectiveAppTags?.some(tag => tag === "voice" || tag === "video")) tidyCallMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };

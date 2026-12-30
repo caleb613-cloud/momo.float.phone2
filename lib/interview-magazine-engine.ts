@@ -18,6 +18,7 @@ import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { assemblePromptPayload, worldBookRoll, type LLMMessage } from "./llm-prompt-assembler";
+import { tidyHostSystem } from "./prompt-once-more";
 import { banSpeakingForUser, speakForUserBanFor } from "./not-for-user";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -543,10 +544,11 @@ function expandMemoryPromptMacros(prompt: string, context: InterviewContext): st
 const interviewStyle = (context: InterviewContext) => appStyleRule("interview", savedAppStyle("interview", context.primaryGuest.character.id));
 
 function buildHostSystemPrompt(context: InterviewContext, lines: string[]): string {
+  const host = expandInterviewPromptMacros(loadInterviewHostPrompt(), context);
   return [
-    expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
+    host,
     "",
-    ...lines,
+    ...tidyHostSystem(host, lines),
     speakForUserBanFor(lines, context.userName),
     PLAIN_TALK_RULE,
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
@@ -811,7 +813,7 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
       "- subtitle：18-40 字副標題，像 deck，不要空泛。",
       ...articleSizeLines(params.transcript),
       "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
-      "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
+      memoryPrompt.includes("凡是指代共同受訪者或使用者本人時，一律寫成 {{user}}，不要寫具體姓名。") ? "" : "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
       "",
       "<memory_summary_instruction>",
       memoryPrompt,

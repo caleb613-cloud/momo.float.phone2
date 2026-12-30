@@ -11,6 +11,7 @@ import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } fro
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
 import type { OfflineStyle } from "./chat-offline-bridge";
+import { tidyAppMessages } from "./prompt-once-more";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
@@ -1328,6 +1329,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         }
     }
 
+    tidyAppMessages(finalPayload, { char: character.name, user: resolvedUserName });
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
     return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
