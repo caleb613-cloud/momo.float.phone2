@@ -207,7 +207,7 @@ export function mediaRefsStillUsed(messages: ChatMessage[], cleaning: (message: 
   const used = new Set<string>();
   for (const message of messages) {
     if (cleaning(message)) continue;
-    for (const ref of [message.mediaUrl, message.mediaData?.imageGenerationMediaRef]) if (ref && isMediaStoreRef(ref)) used.add(ref);
+    for (const ref of [message.mediaUrl, message.mediaData?.imageGenerationMediaRef, ...(message.mediaData?.videoFrames ?? [])]) if (ref && isMediaStoreRef(ref)) used.add(ref);
   }
   return used;
 }
@@ -223,7 +223,8 @@ async function stillSameMedia(message: ChatMessage): Promise<ChatMessage | null>
 /** 刪掉訊息的檔案本體，氣泡留著。回傳釋放多少；那則已經不在或換過了回 null */
 export async function cleanChatMedia(message: ChatMessage, nowIso: string, stillUsed: ReadonlySet<string> = new Set()): Promise<number | null> {
   if (!await stillSameMedia(message)) return null;
-  const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef];
+  // 影片清掉本體和抽出來的畫面，封面留著：聊天裡不會變成空白一則
+  const refs = [message.mediaUrl, message.mediaData?.imageGenerationMediaRef, ...(message.mediaData?.videoFrames ?? [])];
   const seen = new Set<string>(stillUsed);
   let freedBytes = 0;
   for (const ref of refs) freedBytes += await deleteMediaRefWithSize(ref, seen);
@@ -232,6 +233,7 @@ export async function cleanChatMedia(message: ChatMessage, nowIso: string, still
   if (!now) return null;
   const mediaData: ChatMessage["mediaData"] = { ...now.mediaData, mediaCleanedAt: nowIso };
   delete mediaData.imageGenerationMediaRef;
+  delete mediaData.videoFrames;
   const cached = updateChatMessage(message.id, { mediaUrl: undefined, mediaData });
   await dbWriteMessage(cached ?? { ...now, mediaUrl: undefined, mediaData });
   return freedBytes;

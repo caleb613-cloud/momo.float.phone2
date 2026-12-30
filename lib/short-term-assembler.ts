@@ -3,6 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { isSentVideo, sentVideoText } from "./video-clip";
 import { compareTime } from "./time-order";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
@@ -134,6 +135,7 @@ export function directMessageBody(msg: ChatMessage): string {
     else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
     else if (msg.mediaType === "decline_payment_request") content = "[拒絕代付]";
     else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+    else if (isSentVideo(msg)) content = sentVideoText(msg);
     // Represent rich media as text when content is empty
     else if (!content && msg.mediaType) {
         if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "貼紙"}]`;

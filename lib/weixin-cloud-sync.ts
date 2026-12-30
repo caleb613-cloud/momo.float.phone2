@@ -2541,6 +2541,8 @@ function isLocalUploadedCloudMessage(stored: WeixinCloudStoredMessage): boolean 
 
 function cloneMessageForCloud(message: ChatMessage): ChatMessage {
   const cloned: ChatMessage = JSON.parse(JSON.stringify(message)) as ChatMessage;
+  // 影片只留文字：檔案都在手機裡，雲端讀不到
+  if (cloned.mediaData?.videoFrames) delete cloned.mediaData.videoFrames;
   if (typeof cloned.mediaUrl === "string" && cloned.mediaUrl.startsWith("data:")) {
     cloned.mediaUrl = undefined;
     cloned.mediaData = {

@@ -1,5 +1,7 @@
 // 傳影片給他：在手機裡抽畫面、做封面。只用瀏覽器內建的功能，不連網、不打 API。
 import type { ApiConfig } from "./settings-types";
+import type { ChatMessage } from "./chat-storage";
+import { deleteMediaRef, storeMediaBlob } from "./media-cache-storage";
 
 /** 可以選的張數；一次請求帶完，張數不影響次數，只影響那一次的費用 */
 export const VIDEO_FRAME_CHOICES = [4, 6, 8, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
@@ -26,12 +28,69 @@ export function videoFrameLimit(config: Pick<ApiConfig, "baseUrl"> | null | unde
     return /(^|[/.])groq\.com/i.test(config?.baseUrl ?? "") ? 3 : undefined;
 }
 
+/** 影片原檔超過這麼大就不整支存，只能留封面 */
+export const VIDEO_FILE_MAX_BYTES = 200 * 1024 * 1024;
+
+/** 她從「＋」傳的影片；角色、工具、外掛給的影片沒有封面，照舊 */
+export const isSentVideo = (msg: Pick<ChatMessage, "role" | "mediaType" | "mediaData">): boolean =>
+    msg.role === "user" && msg.mediaType === "media_file" && msg.mediaData?.fileType === "video" && Boolean(msg.mediaData.videoCover);
+
+/** 給模型看的那則影片；她寫的話原字接在後面 */
+export function sentVideoText(msg: Pick<ChatMessage, "content" | "mediaData">): string {
+    const seconds = Math.max(1, Math.round(msg.mediaData?.fileDuration ?? 1));
+    return `[影片:約${seconds}秒]${msg.content.trim()}`;
+}
+
+/** 這一輪他看得到什麼：跟在那則影片後面 */
+export function sentVideoRule(msg: ChatMessage): string {
+    if (!isSentVideo(msg)) return "";
+    if (msg.visionFrames?.length) return "（接著的圖是同一支影片依時間先後抽出的畫面，不是分開拍的照片。只看得到這些畫面，沒有收到聲音。禁止假裝聽到影片裡的說話、音樂或任何聲響；禁止把畫面之間沒看到的事當成看到；禁止逐張報告畫面。）";
+    if (msg.visionPast) return "（這支影片是先前傳來的，現在沒有附上畫面，聲音也沒有收到過。禁止補出先前對話裡沒提過的內容。）";
+    return "（這支影片的畫面和聲音都沒有收到。禁止假裝看過或聽過，禁止描述或猜測影片內容。）";
+}
+
+/** 張數要減少時平均挑，頭尾都留 */
+export function thinFrames<T>(frames: readonly T[], most: number): T[] {
+    if (frames.length <= most) return [...frames];
+    if (most < 1) return [];
+    if (most === 1) return [frames[Math.floor(frames.length / 2)]];
+    return Array.from({ length: most }, (_, i) => frames[Math.round((i * (frames.length - 1)) / (most - 1))]);
+}
+
+/** 全部存好才回傳；有一個沒存成就把已經存的拿掉，不留半則 */
+export async function storeSentVideo(file: File, clip: VideoClip, coverOnly: boolean): Promise<{ mediaUrl?: string; mediaData: NonNullable<ChatMessage["mediaData"]> }> {
+    const made: string[] = [];
+    const keep = async (blob: Blob, mime: string) => {
+        // 封面和畫面也記在影片那類：備份只帶最近幾天的圖片時，不會影片還在、封面不見
+        const ref = await storeMediaBlob(blob, mime, "video");
+        made.push(ref);
+        return ref;
+    };
+    try {
+        const picture = async (url: string) => keep(await (await fetch(url)).blob(), "image/jpeg");
+        const videoCover = await picture(clip.cover);
+        const videoFrames: string[] = [];
+        for (const frame of clip.frames) videoFrames.push(await picture(frame));
+        const mediaUrl = coverOnly ? undefined : await keep(file, file.type || "video/mp4");
+        return { mediaUrl, mediaData: { fileType: "video", fileName: file.name, fileDuration: clip.seconds, videoCover, videoFrames, ...(coverOnly ? { videoCoverOnly: true } : {}), ...(clip.live ? { videoLive: true } : {}) } };
+    } catch (err) {
+        await Promise.all(made.map(ref => deleteMediaRef(ref).catch(() => undefined)));
+        throw err;
+    }
+}
+
+export async function dropStoredVideo(stored: { mediaUrl?: string; mediaData: NonNullable<ChatMessage["mediaData"]> }): Promise<void> {
+    const refs = [stored.mediaUrl, stored.mediaData.videoCover, ...(stored.mediaData.videoFrames ?? [])];
+    await Promise.all(refs.map(ref => deleteMediaRef(ref).catch(() => undefined)));
+}
+
 export type VideoSendCheck = { blocked: boolean; note: string };
 
 /** 超過這麼長，抽出來的畫面隔太開，中間的事容易漏掉 */
 export const VIDEO_LONG_SECONDS = 60;
 
-export function checkVideoSend(opts: { count: number; seconds?: number; bytes?: number; canSee: boolean; limit?: number }): VideoSendCheck {
+export function checkVideoSend(opts: { count: number; seconds?: number; bytes?: number; canSee: boolean; limit?: number; fileBytes?: number; coverOnly?: boolean }): VideoSendCheck {
+    if ((opts.fileBytes ?? 0) > VIDEO_FILE_MAX_BYTES && !opts.coverOnly) return { blocked: true, note: "影片檔案太大，打開「只留封面」才能傳" };
     if (!opts.canSee) return { blocked: false, note: "這個 API 沒開圖片辨識，看不到畫面" };
     if (opts.limit && opts.count > opts.limit) {
         return { blocked: true, note: `這個 API 一次只收 ${opts.limit} 張圖，請選少一點` };

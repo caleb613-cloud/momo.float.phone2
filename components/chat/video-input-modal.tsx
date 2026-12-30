@@ -19,7 +19,8 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
     canSee: boolean;
     /** 他用的 API 一次收幾張；不知道就不給 */
     limit?: number;
-    onSend: (draft: VideoDraft) => void;
+    /** 存好、放進聊天才算完；沒成就留在這個視窗 */
+    onSend: (draft: VideoDraft) => Promise<void>;
     onClose: () => void;
 }) {
     const [clip, setClip] = useState<VideoClip | null>(null);
@@ -28,6 +29,7 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
     const [coverOnly, setCoverOnly] = useState(false);
     const [error, setError] = useState("");
     const [page, setPage] = useState(0);
+    const [sending, setSending] = useState(false);
     const choices = limit && limit < VIDEO_FRAME_CHOICES[0] ? [limit, ...VIDEO_FRAME_CHOICES] : VIDEO_FRAME_CHOICES;
 
     useEffect(() => {
@@ -42,7 +44,7 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
 
     const reading = !error && clip?.frames.length !== count;
     const bytes = clip?.frames.reduce((sum, frame) => sum + frame.length, 0) ?? 0;
-    const check = checkVideoSend({ count, seconds: clip?.seconds, bytes, canSee, limit });
+    const check = checkVideoSend({ count, seconds: clip?.seconds, bytes, canSee, limit, fileBytes: file.size, coverOnly });
     const pages = clip ? Array.from({ length: Math.ceil(clip.frames.length / PAGE) }, (_, i) => clip.frames.slice(i * PAGE, (i + 1) * PAGE)) : [];
 
     return (
@@ -86,10 +88,10 @@ export function VideoInputModal({ file, dropped, canSee, limit, onSend, onClose 
                         <button type="button" onClick={onClose} className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1">取消</button>
                         <button
                             type="button"
-                            disabled={!clip || reading || check.blocked}
-                            onClick={() => { if (clip) onSend({ file, clip, note: note.trim(), coverOnly }); }}
+                            disabled={!clip || reading || check.blocked || sending}
+                            onClick={() => { if (!clip) return; setSending(true); void onSend({ file, clip, note: note.trim(), coverOnly }).finally(() => setSending(false)); }}
                             className="ui-btn ui-btn-success flex-1"
-                        >放進聊天</button>
+                        >{sending ? "存檔中" : "放進聊天"}</button>
                     </div>
                 </div>
             </div>

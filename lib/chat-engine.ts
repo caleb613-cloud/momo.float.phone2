@@ -1,7 +1,7 @@
 // lib/chat-engine.ts
 
-import { VISION_SMALL_SIDE, fitVisionRound, latestPhotoRound, planVisionPieces } from "./vision-size";
-import { videoFrameLimit } from "./video-clip";
+import { MAX_ROUND_IMAGE_CHARS, VISION_SMALL_SIDE, fitVisionRound, latestPhotoRound, planVisionPieces } from "./vision-size";
+import { isSentVideo, thinFrames, videoFrameLimit } from "./video-clip";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { isReplyFailure } from "./chat-line-notes";
 import { compareTime } from "./time-order";
@@ -398,7 +398,17 @@ export async function withCloudSizedImages(messages: LLMMessage[]): Promise<LLMM
     const out = [...messages];
     for (let i = out.length - 1; i >= 0; i -= 1) {
         const content = out[i].content;
-        if (!Array.isArray(content) || !content.some(part => part.type === "image_url" && part.image_url.detail === "high")) continue;
+        if (!Array.isArray(content)) continue;
+        const pictures = content.filter(part => part.type === "image_url");
+        // 影片的畫面：本來就是小張，裝不下才平均挑幾張
+        if (pictures.length > 1 && pictures.every(part => part.type === "image_url" && part.image_url.detail !== "high")) {
+            const total = pictures.reduce((sum, part) => sum + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+            const kept = total <= left ? pictures : thinFrames(pictures, Math.floor(pictures.length * left / total * 0.9));
+            left -= kept.reduce((sum, part) => sum + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+            out[i] = { ...out[i], content: [...content.filter(part => part.type === "text"), ...(kept.length ? kept : [{ type: "text" as const, text: "[圖片]" }])] };
+            continue;
+        }
+        if (!pictures.some(part => part.type === "image_url" && part.image_url.detail === "high")) continue;
         const first = content.find(part => part.type === "image_url");
         const url = first?.type === "image_url" ? await resolveCompressedImageDataUrl(first.image_url.url) : null;
         const fits = Boolean(url) && url!.length <= left;
@@ -414,6 +424,27 @@ export async function withCloudSizedImages(messages: LLMMessage[]): Promise<LLMM
 /** 整份歷史的圖片準備好：這輪剛傳的照片用大張，其他照舊小張。整包太大會自己縮小，不會送出去才被退 */
 export async function prepareVisionHistory(history: ChatMessage[], options?: { large?: boolean; maxImages?: number }): Promise<void> {
     const large = new Set<ChatMessage>();
+    const photos = options?.large === false ? 0 : latestPhotoRound(history).length;
+    let framesLeft = (options?.maxImages ?? Number.POSITIVE_INFINITY) - photos;
+    let framesUsed = 0;
+    let answered = false;
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+        const msg = history[i];
+        if (msg.role === "assistant") answered = true;
+        if (!isSentVideo(msg)) continue;
+        if (answered) { msg.visionPast = true; continue; }
+        if (options?.large === false || msg.isRetracted) continue;
+        const refs = thinFrames(msg.mediaData?.videoFrames ?? [], Math.max(0, framesLeft));
+        const urls: string[] = [];
+        for (const ref of refs) {
+            const blob = await visionBlobOf(ref).catch(() => null);
+            if (blob) urls.push(await blobToDataUrl(blob));
+        }
+        if (!urls.length) continue;
+        msg.visionFrames = urls;
+        framesLeft -= urls.length;
+        framesUsed += urls.reduce((sum, url) => sum + url.length, 0);
+    }
     if (options?.large !== false && typeof document !== "undefined" && typeof Image !== "undefined") {
         const loaded: { msg: ChatMessage; image: HTMLImageElement }[] = [];
         for (const msg of latestPhotoRound(history)) {
@@ -429,7 +460,7 @@ export async function prepareVisionHistory(history: ChatMessage[], options?: { l
                     out.push({ msg, urls, size: urls.reduce((sum, url) => sum + url.length, 0) });
                 }
                 return out;
-            }, loaded.length, options?.maxImages);
+            }, loaded.length, options?.maxImages, Math.max(0, MAX_ROUND_IMAGE_CHARS - framesUsed));
             for (const { msg, urls } of drawn) {
                 msg.mediaUrl = urls[0];
                 msg.visionLarge = true;
@@ -498,6 +529,8 @@ export function applyVisionImagePromptLimit(history: ChatMessage[], limitValue: 
 
     for (let index = history.length - 1; index >= 0; index -= 1) {
         const msg = history[index];
+        // 影片不占名額（只在傳的那一輪帶）；設成 0 就連影片畫面也不帶
+        if (limit === 0 && msg.mediaData?.videoFrames) history[index] = { ...msg, mediaData: { ...msg.mediaData, videoFrames: undefined } };
         if (!isVisionPromptImageMessage(msg) || !hasVisionPromptImageData(msg)) continue;
         // 他還沒看到就收回的那張不會送出去，不占名額
         if (msg.isRetracted && !seen?.[index]) continue;

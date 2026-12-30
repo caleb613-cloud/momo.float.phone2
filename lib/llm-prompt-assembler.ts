@@ -1,5 +1,6 @@
 // lib/llm-prompt-assembler.ts
 
+import { isSentVideo, sentVideoRule, sentVideoText } from "./video-clip";
 import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
@@ -245,7 +246,20 @@ function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
     return formatPhotoDirective(msg, prefix);
 }
 
+/** 一則帶好幾張圖：長截圖切開的其他幾塊、影片的其他畫面 */
+function moreVision(msg: ChatMessage): Pick<PromptBlock, "imageLarge" | "moreImageUrls"> {
+    if (msg.visionFrames?.length) return { moreImageUrls: msg.visionFrames.slice(1) };
+    return msg.visionLarge ? { imageLarge: true, moreImageUrls: msg.visionMore } : {};
+}
+
+/** 她傳的影片後面接一句他這輪看得到什麼 */
+function withVideoRule(msg: ChatMessage, body: string): string {
+    const rule = sentVideoRule(msg);
+    return rule ? `${body}\n${rule}` : body;
+}
+
 function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
+    if (msg.visionFrames?.length) return msg.visionFrames[0];
     if (((msg.mediaType === "image") || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image")) && msg.mediaUrl) {
         return msg.mediaUrl;
     }
@@ -257,7 +271,7 @@ function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
 }
 
 function formatDirectVisionBody(msg: ChatMessage, userName: string, charName: string): string {
-    if (msg.mediaType === "sticker") return formatRichMediaForHistory(msg, userName, charName);
+    if (msg.mediaType === "sticker" || isSentVideo(msg)) return formatRichMediaForHistory(msg, userName, charName);
     return isImageGenerationMediaMessage(msg)
         ? formatImageGenerationDirective(msg)
         : formatPhotoDirective(msg);
@@ -269,6 +283,7 @@ function getAnnotatedSenderPrefix(body: string, msg: ChatMessage): string {
 }
 
 function formatAnnotatedVisionBody(msg: ChatMessage, body: string): string {
+    if (isSentVideo(msg)) return body;
     const prefix = getAnnotatedSenderPrefix(body, msg);
     if (msg.mediaType === "sticker") {
         return `${prefix}${formatRichMediaForHistory(msg, "", "", true)}`;
@@ -640,6 +655,7 @@ function pushChronologicalShortTermBlocks(params: {
         body = withDeliveryNote(msg, body);
         if (!body.trim() && !imageUrl) return;
 
+        body = withVideoRule(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -652,7 +668,7 @@ function pushChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
-            ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
+            ...(imageUrl ? moreVision(msg) : {}),
         });
 
         if (msg.isRetracted) {
@@ -1164,6 +1180,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             body = withDeliveryNote(msg, body);
 
             if (!body.trim() && !imageUrl) return;
+            body = withVideoRule(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -1176,7 +1193,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
-                ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
+                ...(imageUrl ? moreVision(msg) : {}),
             });
 
             // Retracted: keep the original message above, then append a system notice
@@ -1404,6 +1421,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "image":
             return formatPhotoDirective(msg);
         case "media_file":
+            if (isSentVideo(msg)) return sentVideoText(msg);
             if (d?.fileType === "image" && isImageGenerationMediaMessage(msg)) {
                 return formatImageGenerationDirective(msg);
             }
@@ -2099,6 +2117,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             imageUrl = visionImageUrl;
         }
 
+        body = withVideoRule(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2111,7 +2130,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
-            ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
+            ...(imageUrl ? moreVision(msg) : {}),
         });
     });
 
@@ -2642,6 +2661,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 imageUrl = visionImageUrl;
             }
 
+            body = withVideoRule(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2655,7 +2675,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
-                ...(msg.visionLarge && imageUrl ? { imageLarge: true, moreImageUrls: msg.visionMore } : {}),
+                ...(imageUrl ? moreVision(msg) : {}),
             });
         });
     }

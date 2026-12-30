@@ -169,6 +169,9 @@ export type ChatMessage = {
     /** 只在組提示詞的那份副本上：這輪剛傳的照片用大張；長截圖切開後，第二塊起放 visionMore。不存 */
     visionLarge?: boolean;
     visionMore?: string[];
+    /** 同上，也不存：她這輪傳的影片，抽出來的畫面（data URL）；visionPast＝之前傳的影片 */
+    visionFrames?: string[];
+    visionPast?: boolean;
     mediaData?: {
         amount?: number;          // 紅包/轉賬金額
         count?: number;           // 紅包個數
@@ -277,6 +280,8 @@ export type ChatMessage = {
         fileDuration?: number;
         /** 使用者傳的影片：封面（media-store）。有這欄才用影片泡泡，工具給的影片照舊 */
         videoCover?: string;
+        /** 抽出來給他看的畫面（media-store），照時間先後；重新生成還要用，所以留著 */
+        videoFrames?: string[];
         videoCoverOnly?: boolean;
         videoLive?: boolean;
         useReferenceImage?: boolean; // AI photo tag: whether to send the character reference image to the generator
@@ -710,6 +715,10 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const dSender = (userName && sender === userName) ? "你" : sender;
         const dTarget = (userName && target === userName) ? "你" : target;
         return `${dSender} 拍了拍 ${dTarget}`;
+    }
+    if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video") {
+        const note = msg.mediaData.videoCover ? msg.content.trim() : "";
+        return note ? `[影片] ${note}` : "[影片]";
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image") {
         return msg.mediaData.label ? `[圖片] ${msg.mediaData.label}` : "[圖片]";

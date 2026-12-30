@@ -169,6 +169,7 @@ function chatMessageMediaBytes(
   let bytes = 0;
   bytes += mediaRefBytes(message.mediaUrl, seen, mediaBytesById);
   bytes += mediaRefBytes(message.mediaData?.imageGenerationMediaRef, seen, mediaBytesById);
+  for (const ref of message.mediaData?.videoFrames ?? []) bytes += mediaRefBytes(ref, seen, mediaBytesById);
   const assetId = message.mediaData?.xiaohongshuImageAssetId;
   if (assetId) bytes += themeBytesById.get(assetId) ?? 0;
   return bytes;

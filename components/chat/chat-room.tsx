@@ -44,9 +44,9 @@ import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
 import { MessageBubble, saveVideoMessage, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { currencyIconFontRatio, resolveSessionCurrency } from "@/lib/currency";
-import { VideoInputModal } from "./video-input-modal";
+import { VideoInputModal, type VideoDraft } from "./video-input-modal";
 import { PhotoPickModal, PHOTO_PICK_ACCEPT } from "./photo-pick-modal";
-import { videoFrameLimit } from "@/lib/video-clip";
+import { dropStoredVideo, storeSentVideo, videoFrameLimit } from "@/lib/video-clip";
 import { TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
 import { StickerSearchSuggest } from "./sticker-search-suggest";
@@ -4082,6 +4082,20 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return true;
     };
 
+    const sendPickedVideo = async ({ file, clip, note, coverOnly }: VideoDraft) => {
+        let stored: Awaited<ReturnType<typeof storeSentVideo>>;
+        try {
+            stored = await storeSentVideo(file, clip, coverOnly);
+        } catch (err) {
+            console.warn("[ChatVideo] 沒存成：", err);
+            showChatToast("影片沒存好，可能是手機空間不夠");
+            return;
+        }
+        // 沒送成（他正在回、被禁言）：剛存的檔案拿掉，視窗留著
+        if (!sendRichMessage("media_file", stored.mediaData, note, stored.mediaUrl)) { await dropStoredVideo(stored); return; }
+        closeMediaPick();
+    };
+
     const sendSystemInstruction = (content: string): boolean => {
         if (isGenerating && !isRevealing(session.id)) {
             showChatToast("請先等待對方回覆");
@@ -4666,7 +4680,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const isQuoting = !!quotingMessage;
         const quoteData = quotingMessage ? {
             quoteMessageId: quotingMessage.id,
-            quotePreview: clipText(quotingMessage.content, 50),
+            quotePreview: clipText(quotingMessage.content || (quotingMessage.mediaData?.fileType === "video" ? "[影片]" : ""), 50),
             quoteRole: quotingMessage.role,
         } : undefined;
         setQuotingMessage(null);
@@ -7582,8 +7596,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     dropped={pickedVideos.length - 1}
                     canSee={videoApi?.enableImageRecognition === true}
                     limit={videoFrameLimit(videoApi)}
-                    // 這一版只有畫面：還沒接存檔和送出（docs/qa/send-video）
-                    onSend={() => showChatToast("傳影片還沒接好，先看畫面")}
+                    onSend={sendPickedVideo}
                     onClose={closeMediaPick}
                 />
             )}
