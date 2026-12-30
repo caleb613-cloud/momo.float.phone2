@@ -12,10 +12,11 @@ import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
-import { findRetold, isRetelling, newDetails, repeatClash, retoldDetails } from "./memory-repeat";
+import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looksBack, repeatClash, rewriteHolds, sureDetails, usableFact } from "./memory-repeat";
 import { hopeStateOf } from "./memory-rooms";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
+import { withTalk } from "./memory-talked";
 import { filterActiveWorldBooks } from "./worldbook-groups";
 import { DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES } from "./memory-types";
 import { MEMORY_ITEM_MAX_CHARS, extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, countUnreadableItems, splitLongItems, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
@@ -165,7 +166,9 @@ export function buildSummaryAppendix(promptTemplate: string, relatedText: string
     if (!/\{\{moods\}\}|\bmood\b/i.test(promptTemplate)) fields.push(`- mood：記下這件事時的心情，只能從這些選一個：${MEMORY_MOODS.join("、")}`);
     if (!/pin_days/i.test(promptTemplate)) fields.push("- pin_days：接下來幾天到一個月內要記得的事（考試、約會、出差、生病、等結果、截止日）填要記得的天數 1-30，其他填 0");
     if (!/same_event/i.test(promptTemplate)) fields.push("- same_event：這條跟上面某條舊記憶明確是同一件事（同一次約會、同一場吵架、同一個計畫的後續）才填那條的代號（例如 \"M2\"）；跟這次輸出裡前面某一條是同一件事，填 \"#\" 加那條的序號（從 1 數，例如 \"#1\"）；並在 event 寫這件事的名稱（12 字內）；只是相似或提到同一個人不算，不確定就不要填");
-    if (!/repeat_of/i.test(promptTemplate)) fields.push("- repeat_of：這條講的事上面某條舊記憶已經記過（同一次約定、同一天的同一件事，只是換個說法或多了細節），填那條的代號；跟這次輸出裡前面某一條重複，填 \"#\" 加那條的序號。新的細節照樣寫在 content，禁止省略。日期、金額、人不一樣，或是取消、改期、後來的發展，都不算重複，禁止填；不確定就不要填。只是期待或想念已經記過的那件事、沒有新的細節，就不要另外寫一條。我自己又提起、回想以前的事，對方只是應聲或附和：不是又發生一次，禁止另外寫一條；填 repeat_of，date 寫原本那天。聊出新的內容、態度變了或有進展，只把新的那部分寫進 content，一樣填 repeat_of");
+    if (!/repeat_of/i.test(promptTemplate)) fields.push("- repeat_of：這條講的事上面某條舊記憶已經記過（同一次約定、同一天的同一件事，只是換個說法或多了細節），填那條的代號；跟這次輸出裡前面某一條重複，填 \"#\" 加那條的序號。新的細節照樣寫在 content，禁止省略。日期、金額、人不一樣，或是取消、改期、後來的發展，都不算重複，禁止填；不確定就不要填。只是期待或想念已經記過的那件事、沒有新的細節，就不要另外寫一條。我自己又提起、回想以前的事，對方只是應聲或附和：不是又發生一次，禁止另外寫一條；填 repeat_of，date 寫原本那天。聊出新的內容或有進展，一樣填 repeat_of，新的那部分另外寫在 new_fact");
+    if (!/new_fact/i.test(promptTemplate)) fields.push("- new_fact：有填 repeat_of 才寫。只寫那條舊記憶沒有的新事實，一句話，用 content 裡的字；換個說法講同樣的事、再講一次心情或理由，都不是新事實，填 \"\"");
+    if (!/\brewrite\b/i.test(promptTemplate)) fields.push("- rewrite：那條舊記憶裡已經有兩段「補充：」，而且 new_fact 有內容，才寫；其他情況禁止填。把那條和新事實重寫成一段通順的話，意思一樣的只留一次；日期、數字、人名、地名和「不」「沒有」這類否定都要留著，禁止寫「補充」，禁止加上原本沒有的事");
     if (!/\bdate\b/i.test(promptTemplate)) fields.push("- date：這件事是哪一天發生的（YYYY-MM-DD，照事件記錄裡的時間；跨好幾天寫最後那天；看不出來就不填）");
     if (!/entities/i.test(promptTemplate)) fields.push("- entities：這條提到的人名、寵物名、地名、作品名等專有名稱，原樣照寫，最多 12 個；沒有就不填");
     if (!/\bsource\b/i.test(promptTemplate)) fields.push(howKnownField(context.userName ?? "使用者"));
@@ -403,7 +406,7 @@ async function summarizeChunk(
     const uncorrected: number[] = [];
     const textMerges: TextMergeRecord[] = [];
     /** 併之前把兩邊原樣留底，記憶庫可以分開；一字不差的沒有東西會不見，不留 */
-    const keepMerged = (target: MemoryEntry, mergedTarget: MemoryEntry, item: SummaryItem, index: number, added = "") => {
+    const keepMerged = (target: MemoryEntry, mergedTarget: MemoryEntry, item: SummaryItem, index: number, added = "", rewritten?: string) => {
         if (normalizeForDedup(target.content) === normalizeForDedup(item.content)) return;
         const alone = buildNew(index, item, undefined).metadata ?? {};
         textMerges.push(buildTextMergeRecord({
@@ -411,9 +414,10 @@ async function summarizeChunk(
             mergedTarget,
             item,
             timeSpan: String(alone.timeSpan ?? `${earliest} ~ ${latest}`),
-            extra: Object.fromEntries(["eventAt", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
+            extra: Object.fromEntries(["eventAt", "talked", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
             sourceApp: dominantSource as MemoryEntry["sourceApp"],
             added,
+            rewritten,
             now: Date.parse(now),
         }));
         return textMerges[textMerges.length - 1].id;
@@ -430,8 +434,8 @@ async function summarizeChunk(
         const found = item.sameEvent ? Number(item.sameEvent.replace(/^M/i, "")) - 1 : findRetold(item.content, related.map(entry => entry.content), repeatNames);
         if (related[found]) items[index] = { ...item, repeatOf: `M${found + 1}` };
     });
-    /** 模型標了「已經記過」而且對得上的：回要補進去的字（沒有新的細節是空的）；對不上回 null，照原本存 */
-    const detailsFor = (index: number, base: MemoryEntry): string | null => {
+    /** 模型標了「已經記過」而且對得上的：回併完的整段字，和接在後面的那段（沒有新的事實就是原字、空的）；對不上回 null，照原本存 */
+    const detailsFor = (index: number, base: MemoryEntry): { content: string; added: string } | null => {
         const item = items[index], day = dayOf(item), fiction = story ? story.has(index) : isFictionItem(index);
         if (base.type !== "long_term" || base.characterId !== characterId || isBox(base) || base.metadata?.past || Boolean(base.metadata?.fiction) !== fiction) return null;
         if (base.metadata?.room === "hopes" && !["active", "anchor"].includes(hopeStateOf(base))) return null;
@@ -439,14 +443,21 @@ async function summarizeChunk(
         const upcoming = Boolean(item.pinDays) || item.room === "hopes" || item.category === "promise";
         const baseDay = memoryEventDateKey(base, context.timeZone);
         // 在回想：字看得出來，或日期寫的就是原本那天（比這批聊天早）
-        const retold = isRetelling(item.content) || (item.date === baseDay && baseDay < zonedDateKey(earliest, context.timeZone));
+        const retold = isRetelling(item.content) || (item.date === baseDay && baseDay < zonedDateKey(earliest, context.timeZone))
+            // 模型比過、寫了有沒有新事實，內容又沒有剛發生的事
+            || (item.newFact === undefined ? looksBack(item.content, base.content, repeatNames) : !happenedNow(item.content));
         if (!upcoming && !retold && isAnotherTime(item, day, base, context.timeZone)) return null;
         if (repeatClash({ content: item.content, day: retold ? baseDay : day, entities: item.entities }, { content: base.content, day: baseDay, entities: Array.isArray(base.metadata?.entities) ? base.metadata.entities as string[] : [] }, repeatNames, retold)) return null;
-        const details = (retold ? retoldDetails : newDetails)(item.content, base.content, repeatNames);
-        // 她親手寫的不改字：有新的細節就另外存
-        if (!details) return "";
-        const added = `\n補充：${details}`;
-        return isUserMemory(base) || base.content.length + added.length > MEMORY_ITEM_MAX_CHARS ? null : added;
+        const same = { content: base.content, added: "" };
+        const fact = (item.newFact === undefined ? null : usableFact(item.newFact, item.content, base.content, repeatNames)) ?? sureDetails(item.content, base.content, repeatNames, retold);
+        if (!fact) return same;
+        // 她親手寫的不改字：有新的事實就另外存
+        if (isUserMemory(base)) return null;
+        const added = `\n補充：${fact}`;
+        if (additionsIn(base.content) < MAX_ADDITIONS && base.content.length + added.length <= MEMORY_ITEM_MAX_CHARS) return { content: base.content + added, added };
+        // 補過兩次了：不再往下接。重寫的那份核對得過才換；過不了就只算又提到，這次說的在留底裡，分得出來
+        const known = [...(item.entities ?? []), ...(Array.isArray(base.metadata?.entities) ? base.metadata.entities as string[] : [])];
+        return item.rewrite && rewriteHolds(item.rewrite, base.content, fact, known, repeatNames) ? { content: item.rewrite, added: "" } : same;
     };
     const markedOld = (item: SummaryItem) => item.repeatOf ? related[Number(item.repeatOf.slice(1)) - 1] : undefined;
     let story: Set<number> | undefined;
@@ -456,15 +467,15 @@ async function summarizeChunk(
         if (dropped.has(index) || item.correct) return;
         const key = item.repeatOfNew ? draftOf.get(item.repeatOfNew - 1) : markedOld(item)?.id;
         const base = key ? drafts.get(key) ?? markedOld(item) : undefined;
-        const added = base ? detailsFor(index, base) : null;
-        if (!base || added === null) {
+        const joined = base ? detailsFor(index, base) : null;
+        if (!base || !joined) {
             draftOf.set(index, `new_${index}`);
             drafts.set(`new_${index}`, { id: `new_${index}`, characterId, sourceApp: "chat", type: "long_term", content: item.content, category: item.category, importance: item.importance, createdAt: now, updatedAt: now, metadata: { eventAt: resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, entities: item.entities, ...(isFictionItem(index) ? { fiction: true } : {}) } });
             return;
         }
         draftOf.set(index, key!);
-        drafts.set(key!, { ...base, content: base.content + added });
-        textFor.set(index, base.content + added);
+        drafts.set(key!, { ...base, content: joined.content });
+        textFor.set(index, joined.content);
     });
     // 新記憶的向量一次整批算好放進快取，下面逐條取時直接命中
     if (canEmbed) await prefetchEmbeddings([...items.flatMap((item, index) => item.correct ? [] : [textFor.get(index) ?? item.content]), ...revised.edits.flatMap(edit => edit.content ? [edit.content] : [])], embeddingApiConfig!);
@@ -482,12 +493,20 @@ async function summarizeChunk(
     };
     // 怎麼知道的：模型標的照出處再核一次，併進舊記憶時也用核過的
     items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: inStory.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
+    /** 這條是哪幾則聊到的：對得上的那幾則；對不上就這批最後一則。只看聊天，別的 App 的事不算聊到 */
+    const talkTimes = (index: number): string[] => {
+        const talk = chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail !== "system");
+        const own = talk.filter(entry => sources[index].includes(entry.id));
+        return (own.length ? own : talk.slice(-1)).map(entry => entry.timestamp);
+    };
+    const joinInto = (base: MemoryEntry, item: SummaryItem, index: number) => withSources(mergeDuplicateInto(withTalk(base, talkTimes(index), context.timeZone), item, Date.parse(now), pinFromOf(item)), sources[index]);
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
         const eventAt = itemDate?.eventAt ?? latest;
         const pinnedUntil = item.pinDays ? Date.parse(eventAt) + item.pinDays * 86_400_000 : 0;
         const newId = `mem_lt_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`;
+        const talked = withTalk({ metadata: { origin: "new" } } as unknown as MemoryEntry, talkTimes(index), context.timeZone).metadata?.talked;
         return {
             id: newId,
             characterId,
@@ -510,6 +529,7 @@ async function summarizeChunk(
                 ...(item.entities?.length ? { entities: item.entities } : {}),
                 ...(sources[index].length ? { sourceMessageIds: sources[index] } : {}),
                 ...(item.howKnown ? { howKnown: item.howKnown } : {}),
+                ...(talked ? { talked } : {}),
                 ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                 sourceSessionIds,
                 batchId,
@@ -607,17 +627,17 @@ async function summarizeChunk(
         const markedId = item.correct ? undefined : item.repeatOfNew ? batchIds.get(item.repeatOfNew - 1) : markedOld(item)?.id;
         const fresh = toSave.findIndex(entry => entry.id === markedId);
         const old = markedId ? toSave[fresh] ?? touched.get(markedId) ?? existingLongTerm.find(entry => entry.id === markedId) : undefined;
-        const added = old ? detailsFor(index, old) : null;
-        if (old && added !== null) {
-            const content = old.content + added;
+        const joined = old ? detailsFor(index, old) : null;
+        if (old && joined) {
+            const { content, added } = joined, edited = content !== old.content;
             // 跟先算好的不一樣（等的時候有收回）就沿用舊向量，不為它多打一次
             let vector = old.embedding;
-            if (canEmbed && added && textFor.get(index) === content) try { vector = (await generateEmbedding(content, embeddingApiConfig!)) ?? vector; } catch { /* 沿用舊向量 */ }
+            if (canEmbed && edited && textFor.get(index) === content) try { vector = (await generateEmbedding(content, embeddingApiConfig!)) ?? vector; } catch { /* 沿用舊向量 */ }
             const change = (current: MemoryEntry): MemoryEntry => {
-                const merged = withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]);
-                return added ? { ...merged, content: current.content + added, ...(vector ? { embedding: vector } : {}), metadata: { ...merged.metadata, contentEditedAt: now } } : merged;
+                const merged = joinInto(current, item, index);
+                return edited ? { ...merged, content, ...(vector ? { embedding: vector } : {}), metadata: { ...merged.metadata, contentEditedAt: now } } : merged;
             };
-            const recordId = keepMerged(old, change(old), item, index, added);
+            const recordId = keepMerged(old, change(old), item, index, added, edited && !added ? content : undefined);
             batchIds.set(index, old.id);
             if (fresh >= 0) {
                 // 同一批自己重複寫的不算多一次印證
@@ -651,7 +671,7 @@ async function summarizeChunk(
         if (dupExisting >= 0) {
             const base = touched.get(pool[dupExisting].id) ?? pool[dupExisting];
             keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-            touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+            touch(base, current => joinInto(current, item, index));
             batchIds.set(index, base.id);
             continue;
         }
@@ -660,7 +680,7 @@ async function summarizeChunk(
         if (topicDup >= 0) {
             const base = touched.get(pool[topicDup].id) ?? pool[topicDup];
             keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-            touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+            touch(base, current => joinInto(current, item, index));
             batchIds.set(index, base.id);
             continue;
         }
@@ -670,7 +690,7 @@ async function summarizeChunk(
             if (near >= 0) {
                 const base = touched.get(pool[near].id) ?? pool[near];
                 keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-                touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+                touch(base, current => joinInto(current, item, index));
                 batchIds.set(index, base.id);
                 continue;
             }

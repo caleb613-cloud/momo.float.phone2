@@ -7,12 +7,19 @@ import { adaptFactoryTone, FOLLOW_UP_GAP_LINE, PREV_FOLLOW_UP_GAP_LINE, PREV_PRO
 import { loadRealWorldSettings, saveRealWorldSettings, type RealWorldCharacter } from "../../lib/real-world/types";
 import { loadPresets, savePresets } from "../../lib/settings-storage";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
+import { scheduleLinkBackfill } from "../../lib/memory-link-backfill";
+import { loadMemoryEntriesByType } from "../../lib/memory-storage";
 import "./helpers/fake-idb";
 import { HOUR, MIN, herHistory, installFakeNetwork, setupHer, textOf } from "./helpers/her-setup";
 
 const NOW = Date.parse("2026-12-22T13:30:00Z");
 let env: Awaited<ReturnType<typeof setupHer>>;
-before(async () => { installFakeNetwork([]); env = await setupHer(NOW); });
+before(async () => {
+    installFakeNetwork([]); env = await setupHer(NOW);
+    // 記憶之間的連結平常等 1.5 秒才在背景補，補完想起的先後會變；前後組兩次要比一字不差，先補好再開始
+    const memories = await loadMemoryEntriesByType(env.priv.contactId, "long_term");
+    await new Promise<void>(done => { assert.ok(scheduleLinkBackfill(env.priv.contactId, memories, { scheduler: run => run(), onSettled: done })); });
+});
 
 const PATHS = {
     固定時間: { appTags: ["chat", "text", "user_timed_wake"], timedWakeElapsedMinutes: 300 },

@@ -147,7 +147,7 @@ import { resolveCharacterEra, type CharacterEra } from "./real-world/era";
 import { loadRealWorldSettings } from "./real-world/types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { pushApiLog } from "./api-log-store";
-import { countPromptChars, createStreamMetaCollector, formatFailureLine, metaFromResponse, recordUsageFailure, recordUsageSuccess, savePromptSplit, type ResponseMeta } from "./usage-log";
+import { countPromptChars, createStreamMetaCollector, formatFailureLine, metaFromResponse, recordUsageFailure, recordUsageSuccess, savePromptSplit, type PromptSplit, type ResponseMeta } from "./usage-log";
 export { getApiLogs, clearApiLogs, type DebugInfo } from "./api-log-store";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { LLM_CUT_MESSAGES, llmCutReason, noticeLlmCut, type LlmCut, noteStreamEnd } from "./llm-cut";
@@ -2087,8 +2087,11 @@ export function nativeChatToolCallToTextCall(call: LlmToolCall, bundle: NativeCh
  * Shared prompt builder — used by both generateChatCompletion and previewPromptPayload.
  * Single source of truth for chat prompt assembly.
  */
-/** 記下這次送出的分類估算；組裝器之後追加的區塊（此刻、內心延續等）算進「其他」。 */
-function recordPromptSplit(messages: LLMMessage[], characterName?: string): void {
+/** 組好的那份的分類估算，真的送出去才寫進用量紀錄：預覽、離線備稿也會組，那些不算 */
+const promptSplits = new WeakMap<LLMMessage[], PromptSplit>();
+const notePromptSent = (messages: LLMMessage[]): void => { const split = promptSplits.get(messages); if (split) savePromptSplit({ ...split, t: Date.now() }); };
+/** 這次的分類估算；組裝器之後追加的區塊（此刻、內心延續等）算進「其他」。 */
+function measurePromptSplit(messages: LLMMessage[], characterName?: string): void {
     const parts = getLastAssemblyBreakdown();
     if (!parts) return;
     let total = 0;
@@ -2098,7 +2101,7 @@ function recordPromptSplit(messages: LLMMessage[], characterName?: string): void
         else for (const part of content) if (part.type === "text") total += estimateTokens(part.text);
     }
     const known = parts.persona + parts.memory + parts.history + parts.worldBook;
-    savePromptSplit({ t: Date.now(), c: characterName, ...parts, other: Math.max(0, total - known) });
+    promptSplits.set(messages, { t: Date.now(), c: characterName, ...parts, other: Math.max(0, total - known) });
 }
 
 // ── 私聊共用段落：小手機私聊與微信雲端回覆（lib/weixin-cloud-sync.ts）走同一套 ──
@@ -2970,7 +2973,7 @@ export async function buildChatPromptMessages(
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
     withChatTone(llmMessages);
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
-    recordPromptSplit(llmMessages, character.name);
+    measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };
 }
@@ -3066,6 +3069,7 @@ export async function generateOfflineChatCompletion(
             excludeOfflineSessionId: session.id,
         },
     );
+    notePromptSent(llmMessages);
     noteOfflineFocus(session.id, llmMessages, character.name, userIdentity?.name?.trim() || "對方");
     const summaryTag = preset?.story_summary_tag?.trim() || "summary";
     const thinkingTag = preset?.thinking_tag?.trim() || "thinking";
@@ -3633,6 +3637,7 @@ async function generateChatCompletionCore(
     bailoutRef: ReplyBailoutRef,
 ): Promise<ChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, history, options);
+    notePromptSent(llmMessages);
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
 
     // 追問有自己的排期時兜底（followup:key），這裡只為普通回覆生成掛單。
