@@ -73,7 +73,7 @@ import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
-import { overusedTopics, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { overusedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -2339,6 +2339,7 @@ export function renderPrivateChatTailSection(
             const inner = ctx.isOfflineMode ? [] : repeatedInnerTopics(historyForPrompt, skip);
             const lines = [
                 ...restedTopicLines(rested, overused, userName),
+                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word)))),
                 ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),
                 ...(inner.length ? [`你最近幾輪的內心都繞著${inner.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
             ];

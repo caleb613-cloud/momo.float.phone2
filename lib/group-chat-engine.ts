@@ -121,7 +121,7 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { GROUP_REST_SILENCE, overusedTopics, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { GROUP_REST_SILENCE, overusedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
@@ -776,7 +776,8 @@ async function buildGroupChatPromptMessages(
                     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
                 }).filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word))));
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
-                return [...restedTopicLines(rested, overused, userName, character.name), ...coolingLines(cooling, userName, character.name)];
+                const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
+                return [...restedTopicLines(rested, overused, userName, character.name), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
             if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
