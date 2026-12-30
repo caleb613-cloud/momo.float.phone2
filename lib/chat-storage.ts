@@ -23,6 +23,7 @@ import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { TypingSpeedSettings } from "./typing-speed";
 import type { ReplyCountSettings } from "./reply-count";
+import { storedIdOf, withVoiceAudio } from "./rescued-voice";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -248,6 +249,7 @@ export type ChatMessage = {
         callDuration?: string;    // 通話時長（如 05:23）
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
+        rescuedVoices?: Record<string, string>; // 從原文補救出來的語音條：要唸的字 → 合成好的音訊（rescued-voice.ts）
         voiceTone?: string; // 他標了怎麼唸的那份字（只在合成時用，見 voice-tone.ts）
         synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
@@ -2569,27 +2571,19 @@ export async function persistMessageVoiceAudio(
     mediaUrl: string,
     synthesizedFromText: string,
 ): Promise<void> {
-    const idx = _messagesCache.findIndex(m => m.id === messageId);
+    // 從原文補救出來的泡泡（編號帶 __display_）：記在它原本那一則上，不然下次進來又要扣一次
+    const storedId = storedIdOf(messageId);
+    const idx = _messagesCache.findIndex(m => m.id === storedId);
     if (idx !== -1) {
-        const next = {
-            ..._messagesCache[idx],
-            mediaUrl,
-            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText },
-        };
+        const next = withVoiceAudio(_messagesCache[idx], mediaUrl, synthesizedFromText);
         _messagesCache[idx] = next;
         markMessagesChanged();
         dbPutMessage(next);
         return;
     }
     try {
-        const stored = await chatDb.messages.get(messageId);
-        if (stored) {
-            await dbWriteMessage({
-                ...stored,
-                mediaUrl,
-                mediaData: { ...stored.mediaData, synthesizedFromText },
-            });
-        }
+        const stored = await chatDb.messages.get(storedId);
+        if (stored) await dbWriteMessage(withVoiceAudio(stored, mediaUrl, synthesizedFromText));
     } catch (err) {
         console.warn("[ChatDB] persist voice audio failed:", err);
     }
