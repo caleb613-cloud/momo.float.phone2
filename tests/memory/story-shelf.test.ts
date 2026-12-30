@@ -67,17 +67,12 @@ const PLACES: [string, string[]][] = [
     ["閱讀和語音", ["上傳字型檔案", "字型網址", "背景桌布", "自動閱讀", "閱讀速度", "朗讀"]],
     ["輸入和小手機", ["快捷輸入", "輸入方案", "插入後游標位置", "小手機", "聊天接進劇情"]],
     ["狀態列和小劇場", ["狀態列", "小劇場"]],
-    ["進階", ["頁面樣式", "重新整理劇情顯示", "專屬條目", "我的預設", "條目甲", "收起來的標籤", "不送給他看的標籤"]],
+    ["進階", ["頁面樣式", "重新整理劇情顯示", "專屬條目", "收起來的標籤", "不送給他看的標籤"]],
 ];
 
-test("設定・進階：只列劇情會送的條目、用現在的名字、不露內容；存著的選擇不動", () => {
-    const one = (identifier: string, name: string, over: Any = {}) => ({ identifier, name, content: `<${identifier}> 原始碼`, enabled: true, ...over });
-    const prompts = [one("c", "▸ 微信體沉浸指令", { tags: ["chat", "text"] }), one("v", "漫卷格式", { tags: ["vn"] }), one("s", "劇情格式", { tags: ["story"] }), one("old", "舊標籤", { featureTag: "chat" }), one("all", "沒標籤"), one("wx", "▸ 微信體沉浸指令")];
-    const open = (saved?: string[]) => { const page = settings("advanced", { prompts, settings: saved ? { enabledPresetPromptIds: saved } : {} }); return { page, rows: () => [page.draw().find(n => n.props.className === "story-preset-prompt-list").props.children].flat(2) }; };
-    const { page, rows } = open(); assert.deepEqual(rows().map(page.words), ["劇情格式", "沒標籤", "▸ LINE 聊天沉浸指令"]); assert.ok(!page.text().includes("原始碼"));
-    const tick = (at: Any, checked: boolean) => at.page.draw().filter((n: Any) => n.type === "input" && n.props.type === "checkbox" && !n.props.value)[0].props.onChange({ target: { checked } });
-    tick({ page }, false); assert.deepEqual(page.box.settings.enabledPresetPromptIds, ["c", "v", "old", "all", "wx"], "沒列出來的照原本留著");
-    const saved = open(["c", "all"]); tick(saved, true); assert.deepEqual(saved.page.box.settings.enabledPresetPromptIds, ["c", "all", "s"]);
+test("設定・進階：沒有大預設的條目，專屬條目和標籤都還在", () => {
+    const page = settings("advanced", { settings: { enabledPresetPromptIds: ["c"] } });
+    assert.doesNotMatch(page.text(), /大預設/); assert.match(page.text(), /專屬條目/); assert.match(page.text(), /收起來的標籤/);
 });
 
 test("設定：第一頁五列；原本每一項都在對的內頁，只出現一次；返回先回第一頁再回劇情", () => {
