@@ -29,12 +29,12 @@ export function RandomVisitFields({ characterId, name, onChanged }: { characterI
                     <input type="time" aria-label={`${name}最晚幾點`} value={prefs.to} onChange={event => save({ to: event.target.value })} />
                 </span>
             </div>
-            {same && <p className="auto-api-limit" role="alert">開始和結束不能一樣，先照 {prefs.from} 至 {prefs.to}</p>}
+            {same && <p className="auto-api-limit" role="alert">開始和結束不能一樣</p>}
             <div className="auto-api-line">
-                <span>一天最多</span>
+                <span>一天最多<small>1 到 {VISIT_CAP_MAX} 次</small></span>
                 <span className="auto-api-number"><NumberField integer value={prefs.cap} min={1} max={VISIT_CAP_MAX} unit="次" onCommit={cap => save({ cap })} />次</span>
             </div>
-            <p className="auto-api-limit">可填 1 到 {VISIT_CAP_MAX} 次</p>
+
         </div>
     );
 }

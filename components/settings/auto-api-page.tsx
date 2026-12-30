@@ -127,11 +127,11 @@ export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去�
                             {feature.body === "visit" && person.value > 0 && <RandomVisitFields characterId={person.id} name={person.name} onChanged={refresh} />}
                             </div>
                         ))}
-                        {feature.body === "visit" && <p className="auto-api-limit">時段照你這邊的時間。有的日子不會來；他在睡、在忙，或你們兩小時內聊過，就會換時間。</p>}
+                        {feature.body === "visit" && <p className="auto-api-limit random-visit-note">有的日子不來，時段照你的時間。</p>}
                         {feature.body === "followup" && <div className="profile-settings-menu auto-api-embed"><FollowUpSettingsFields onChanged={refresh} /></div>}
                         {feature.body === "timed" && (
                             <div className="profile-settings-menu auto-api-embed">
-                                <TimedMessageSettings paper onChanged={refresh} />
+                                <TimedMessageSettings paper embed onChanged={refresh} />
                                 {onOpenPush && goRow("離線推送和安靜時段", onOpenPush)}
                             </div>
                         )}
