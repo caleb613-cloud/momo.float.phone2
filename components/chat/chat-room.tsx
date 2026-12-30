@@ -1036,7 +1036,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "只圍觀不發言\n按星星續聊" : `禁言中\n剩餘${Math.ceil(muteRemainingMs / 60000)}分鐘`)
-                    : (theaterMode ? "寫下番外內容..." : undefined)}
+                    : (theaterMode ? "寫番外..." : undefined)}
             />
 
             <div className="chat-input-actions">

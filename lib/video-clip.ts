@@ -34,10 +34,10 @@ export const VIDEO_LONG_SECONDS = 60;
 export function checkVideoSend(opts: { count: number; seconds?: number; bytes?: number; canSee: boolean; limit?: number }): VideoSendCheck {
     if (!opts.canSee) return { blocked: false, note: "這個 API 沒開圖片辨識，看不到畫面" };
     if (opts.limit && opts.count > opts.limit) {
-        return { blocked: true, note: `這個 API 一次只收 ${opts.limit} 張圖，選少一點才能送` };
+        return { blocked: true, note: `這個 API 一次只收 ${opts.limit} 張圖，請選少一點` };
     }
-    if ((opts.bytes ?? 0) > VIDEO_FRAMES_MAX_BYTES) return { blocked: true, note: "畫面加起來太大，選少一點才能送" };
-    if ((opts.seconds ?? 0) > VIDEO_LONG_SECONDS) return { blocked: false, note: "超過一分鐘，中間容易漏看，剪短一點比較好" };
+    if ((opts.bytes ?? 0) > VIDEO_FRAMES_MAX_BYTES) return { blocked: true, note: "畫面加起來太大，請選少一點" };
+    if ((opts.seconds ?? 0) > VIDEO_LONG_SECONDS) return { blocked: false, note: "超過一分鐘，中間容易漏看" };
     if (opts.count > 20) return { blocked: false, note: "張數多，這次回覆會貴不少" };
     return { blocked: false, note: "看得到畫面，聽不到聲音" };
 }

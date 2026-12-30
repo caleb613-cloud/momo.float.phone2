@@ -29,6 +29,7 @@
   font-size: calc(10.8px * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  white-space: nowrap;
   text-shadow: none;
   pointer-events: none;
 }
@@ -54,7 +55,10 @@
 .video-sheet { overflow-y: auto; }
 .video-sheet > * { flex-shrink: 0; }
 .video-sheet-look { display: flex; justify-content: center; width: 100%; }
-.video-sheet-look .chat-video-cover { max-height: min(150px, 18vh); border-radius: 14px; }
+.video-sheet-look .chat-video-cover { max-height: clamp(84px, calc(80vh - 454px), 150px); border-radius: 14px; }
+.video-sheet-look .chat-video-tag { right: 5px; bottom: 5px; padding: 3px 7px; font-size: calc(9.5px * var(--app-text-scale, 1)); }
+.video-sheet-look .chat-video-tag[data-at="top"] { inset: 5px auto auto 5px; }
+.video-sheet-look .chat-video-play > span { width: 34px; height: 34px; }
 .video-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; font-size: calc(13.5px * var(--app-text-scale, 1)); }
 .video-sheet-row small { display: block; margin-top: 2px; color: var(--c-icon); font-size: calc(11.5px * var(--app-text-scale, 1)); }
 .video-sheet-row .ui-select { width: auto; padding-block: 6px; }
