@@ -1700,7 +1700,7 @@ export function ToolboxSettings() {
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">AI 參數定義</label>
-                            <pre className="ui-group-card max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed">
+                            <pre className="ui-group-card max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[length:var(--type-note)] leading-relaxed">
                                 {JSON.stringify(editCustomAppTool.parameterSchema || { type: "object", properties: {} }, null, 2)}
                             </pre>
                         </div>

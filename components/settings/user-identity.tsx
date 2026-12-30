@@ -154,7 +154,7 @@ export function UserIdentitySettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
+                                <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
                                 <span className="menu-desc truncate">{identity.occupation || identity.bio || identity.gender || "未填寫身份資訊"}</span>
                             </div>
                             <div className="flex items-end justify-between gap-2">

@@ -823,7 +823,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 <div className="min-w-0 flex flex-col gap-1.5">
                     <div className="min-w-0 flex items-center gap-[6px]">
                         <BookOpen size={16} className="shrink-0" />
-                        <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
+                        <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
                     </div>
                     <span className="menu-desc truncate">{own?.marks.has(book.id) && <span className="text-[var(--c-text-title)]">{own.marks.get(book.id)}・</span>}{book.description || `${book.entries?.length || 0} 個條目`}</span>
                 </div>

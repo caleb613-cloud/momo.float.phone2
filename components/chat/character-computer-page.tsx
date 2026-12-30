@@ -213,7 +213,7 @@ export function CharacterComputerPage({ characterId, characterName, onClose }: {
                                 ? /* eslint-disable-next-line @next/next/no-img-element */
                                   <img src={preview.content} alt={preview.name} style={{ maxWidth: "100%", borderRadius: 8 }} />
                                 : (
-                                    <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: 14, lineHeight: 1.8, margin: 0 }}>
+                                    <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: "var(--type-help)", lineHeight: 1.8, margin: 0 }}>
                                         {preview.content}{preview.truncated ? "\n…（檔案較長，完整內容請儲存後檢視）" : ""}
                                     </pre>
                                 )}

@@ -35,6 +35,8 @@ const NAMED = /(?<![\w-])(ts-\d+|text-(?:xs|sm|base|lg|[2-6]?xl))(?![\w-])/g;
 /** 變數名 → 定義裡寫的大小（px、rem 或 --type-*）；顏色、字型這種沒有大小的不收 */
 function readVars(texts) {
   const vars = {};
+  // 共用小類別（.ts-12、.text-xs）照 base.css 給的大小算
+  for (const text of texts) for (const [, name, value] of text.matchAll(/^\s*\.(ts-\d+|text-(?:xs|sm|base|lg|[2-6]?xl)) *\{ *font-size: *([^;]+);/gm)) (vars[name] ??= []).push(value);
   for (const text of texts) for (const [, name, value] of text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[\w-]+)["']?\s*:\s*["'`]?((?:calc|clamp|max|min)?\(?\s*(?:[\d.]+(?:px|rem)|var\(--type-)[^;}"'`\n]*)/g)) (vars[name] ??= []).push(value);
   return vars;
 }
@@ -64,7 +66,7 @@ function scanText(text, isCss, sizes = readScale(), vars = readVars([text])) {
     const bad = offScale(m[1], sizes, vars);
     if (bad.length) found.push({ line: lineAt(m.index), size: bad.join("+") });
   }
-  if (!isCss) for (const m of clean.matchAll(NAMED)) found.push({ line: lineAt(m.index), size: m[1] });
+  if (!isCss) for (const m of clean.matchAll(NAMED)) if (!vars[m[1]] || vars[m[1]].some(v => offScale(v, sizes, vars).length)) found.push({ line: lineAt(m.index), size: m[1] });
   return found.filter(hit => !exempt[hit.line - 1]).sort((a, b) => a.line - b.line);
 }
 

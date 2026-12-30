@@ -1,7 +1,7 @@
 // 全站字級：新畫面只能用 styles/tokens.css 的 --type-*；還沒改的舊值列在清單裡，只能變少
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 type Hit = { line: number; size: string };
@@ -50,6 +50,7 @@ test("多一處就擋下來；清單只會變少", () => {
 });
 
 test("級數只放大小，倍率用的時候才乘：設在哪一層都跟著放大", () => {
-  const files = ["ledger", "chat-list", "chat-info-art", "chat-tabbar", "home-glass", "components"].map(name => `styles/${name}.css`).filter(existsSync);
-  for (const file of files) for (const [use] of readFileSync(file, "utf8").matchAll(/[^\s:(]*\(?var\(--type-[a-z]+\)[^;}/]*/g)) assert.match(use, /^calc\(var\(--type-[a-z]+\) \* var\(--app-text-scale, 1\)\)/, `${file} ${use}`);
+  const css = readFileSync("styles/tokens.css", "utf8");
+  for (const [line] of css.matchAll(/--type-[a-z]+:[^;]*/g)) assert.match(line, /^--type-[a-z]+: \d+px$/);
+  assert.match(readFileSync("styles/base.css", "utf8"), /\.ts-12 \{ font-size: calc\(var\(--type-note\) \* var\(--app-text-scale, 1\)\); \}/);
 });

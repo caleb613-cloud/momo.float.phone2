@@ -496,7 +496,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                         className="w-full flex items-center justify-between px-1 py-1.5 text-left text-[var(--c-text)] bg-transparent border-none cursor-pointer"
                     >
                         <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase tracking-[0.1em] shrink-0">備註</span>
+                            <span className="text-[length:calc(var(--type-note)*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase tracking-[0.1em] shrink-0">備註</span>
                             <span
                                 role="button"
                                 tabIndex={0}
@@ -533,7 +533,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
 
                 {/* Character assignment section */}
                 <div className="px-6 pt-4 pb-2 shrink-0">
-                    <div className="text-[calc(12px*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
+                    <div className="text-[length:calc(var(--type-note)*var(--app-text-scale,1))] text-[var(--c-text-title)] uppercase mb-3 px-1 tracking-[0.1em]">智慧角色綁定</div>
                     {characters.length > 0 && !characters.some(c => assignedCharIds.includes(c.id)) && (
                         <div className="ts-11 text-[var(--c-text)] -mt-1 mb-2 px-1">還沒給任何角色用，點名字他才會發。</div>
                     )}

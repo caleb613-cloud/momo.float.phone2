@@ -783,7 +783,7 @@ export function VoiceSettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
+                                <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{config.defaultVoice || config.model || config.provider || "未設定音色"}</span>
                             </div>
                             <div className="flex gap-2 shrink-0 items-center justify-end">

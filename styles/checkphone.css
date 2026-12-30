@@ -340,7 +340,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   color: var(--c-text);
   text-align: center;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   margin-bottom: 12px;
 }
 
@@ -378,12 +378,12 @@
 
 .cp-terminal-header {
   color: var(--c-text);
-  font: var(--float-weight, 400) calc(11px * var(--app-text-scale, 1))/1.5 ui-monospace, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.5 ui-monospace, monospace;
   letter-spacing: .045em;
   margin-block: 12px;
 }
 
-.cp-terminal-header .cp-terminal-subtitle { font-size: calc(13px * var(--app-text-scale, 1)); }
+.cp-terminal-header .cp-terminal-subtitle { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 
 .cp-terminal-title-bar {
   display: flex;
@@ -448,7 +448,7 @@
   place-items: center;
   background: var(--cp-wash);
   color: var(--cp-accent);
-  font-size: calc(20px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -461,7 +461,7 @@
 
 .cp-name-badge {
   margin-right: auto;
-  font-size: calc(16px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -471,7 +471,7 @@
   gap: 4px;
   background: var(--ui-hairline);
   color: var(--c-text);
-  font-size: calc(10.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: .035em;
   border-radius: 20px;
@@ -488,7 +488,7 @@
   flex-wrap: wrap;
   gap: 2px 12px;
   color: var(--c-text);
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-card-meta-row {
@@ -510,7 +510,7 @@
   padding: 10px 24px 0 0;
   position: relative;
   color: var(--cp-accent);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   border-top: 1px solid var(--ui-hairline);
 }
@@ -554,7 +554,7 @@
   background: var(--ui-surface);
   text-align: center;
   color: var(--c-text);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* ----------------- TRUE FULLSCREEN SIMULATOR (Layer 2) ----------------- */
@@ -709,7 +709,7 @@
   color: var(--c-text-title);
   background: var(--c-input);
   border-radius: var(--ui-radius);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
 }
 
@@ -748,13 +748,13 @@
 }
 
 .cp-desktop-settings-head span {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-desktop-settings-head b {
   color: var(--c-text);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
 }
@@ -780,14 +780,14 @@
 
 .cp-desktop-settings-row strong {
   color: var(--c-text-title);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.1;
 }
 
 .cp-desktop-settings-row span {
   color: var(--c-text);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -801,7 +801,7 @@
   min-height: 42px;
   padding: 11px 16px;
   border-radius: 12px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -847,7 +847,7 @@
 .cp-prompt-modal-head h3 {
   margin: 0;
   color: #111;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
 }
@@ -855,7 +855,7 @@
 .cp-prompt-modal-head p {
   margin: 5px 0 0;
   color: rgba(17, 17, 17, 0.56);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.35;
 }
 
@@ -864,7 +864,7 @@
   flex: 0 0 auto;
   border: 0;
   border-radius: 999px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
@@ -939,7 +939,7 @@
   padding-inline: 20px;
   text-align: center;
   overflow-wrap: anywhere;
-  font-size: calc(21px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
 }
 
 .cp-empty-circle {
@@ -955,7 +955,7 @@
 
 .cp-screen-empty p {
   margin: 0;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--c-text);
 }
 
@@ -965,7 +965,7 @@
   color: var(--c-on-active);
   padding: 10px 24px;
   border-radius: 24px;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -995,7 +995,7 @@
 }
 
 .cp-loading-text {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-family: ui-monospace, SFMono-Regular, SF Pro Pipeline, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.3em;
   color: var(--c-text);
@@ -1018,7 +1018,7 @@
   align-items: center;
   gap: 10px;
   margin: 0 0 18px;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   overflow-wrap: anywhere;
 }
@@ -1033,7 +1033,7 @@
 
 .cp-owner strong {
   display: block;
-  font-size: calc(18px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   color: var(--c-text-title);
 }
 
@@ -1126,7 +1126,7 @@
 }
 
 .cp-widget-label {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 0.02em;
@@ -1259,7 +1259,7 @@
 
 .cp-w-music-info h4 {
   margin: 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-shadow: 0 4px 8px rgba(0, 0, 0, 0.7);
   letter-spacing: 0.02em;
@@ -1267,7 +1267,7 @@
 
 .cp-artist {
   margin: 4px 0 10px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #e3eaff;
 }
 
@@ -1281,7 +1281,7 @@
 .cp-lyrics p {
   margin: 0;
   line-height: 1.3;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   font-weight: var(--float-weight, 400);
   white-space: normal;
@@ -1321,7 +1321,7 @@
 }
 
 .cp-w-core-title {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: -0.02em;
@@ -1388,7 +1388,7 @@
   gap: 4px 12px;
   flex-wrap: wrap;
   justify-content: center;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-family: monospace;
   color: var(--c-text);
@@ -1408,7 +1408,7 @@
 }
 
 .cp-w-res-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   font-weight: var(--float-weight, 400);
   text-transform: uppercase;
@@ -1447,7 +1447,7 @@
 }
 
 .cp-w-res-footer {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   margin-top: auto;
@@ -1500,7 +1500,7 @@
 }
 
 .cp-up-unit {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   margin-top: 4px;
@@ -1526,14 +1526,14 @@
 }
 
 .cp-up-lbl {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.06em;
 }
 
 .cp-up-val {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text-title);
   font-weight: var(--float-weight, 400);
   font-family: monospace;
@@ -1563,7 +1563,7 @@
 .cp-cal-month-vert {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   letter-spacing: 0.2em;
@@ -1593,7 +1593,7 @@
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   text-align: center;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   color: var(--c-text);
   font-weight: var(--float-weight, 400);
@@ -1606,7 +1606,7 @@
   grid-template-columns: repeat(7, 1fr);
   gap: 5px 0;
   text-align: center;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   color: var(--c-text-title);
   font-family: -apple-system, sans-serif;
@@ -1667,7 +1667,7 @@
 }
 
 .cp-app-label {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: 0.02em;
@@ -1814,7 +1814,7 @@
 }
 
 .cp-modal-body p {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.6);
   margin: 0 0 32px;
@@ -1825,7 +1825,7 @@
   border: none;
   border-radius: 999px;
   padding: 10px 24px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #ffffff;
   cursor: pointer;
@@ -1841,7 +1841,7 @@
   border: 1px solid rgba(0, 0, 0, 0.04);
   box-shadow: 0 10px 26px rgba(17, 17, 17, 0.07);
   color: #424248;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   pointer-events: none;
@@ -1979,7 +1979,7 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   color: #111;
@@ -1989,7 +1989,7 @@
 
 .cp-notes-status-msg {
   padding-top: 40px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #888;
   text-align: center;
 }
@@ -2039,14 +2039,14 @@
 }
 
 .cp-note-name {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #000;
   line-height: 1;
 }
 
 .cp-note-handle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #a3a3a3;
   font-weight: 400;
   font-family: monospace;
@@ -2061,7 +2061,7 @@
 }
 
 .cp-note-date {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #b0b0b0;
   font-weight: 400;
   letter-spacing: 0.08em;
@@ -2072,7 +2072,7 @@
 }
 
 .cp-note-title {
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #111;
   margin: 0 0 10px;
@@ -2081,7 +2081,7 @@
 }
 
 .cp-note-text {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.85;
   color: #333333;
   margin: 0;
@@ -2181,7 +2181,7 @@
 }
 
 .cp-messages-header-title {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.15em;
   color: #f3f4f6;
@@ -2194,7 +2194,7 @@
 }
 
 .cp-messages-header-subtitle {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #9ca3af;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2222,12 +2222,12 @@
   padding: 64px 24px 0;
   text-align: center;
   color: #a0a0a0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-messages-status p {
   margin: 0 0 6px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #e5e7eb;
   font-weight: var(--float-weight, 400);
 }
@@ -2338,7 +2338,7 @@
 }
 
 .cp-message-thread-sender {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #ffffff;
   line-height: 1.2;
@@ -2350,7 +2350,7 @@
 .cp-message-thread-time {
   flex-shrink: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #f1f5f9;
   letter-spacing: 0.04em;
 }
@@ -2358,7 +2358,7 @@
 .cp-message-thread-kind,
 .cp-message-thread-unread,
 .cp-message-thread-muted {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   padding: 4px 7px;
   border-radius: 6px;
@@ -2377,7 +2377,7 @@
 
 .cp-message-thread-preview {
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: #f1f5f9;
   display: block;
@@ -2418,7 +2418,7 @@
 }
 
 .cp-message-detail-pill {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -2438,7 +2438,7 @@
 
 .cp-message-detail-stamp {
   font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(255, 255, 255, 0.65);
   letter-spacing: 0.1em;
@@ -2529,7 +2529,7 @@
 .cp-message-snowflake {
   position: absolute;
   top: -4px;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.7);
   pointer-events: none;
   z-index: 4;
@@ -2587,7 +2587,7 @@
 
 .cp-message-time {
   font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.65);
   margin: 0 4px;
@@ -2643,11 +2643,11 @@
 
 .cp-unified-title-stack { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; min-width: 0; padding: 0 8px; }
 .cp-unified-title-row { display: flex; align-items: center; gap: 8px; }
-.cp-unified-title { font-size: calc(14px*var(--app-text-scale,1)); font-weight: var(--float-weight, 400); letter-spacing: 0.15em; color: #222224; text-transform: uppercase; font-family: Pretendard, "Inter", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-unified-subtitle { font-size: calc(10px*var(--app-text-scale,1)); color: #888894; letter-spacing: 0.1em; text-transform: uppercase; font-weight: var(--float-weight, 400); }
+.cp-unified-title { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: 0.15em; color: #222224; text-transform: uppercase; font-family: Pretendard, "Inter", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-unified-subtitle { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #888894; letter-spacing: 0.1em; text-transform: uppercase; font-weight: var(--float-weight, 400); }
 .cp-unified-blink { width: 5px; height: 5px; border-radius: 50%; background: #222; animation: cpPulse 2s infinite; }
 .cp-unified-status-bar { display: flex; justify-content: space-between; padding: 0 20px 12px; opacity: 0.7; }
-.cp-unified-mini-text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: calc(10px*var(--app-text-scale,1)); color: #9a9aa1; letter-spacing: 0.1em; }
+.cp-unified-mini-text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #9a9aa1; letter-spacing: 0.1em; }
 
 .cp-browser-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 16px 0 0; position: relative; z-index: 2; }
 
@@ -2659,7 +2659,7 @@
 .cp-dymo-tape {
   background: #111; color: #fdfdfd; padding: 6px 16px;
   font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", monospace;
-  font-size: calc(11px*var(--app-text-scale,1)); font-weight: var(--float-weight, 400); letter-spacing: 0.15em;
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: 0.15em;
   box-shadow: 1px 2px 4px rgba(0,0,0,0.3), inset 0px 1px 1px rgba(255,255,255,0.15);
   transform: rotate(-1.5deg);
   position: relative;
@@ -2669,8 +2669,8 @@
 }
 .cp-dymo-tape::before { left: -4px; border-left: 1px dashed rgba(255,255,255,0.15); }
 .cp-dymo-tape::after { right: -4px; border-right: 1px dashed rgba(255,255,255,0.15); }
-.cp-browser-status { padding: 56px 24px 0; text-align: center; color: #6d6d73; font-size: calc(13px*var(--app-text-scale,1)); font-family: "Noto Serif SC", serif; }
-.cp-browser-status p { margin: 0 0 6px; font-size: calc(15px*var(--app-text-scale,1)); color: #222; }
+.cp-browser-status { padding: 56px 24px 0; text-align: center; color: #6d6d73; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); font-family: "Noto Serif SC", serif; }
+.cp-browser-status p { margin: 0 0 6px; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); color: #222; }
 .cp-browser-hint { display: block; color: #9a9aa1; }
 
 .cp-browser-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 32px; display: flex; flex-direction: column; gap: 18px; perspective: 1500px; }
@@ -2690,13 +2690,13 @@
   background: #e8e8eb; border: none; /* Solid tag background for inactive */
   padding: 6px 16px; 
   display: flex; align-items: center; justify-content: center; cursor: pointer;
-  font-family: "Noto Serif SC", "Songti SC", serif; font-size: calc(11.5px*var(--app-text-scale,1)); font-weight: var(--float-weight, 400); color: #777; letter-spacing: 0.05em;
+  font-family: "Noto Serif SC", "Songti SC", serif; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); color: #777; letter-spacing: 0.05em;
   border-radius: 2px; position: relative; z-index: 1; transition: all 0.2s;
   box-shadow: 1px 2px 4px rgba(0,0,0,0.06);
 }
 .cp-folder-tab:hover { background: #dfdfe4; color: #444; }
 .cp-folder-tab.active { 
-  background: #ffffff; color: #111; font-weight: var(--float-weight, 400); font-size: calc(12.5px*var(--app-text-scale,1));
+  background: #ffffff; color: #111; font-weight: var(--float-weight, 400); font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   z-index: 2; box-shadow: 2px 4px 8px rgba(0,0,0,0.12); 
 }
 
@@ -2780,18 +2780,18 @@
 .cp-browser-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .cp-browser-item-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
 .cp-browser-item-title-row h4 {
-  margin: 0; font-size: calc(12px*var(--app-text-scale,1)); font-weight: var(--float-weight, 400); flex: 1; min-width: 0; line-height: 1.35;
+  margin: 0; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); flex: 1; min-width: 0; line-height: 1.35;
   font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; color: #111;
   white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: break-word; letter-spacing: 0.02em;
 }
-.cp-browser-item-date { font-size: calc(11px*var(--app-text-scale,1)); color: #888; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; flex-shrink: 0; }
+.cp-browser-item-date { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #888; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; flex-shrink: 0; }
 
 .cp-browser-item-info > span {
-  font-size: calc(11px*var(--app-text-scale,1)); color: #888; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace;
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #888; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cp-browser-item-snippet {
-  margin-top: 4px; font-size: calc(11px*var(--app-text-scale,1)); line-height: 1.6; font-weight: 400;
+  margin-top: 4px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; font-weight: 400;
   font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; color: #444; letter-spacing: 0.02em;
   white-space: normal;
 }
@@ -2807,25 +2807,25 @@
 }
 
 .cp-list-tag {
-  font-size: calc(10.5px*var(--app-text-scale,1)); color: #555; border: 1px dotted #888; padding: 2px 6px;
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #555; border: 1px dotted #888; padding: 2px 6px;
   font-family: ui-monospace, SFMono-Regular, "Courier New", monospace; text-transform: uppercase; display: inline-flex; flex-shrink: 0;
 }
 
 .cp-browser-item-details { padding: 16px 32px 32px 32px; display: flex; flex-direction: column; gap: 16px; transform-origin: top; }
 .cp-browser-item-details p {
-  margin: 0; font-size: calc(11px*var(--app-text-scale,1)); line-height: 1.8; font-weight: 400;
+  margin: 0; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.8; font-weight: 400;
   font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; color: #333; letter-spacing: 0.02em;
 }
 
-.cp-browser-bookmark-reason { font-size: calc(10.5px*var(--app-text-scale,1)); color: #666; font-family: ui-monospace, SFMono-Regular, "Courier New", "NSimSun", "SimSun", monospace; line-height: 1.6; border-left: 2px solid #ccc; padding-left: 14px; }
+.cp-browser-bookmark-reason { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: #666; font-family: ui-monospace, SFMono-Regular, "Courier New", "NSimSun", "SimSun", monospace; line-height: 1.6; border-left: 2px solid #ccc; padding-left: 14px; }
 
 /* Elegant Context / Thought blocks */
 .cp-browser-history-note {
   margin: 6px 0; padding: 18px 24px; border: 1px dashed #e2e2e2; background: #fafafa;
   display: flex; flex-direction: column; gap: 8px;
 }
-.cp-browser-history-note b { font-size: calc(10px*var(--app-text-scale,1)); letter-spacing: 0.1em; color: #888; font-family: ui-monospace, SFMono-Regular, "Courier New", monospace; text-transform: uppercase; border-bottom: 1px solid #efefef; padding-bottom: 6px; }
-.cp-browser-history-note span { font-size: calc(11px*var(--app-text-scale,1)); line-height: 1.7; color: #444; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; }
+.cp-browser-history-note b { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: 0.1em; color: #888; font-family: ui-monospace, SFMono-Regular, "Courier New", monospace; text-transform: uppercase; border-bottom: 1px solid #efefef; padding-bottom: 6px; }
+.cp-browser-history-note span { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.7; color: #444; font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Courier New", "NSimSun", "SimSun", "STFangsong", monospace; }
 
 .cp-note-thought { background: #fdfdfd; border-style: dashed; border-color: #ccc; }
 .cp-note-thought b { color: #444; }
@@ -2914,7 +2914,7 @@
 
 .cp-cyber-mini-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.55);
   letter-spacing: 0.1em;
 }
@@ -2946,7 +2946,7 @@
 }
 
 .cp-cyber-title {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.15em;
   color: #ffffff;
@@ -2960,7 +2960,7 @@
 }
 
 .cp-cyber-subtitle {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #e5e7eb;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2992,14 +2992,14 @@
   align-items: flex-end;
   gap: 2px;
   font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.55);
   letter-spacing: 0.1em;
 }
 
 .cp-cyber-deco {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.55);
   letter-spacing: 0.08em;
   font-weight: var(--float-weight, 400);
@@ -3086,7 +3086,7 @@
 }
 
 .cp-app-searchbar span {
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
 }
@@ -3110,12 +3110,12 @@
   padding: 56px 24px 0;
   text-align: center;
   color: #a0a0a0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-phone-status p {
   margin: 0 0 4px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #e5e7eb;
   font-weight: var(--float-weight, 400);
 }
@@ -3141,7 +3141,7 @@
 }
 
 .cp-phone-error-kicker {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #a0a0a0;
@@ -3149,14 +3149,14 @@
 
 .cp-phone-error-card p {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.4;
   color: #111;
   font-weight: var(--float-weight, 400);
 }
 
 .cp-phone-error-card span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: #888;
 }
@@ -3313,7 +3313,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #e5e7eb;
 }
@@ -3321,7 +3321,7 @@
 .cp-phone-avatar--large {
   width: 52px;
   height: 52px;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   border-radius: 14px;
 }
 
@@ -3369,7 +3369,7 @@
 .cp-phone-detail-meta span,
 .cp-phone-detail-meta em {
   flex: 0 0 auto;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.94);
   font-style: normal;
   font-weight: var(--float-weight, 400);
@@ -3444,7 +3444,7 @@
 .cp-phone-detail-card p {
   white-space: normal;
   color: #f3f4f6;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -3505,7 +3505,7 @@
 .cp-memo-title {
   display: block;
   font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   color: #ffffff;
@@ -3516,7 +3516,7 @@
 /* Body Text */
 .cp-memo-body {
   color: #ffffff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   margin: 0;
   min-width: 0;
@@ -3557,7 +3557,7 @@
 
 .cp-phone-detail-card h3 {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 
 .cp-phone-detail-meta {
@@ -3599,7 +3599,7 @@
 }
 
 .cp-phone-tab span {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -3702,7 +3702,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-shopping-card-title-translate {
   flex: 0 0 auto;
   color: var(--shop-accent, #f46200);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
@@ -3736,7 +3736,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-shopping-cart-toast span {
   flex: 0 0 auto;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -3757,7 +3757,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f1f2f4;
   color: #14161a;
   font: inherit;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   letter-spacing: 0.2px;
   text-align: left;
@@ -3838,7 +3838,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-translation-head span {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #211915;
 }
@@ -3848,7 +3848,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   background: var(--shop-accent-soft, rgba(244, 98, 0, 0.1));
   color: var(--shop-accent, #f46200);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   padding: 7px 10px;
   cursor: pointer;
@@ -3857,7 +3857,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-shopping-translation-original,
 .cp-shopping-translation-text {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -3898,14 +3898,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-header-title {
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   line-height: 1;
 }
 
 .cp-shopping-header-subtitle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #98897d;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -3937,7 +3937,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-searchbar span {
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #907d70;
 }
 
@@ -3945,12 +3945,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 56px 24px 0;
   text-align: center;
   color: #7b6d64;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-shopping-status p {
   margin: 0 0 6px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #241d1a;
 }
 
@@ -3976,7 +3976,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-error-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #9d8d82;
@@ -3984,13 +3984,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-shopping-error-card p {
   margin: 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: #241c18;
 }
 
 .cp-shopping-error-card span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: #7b6d64;
 }
@@ -4049,14 +4049,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-stat-pill span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #9a8b80;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .cp-shopping-stat-pill b {
-  font-size: calc(21px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.03em;
 }
@@ -4070,14 +4070,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-shopping-section-head h3 {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   color: #1e1714;
 }
 
 .cp-shopping-section-head span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #9a8b80;
@@ -4169,7 +4169,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-shopping-product-meta em,
 .cp-shopping-detail-kicker {
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #9a8b80;
@@ -4177,7 +4177,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-shopping-product-meta strong,
 .cp-shopping-order-top strong {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: #1f1815;
 }
@@ -4197,7 +4197,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-shopping-cart-bottom em,
 .cp-shopping-order-top b,
 .cp-shopping-detail-price {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #211915;
 }
@@ -4246,7 +4246,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-shopping-cart-top b,
 .cp-shopping-order-meta em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #8c7d72;
   font-style: normal;
   letter-spacing: 0.08em;
@@ -4260,7 +4260,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-shopping-order-hero-meta time,
 .cp-shopping-detail-merchant,
 .cp-shopping-detail-quantity {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #8f8177;
 }
 
@@ -4301,7 +4301,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px dashed rgba(65, 47, 31, 0.12);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #6d6058;
 }
@@ -4330,7 +4330,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-shopping-tab span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.05em;
 }
 
@@ -4370,14 +4370,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-header-title {
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   letter-spacing: 0.02em;
   color: #fafafc;
 }
 
 .cp-assets-header-subtitle {
   margin-top: 4px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.48);
 }
 
@@ -4508,7 +4508,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-bank-card-top span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.72;
@@ -4516,7 +4516,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-bank-card-top em {
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.18em;
   text-transform: uppercase;
   opacity: 0.54;
@@ -4530,7 +4530,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-bank-card-number {
   margin-top: 28px;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   letter-spacing: 0.16em;
 }
 
@@ -4546,12 +4546,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-bank-card-bottom strong {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-assets-bank-card-bottom span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   opacity: 0.52;
@@ -4572,13 +4572,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-account-summary-top span {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.88);
 }
 
 .cp-assets-account-summary-top em {
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.42);
@@ -4586,7 +4586,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-account-summary p {
   margin: 10px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.58);
 }
@@ -4602,7 +4602,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #f2f2f4;
 }
 
@@ -4665,7 +4665,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-section-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.42);
@@ -4725,13 +4725,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-account-top span {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.86);
 }
 
 .cp-assets-account-top em {
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.42);
@@ -4746,14 +4746,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-account-card p {
   margin: 12px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: rgba(255, 255, 255, 0.56);
 }
 
 .cp-assets-account-kind {
   margin-top: 14px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.34);
@@ -4781,24 +4781,24 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-activity-top span {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-assets-activity-top b,
 .cp-assets-detail-amount {
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-assets-activity-meta {
   margin-top: 6px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.42);
 }
 
 .cp-assets-activity-card p {
   margin: 10px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: rgba(255, 255, 255, 0.58);
 }
@@ -4829,7 +4829,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-focus-kicker,
 .cp-assets-detail-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.44);
@@ -4851,7 +4851,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-account-focus p {
   margin: 14px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: rgba(255, 255, 255, 0.58);
 }
@@ -4873,7 +4873,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-assets-detail-time {
   margin-top: 12px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.42);
 }
 
@@ -4888,7 +4888,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-detail-row span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.42);
   flex-shrink: 0;
 }
@@ -4901,7 +4901,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-assets-detail-row p {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   max-width: 68%;
 }
@@ -4950,12 +4950,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   text-align: center;
   color: #000000;
   font-family: "Playfair Display", "Nanum Myeongjo", serif;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-photos-status p {
   margin: 0 0 8px;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #000000;
 }
 
@@ -4963,7 +4963,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   font-family: "Pretendard", sans-serif;
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.05em;
   color: #999999;
 }
@@ -4981,7 +4981,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-photo-section-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -4997,7 +4997,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-photo-overview-kicker {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: #000000;
@@ -5022,7 +5022,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-photo-overview-copy p {
   margin: 0;
   max-width: 280px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.8;
   color: #666666;
 }
@@ -5042,7 +5042,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: none;
   background: transparent;
   color: #000000;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   position: relative;
@@ -5071,7 +5071,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   padding: 8px 16px;
   color: #666666;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -5153,7 +5153,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-photo-feature-caption span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.25em;
   text-transform: uppercase;
   opacity: 0.8;
@@ -5171,7 +5171,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-photo-feature-caption p {
   margin: 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   opacity: 0.9;
   font-family: "Pretendard", sans-serif;
@@ -5184,7 +5184,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 8px 0 0;
   border-top: 1px solid #eeeeee;
   color: #666666;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -5235,7 +5235,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   bottom: 10px;
   z-index: 2;
   color: #ffffff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.4;
   letter-spacing: 0.05em;
@@ -5300,7 +5300,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-photo-album-eyebrow {
   display: inline-block;
   margin-bottom: 12px;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: #999999;
@@ -5309,7 +5309,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-photo-album-meta h4 {
   margin: 0 0 8px;
   font-family: "Playfair Display", "Nanum Myeongjo", serif;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.2;
   color: #000000;
@@ -5317,7 +5317,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-photo-album-meta p {
   margin: 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: #666666;
 }
@@ -5331,7 +5331,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-photo-album-side span {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #999999;
@@ -5388,7 +5388,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-photo-grid-item span {
   position: relative;
   z-index: 2;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.5;
   letter-spacing: 0.05em;
@@ -5441,7 +5441,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-photo-detail-kicker {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: #999999;
@@ -5473,7 +5473,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: none;
   background: transparent;
   color: #666666;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -5491,7 +5491,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-photo-detail-meta p {
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 2;
   color: #333333;
   padding-top: 8px;
@@ -5544,7 +5544,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-header-title {
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.01em;
   line-height: 1;
@@ -5552,7 +5552,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-header-subtitle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgba(54, 40, 47, 0.48);
@@ -5591,7 +5591,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-chat-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(28, 20, 24, 0.9);
 }
@@ -5599,7 +5599,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-chat-hint {
   display: block;
   margin-top: 8px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: rgba(57, 43, 50, 0.52);
 }
@@ -5619,7 +5619,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-error-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -5628,13 +5628,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-chat-error-card p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(28, 20, 24, 0.92);
 }
 
 .cp-chat-error-card span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: rgba(51, 38, 45, 0.52);
 }
@@ -5647,7 +5647,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-debug-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -5671,7 +5671,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: none;
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.08em;
   color: rgba(59, 42, 51, 0.76);
@@ -5685,7 +5685,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: rgba(34, 24, 28, 0.86);
   background: rgba(255, 255, 255, 0.64);
@@ -5739,7 +5739,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   justify-content: center;
   background: linear-gradient(180deg, rgba(33, 25, 30, 0.94), rgba(82, 67, 76, 0.84));
   color: rgba(255, 255, 255, 0.94);
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
 }
@@ -5775,7 +5775,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-chat-detail-meta h3,
 .cp-chat-detail-section-head h4 {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(24, 18, 21, 0.94);
 }
@@ -5783,7 +5783,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-chat-thread-top time,
 .cp-chat-comment-top time,
 .cp-chat-detail-section-head span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(58, 44, 51, 0.46);
 }
 
@@ -5801,7 +5801,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-chat-moment-stats span,
 .cp-chat-moment-stats em {
   font-style: normal;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   padding: 5px 8px;
   border-radius: 999px;
@@ -5850,17 +5850,17 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-moment-meta strong {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: rgba(24, 18, 21, 0.94);
 }
 
 .cp-chat-moment-meta span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(58, 44, 51, 0.46);
 }
 
 .cp-chat-moment-head time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(58, 44, 51, 0.42);
 }
 
@@ -5885,7 +5885,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-chat-comment-chip strong,
 .cp-chat-comment-card strong {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(25, 18, 22, 0.84);
 }
 
@@ -5914,7 +5914,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-detail-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -5955,7 +5955,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-bubble time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(58, 44, 51, 0.42);
 }
 
@@ -5996,7 +5996,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-mini-card strong {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(23, 17, 20, 0.84);
 }
 
@@ -6004,7 +6004,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 12px;
   border-radius: 18px;
   background: rgba(245, 239, 242, 0.72);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(63, 49, 56, 0.52);
 }
 
@@ -6031,7 +6031,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-chat-tab span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -6079,7 +6079,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-header-title {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #999999; /* 未選中狀態顏色 */
   line-height: 1;
@@ -6089,7 +6089,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-header-title.is-active {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333333; /* 選中狀態顏色 */
 }
@@ -6156,12 +6156,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 56px 24px 0;
   text-align: center;
   color: #71686e;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-xhs-status p {
   margin: 0 0 6px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #231c22;
 }
 
@@ -6184,7 +6184,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-error-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #b15d7a;
@@ -6258,7 +6258,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   overflow-y: hidden;
   white-space: nowrap;
   color: #8f8f94;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.2;
   border-top: 1px solid rgba(0, 0, 0, 0.025);
   border-bottom: 1px solid rgba(0, 0, 0, 0.025);
@@ -6395,7 +6395,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   -webkit-line-clamp: 2; /* 限制標題為兩行 */
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 450;
   line-height: 1.4;
   margin-bottom: 8px;
@@ -6410,7 +6410,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #999999;
 }
 
@@ -6429,7 +6429,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #666666;
   flex-shrink: 0;
 }
@@ -6474,13 +6474,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-panel-head h3 {
   margin: 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333333;
 }
 
 .cp-xhs-panel-head span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999999;
 }
 
@@ -6510,7 +6510,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-overview-card > span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   color: #262626;
@@ -6526,7 +6526,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 8.5px;
   background: #ff2442;
   color: #fff;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 15px;
   padding: 0 5px;
   font-weight: var(--float-weight, 400);
@@ -6605,7 +6605,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   overflow: hidden;
 }
@@ -6643,7 +6643,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-xhs-thread-avatar--large {
   width: 56px;
   height: 56px;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   border-radius: 20px;
 }
 
@@ -6671,7 +6671,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-thread-name {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: 450;
   color: #1f1f1f;
@@ -6682,7 +6682,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-thread-preview {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.25;
   color: #8f8f94;
   white-space: nowrap;
@@ -6701,7 +6701,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-thread-time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   color: #a8a8ad;
   white-space: nowrap;
@@ -6714,7 +6714,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 0 5px;
   background: #ff2442;
   color: #fff;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 17px;
   font-weight: var(--float-weight, 400);
   display: inline-flex;
@@ -6735,14 +6735,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-thread-top strong {
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #1d171c;
 }
 
 .cp-xhs-thread-top time,
 .cp-xhs-thread-detail-kicker {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #9d9198;
   text-transform: none;
   letter-spacing: 0;
@@ -6750,7 +6750,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-subline {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1)) !important;
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1)) !important;
   color: #9b9b9b !important;
 }
 
@@ -6762,7 +6762,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-tags span,
 .cp-xhs-thread-tags em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   padding: 5px 8px;
   border-radius: 999px;
@@ -6773,7 +6773,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-card p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: #6f646b;
   white-space: nowrap;
@@ -6909,7 +6909,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -6920,7 +6920,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-profile-meta h3 {
   margin: 0 0 9px;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.12;
   font-weight: var(--float-weight, 400);
   color: #fff;
@@ -6931,7 +6931,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-profile-meta span {
   display: block;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: rgba(255, 255, 255, 0.68);
   margin: 0;
@@ -6949,7 +6949,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-profile-bio p {
   margin: 0;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.62;
   color: rgba(255, 255, 255, 0.9);
 }
@@ -6963,7 +6963,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: rgba(255, 255, 255, 0.14);
   color: #5aa7ff;
   font-style: normal;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6995,7 +6995,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-profile-stats strong {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.2;
   font-weight: var(--float-weight, 400);
   color: #fff;
@@ -7003,7 +7003,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-profile-stats span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.2;
   color: rgba(255, 255, 255, 0.62);
   text-transform: none;
@@ -7024,7 +7024,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-profile-edit {
   padding: 0 24px;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -7055,7 +7055,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-profile-tools strong {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.15;
   font-weight: var(--float-weight, 400);
   color: #fff;
@@ -7063,7 +7063,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-profile-tools span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
   color: rgba(255, 255, 255, 0.58);
   display: -webkit-box;
@@ -7098,7 +7098,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #8a8a8f;
   position: relative;
@@ -7143,7 +7143,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f2f2f3;
   color: #4b4b50;
   padding: 7px 12px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -7168,7 +7168,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 11px;
   background: #f04b4b;
   color: #fff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
@@ -7176,12 +7176,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-profile-promo strong {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.25;
 }
 
 .cp-xhs-profile-promo span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #8b7e70;
 }
 
@@ -7193,7 +7193,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: transparent;
   color: #ff2442;
   padding: 4px 11px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-xhs-profile-content .cp-xhs-waterfall-grid {
@@ -7220,7 +7220,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: calc(14px*var(--app-text-scale,1)); /* 字型調大 */
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1)); /* 字型調大 */
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -7246,7 +7246,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   background: #ff2442;
   color: #fff;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   padding: 0 4px;
   font-weight: var(--float-weight, 400);
@@ -7329,11 +7329,11 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-xhs-detail-name {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 450;
 }
 
@@ -7343,7 +7343,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: 1px solid #ff2442;
   border-radius: 16px;
   padding: 4px 14px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   margin-right: 12px;
@@ -7368,7 +7368,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-note-detail-card h3 {
   margin: 0 0 12px;
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.4;
   color: #333333;
@@ -7376,7 +7376,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-note-detail-body {
   margin: 0 0 16px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: #333333;
   white-space: pre-wrap;
@@ -7391,12 +7391,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-note-detail-tags em {
   font-style: normal;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #13227a; /* 真實小紅書標籤藍 */
 }
 
 .cp-xhs-note-detail-time {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999999;
   margin-bottom: 16px;
 }
@@ -7407,7 +7407,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-comment-count {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666666;
   margin-bottom: 16px;
 }
@@ -7445,7 +7445,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   flex-shrink: 0;
 }
 
@@ -7455,7 +7455,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-comment-content strong {
   display: block;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   color: #999999;
   margin-bottom: 4px;
@@ -7468,7 +7468,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-comment-content p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: #333333;
 }
@@ -7525,7 +7525,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-action-btn span {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -7664,7 +7664,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   z-index: 1;
   max-width: 78%;
   color: rgba(255, 255, 255, 0.78);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 450;
   line-height: 1.55;
   letter-spacing: 0.03em;
@@ -7698,7 +7698,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   flex: 0 0 auto;
   background: #d8d0c3;
   color: #28211b;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -7738,7 +7738,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   max-width: 140px;
   overflow: hidden;
   color: rgba(255, 255, 255, 0.92);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7750,21 +7750,21 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 4px 11px;
   background: #ff2442;
   color: #ffffff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-xhs-video-author-row time {
   margin-left: auto;
   color: rgba(255, 255, 255, 0.48);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   white-space: nowrap;
 }
 
 .cp-xhs-video-meta h3 {
   margin: 0 0 4px;
   color: rgba(255, 255, 255, 0.94);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.38;
 }
@@ -7782,7 +7782,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   visibility: hidden;
   pointer-events: none;
   white-space: pre-wrap;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.4;
   font-weight: 400;
 }
@@ -7790,7 +7790,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-xhs-video-meta p {
   margin: 0;
   color: rgba(255, 255, 255, 0.84);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.4;
   white-space: pre-wrap;
 }
@@ -7818,7 +7818,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-video-tags em {
   color: rgba(255, 255, 255, 0.78);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-style: normal;
 }
 
@@ -7876,7 +7876,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   max-width: 48px;
   overflow: hidden;
   color: currentColor;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7923,7 +7923,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-video-comments-sheet header strong {
   color: #222222;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -7993,7 +7993,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-title-block strong {
   min-width: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: 400;
   color: #1f1f1f;
@@ -8005,7 +8005,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-xhs-thread-avatar--header {
   width: 37px;
   height: 37px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 
 .cp-xhs-thread-messages {
@@ -8035,7 +8035,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-follow-card span {
   min-width: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.2;
   color: #4d4d52;
   white-space: nowrap;
@@ -8048,7 +8048,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   background: #ff2442;
   color: #fff;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1;
   padding: 6px 15px;
 }
@@ -8056,7 +8056,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-xhs-thread-follow-card i {
   font-style: normal;
   color: #a7a7ad;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   line-height: 1;
   text-align: center;
 }
@@ -8077,7 +8077,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-chat-time {
   align-self: center;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   color: #b8b8be;
 }
@@ -8098,7 +8098,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 50%;
   background: #f1e7ed;
   color: #352b31;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   display: inline-flex;
   align-items: center;
@@ -8124,7 +8124,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-xhs-chat-author {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #a5a5aa;
   line-height: 1;
   padding-left: 2px;
@@ -8134,7 +8134,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin: 0;
   border-radius: 15px;
   padding: 10px 13px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: #242426;
   background: #f4f4f5;
@@ -8172,7 +8172,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f4f4f5;
   color: #5a5a60;
   padding: 7px 12px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -8212,7 +8212,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-thread-detail-meta h3 {
   margin: 2px 0 0;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   color: #1d161b;
 }
 
@@ -8251,13 +8251,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-xhs-bubble time {
   align-self: flex-end;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   opacity: 0.58;
 }
 
 .cp-xhs-mini-empty {
   padding: 14px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #877b82;
   text-align: center;
 }
@@ -8300,7 +8300,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-header-subtitle {
   max-width: 100%;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: #777;
   font-style: italic;
@@ -8345,18 +8345,18 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-status {
   gap: 8px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666;
 }
 
 .cp-reading-status p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #111;
 }
 
 .cp-reading-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: #888;
 }
@@ -8371,7 +8371,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-error-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #a39487;
@@ -8386,13 +8386,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-error-card p {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #2f261f;
 }
 
 .cp-reading-error-card span {
   margin-top: 6px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #7f7266;
 }
 
@@ -8439,7 +8439,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-profile-card p {
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-style: italic;
   line-height: 1.7;
   color: #6f642f;
@@ -8451,7 +8451,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 12px;
   text-align: right;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: italic;
   line-height: 1.3;
   color: rgba(111, 100, 47, 0.72);
@@ -8775,13 +8775,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-book-body strong {
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.4;
   color: #111;
 }
 
 .cp-reading-book-card--shelf .cp-reading-book-body strong {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -8790,12 +8790,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-book-body span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999;
 }
 
 .cp-reading-book-card--shelf .cp-reading-book-body span {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8809,7 +8809,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-book-body p {
   margin: 2px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: #666;
   display: -webkit-box;
@@ -8825,7 +8825,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-book-body em {
   margin-top: auto;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #8a7a42;
   font-style: normal;
   letter-spacing: 0.04em;
@@ -8852,7 +8852,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reading-highlight-card strong,
 .cp-reading-note-card strong {
   display: block;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #111;
 }
@@ -8860,7 +8860,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reading-highlight-card p,
 .cp-reading-note-card p {
   margin: 8px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #666;
 }
@@ -8905,7 +8905,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-meta-row span,
 .cp-reading-meta-row em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #999;
@@ -8933,7 +8933,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -8955,7 +8955,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-detail-author {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #999;
@@ -8977,7 +8977,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-tag-row em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   color: #6f642f;
   padding: 6px 10px;
@@ -8987,7 +8987,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-detail-body {
   margin: 12px 0 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.9;
   color: #666;
   white-space: pre-wrap;
@@ -8998,7 +8998,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-section-head {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #999;
@@ -9014,14 +9014,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reading-related-card strong {
   display: block;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: #111;
 }
 
 .cp-reading-related-card p {
   margin: 8px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #666;
 }
@@ -9030,7 +9030,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin: 12px 0 0;
   padding: 0 0 0 14px;
   border-left: 2px solid #fae389;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.9;
   color: #111;
 }
@@ -9093,7 +9093,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 50%;
   background: rgba(17, 17, 17, 0.05);
   color: #111;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -9113,13 +9113,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reading-book-modal-title span {
   display: block;
   margin-bottom: 6px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999;
 }
 
 .cp-reading-book-modal-title h3 {
   margin: 0;
-  font-size: calc(21px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   line-height: 1.28;
   color: #111;
 }
@@ -9213,14 +9213,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-header-title {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.06em;
   color: rgba(255, 255, 255, 0.97);
 }
 
 .cp-music-header-subtitle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: hsl(var(--cp-music-lavender) / 0.62);
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -9275,7 +9275,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
     linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.028) 48%, hsl(var(--cp-music-purple) / 0.06)),
     rgba(12, 10, 20, 0.28);
   color: var(--music-inner-color, rgba(255, 250, 255, 0.94));
-  font: normal 560 var(--music-inner-size, 12px)/1.72 "Noto Serif SC", "Songti SC", "STSong", serif;
+  font: normal 560 var(--music-inner-size, var(--type-note))/1.72 "Noto Serif SC", "Songti SC", "STSong", serif;
   letter-spacing: 0.01em;
   text-align: left;
   text-shadow:
@@ -9373,12 +9373,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-music-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(203, 213, 225, 0.58);
 }
 
@@ -9393,7 +9393,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-error-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: rgba(228, 230, 233, 0.54);
@@ -9407,13 +9407,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-error-card p {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-music-error-card span {
   margin-top: 6px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(220, 222, 227, 0.7);
 }
 
@@ -9571,7 +9571,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: hsl(var(--cp-music-soft-violet) / 0.88);
@@ -9616,7 +9616,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.3;
   letter-spacing: -0.025em;
@@ -9670,7 +9670,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-track-meta p {
   margin: 2px 0 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: hsl(var(--cp-music-text-violet) / 0.5);
   display: -webkit-box;
@@ -9765,14 +9765,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-section-head h3 {
   margin: 0;
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.015em;
   color: rgba(255, 255, 255, 0.96);
 }
 
 .cp-music-section-head span {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: hsl(var(--cp-music-lavender) / 0.65);
   padding: 3px 10px;
@@ -9847,7 +9847,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-track-top strong,
 .cp-music-playlist-body strong {
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(248, 250, 252, 0.96);
   letter-spacing: -0.01em;
@@ -9870,7 +9870,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   color: hsl(var(--cp-music-lavender) / 0.48);
   font-variant-numeric: tabular-nums;
@@ -9986,7 +9986,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-detail-meta em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
@@ -10000,7 +10000,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-playlist-count {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
   color: hsl(var(--cp-music-lavender) / 0.58);
@@ -10014,7 +10014,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-playlist-body strong {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   white-space: nowrap;
   display: block;
@@ -10053,7 +10053,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-playlist-body span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
   white-space: nowrap;
   display: block;
@@ -10093,7 +10093,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-profile-card p {
   margin: 6px 0 0;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: hsl(var(--cp-music-text-violet) / 0.78);
   text-align: center;
@@ -10102,7 +10102,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-music-profile-name {
   display: block;
   max-width: 100%;
-  font-size: calc(15.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.25;
   font-weight: var(--float-weight, 400);
   color: rgba(248, 250, 252, 0.96);
@@ -10127,7 +10127,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   min-width: 0;
   max-width: none;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: hsl(var(--cp-music-lavender) / 0.68);
   text-align: center;
@@ -10144,7 +10144,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-profile-stats strong {
   margin: 0 2px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1;
   font-weight: var(--float-weight, 400);
   color: rgba(248, 250, 252, 0.96);
@@ -10283,7 +10283,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-music-detail-artist {
   margin-top: 6px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: hsl(var(--cp-music-lavender) / 0.78);
 }
 
@@ -10296,14 +10296,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-detail-meta span {
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: hsl(var(--cp-music-lavender) / 0.6);
   font-variant-numeric: tabular-nums;
 }
 
 .cp-music-track-detail-card p {
   margin: 14px 0 0;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: hsl(var(--cp-music-text-violet) / 0.7);
   display: block;
@@ -10435,7 +10435,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-music-tab span {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
 }
@@ -10587,7 +10587,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   flex-shrink: 0;
   position: relative;
@@ -10617,7 +10617,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-email-list-label {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #444746;
   text-transform: uppercase;
@@ -10677,7 +10677,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   flex-shrink: 0;
 }
@@ -10697,7 +10697,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-email-item-sender {
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
   color: #1f1f1f;
   white-space: nowrap;
@@ -10713,14 +10713,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-email-item-time {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #444746;
   flex-shrink: 0;
 }
 
 .cp-email-item-subject,
 .cp-email-item-preview {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -10883,7 +10883,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-self: flex-start;
   background: #f0f4f8;
   color: #444746;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -10916,7 +10916,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-email-sender-name-line strong {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #1f1f1f;
   white-space: nowrap;
@@ -10925,14 +10925,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-email-detail-time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #747775;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .cp-email-detail-to {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #444746;
   display: flex;
   align-items: center;
@@ -10947,7 +10947,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-email-detail-body {
   padding: 24px 16px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   color: #1f1f1f;
   white-space: pre-wrap;
@@ -10964,7 +10964,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 16px;
   margin-top: 24px;
   margin-left: 12px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #444746;
 }
@@ -10986,7 +10986,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #444746;
 }
@@ -11042,13 +11042,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-header-title {
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.08em;
 }
 
 .cp-douban-header-subtitle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(93, 79, 65, 0.72);
 }
 
@@ -11071,14 +11071,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-douban-hint {
   display: block;
   margin-top: 8px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -11154,7 +11154,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-group-kicker strong,
 .cp-douban-media-top strong,
 .cp-douban-profile-meta h3 {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #3f342a;
 }
@@ -11170,7 +11170,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-broadcast-foot span,
 .cp-douban-profile-meta span,
 .cp-douban-profile-meta p {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.72);
   font-style: normal;
 }
@@ -11180,7 +11180,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-inline-comment p,
 .cp-douban-media-body p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #43382f;
   white-space: pre-wrap;
@@ -11213,7 +11213,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-inline-comment strong {
   display: block;
   margin-bottom: 4px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #5c4b3a;
 }
 
@@ -11272,7 +11272,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-media-tags em {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   padding: 4px 8px;
   border-radius: 999px;
   background: rgba(94, 77, 59, 0.08);
@@ -11282,7 +11282,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-group-card h3 {
   margin: 10px 0 8px;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: #3f342a;
 }
@@ -11335,14 +11335,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-profile-stats strong {
   display: block;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #40352b;
 }
 
 .cp-douban-profile-stats span {
   display: block;
   margin-top: 4px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.72);
 }
 
@@ -11381,7 +11381,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-segment-tab {
   position: relative;
   padding: 6px 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(94, 77, 59, 0.58);
 }
@@ -11408,7 +11408,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-section-count {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.72);
   padding: 2px 2px 4px;
 }
@@ -11455,7 +11455,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-group-top strong,
 .cp-douban-topic-head strong {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #3f342a;
 }
@@ -11463,7 +11463,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-group-top time,
 .cp-douban-topic-head time,
 .cp-douban-topic-comment-top time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.62);
   white-space: nowrap;
 }
@@ -11473,7 +11473,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-topic-meta span,
 .cp-douban-topic-meta em {
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: rgba(94, 77, 59, 0.72);
   font-style: normal;
@@ -11502,13 +11502,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-topic-head span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.72);
 }
 
 .cp-douban-topic-body {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.75;
   color: #43382f;
   white-space: pre-wrap;
@@ -11518,7 +11518,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(94, 77, 59, 0.78);
 }
 
@@ -11543,13 +11543,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-topic-comment-top strong {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #5c4b3a;
 }
 
 .cp-douban-topic-comment p {
   margin: 4px 0 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   color: #43382f;
   white-space: pre-wrap;
@@ -11565,14 +11565,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-topic-quote strong {
   display: block;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 600;
   color: #7c6854;
 }
 
 .cp-douban-topic-quote p {
   margin: 4px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: #5b4a3b;
   white-space: pre-wrap;
@@ -11622,7 +11622,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-douban-header-title {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.06em;
   color: #1f1f1f;
@@ -11678,7 +11678,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-profile-copy h2 {
   margin: 0;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.08;
   font-weight: var(--float-weight, 400);
   color: #202020;
@@ -11686,7 +11686,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-profile-copy p {
   margin: -6px 0 0;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.16;
   color: #444444;
 }
@@ -11726,7 +11726,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 8px;
   color: #999999;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.3;
 }
 
@@ -11753,13 +11753,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-profile-stats span {
   color: #666666;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-douban-profile-stats strong {
   margin-left: 5px;
   color: #1aae3a;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -11779,7 +11779,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: grid;
   place-items: center;
   color: #5d5d5d;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -11842,7 +11842,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-douban-activity-label strong {
   color: #1ea33c;
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
@@ -11850,7 +11850,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-activity-label span,
 .cp-douban-activity-head time {
   color: #999999;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   white-space: nowrap;
 }
 
@@ -11882,7 +11882,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-activity-title {
   margin: 0;
   color: #222222;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: var(--float-weight, 400);
 }
@@ -11890,7 +11890,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-subject-main p {
   margin: 7px 0 0;
   color: #888888;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -11899,7 +11899,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 1px;
   margin-top: 8px;
   color: #d6d6d6;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -11914,7 +11914,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-douban-activity-body {
   margin: 10px 0 0;
   color: #333333;
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -11925,7 +11925,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 14px;
   margin-top: 10px;
   color: #9b9b9b;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-douban-bottom-nav {
@@ -11949,7 +11949,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   justify-content: center;
   gap: 2px;
   color: #777777;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.1;
 }
 
@@ -12039,7 +12039,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 6px;
   color: #070707;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -12140,7 +12140,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: var(--float-weight, 400);
   color: #fff;
@@ -12152,7 +12152,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: rgba(255, 255, 255, 0.58);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-telegram-chat-avatar {
@@ -12163,7 +12163,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: 2px solid rgba(255, 255, 255, 0.68);
   border-radius: 999px;
   color: #fff;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.26);
 }
@@ -12193,13 +12193,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-telegram-status p {
   margin: 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #111;
 }
 
 .cp-telegram-hint {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -12219,7 +12219,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 17px;
   background: transparent;
   color: #0a0a0a;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   min-height: 36px;
   display: inline-flex;
@@ -12241,7 +12241,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   background: #d7d9df;
   color: #767b85;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
 }
 
@@ -12278,7 +12278,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
@@ -12355,7 +12355,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 5px;
   overflow: hidden;
   color: #050505;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -12374,7 +12374,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 3px;
   flex: 0 0 auto;
   color: #8b8e95;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-telegram-read-status {
@@ -12393,7 +12393,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin: 0;
   overflow: hidden;
   color: #8a8d94;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -12532,7 +12532,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 3px;
   margin-left: 8px;
   color: rgba(255, 255, 255, 0.58);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   white-space: nowrap;
 }
@@ -12558,7 +12558,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 6px;
   color: #fff;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -12566,7 +12566,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 4px;
   color: rgba(255, 255, 255, 0.86);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.34;
 }
 
@@ -12604,7 +12604,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-telegram-duration {
   color: rgba(255, 255, 255, 0.62);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-telegram-composer {
@@ -12683,7 +12683,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 3px;
   color: #404040;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -12961,7 +12961,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-card-bank-name {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-family: "Georgia", serif;
   letter-spacing: 0.1em;
@@ -12977,7 +12977,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-card-custom-label {
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.2em;
   color: #d4af37;
   text-transform: uppercase;
@@ -13055,7 +13055,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-card-number {
   font-family: "Courier New", monospace;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.08em;
   color: #e6e6e6;
@@ -13088,7 +13088,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-card-holder strong,
 .cp-card-expiry strong {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   color: #e6e6e6;
   text-transform: uppercase;
@@ -13108,7 +13108,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-card-brand-box strong {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-style: italic;
   letter-spacing: 0.05em;
@@ -13162,7 +13162,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-ledger-header span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.25em;
   color: #666;
 }
@@ -13172,7 +13172,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-ledger-balance-label {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.2em;
   color: #555;
 }
@@ -13185,7 +13185,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-ledger-meta {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #777;
   letter-spacing: 0.1em;
 }
@@ -13224,7 +13224,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-ledger-btn span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   font-weight: var(--float-weight, 400);
   text-transform: uppercase;
@@ -13235,7 +13235,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-premium-section-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.2em;
   color: #666;
   text-transform: uppercase;
@@ -13257,7 +13257,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-premium-activity-date {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #7a7a7a;
   letter-spacing: 0.04em;
@@ -13316,17 +13316,17 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-activity-title {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-activity-time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #666;
 }
 
 .cp-activity-amount {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -13360,14 +13360,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-premium-detail-card h3 {
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   margin: 0 0 8px;
   letter-spacing: 0.05em;
 }
 
 .cp-premium-detail-kicker {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #555;
   margin-bottom: 20px;
   text-transform: uppercase;
@@ -13388,7 +13388,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-premium-detail-time {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #666;
   margin-top: 10px;
 }
@@ -13407,13 +13407,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-premium-detail-row span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #777;
   letter-spacing: 0.1em;
 }
 
 .cp-premium-detail-row b {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   color: #e6e6e6;
 }
@@ -13421,7 +13421,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-mono-text {
   font-family: monospace;
   letter-spacing: 0.05em;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #888 !important;
 }
 
@@ -13438,7 +13438,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-col-row p {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #999;
   line-height: 1.6;
 }
@@ -13506,7 +13506,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-takeout-header-title {
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
@@ -13541,11 +13541,11 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-takeout-status p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-takeout-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #ccc;
 }
 
@@ -13586,7 +13586,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 4px 2px;
   background: transparent;
   color: #666;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   white-space: nowrap;
   box-shadow: none;
@@ -13596,7 +13596,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-takeout-tab.is-active {
   background: transparent;
   color: #333;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   box-shadow: none;
 }
@@ -13660,13 +13660,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-takeout-order-shop strong {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   color: #333;
   font-weight: var(--float-weight, 400);
 }
 
 .cp-takeout-order-status {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666;
 }
 
@@ -13679,7 +13679,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-takeout-order-content p {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666;
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -13688,7 +13688,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-takeout-order-price {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
   white-space: nowrap;
@@ -13702,7 +13702,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-takeout-order-time {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999;
 }
 
@@ -13714,7 +13714,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-takeout-btn {
   padding: 6px 12px;
   border-radius: 4px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   background: #fff;
   border: 1px solid #e0e0e0;
   color: #333;
@@ -13759,14 +13759,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-takeout-detail-topbar button {
   background: transparent;
   border: none;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   color: #333;
   padding: 0;
 }
 
 .cp-takeout-detail-status-header {
   padding: 0 16px 16px;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
@@ -13799,7 +13799,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-takeout-detail-shop h3 {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
@@ -13827,18 +13827,18 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-takeout-detail-item-info h4 {
   margin: 0 0 4px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
 
 .cp-takeout-detail-item-qty {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #999;
 }
 
 .cp-takeout-detail-item-price {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
@@ -13846,7 +13846,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-takeout-detail-fee {
   display: flex;
   justify-content: space-between;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666;
   margin-bottom: 12px;
 }
@@ -13857,12 +13857,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   padding-top: 16px;
   border-top: 1px solid #f0f0f0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #333;
 }
 
 .cp-takeout-detail-total strong {
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   margin-left: 4px;
 }
 
@@ -13875,14 +13875,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-takeout-detail-section h4 {
   margin: 0 0 12px;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #333;
 }
 
 .cp-takeout-detail-section p {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #666;
   line-height: 1.5;
 }
@@ -13952,14 +13952,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-steam-header-title {
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   color: #f8fbff;
 }
 
 .cp-steam-header-subtitle {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(210, 221, 239, 0.45);
   white-space: nowrap;
   max-width: 168px;
@@ -13992,11 +13992,11 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-steam-status p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-steam-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(198, 211, 232, 0.5);
 }
 
@@ -14129,7 +14129,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: rgba(245, 162, 91, 0.12);
   box-shadow: inset 0 0 0 1px rgba(245, 162, 91, 0.18);
   color: rgba(255, 205, 150, 0.78);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.2;
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
@@ -14145,7 +14145,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-profile-name-row h3 {
   margin: 0;
   overflow: hidden;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   color: #ffffff;
   letter-spacing: -0.02em;
@@ -14159,7 +14159,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 5px;
   overflow: hidden;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(219, 230, 247, 0.48);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -14173,7 +14173,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.4;
   color: rgba(232, 239, 250, 0.58);
   display: -webkit-box;
@@ -14205,7 +14205,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-steam-profile-stats strong {
   display: block;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.02em;
@@ -14220,7 +14220,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-profile-stats span {
   display: block;
   margin-top: 5px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(204, 219, 241, 0.44);
 }
 
@@ -14245,7 +14245,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 0;
   background: transparent;
   color: rgba(218, 228, 245, 0.4);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   touch-action: manipulation;
@@ -14374,7 +14374,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-card-head strong {
   min-width: 0;
   flex: 1 1 auto;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.25;
   color: #f8fbff;
@@ -14393,7 +14393,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.045);
   color: rgba(218, 228, 245, 0.52);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -14405,7 +14405,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 0;
   margin: 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(190, 205, 230, 0.55);
   font-feature-settings: "tnum" 1;
   font-variant-numeric: tabular-nums;
@@ -14466,7 +14466,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-card-side strong {
   max-width: 84px;
   overflow: hidden;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: var(--float-weight, 400);
   color: #f8fbff;
@@ -14479,7 +14479,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-card-side span {
   max-width: 84px;
   overflow: hidden;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(180, 195, 220, 0.42);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -14550,7 +14550,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 0;
   margin-top: 8px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(190, 205, 230, 0.55);
 }
 
@@ -14578,7 +14578,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-steam-section-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -14587,7 +14587,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-steam-section p {
   margin: 0;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.72;
   color: rgba(225, 235, 250, 0.78);
   white-space: pre-wrap;
@@ -14608,7 +14608,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-steam-stats strong {
   display: block;
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #f8fbff;
   letter-spacing: -0.01em;
@@ -14619,7 +14619,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-steam-stats span {
   display: block;
   margin-top: 5px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(180, 195, 220, 0.48);
 }
 
@@ -14678,7 +14678,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-bilibili-header-title {
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.04em;
   color: #0f2236;
@@ -14686,7 +14686,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-bilibili-header-subtitle {
   max-width: 240px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(16, 36, 61, 0.56);
   white-space: nowrap;
   overflow: hidden;
@@ -14722,12 +14722,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-bilibili-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-bilibili-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(16, 36, 61, 0.5);
 }
 
@@ -14766,13 +14766,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-bilibili-profile-top h3 {
   margin: 0;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-bilibili-profile-top span,
 .cp-bilibili-profile-card time {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(16, 36, 61, 0.58);
 }
 
@@ -14794,7 +14794,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 16px;
   background: rgba(230, 239, 252, 0.95);
   padding: 12px 10px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: rgba(16, 36, 61, 0.62);
 }
@@ -14856,14 +14856,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-bilibili-card-head h4 {
   margin: 0;
   flex: 1;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: #10243d;
 }
 
 .cp-bilibili-card-head time,
 .cp-bilibili-card-meta {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(16, 36, 61, 0.52);
 }
 
@@ -14915,14 +14915,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-bilibili-detail-meta h3 {
   margin: 0;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: #10243d;
 }
 
 .cp-bilibili-detail-meta span,
 .cp-bilibili-detail-meta time {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(16, 36, 61, 0.56);
 }
 
@@ -14933,7 +14933,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-bilibili-section-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -15056,7 +15056,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 999px;
   background: #c2185b;
   color: #fff;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
 }
@@ -15090,12 +15090,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-youtube-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-youtube-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #777;
 }
 
@@ -15125,7 +15125,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-youtube-section-heading span {
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15200,7 +15200,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: rgba(0, 0, 0, 0.72);
   padding: 2px 5px;
   color: #fff;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15220,7 +15220,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin-top: 7px;
   overflow: hidden;
   color: #0f0f0f;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   -webkit-box-orient: vertical;
@@ -15234,7 +15234,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-youtube-video-main time,
 .cp-youtube-video-main span {
   color: #666;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-youtube-playlist-grid {
@@ -15298,7 +15298,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 8px;
   color: #0f0f0f;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.12;
 }
@@ -15327,7 +15327,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f0f0f0;
   padding: 8px 13px;
   color: #111;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15363,7 +15363,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-youtube-playlist-row strong {
   display: block;
   color: #0f0f0f;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.12;
 }
@@ -15381,7 +15381,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f1f1f1;
   padding: 11px 16px;
   color: #111;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15408,7 +15408,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-youtube-decor-row strong {
   color: #333;
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.25;
 }
@@ -15417,7 +15417,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 5px;
   color: #707070;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -15482,7 +15482,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin: 0;
   overflow: hidden;
   color: #333;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.22;
   -webkit-box-orient: vertical;
@@ -15507,7 +15507,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-youtube-note-title {
   margin-bottom: 6px;
   color: #111;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
@@ -15515,7 +15515,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-youtube-note-card p {
   margin: 0;
   color: #404040;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -15529,7 +15529,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-bottom: 2px;
   color: #777;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-transform: uppercase;
 }
@@ -15556,7 +15556,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   justify-content: center;
   gap: 2px;
   color: #111;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-youtube-bottom-nav .is-create {
@@ -15607,7 +15607,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-x-appbar--empty .cp-x-header-title {
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -15627,14 +15627,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #0f1419;
 }
 
 .cp-x-header-subtitle {
   max-width: 190px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #536471;
   white-space: nowrap;
   overflow: hidden;
@@ -15714,13 +15714,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-x-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #0f1419;
 }
 
 .cp-x-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #536471;
 }
 
@@ -15823,21 +15823,21 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-x-profile-main h3 {
   margin: 0;
-  font-size: calc(21px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   line-height: 1.12;
   font-weight: var(--float-weight, 400);
   color: #0f1419;
 }
 
 .cp-x-profile-main span {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #536471;
 }
 
 .cp-x-profile-bio {
   margin: 7px 0 0;
   color: #0f1419;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.42;
   white-space: pre-wrap;
   word-break: break-word;
@@ -15851,7 +15851,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 7px 12px;
   margin-top: 8px;
   color: #536471;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-x-profile-meta-row span {
@@ -15862,7 +15862,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-x-follow-row {
   gap: 14px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-x-follow-row strong {
@@ -15887,7 +15887,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 0;
   background: transparent;
   color: #536471;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15934,7 +15934,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-x-tweet-avatar {
   width: 42px;
   height: 42px;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
 }
 
 .cp-x-tweet-avatar--large {
@@ -15957,7 +15957,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   min-width: 0;
   gap: 4px;
   color: #536471;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -15967,7 +15967,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #0f1419;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -15986,14 +15986,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-x-reply-context {
   color: #536471;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.42;
 }
 
 .cp-x-tweet-body {
   margin: 0;
   color: #0f1419;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.42;
   white-space: pre-wrap;
   word-break: break-word;
@@ -16020,7 +16020,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 34px 12px 12px;
   background: linear-gradient(180deg, transparent, rgba(15, 20, 25, 0.64));
   color: #fff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -16041,7 +16041,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   max-width: 390px;
   padding-top: 2px;
   color: #536471;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-x-action-row span {
@@ -16065,7 +16065,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-x-note-title {
   color: #536471;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
@@ -16073,7 +16073,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-x-note-body {
   margin: 0;
   color: #0f1419;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -16099,7 +16099,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: transparent;
   color: #1d9bf0;
   padding: 1px 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   cursor: pointer;
@@ -16227,7 +16227,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   left: 50%;
   transform: translateX(-50%);
   color: #0f1419;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
 }
@@ -16311,7 +16311,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: rgba(0, 0, 0, 0.38);
   color: #fff;
   padding: 0 10px 0 6px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   white-space: nowrap;
   overflow: hidden;
@@ -16393,7 +16393,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: transparent;
   color: rgba(255, 255, 255, 0.9);
   padding: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16416,7 +16416,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   gap: 6px;
   min-width: 0;
   color: rgba(255, 255, 255, 0.76);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16434,7 +16434,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   margin: 0;
   max-width: 95%;
   color: rgba(255, 255, 255, 0.92);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.32;
   white-space: pre-wrap;
   word-break: break-word;
@@ -16456,7 +16456,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: rgba(255, 255, 255, 0.14);
   padding: 0 10px;
   color: #fff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16481,7 +16481,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reddit-metric strong {
   color: #fff;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.1;
 }
@@ -16489,7 +16489,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-metric span {
   margin-top: 2px;
   color: rgba(255, 255, 255, 0.58);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16510,7 +16510,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border: 0;
   background: transparent;
   color: #57636f;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16558,12 +16558,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-status p {
   margin: 0;
   color: #0f1419;
-  font-size: calc(20px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-reddit-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #6f7a84;
 }
 
@@ -16585,7 +16585,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 0 13px;
   background: #fff;
   color: #57636f;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-transform: uppercase;
 }
@@ -16636,7 +16636,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-card-source strong {
   overflow: hidden;
   color: #0f1419;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -16645,14 +16645,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-card-source time {
   flex: 0 0 auto;
   color: #6f7a84;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-reddit-feed-title {
   margin: 0;
   color: #0f1419;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.24;
   letter-spacing: 0;
@@ -16661,7 +16661,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-feed-body {
   margin: 0;
   color: #1f2933;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.38;
   white-space: pre-wrap;
   word-break: break-word;
@@ -16671,7 +16671,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-left: 2px solid #d6dce2;
   color: #57636f;
   padding-left: 8px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.24;
 }
@@ -16683,7 +16683,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reddit-reply-title {
   color: #57636f;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.24;
 }
@@ -16705,7 +16705,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #edf0f3;
   color: #0f1419;
   padding: 0 10px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16728,7 +16728,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: #f5f6f8;
   padding: 0 10px;
   color: #6f7a84;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16747,7 +16747,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-thought-card span {
   display: block;
   color: #57636f;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0;
 }
@@ -16755,7 +16755,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-thought-text {
   margin: 0;
   color: #22272e;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.38;
   white-space: pre-wrap;
   word-break: break-word;
@@ -16785,7 +16785,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: transparent;
   color: #0b7ad8;
   padding: 1px 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   text-decoration: underline;
@@ -16837,7 +16837,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-about-card h3 {
   margin: 0;
   color: #0f1419;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16860,7 +16860,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-reddit-about-grid strong {
   color: #0f1419;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: 850;
   line-height: 1.1;
 }
@@ -16868,7 +16868,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-reddit-about-grid span {
   margin-top: 3px;
   color: #6f7a84;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16888,14 +16888,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reddit-cake-card strong {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-reddit-cake-card span {
   margin-top: 2px;
   color: #6f7a84;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-reddit-bottom-nav {
@@ -16920,7 +16920,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   justify-content: center;
   gap: 3px;
   color: #57636f;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -16994,7 +16994,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-header-title {
   max-width: 100%;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0;
   color: #0f1419;
@@ -17006,7 +17006,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-header-subtitle {
   max-width: 100%;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #536471;
   white-space: nowrap;
   overflow: hidden;
@@ -17048,12 +17048,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-status p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-instagram-hint {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #737373;
 }
 
@@ -17090,7 +17090,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-profile-main h3 {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #111111;
 }
@@ -17098,13 +17098,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-instagram-profile-main span {
   display: block;
   margin-top: 2px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #737373;
 }
 
 .cp-instagram-profile-main p {
   margin: 6px 0 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.38;
   color: #111111;
   white-space: pre-wrap;
@@ -17127,13 +17127,13 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-instagram-profile-stats strong {
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: #111111;
   line-height: 1.1;
 }
 
 .cp-instagram-profile-stats span {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #111111;
   line-height: 1.1;
 }
@@ -17149,7 +17149,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 7px;
   background: #efefef;
   color: #111111;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   min-height: 30px;
   padding: 0 10px;
@@ -17189,7 +17189,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   border-radius: 50%;
   border: 2px solid #d9d9d9;
   background: #f5f5f5;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
 }
 
 .cp-instagram-highlight-strip small {
@@ -17197,7 +17197,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-instagram-profile-tabs {
@@ -17274,7 +17274,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.64) 55%);
   color: rgba(255, 255, 255, 0.94);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -17340,7 +17340,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: baseline;
   gap: 5px;
   min-width: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #111111;
   line-height: 1.3;
@@ -17351,7 +17351,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-post-author span {
   min-width: 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
   color: #737373;
   line-height: 1.2;
@@ -17396,7 +17396,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   bottom: 13px;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.38);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
   text-align: center;
 }
@@ -17423,7 +17423,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-instagram-post-actions button span {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: #111111;
   line-height: 1;
@@ -17440,14 +17440,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-post-copy > strong {
   display: block;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.4;
 }
 
 .cp-instagram-post-copy p {
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.42;
   color: #111111;
 }
@@ -17462,7 +17462,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   background: transparent;
   padding: 3px 0 0;
   color: #737373;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   text-align: left;
 }
 
@@ -17470,7 +17470,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: block;
   margin-top: 3px;
   color: #8e8e8e;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   text-transform: uppercase;
 }
 
@@ -17515,14 +17515,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-sheet-head strong {
   text-align: center;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-instagram-comment-search {
   padding: 14px 18px;
   color: #304ffe;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.2;
   border-bottom: 1px solid #f1f1f1;
   white-space: nowrap;
@@ -17556,7 +17556,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-instagram-comment-main p {
   margin: 0;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.34;
   color: #111111;
   word-break: break-word;
@@ -17577,12 +17577,12 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: var(--float-weight, 400);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-instagram-comment-time {
   color: #737373;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   white-space: nowrap;
@@ -17593,7 +17593,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   align-items: center;
   gap: 12px;
   margin-top: 6px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #737373;
   font-weight: var(--float-weight, 400);
 }
@@ -17703,7 +17703,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   place-items: center;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.2);
-  font-size: calc(17px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
 }
 
 .cp-instagram-story-head strong,
@@ -17716,14 +17716,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-instagram-story-head strong {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.18;
 }
 
 .cp-instagram-story-head span {
   margin-top: 1px;
   color: rgba(255, 255, 255, 0.68);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-instagram-story-head button {
@@ -17798,7 +17798,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-empty-copy p {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.35;
   font-weight: var(--float-weight, 400);
   color: currentColor;
@@ -17807,7 +17807,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-empty-copy span {
   display: block;
   margin: 0;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.45;
   font-weight: 400;
   color: rgba(16, 36, 61, 0.5);
@@ -17852,7 +17852,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-sync-error-header .modal-title {
   text-align: center;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.55;
 }
 
@@ -17880,7 +17880,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   white-space: pre-wrap;
   word-break: break-word;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: var(--c-text);
 }
@@ -18186,7 +18186,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-message-thread-meta::before {
   content: 'TAG //';
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #8d8d8a;
   letter-spacing: 0.08em;
   font-weight: var(--float-weight, 400);
@@ -18209,7 +18209,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   bottom: 8px;
   right: 12px;
   font-family: monospace;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #b6b6b2;
   line-height: 1;
   pointer-events: none;
@@ -18459,7 +18459,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-reading-header-title {
-  font-size: calc(15px*var(--app-text-scale,1)) !important;
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1)) !important;
   font-style: normal !important;
   font-weight: var(--float-weight, 400) !important;
   letter-spacing: 0.02em !important;
@@ -18581,7 +18581,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   color: var(--c-text-title);
@@ -18589,7 +18589,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 
 .cp-history-subtitle {
   margin-top: 4px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   letter-spacing: 0.02em;
 }
@@ -18625,7 +18625,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 .cp-history-empty {
   padding: 32px 0;
   text-align: center;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   color: var(--c-text);
 }
@@ -18644,14 +18644,14 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
 }
 
 .cp-history-group-name {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
 
 .cp-history-group-count {
   flex: 1;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
 }
 
@@ -18662,7 +18662,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   min-height: 44px;
   padding: 2px 10px;
   flex: none;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   cursor: pointer;
 }
@@ -18792,7 +18792,7 @@ html[data-float-theme="dark"][data-float-dark] .cp-shopping-module {
   padding: 56px 24px;
   box-sizing: border-box;
   color: inherit;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   text-align: center;
   opacity: 0.6;

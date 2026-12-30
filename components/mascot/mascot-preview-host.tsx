@@ -41,13 +41,13 @@ function CardPreviewDialog({ request, onClose }: { request: MascotCardPreview; o
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 12 }}>
-          <span style={{ color: "#f2f2f5", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ color: "#f2f2f5", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", fontWeight: "var(--float-weight, 400)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {request.title} · {request.displayName}
           </span>
           <button
             type="button"
             onClick={onClose}
-            style={{ border: 0, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 10, padding: "4px 12px", fontSize: "calc(12px*var(--app-text-scale,1))", cursor: "pointer", flex: "0 0 auto" }}
+            style={{ border: 0, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 10, padding: "4px 12px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", cursor: "pointer", flex: "0 0 auto" }}
           >
             關閉
           </button>
@@ -55,7 +55,7 @@ function CardPreviewDialog({ request, onClose }: { request: MascotCardPreview; o
         <div style={{ borderRadius: 12, overflow: "hidden", background: "rgba(255,255,255,0.06)", padding: 8 }}>
           <CustomStatusFrame html={request.renderHtml} raw={request.previewRaw} kind={request.kind} title={request.title} />
         </div>
-        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
+        <div style={{ color: "rgba(255,255,255,0.45)", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", textAlign: "center", marginTop: 8 }}>
           用示例資料沙盒渲染，不影響已儲存的設定
         </div>
       </div>

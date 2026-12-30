@@ -6,7 +6,7 @@
   --threads-line: color-mix(in srgb, var(--cph-ink) 14%, transparent);
   --threads-soft: color-mix(in srgb, var(--cph-ink) 5%, transparent);
   --thread-gutter: 46px;
-  --post-size: calc(14.2px * var(--app-text-scale, 1));
+  --post-size: calc(var(--type-body) * var(--app-text-scale, 1));
   position: absolute;
   inset: 0;
   z-index: 50;
@@ -24,17 +24,17 @@
 /* 頂列 */
 .cp-weibo-appbar { position: relative; display: flex; align-items: center; justify-content: space-between; padding: var(--cp-appbar-safe-top) 16px 0; }
 .cp-weibo-header-stack { position: absolute; left: 50%; max-width: calc(100% - 200px); transform: translateX(-50%); pointer-events: none; }
-.cp-weibo-header-title { min-width: 0; overflow: hidden; color: var(--cph-ink); font: var(--float-weight, 400) calc(19px * var(--app-text-scale, 1))/1.4 var(--float-art-serif); text-overflow: ellipsis; white-space: nowrap; }
+.cp-weibo-header-title { min-width: 0; overflow: hidden; color: var(--cph-ink); font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--float-art-serif); text-overflow: ellipsis; white-space: nowrap; }
 .cp-weibo-tools { display: flex; gap: 14px; }
 .cp-weibo-appbar button:disabled { opacity: .45; }
 
 .cp-weibo-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.cp-weibo-status { padding: 56px 24px 0; color: var(--cph-text); font-size: calc(13px * var(--app-text-scale, 1)); text-align: center; }
+.cp-weibo-status { padding: 56px 24px 0; color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); text-align: center; }
 .cp-weibo-hint { display: block; }
 .cp-weibo-scroll { flex: 1; min-height: 0; padding: 0 16px 24px; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: none; }
 .cp-weibo-scroll::-webkit-scrollbar { display: none; }
 .cp-weibo-scroll--detail { padding-bottom: calc(24px + var(--cp-bottom, 0px)); }
-.cp-weibo-none, .cp-weibo-mini-empty { padding: 48px 16px; color: var(--cph-text); font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.6; text-align: center; }
+.cp-weibo-none, .cp-weibo-mini-empty { padding: 48px 16px; color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; text-align: center; }
 .cp-weibo-mini-empty { padding-block: 32px; }
 
 /* 一則：左邊頭像和細線，右邊內容 */
@@ -58,14 +58,14 @@
 .cp-weibo-module .cp-weibo-avatar { width: 36px; height: 36px; border: 1px solid var(--threads-line); background: none; color: var(--threads-ink); font-family: var(--float-art-serif); }
 .cp-weibo-module .cp-weibo-avatar--large { width: 62px; height: 62px; font-size: calc(24px * var(--app-text-scale, 1)); }
 .cp-weibo-faces { display: flex; justify-content: center; margin-top: auto; padding-top: 14px; }
-.cp-weibo-module .cp-weibo-faces .cp-weibo-avatar { width: 18px; height: 18px; margin-inline: -2.5px; background: var(--cp-page); font-size: 9px; }
+.cp-weibo-module .cp-weibo-faces .cp-weibo-avatar { width: 18px; height: 18px; margin-inline: -2.5px; background: var(--cp-page); font-size: var(--type-note); }
 .cp-weibo-main { min-width: 0; }
 .cp-weibo-byline { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.6; }
-.cp-weibo-byline strong { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--cph-ink); font-size: var(--art-body); font-weight: var(--float-weight, 400); text-overflow: ellipsis; white-space: nowrap; }
-.cp-weibo-byline :is(span, time) { flex: 0 1 auto; min-width: 3em; overflow: hidden; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
+.cp-weibo-byline strong { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--cph-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); text-overflow: ellipsis; white-space: nowrap; }
+.cp-weibo-byline :is(span, time) { flex: 0 1 auto; min-width: 3em; overflow: hidden; color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-overflow: ellipsis; white-space: nowrap; }
 .cp-weibo-module .cp-weibo-text { color: var(--cph-ink); font-size: var(--post-size); line-height: 1.58; }
 .cp-weibo-media { display: grid; place-items: center; width: 92px; height: 72px; margin-top: 10px; border-radius: 12px; background: var(--threads-soft); font-size: calc(28px * var(--app-text-scale, 1)); }
-.cp-weibo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 10px; min-height: 24px; color: var(--cph-text); font-size: calc(12.5px * var(--app-text-scale, 1)); }
+.cp-weibo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 10px; min-height: 24px; color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .cp-weibo-actions > span { display: inline-flex; align-items: center; gap: 5px; }
 
 /* 串文裡的回覆：回覆接回覆的中間不畫分隔線 */
@@ -78,18 +78,18 @@
 
 /* 搜尋：話題一列一列，不排名次 */
 .cp-weibo-topic { display: flex; flex-direction: column; gap: 3px; padding: 14px 0; border-bottom: 1px solid var(--threads-line); }
-.cp-weibo-topic strong { color: var(--cph-ink); font-size: calc(15px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; }
-.cp-weibo-topic p { color: var(--cph-text); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.55; }
-.cp-weibo-topic > span { color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; }
+.cp-weibo-topic strong { color: var(--cph-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; }
+.cp-weibo-topic p { color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.55; }
+.cp-weibo-topic > span { color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; }
 
 /* 兩格切換：選中的用底線 */
 .cp-weibo-segments { display: flex; border-bottom: 1px solid var(--threads-line); }
-.cp-weibo-segments button { position: relative; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-radius: 0; background: none; color: var(--cph-text); font: inherit; font-size: calc(14px * var(--app-text-scale, 1)); }
+.cp-weibo-segments button { position: relative; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-radius: 0; background: none; color: var(--cph-text); font: inherit; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .cp-weibo-segments button[aria-pressed="true"] { color: var(--cph-ink); }
 .cp-weibo-segments button[aria-pressed="true"]::after { content: ""; position: absolute; right: 0; bottom: -1px; left: 0; height: 1px; background: var(--cph-ink); }
 .cp-weibo-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cph-ink); }
-.cp-weibo-overview { padding: 12px 0 0; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.6; }
-.cp-weibo-quote { overflow: hidden; color: var(--cph-text); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
+.cp-weibo-overview { padding: 12px 0 0; color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; }
+.cp-weibo-quote { overflow: hidden; color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.55; text-overflow: ellipsis; white-space: nowrap; }
 .cp-weibo-direct { grid-template-columns: 36px minmax(0, 1fr) 7px; align-items: center; padding-block: 12px; }
 .cp-weibo-direct .cp-weibo-byline { justify-content: space-between; }
 .cp-weibo-direct .cp-weibo-byline time { flex: none; min-width: 0; }
@@ -97,22 +97,22 @@
 
 /* 個人檔案 */
 .cp-weibo-profile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; padding: 14px 0 12px; }
-.cp-weibo-profile h2 { color: var(--cph-ink); font-size: calc(21px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.35; }
-.cp-weibo-handle { color: var(--cph-ink); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; }
+.cp-weibo-profile h2 { color: var(--cph-ink); font-size: calc(var(--type-large) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.35; }
+.cp-weibo-handle { color: var(--cph-ink); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
 .cp-weibo-profile > :is(p, .cp-weibo-follow) { grid-column: 1 / -1; }
-.cp-weibo-follow { color: var(--cph-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+.cp-weibo-follow { color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 
 /* 私訊 */
 .cp-weibo-chat { display: flex; flex-direction: column; gap: 6px; }
-.cp-weibo-chat-tag { padding: 4px 0 8px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); text-align: center; }
+.cp-weibo-chat-tag { padding: 4px 0 8px; color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-align: center; }
 .cp-weibo-chat-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .cp-weibo-chat-row[data-outgoing] { justify-content: flex-end; }
-.cp-weibo-chat-row > time { flex: 0 0 100%; padding: 12px 0 6px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); text-align: center; }
+.cp-weibo-chat-row > time { flex: 0 0 100%; padding: 12px 0 6px; color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-align: center; }
 .cp-weibo-module .cp-weibo-chat-row .cp-weibo-avatar { width: 28px; height: 28px; }
 .cp-weibo-bubble { max-width: 74%; }
 .cp-weibo-bubble > p { padding: 9px 14px; border-radius: 20px; background: color-mix(in srgb, var(--cph-ink) 7%, transparent); color: var(--cph-ink); font-size: var(--post-size); line-height: 1.5; white-space: pre-wrap; }
 .cp-weibo-chat-row[data-outgoing] .cp-weibo-bubble > p { background: var(--cph-ink); color: var(--cp-page); }
-.cp-weibo-chat-name { display: block; padding: 0 0 3px 14px; color: var(--cph-text); font-size: calc(11px * var(--app-text-scale, 1)); }
+.cp-weibo-chat-name { display: block; padding: 0 0 3px 14px; color: var(--cph-text); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 
 /* 下面四格，只有圖示 */
 .cp-weibo-tabbar { display: flex; flex: none; justify-content: space-around; padding: 6px 0 0; border-top: 1px solid var(--threads-line); }

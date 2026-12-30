@@ -610,7 +610,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
                                             <Database size={16} className="shrink-0" />
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{group.name}</span>
+                                            <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{group.name}</span>
                                         </div>
                                         <span className="menu-desc truncate">{group.description || `${group.rules?.length || 0} 個規則`}</span>
                                     </div>
@@ -722,7 +722,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                     className="flex items-center gap-2 ts-12 w-full bg-transparent border-none text-left cursor-pointer p-0"
                                                                     style={{ padding: "4px 0", borderBottom: "1px solid var(--c-panel-border)" }}
                                                                 >
-                                                                    <span className="ui-tag" data-variant={step.skipped ? "muted" : step.changed ? "success" : "muted"} style={{ minWidth: 24, textAlign: "center", fontSize: "calc(11px*var(--app-text-scale,1))" }}>
+                                                                    <span className="ui-tag" data-variant={step.skipped ? "muted" : step.changed ? "success" : "muted"} style={{ minWidth: 24, textAlign: "center", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>
                                                                         {step.skipped ? "跳" : step.changed ? "改" : "—"}
                                                                     </span>
                                                                     <span className="menu-label ts-12 truncate flex-1">{step.name}</span>
@@ -733,7 +733,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                         <div className="flex items-center justify-end">
                                                                             <CopyCodeButton text={step.output} />
                                                                         </div>
-                                                                        <div className="ui-code-block" style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(12px*var(--app-text-scale,1))" }}>
+                                                                        <div className="ui-code-block" style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>
                                                                             {step.output || <span className="menu-desc !mt-0">(空)</span>}
                                                                         </div>
                                                                     </div>
@@ -747,7 +747,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                         <label className="menu-desc !mt-0">最終輸出</label>
                                                         <CopyCodeButton text={groupOutput} />
                                                     </div>
-                                                    <div className="ui-code-block" style={{ maxHeight: 300, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(13px*var(--app-text-scale,1))" }}>
+                                                    <div className="ui-code-block" style={{ maxHeight: 300, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))" }}>
                                                         {groupOutput || <span className="menu-desc !mt-0">(空)</span>}
                                                     </div>
                                                 </div>

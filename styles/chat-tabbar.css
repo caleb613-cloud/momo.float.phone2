@@ -26,7 +26,7 @@
   top: -1.2px;
   left: -1.4px;
   -webkit-text-stroke: .22px currentColor;
-  font: var(--float-weight, 400) var(--art-title)/1.35 var(--sky-serif);
+  font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--sky-serif);
   letter-spacing: 0;
   text-align: center;
 }
