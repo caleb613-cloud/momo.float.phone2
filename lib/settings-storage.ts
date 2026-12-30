@@ -154,6 +154,15 @@ function collectCustomAppPromptOrder(
     return entries;
 }
 
+/** 升版換掉的是條目內容；使用者自己調的溫度這些照留。「重置預設」不走這裡，全部回出廠 */
+const KEPT_GENERATION_FIELDS = ["temperature", "top_p", "top_k", "top_a", "min_p", "frequency_penalty", "presence_penalty", "repetition_penalty", "openai_max_tokens"] as const;
+function keepGenerationParameters(fresh: PresetConfig, previous: PresetConfig): PresetConfig {
+    const kept: Partial<PresetConfig> = {};
+    for (const field of KEPT_GENERATION_FIELDS) if (typeof previous[field] === "number" && Number.isFinite(previous[field])) kept[field] = previous[field];
+    if (Array.isArray(previous.enabled_generation_parameters)) kept.enabled_generation_parameters = [...previous.enabled_generation_parameters];
+    return { ...fresh, ...kept };
+}
+
 function preserveCustomAppPresetPrompts(fresh: PresetConfig, previous: PresetConfig | null | undefined): PresetConfig {
     const customPrompts = collectCustomAppPresetPrompts(previous);
     if (!previous || customPrompts.length === 0) return fresh;
@@ -200,7 +209,7 @@ export function loadPresets(): PresetConfig[] {
             savePresets(presets);
             shouldPersistCleanup = false;
         } else if ((existingBuiltin.builtInVersion ?? 0) < BUILTIN_PRESET_VERSION) {
-            const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin);
+            const fresh = keepGenerationParameters(preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin), existingBuiltin);
             fresh.id = existingBuiltin.id;
             const idx = presets.indexOf(existingBuiltin);
             presets[idx] = fresh;
