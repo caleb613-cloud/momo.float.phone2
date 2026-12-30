@@ -4952,3 +4952,13 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 只改顯示：存的勾選不變，刪掉的書留著的舊編號不自動清，復原刪除照樣掛得回去。
 - 可共用的樣式：`quick-action-select-shell`（按鈕版）、`quick-action-group`、`quick-action-option`、`quick-action-chip`，外層要有 `--qa-line`、`--qa-soft`。
 - 測試 `tests/memory/quick-action-groups.test.ts`。沒在 iPhone 上看。
+
+### 提示詞檢視器：看得到全文、跟快捷操作同一套、多六個 App（evan/prompt-viewer，從 evan/quick-float-groups 開，等擁有者看圖）
+
+- 整塊都能按開，收起時收在整行並寫「看全文」；展開後能選字，按標題列收起，很長的一段捲到中間時右上角有「收起這段」。
+- 選項和內容一起捲。以前 320 寬只剩約 200px 可以看，而且背景又送了別的請求時，正在看的會被清掉或跳回最上面；現在不會。觸控滑動本身沒有重現到卡住。
+- App 收成一列，私聊、群聊分開；打開時懸浮球不顯示。
+- 新加：脆、時光信、夢境劇場、攻略本、黑市、獨家特調。組請求的部分抽成一份，真的送出和這裡共用，送出的內容跟改之前逐字相同。
+- 這六個在這裡不打向量、重排序（`lib/prompt-preview-recall.ts`），有開的話會寫明可能不一樣；特調有會改內容的機括時不顯示。
+- 沒放：遊戲（要送的內容是每個遊戲自己的程式在玩的時候組的）、音樂（沒有送模型的內容）。
+- 測試 `prompt-preview-apps.test.ts`、`settings-panels.test.ts`。沒在 iPhone 上看。

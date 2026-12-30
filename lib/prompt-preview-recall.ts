@@ -3,7 +3,8 @@
 import { scheduleLinkBackfill } from "./memory-link-backfill";
 import { isRerankReady } from "./memory-rerank";
 import { retrieveMemoriesForPrompt } from "./memory-service";
-import { resolveRerankApiConfig } from "./settings-storage";
+import { loadMemoryConfig } from "./memory-storage";
+import { resolveAuxiliaryApiConfig, resolveRerankApiConfig } from "./settings-storage";
 import type { LLMMessage } from "./llm-prompt-assembler";
 
 export type RecallMemories = typeof retrieveMemoriesForPrompt;
@@ -17,3 +18,9 @@ export const recallForPreview: RecallMemories = async (characterId, context, con
     scheduleLinkBackfill(characterId, [], { now: Date.now() + 5000 });
     return retrieveMemoriesForPrompt(characterId, context, { ...config, vectorRecallEnabled: false }, options);
 };
+
+/** 哪裡可能跟真的送出的不一樣；都一樣就是空的 */
+export function recallPreviewNote(): string {
+    if (isRerankReady(resolveRerankApiConfig())) return "你開了重排序，想起的記憶要另外算一次才知道，這裡沒有放";
+    return loadMemoryConfig().vectorRecallEnabled && resolveAuxiliaryApiConfig("embeddingApiConfigId") ? "你開了向量，實際想起的記憶可能有幾條不一樣" : "";
+}

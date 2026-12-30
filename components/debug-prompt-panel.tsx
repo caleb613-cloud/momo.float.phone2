@@ -1,11 +1,11 @@
 "use client";
 
 import { clipText } from "@/lib/clip-text";
-import { useState, useEffect, useRef, useSyncExternalStore, useMemo, useCallback, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore, useMemo, useCallback, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { getDebugChatState, getDebugPromptSnapshot, subscribeDebugChatState, subscribeDebugPromptSnapshot, type DebugPromptSnapshot } from "@/lib/debug-store";
 import { previewPromptRequestSnapshot, ChatEngineError } from "@/lib/chat-engine";
 import { previewGroupPromptRequestSnapshot } from "@/lib/group-chat-engine";
-import { FileText, Tags, X } from "lucide-react";
+import { ChevronDown, FileText, LayoutGrid, PenLine, SlidersHorizontal, UserRound, X } from "lucide-react";
 import {
     getFloatingDockState,
     subscribeFloatingDockState,
@@ -34,7 +34,19 @@ import { loadVnSessions, loadVnHistory } from "@/lib/vn-storage";
 import { previewVnPromptPayload } from "@/lib/vn-engine";
 import { loadChatOfflineTurns } from "@/lib/chat-offline-storage";
 import { buildOfflinePromptHistory } from "@/lib/offline-prompt-builder";
-import { EXTRA_PROMPT_APPS, type ExtraPromptAppId } from "@/components/debug-prompt-registry";
+import { EXTRA_PROMPT_APPS, partNames, placeText, ROLE_LABELS, type ExtraPromptAppId } from "@/components/debug-prompt-registry";
+import { hasOwnColors } from "@/components/quick-action-float";
+import { recallPreviewNote } from "@/lib/prompt-preview-recall";
+import { loadCachedThreadsPosts, loadThreadsReplies } from "@/lib/threads-client";
+import { previewThreadsReplyPrompt } from "@/lib/threads-reply-engine";
+import { isUserLetter, loadFutureLetters, previewLetterPrompt } from "@/lib/future-letters";
+import { previewDreamPrompt } from "@/lib/dream-theatre";
+import { dreamStoryTitle, isDreamStoryEnded, loadDreamStories, previewDreamStoryPrompt } from "@/lib/dream-story";
+import { previewStrategyPrompt, type StrategyPreviewKind } from "@/lib/strategy-book";
+import { loadBlackMarketSceneSessions } from "@/lib/black-market-storage";
+import { previewBlackMarketScenePrompt } from "@/lib/black-market-scene-engine";
+import { loadMixSessions } from "@/lib/mixology/storage";
+import { previewMixPrompt } from "@/lib/mixology/engine";
 import { previewCheckPhonePromptPayload } from "@/lib/checkphone-engine";
 import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId } from "@/lib/checkphone-config";
 import { hydrateReadingStorage, loadBooks, loadChapters, loadAnnotations, loadMarks } from "@/lib/reading-storage";
@@ -58,8 +70,12 @@ import type { CoCreateMode } from "@/lib/cocreate-types";
 import type { MapWorld, GameSave } from "@/lib/map-types";
 
 
-type CoreDebugMode = "chat" | "moments" | "calendar" | "story" | "vn";
+type CoreDebugMode = "chat" | "group" | "moments" | "calendar" | "story" | "vn";
 type DebugMode = CoreDebugMode | ExtraPromptAppId;
+/** 想起記憶時不打向量、重排序的那幾個，要說明可能跟實際不同 */
+const RECALL_LOCALLY = new Set<ExtraPromptAppId>(["threads", "letters", "dreams", "strategy", "black_market"]);
+/** 不用另外選角色的 */
+const NO_CHARACTER = new Set<ExtraPromptAppId>(["shopping", "black_market", "mixology"]);
 
 type UnifiedMessage = {
     role: string;
@@ -70,11 +86,76 @@ type UnifiedMessage = {
 };
 
 type PromptPreviewResult = {
-    messages: LLMMessage[];
-    characterName: string;
+    messages: UnifiedMessage[];
+    characterName?: string;
     model: string;
     presetName: string;
+    note?: string;
 };
+
+/** 各引擎回來的樣子換成這裡顯示用的 */
+const shown = (result: Omit<PromptPreviewResult, "messages"> & { messages: LLMMessage[] }): PromptPreviewResult => ({
+    ...result,
+    messages: result.messages.map(m => ({ role: m.role, content: m.content, marker: m._debugMeta?.marker, depth: m._debugMeta?.depth, order: m._debugMeta?.order })),
+});
+const shownSnapshot = (snapshot: DebugPromptSnapshot): PromptPreviewResult => ({ characterName: snapshot.characterName, model: snapshot.model, presetName: snapshot.presetName ?? "", messages: snapshot.messages.map(({ role, content, marker }) => ({ role, content, marker })) });
+
+type Choice = { id: string; label: string };
+
+/** 跟快捷操作「角色」那列一樣：標題在上，選的在下 */
+function PickRow({ label, icon, value, options, empty, onChange }: { label: string; icon?: ReactNode; value: string; options: Choice[]; empty?: string; onChange: (value: string) => void }) {
+    return (
+        <label className="quick-action-select-wrap">
+            <span>{icon ?? <SlidersHorizontal size={15} />}{label}</span>
+            <div className="quick-action-select-shell">
+                <select value={value} onChange={event => onChange(event.target.value)} disabled={options.length === 0}>
+                    {options.length === 0 ? <option value="">{empty ?? "沒有可以選的"}</option> : null}
+                    {options.length > 0 && !options.some(option => option.id === value) ? <option value={value}>還沒選</option> : null}
+                    {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+                <ChevronDown size={16} />
+            </div>
+        </label>
+    );
+}
+
+function TextRow({ label, value, placeholder, type, onChange }: { label: string; value: string; placeholder?: string; type?: string; onChange: (value: string) => void }) {
+    return (
+        <label className="quick-action-select-wrap">
+            <span><PenLine size={15} />{label}</span>
+            <div className="quick-action-select-shell">
+                <input type={type ?? "text"} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} />
+            </div>
+        </label>
+    );
+}
+
+/** 一段：收起時整塊都能按；展開後只有標題列能收起，選字不會關掉 */
+function PromptBlock({ message, open, onToggle }: { message: UnifiedMessage; open: boolean; onToggle: () => void }) {
+    const text = stringifyContent(message.content);
+    const long = text.length > 60 || text.split("\n", 4).length > 3;
+    const about = open ? [partNames(message.marker).join("、"), placeText(message.depth, message.order)].filter(Boolean).join("・") : "";
+    return (
+        <div className="pv-msg" data-open={open ? "" : undefined} onClick={open ? undefined : onToggle}>
+            <button type="button" className="pv-msg-header" aria-expanded={open} onClick={event => { event.stopPropagation(); onToggle(); }}>
+                <span className="pv-msg-role" data-role={message.role}>{ROLE_LABELS[message.role] ?? "其他"}</span>
+                <small>{text.length.toLocaleString()} 字</small>
+                <ChevronDown size={16} />
+            </button>
+            {open ? (
+                <>
+                    {about ? <p className="pv-note">{about}</p> : null}
+                    <div className="pv-msg-body">{text}</div>
+                </>
+            ) : (
+                <>
+                    <div className="pv-msg-clip">{(text.length > 400 ? clipText(text, 400) : text).replace(/\n\s*\n/g, "\n")}</div>
+                    {long ? <span className="pv-msg-more">看全文</span> : null}
+                </>
+            )}
+        </div>
+    );
+}
 
 type FloatingPosition = {
     left: number;
@@ -95,11 +176,6 @@ function stringifyContent(content: UnifiedMessage["content"]): string {
     return content.map(p => p.type === "text" ? p.text : "[圖片]").join("\n");
 }
 
-function splitMarkerBadges(marker?: string): string[] {
-    if (!marker) return [];
-    return marker.split(" + ").map(part => part.trim()).filter(Boolean);
-}
-
 function isExtraPromptMode(mode: DebugMode): mode is ExtraPromptAppId {
     return EXTRA_PROMPT_APPS.some(app => app.id === mode);
 }
@@ -110,6 +186,9 @@ export function DebugPromptPanel() {
     const [collapsed, setCollapsed] = useState(true);
     const [enabled, setEnabled] = useState(false);
     const [mode, setMode] = useState<DebugMode>("chat");
+    const [appListOpen, setAppListOpen] = useState(false);
+    const [result, setResult] = useState<PromptPreviewResult | null>(null);
+    const isChatMode = mode === "chat" || mode === "group";
     const [floatingPosition, setFloatingPosition] = useState<FloatingPosition | null>(null);
     const [draggingFloatingButton, setDraggingFloatingButton] = useState(false);
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
@@ -123,43 +202,26 @@ export function DebugPromptPanel() {
     const [offlinePendingText, setOfflinePendingText] = useState("");
 
     // Moments state
-    const [momentsResult, setMomentsResult] = useState<MomentsPreviewResult | null>(null);
     const [momentsType, setMomentsType] = useState<"post" | "comment" | "npc" | "reply">("post");
     const [selectedCharId, setSelectedCharId] = useState<string>("");
     const [selectedPostId, setSelectedPostId] = useState<string>("");
 
     // Calendar state
-    const [calendarResult, setCalendarResult] = useState<{
-        messages: LLMMessage[];
-        characterName: string;
-        model: string;
-        presetName: string;
-    } | null>(null);
     const [calendarOwnerId, setCalendarOwnerId] = useState<string>("");
     const [calendarWeekStart, setCalendarWeekStart] = useState<string>(() => getWeekStartIso(new Date()));
 
     // Story state
-    const [storyResult, setStoryResult] = useState<{
-        messages: LLMMessage[];
-        characterName: string;
-        model: string;
-        presetName: string;
-    } | null>(null);
     const [storyCharacterId, setStoryCharacterId] = useState<string>("");
 
     // VN state
-    const [vnResult, setVnResult] = useState<{
-        messages: LLMMessage[];
-        characterName: string;
-        model: string;
-        presetName: string;
-    } | null>(null);
     const [vnCharacterId, setVnCharacterId] = useState<string>("");
 
     // Extra app state
-    const [extraResult, setExtraResult] = useState<PromptPreviewResult | null>(null);
     const [extraAppId, setExtraAppId] = useState<ExtraPromptAppId>("checkphone");
     const [extraCharacterId, setExtraCharacterId] = useState<string>("");
+    /** 後來加的幾個 App 共用：選了哪一篇、哪一場，和她要說的話 */
+    const [extraItem, setExtraItem] = useState("");
+    const [extraText, setExtraText] = useState("");
     const [checkPhoneAppId, setCheckPhoneAppId] = useState<CheckPhoneAppId | "manifest">("manifest");
     const [readingBookId, setReadingBookId] = useState<string>("");
     const [readingChapterIndex, setReadingChapterIndex] = useState<string>("");
@@ -184,8 +246,23 @@ export function DebugPromptPanel() {
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [expandedIdx, setExpandedIdx] = useState<Set<number>>(new Set());
-    const [badgesShownIdx, setBadgesShownIdx] = useState<Set<number>>(new Set());
     const scrollRef = useRef<HTMLDivElement>(null);
+    const resultsRef = useRef<HTMLDivElement>(null);
+    /** 展開的一段很長、標題列已經捲到上面看不到了：哪一段 */
+    const [insideIdx, setInsideIdx] = useState<number | null>(null);
+    const blockAt = (idx: number) => resultsRef.current?.querySelectorAll<HTMLElement>(".pv-msg")[idx];
+    function trackInside() {
+        const top = scrollRef.current?.scrollTop ?? 0;
+        const at = [...(resultsRef.current?.querySelectorAll<HTMLElement>(".pv-msg") ?? [])].findIndex(el => el.offsetTop + 30 < top && el.offsetTop + el.offsetHeight - 60 > top);
+        setInsideIdx(at >= 0 && expandedIdx.has(at) ? at : null);
+    }
+    /** 從中間收起：停在那一段的標題，不會跳到別的地方 */
+    function closeInside(idx: number) {
+        const top = blockAt(idx)?.offsetTop ?? 0;
+        toggleExpand(idx);
+        setInsideIdx(null);
+        requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, top); });
+    }
     // 聊天儲存是非同步水合的：面板可能在水合完成前就算出空的會話列表，
     // 之後不點進聊天室依賴不變化，列表永遠是空的。這裡等水合完成後主動重新整理一次。
     const [sessionsVersion, setSessionsVersion] = useState(0);
@@ -196,7 +273,7 @@ export function DebugPromptPanel() {
         });
         return () => { cancelled = true; };
     }, []);
-    const chatSessionOptions = useMemo(() => {
+    const allChatOptions = useMemo(() => {
         if (typeof window === "undefined") return [] as { session: ChatSession; label: string }[];
         const sessions = loadChatSessions();
         const chars = loadCharacters();
@@ -215,7 +292,7 @@ export function DebugPromptPanel() {
                         .join("、");
                     return {
                         session,
-                        label: `群聊 · ${session.groupName || fallbackName || "未命名群聊"}`,
+                        label: session.groupName || fallbackName || "未命名群聊",
                     };
                 }
                 return {
@@ -225,20 +302,13 @@ export function DebugPromptPanel() {
             });
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [enabled, chatState?.session?.id, sessionsVersion, collapsed]);
-    const activeChatSession = chatSessionOptions.find(option => option.session.id === selectedChatSessionId)?.session
-        ?? chatState?.session
-        ?? null;
-    const activeChatSnapshot: DebugPromptSnapshot | null = (() => {
-        if (!activeChatSession) return null;
-        if (!promptSnapshot) return null;
-        const appTags = promptSnapshot.appTags || [];
-        const isChatRequest = promptSnapshot.appId === "chat"
-            || promptSnapshot.appId === "group_chat"
-            || appTags.includes("chat")
-            || appTags.includes("group_chat");
-        if (!isChatRequest) return null;
-        if (promptSnapshot.sessionId !== activeChatSession.id) return null;
-        return promptSnapshot;
+    const chatSessionOptions = allChatOptions.filter(option => Boolean(option.session.isGroup) === (mode === "group"));
+    const activeChatSession = chatSessionOptions.find(option => option.session.id === selectedChatSessionId)?.session ?? null;
+    /** 這個聊天最近真的送出去的那一次；沒有就是 null */
+    const lastSent = (() => {
+        if (!isChatMode || !activeChatSession || !promptSnapshot || promptSnapshot.sessionId !== activeChatSession.id) return null;
+        const tags = [promptSnapshot.appId, ...(promptSnapshot.appTags ?? [])];
+        return tags.includes("chat") || tags.includes("group_chat") ? promptSnapshot : null;
     })();
 
     /** 每次換選項、每次預覽都換一號：慢回來的上一份不放進現在這一頁 */
@@ -252,25 +322,24 @@ export function DebugPromptPanel() {
     // 打給某個聊天的字，換聊天就清掉
     useEffect(() => { setOfflinePendingText(""); }, [activeChatSession?.id]);
 
-    // Clear on mode/session change
+    // 換了對象就清掉；聊天先放最近真的送出的那一次。
+    // 只在換對象、打開時放：背景又送了別的，正在看的這份不換掉、也不跳回最上面
     useEffect(() => {
         previewTurnRef.current += 1;
         setLoading(false);
-        setMomentsResult(null);
-        setCalendarResult(null);
-        setStoryResult(null);
-        setVnResult(null);
-        setExtraResult(null);
+        setResult(!collapsed && lastSent ? shownSnapshot(lastSent) : null);
         setError(null);
-        setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
+        setExpandedIdx(new Set());
+        setInsideIdx(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        activeChatSession?.id, mode, extraAppId, readingMode, selectedCharId, selectedPostId, momentsType, calendarOwnerId, calendarWeekStart, storyCharacterId, vnCharacterId,
-        extraCharacterId, checkPhoneAppId, readingBookId, readingChapterIndex, dwellingMode, noteWallMode, xiaohongshuMode, coCreateMode, shoppingMode, interviewMode, adventureWorldId, adventureInstructionMode,
+        activeChatSession?.id, mode, readingMode, selectedCharId, selectedPostId, momentsType, calendarOwnerId, calendarWeekStart, storyCharacterId, vnCharacterId, collapsed, followUpMode, offlinePreviewMode,
+        extraCharacterId, extraItem, checkPhoneAppId, readingBookId, readingChapterIndex, dwellingMode, noteWallMode, xiaohongshuMode, coCreateMode, shoppingMode, interviewMode, adventureWorldId, adventureInstructionMode,
     ]);
 
     useEffect(() => {
         if (selectedChatSessionId && chatSessionOptions.some(option => option.session.id === selectedChatSessionId)) return;
-        const nextSessionId = chatState?.session?.id
+        const nextSessionId = chatSessionOptions.find(option => option.session.id === chatState?.session?.id)?.session.id
             ?? chatSessionOptions[0]?.session.id
             ?? "";
         if (nextSessionId !== selectedChatSessionId) setSelectedChatSessionId(nextSessionId);
@@ -314,319 +383,160 @@ export function DebugPromptPanel() {
         return () => document.removeEventListener("pointerdown", handlePointerDown);
     }, [collapsed, handleClosePanel]);
 
-    useEffect(() => {
-        if (mode !== "chat" || !activeChatSnapshot) return;
-        setError(null);
-        setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-        requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-    }, [activeChatSnapshot?.id, mode]);
+    const displayMessages = result?.messages ?? [];
 
-    // Get unified messages for display.
-    const displayMessages: UnifiedMessage[] = (() => {
-        if (mode === "chat" && activeChatSnapshot) {
-            return activeChatSnapshot.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m.marker,
-            }));
-        }
-        if (mode === "moments" && momentsResult) {
-            return momentsResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
-        if (mode === "calendar" && calendarResult) {
-            return calendarResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
-        if (mode === "story" && storyResult) {
-            return storyResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
-        if (mode === "vn" && vnResult) {
-            return vnResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
-        if (isExtraPromptMode(mode) && extraResult) {
-            return extraResult.messages.map(m => ({
-                role: m.role,
-                content: m.content,
-                marker: m._debugMeta?.marker,
-                depth: m._debugMeta?.depth,
-                order: m._debugMeta?.order,
-            }));
-        }
-        return [];
-    })();
-
-    const resultMeta = mode === "chat"
-        ? activeChatSnapshot
-        : mode === "moments"
-            ? momentsResult
-            : mode === "calendar"
-                ? calendarResult
-                : mode === "story"
-                    ? storyResult
-                    : mode === "vn"
-                        ? vnResult
-                        : extraResult;
-
-    // ── Chat Preview ──
-    async function handleChatPreview() {
-        if (!activeChatSession) return;
+    /** 只組不送：等的時候換了頁、換了人，慢回來的不放進來 */
+    async function runPreview(build: () => Promise<PromptPreviewResult>) {
         const current = beginPreview();
         try {
-            if (offlinePreviewMode) {
-                // 線下模式：歷史來自「線下輪次」，assistant 內容為 <content>+摘要 XML，
-                // 與 chat-room 真實線下生成完全一致（appTags 帶 offline）。
-                // 空歷史也允許預覽：看的就是首條線下訊息發出前的完整提示詞
-                const offlineTurns = loadChatOfflineTurns(activeChatSession.id);
-                const offlineHistory = buildOfflinePromptHistory(activeChatSession, offlineTurns, offlinePendingText);
-                if (activeChatSession.isGroup) {
-                    await previewGroupPromptRequestSnapshot(activeChatSession, offlineHistory, {
-                        appTags: ["group_chat", "offline"],
-                        excludeOfflineSessionId: activeChatSession.id,
-                        disableTools: true,
-                    });
-                } else {
-                    await previewPromptRequestSnapshot(activeChatSession, offlineHistory, {
-                        appTags: ["chat", "offline"],
-                        excludeOfflineSessionId: activeChatSession.id,
-                    });
-                }
-            } else {
-                const latestMessages = loadChatMessages(activeChatSession.id);
-                if (activeChatSession.isGroup) {
-                    await previewGroupPromptRequestSnapshot(activeChatSession, latestMessages, { paceMarks: true });
-                } else {
-                    await previewPromptRequestSnapshot(
-                        activeChatSession,
-                        latestMessages,
-                        followUpMode
-                            ? { followUpAuto: true, appTags: ["chat", "text", "followup"], paceMarks: true }
-                            : { appTags: ["chat", "text"], paceMarks: true }
-                    );
-                }
-            }
+            const next = await build();
             if (!current()) return;
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            if (current()) setError(e instanceof ChatEngineError ? e.message : String(e));
-        } finally {
-            if (current()) setLoading(false);
-        }
-    }
-
-    // ── Calendar Preview ──
-    async function handleCalendarPreview() {
-        const current = beginPreview();
-        try {
-            const result = await previewCalendarPromptPayload("character", calendarOwnerId, calendarWeekStart);
-            if (!current()) return;
-            setCalendarResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
+            setResult(next);
+            setExpandedIdx(new Set());
+            setInsideIdx(null);
+            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, Math.max(0, (resultsRef.current?.offsetTop ?? 0) - 4)); });
         } catch (e) {
             if (!current()) return;
+            setResult(null);
             setError(e instanceof Error ? e.message : String(e));
-            setCalendarResult(null);
         } finally {
             if (current()) setLoading(false);
         }
     }
 
-    async function handleStoryPreview() {
-        if (!storyCharacterId) return;
-        const current = beginPreview();
-        try {
-            const session = loadStorySessions().find(s => s.characterId === storyCharacterId);
-            const history = session ? loadStoryMessages(session.id) : [];
-            const result = await previewStoryPromptPayload(storyCharacterId, history, {
-                sessionContextExcludedTags: session?.contextExcludedTags,
+    async function buildChat(session: ChatSession): Promise<PromptPreviewResult> {
+        if (offlinePreviewMode) {
+            // 線下模式：歷史來自「線下輪次」，與 chat-room 真實線下生成完全一致（appTags 帶 offline）。
+            // 空歷史也允許預覽：看的就是首條線下訊息發出前的完整提示詞
+            const offlineHistory = buildOfflinePromptHistory(session, loadChatOfflineTurns(session.id), offlinePendingText);
+            return shownSnapshot(session.isGroup
+                ? await previewGroupPromptRequestSnapshot(session, offlineHistory, { appTags: ["group_chat", "offline"], excludeOfflineSessionId: session.id, disableTools: true })
+                : await previewPromptRequestSnapshot(session, offlineHistory, { appTags: ["chat", "offline"], excludeOfflineSessionId: session.id }));
+        }
+        const latestMessages = loadChatMessages(session.id);
+        return shownSnapshot(session.isGroup
+            ? await previewGroupPromptRequestSnapshot(session, latestMessages, { paceMarks: true })
+            : await previewPromptRequestSnapshot(session, latestMessages, followUpMode
+                ? { followUpAuto: true, appTags: ["chat", "text", "followup"], paceMarks: true }
+                : { appTags: ["chat", "text"], paceMarks: true }));
+    }
+
+    async function buildStory(): Promise<PromptPreviewResult> {
+        const session = loadStorySessions().find(s => s.characterId === storyCharacterId);
+        const history = session ? loadStoryMessages(session.id) : [];
+        return shown(await previewStoryPromptPayload(storyCharacterId, history, { sessionContextExcludedTags: session?.contextExcludedTags }));
+    }
+
+    async function buildVn(): Promise<PromptPreviewResult> {
+        const session = loadVnSessions().find(s => s.characterId === vnCharacterId);
+        const history = session ? loadVnHistory(session.id, session.activeChapterIndex) : [];
+        return shown(await previewVnPromptPayload(vnCharacterId, history));
+    }
+
+    async function buildMoments(): Promise<PromptPreviewResult> {
+        if (momentsType !== "post" && !selectedPostId) throw new Error("先選一則貼文");
+        const found: MomentsPreviewResult | null = momentsType === "post" ? await previewMomentsPostPrompt(selectedCharId)
+            : momentsType === "comment" ? await previewMomentsCommentPrompt(selectedCharId, selectedPostId)
+                : momentsType === "npc" ? await previewMomentsNPCPrompt(selectedCharId, selectedPostId)
+                    : await previewMomentsReplyPrompt(selectedCharId, selectedPostId);
+        if (!found) throw new Error("看不了，檢查這個角色有沒有設定 API 和預設");
+        return shown(found);
+    }
+
+    async function buildExtra(): Promise<PromptPreviewResult> {
+        let result: Omit<PromptPreviewResult, "messages"> & { messages: LLMMessage[] };
+        if (extraAppId === "checkphone") {
+            result = await previewCheckPhonePromptPayload(extraCharacterId, checkPhoneAppId);
+        } else if (extraAppId === "reading") {
+            const book = loadBooks().find(item => item.id === readingBookId);
+            const chapter = chaptersBookId === readingBookId ? readingChapters.find(item => String(item.index) === readingChapterIndex) : undefined;
+            if (!book || !chapter) throw new Error(book && chaptersBookId !== readingBookId ? "這本書的章節還沒讀好，等一下再按" : "請先選擇書籍與章節");
+            const annotations = await loadAnnotations(book.id, chapter.index);
+            // 她自己劃的、寫的也會一起送，預覽才看得到一樣的
+            const marks = await loadMarks(book.id);
+            if (readingMode === "discuss") {
+                const session = chatSessionOptions.find(option => !option.session.isGroup && option.session.contactId === extraCharacterId)?.session;
+                if (!session) throw new Error("沒有找到這個角色的聊天會話，無法預覽閱讀對話");
+                result = await previewReadingDiscussPrompt(session, book, {
+                    chapterTitle: chapter.title,
+                    chapterContent: [
+                        "當前閱讀中心：整章",
+                        "本次上下文範圍：整章",
+                        "",
+                        chapter.paragraphs.map((paragraph, index) => `[${index + 1}] ${paragraph}`).join("\n\n"),
+                    ].join("\n"),
+                    annotations,
+                    paragraphIndexes: chapter.paragraphs.map((_, index) => index),
+                    marks,
+                    focusChapterIndex: chapter.index,
+                }, extraCharacterId);
+            } else {
+                result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId, marks);
+            }
+        } else if (extraAppId === "dwelling") {
+            result = await previewDwellingPromptPayload(extraCharacterId, dwellingMode);
+        } else if (extraAppId === "diary") {
+            const entries = loadDiaryEntries().filter(entry => entry.characterId === extraCharacterId);
+            result = await previewDiaryEntryPromptPayload(extraCharacterId, entries);
+        } else if (extraAppId === "notewall") {
+            const wall = await fetchNoteWall().catch(() => ({ notes: [] }));
+            const candidates: NoteWallReplyCandidate[] = noteWallMode === "reply"
+                ? await Promise.all(wall.notes.slice(0, 5).map(async note => ({
+                    note,
+                    comments: await fetchNoteWallComments(note.id).catch(() => []),
+                })))
+                : [];
+            result = await previewNoteWallPromptPayload(extraCharacterId, noteWallMode, wall.notes, candidates);
+        } else if (extraAppId === "xiaohongshu") {
+            const state = loadXiaohongshuState();
+            result = await previewXiaohongshuPromptPayload(extraCharacterId, xiaohongshuMode, state.notes, state.settings);
+        } else if (extraAppId === "cocreate") {
+            const session = loadCoCreateSession(extraCharacterId);
+            result = await previewCoCreatePromptPayload(session, coCreateMode);
+        } else if (extraAppId === "shopping") {
+            result = await previewShoppingPromptPayload(shoppingMode, { query: shoppingQuery });
+        } else if (extraAppId === "interview") {
+            result = await previewInterviewMagazinePromptPayload({
+                theme: interviewTheme,
+                characterIds: [extraCharacterId],
+                mode: interviewMode,
+                transcript: [],
             });
-            if (!current()) return;
-            setStoryResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            if (!current()) return;
-            setError(e instanceof Error ? e.message : String(e));
-            setStoryResult(null);
-        } finally {
-            if (current()) setLoading(false);
+        } else if (extraAppId === "threads") {
+            const post = loadCachedThreadsPosts().find(item => item.id === extraItem);
+            if (!post) throw new Error("先選一篇貼文");
+            result = await previewThreadsReplyPrompt(post, extraCharacterId, loadThreadsReplies());
+        } else if (extraAppId === "letters") {
+            const replyTo = loadFutureLetters().find(letter => letter.id === extraItem);
+            result = await previewLetterPrompt(extraCharacterId, replyTo ? { replyTo } : { note: extraText });
+        } else if (extraAppId === "dreams") {
+            result = extraItem === "inner" || extraItem === "action"
+                ? await previewDreamPrompt(extraCharacterId, extraItem)
+                : await previewDreamStoryPrompt(extraCharacterId, loadDreamStories().find(story => story.id === extraItem), extraText);
+        } else if (extraAppId === "strategy") {
+            result = await previewStrategyPrompt(extraCharacterId, extraItem as StrategyPreviewKind, extraText);
+        } else if (extraAppId === "black_market") {
+            if (!extraItem) throw new Error("先選一場還沒演完的小劇場");
+            result = await previewBlackMarketScenePrompt(extraItem, extraText);
+        } else if (extraAppId === "mixology") {
+            if (!extraItem) throw new Error("先選一局");
+            result = previewMixPrompt(extraItem, extraText);
+        } else {
+            if (!selectedAdventureSave) throw new Error("請先選擇一個有存檔的冒險世界");
+            const agent = selectedAdventureSave.agents.find(item => item.characterId === extraCharacterId);
+            const sharedUserIdentity = selectedAdventureSave.agents.length > 1 ? resolveUserIdentity(undefined, "adventure") : undefined;
+            result = await previewAdventureCompanionPromptPayload(
+                extraCharacterId,
+                selectedAdventureSave.streamLog,
+                sharedUserIdentity,
+                agent?.affinity,
+                adventureInstructionMode === "exit"
+                    ? { instruction: "{{user}}剛才決定離開當前事件，不再繼續。請以你的身份回應{{user}}的離開：你會說什麼、有什麼反應、接下來是否跟隨/挽留/沉默旁觀。" }
+                    : undefined,
+            );
         }
-    }
-
-    // ── VN Preview ──
-    async function handleVnPreview() {
-        if (!vnCharacterId) return;
-        const current = beginPreview();
-        try {
-            const session = loadVnSessions().find(s => s.characterId === vnCharacterId);
-            const history = session ? loadVnHistory(session.id, session.activeChapterIndex) : [];
-            const result = await previewVnPromptPayload(vnCharacterId, history);
-            if (!current()) return;
-            setVnResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            if (!current()) return;
-            setError(e instanceof Error ? e.message : String(e));
-            setVnResult(null);
-        } finally {
-            if (current()) setLoading(false);
-        }
-    }
-
-    // ── Moments Preview ──
-    async function handleMomentsPreview() {
-        if (!selectedCharId) return;
-        const current = beginPreview();
-        setMomentsResult(null);
-        try {
-            let result: MomentsPreviewResult | null;
-            if (momentsType === "post") {
-                result = await previewMomentsPostPrompt(selectedCharId);
-            } else {
-                if (!selectedPostId) {
-                    setError("請先選擇一條帖子");
-                    setLoading(false);
-                    return;
-                }
-                if (momentsType === "comment") {
-                    result = await previewMomentsCommentPrompt(selectedCharId, selectedPostId);
-                } else if (momentsType === "npc") {
-                    result = await previewMomentsNPCPrompt(selectedCharId, selectedPostId);
-                } else {
-                    result = await previewMomentsReplyPrompt(selectedCharId, selectedPostId);
-                }
-            }
-            if (!current()) return;
-            if (!result) {
-                setError("無法生成預覽，請檢查角色是否綁定了API和預設");
-                setLoading(false);
-                return;
-            }
-            setMomentsResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            if (!current()) return;
-            setError(e instanceof Error ? e.message : String(e));
-            setMomentsResult(null);
-        } finally {
-            if (current()) setLoading(false);
-        }
-    }
-
-    async function handleExtraPreview() {
-        const requiresCharacter = extraAppId !== "shopping";
-        if (requiresCharacter && !extraCharacterId) return;
-        const current = beginPreview();
-        try {
-            let result: PromptPreviewResult;
-            if (extraAppId === "checkphone") {
-                result = await previewCheckPhonePromptPayload(extraCharacterId, checkPhoneAppId);
-            } else if (extraAppId === "reading") {
-                const book = loadBooks().find(item => item.id === readingBookId);
-                const chapter = chaptersBookId === readingBookId ? readingChapters.find(item => String(item.index) === readingChapterIndex) : undefined;
-                if (!book || !chapter) throw new Error(book && chaptersBookId !== readingBookId ? "這本書的章節還沒讀好，等一下再按" : "請先選擇書籍與章節");
-                const annotations = await loadAnnotations(book.id, chapter.index);
-                // 她自己劃的、寫的也會一起送，預覽才看得到一樣的
-                const marks = await loadMarks(book.id);
-                if (readingMode === "discuss") {
-                    const session = chatSessionOptions.find(option => !option.session.isGroup && option.session.contactId === extraCharacterId)?.session;
-                    if (!session) throw new Error("沒有找到這個角色的聊天會話，無法預覽閱讀對話");
-                    result = await previewReadingDiscussPrompt(session, book, {
-                        chapterTitle: chapter.title,
-                        chapterContent: [
-                            "當前閱讀中心：整章",
-                            "本次上下文範圍：整章",
-                            "",
-                            chapter.paragraphs.map((paragraph, index) => `[${index + 1}] ${paragraph}`).join("\n\n"),
-                        ].join("\n"),
-                        annotations,
-                        paragraphIndexes: chapter.paragraphs.map((_, index) => index),
-                        marks,
-                        focusChapterIndex: chapter.index,
-                    }, extraCharacterId);
-                } else {
-                    result = await previewReadingAnnotationPrompt(book, chapter, annotations, extraCharacterId, marks);
-                }
-            } else if (extraAppId === "dwelling") {
-                result = await previewDwellingPromptPayload(extraCharacterId, dwellingMode);
-            } else if (extraAppId === "diary") {
-                const entries = loadDiaryEntries().filter(entry => entry.characterId === extraCharacterId);
-                result = await previewDiaryEntryPromptPayload(extraCharacterId, entries);
-            } else if (extraAppId === "notewall") {
-                const wall = await fetchNoteWall().catch(() => ({ notes: [] }));
-                const candidates: NoteWallReplyCandidate[] = noteWallMode === "reply"
-                    ? await Promise.all(wall.notes.slice(0, 5).map(async note => ({
-                        note,
-                        comments: await fetchNoteWallComments(note.id).catch(() => []),
-                    })))
-                    : [];
-                result = await previewNoteWallPromptPayload(extraCharacterId, noteWallMode, wall.notes, candidates);
-            } else if (extraAppId === "xiaohongshu") {
-                const state = loadXiaohongshuState();
-                result = await previewXiaohongshuPromptPayload(extraCharacterId, xiaohongshuMode, state.notes, state.settings);
-            } else if (extraAppId === "cocreate") {
-                const session = loadCoCreateSession(extraCharacterId);
-                result = await previewCoCreatePromptPayload(session, coCreateMode);
-            } else if (extraAppId === "shopping") {
-                result = await previewShoppingPromptPayload(shoppingMode, { query: shoppingQuery });
-            } else if (extraAppId === "interview") {
-                result = await previewInterviewMagazinePromptPayload({
-                    theme: interviewTheme,
-                    characterIds: [extraCharacterId],
-                    mode: interviewMode,
-                    transcript: [],
-                });
-            } else {
-                if (!selectedAdventureSave) throw new Error("請先選擇一個有存檔的冒險世界");
-                const agent = selectedAdventureSave.agents.find(item => item.characterId === extraCharacterId);
-                const sharedUserIdentity = selectedAdventureSave.agents.length > 1 ? resolveUserIdentity(undefined, "adventure") : undefined;
-                result = await previewAdventureCompanionPromptPayload(
-                    extraCharacterId,
-                    selectedAdventureSave.streamLog,
-                    sharedUserIdentity,
-                    agent?.affinity,
-                    adventureInstructionMode === "exit"
-                        ? { instruction: "{{user}}剛才決定離開當前事件，不再繼續。請以你的身份回應{{user}}的離開：你會說什麼、有什麼反應、接下來是否跟隨/挽留/沉默旁觀。" }
-                        : undefined,
-                );
-            }
-            if (!current()) return;
-            setExtraResult(result);
-            setExpandedIdx(new Set()); setBadgesShownIdx(new Set());
-            requestAnimationFrame(() => { scrollRef.current?.scrollTo(0, 0); });
-        } catch (e) {
-            if (!current()) return;
-            setError(e instanceof Error ? e.message : String(e));
-            setExtraResult(null);
-        } finally {
-            if (current()) setLoading(false);
-        }
+        const recallNote = RECALL_LOCALLY.has(extraAppId) ? recallPreviewNote() : "";
+        return shown({ ...result, note: [result.note, recallNote].filter(Boolean).join("；") });
     }
 
     // ── Expand/Collapse ──
@@ -637,15 +547,8 @@ export function DebugPromptPanel() {
             return next;
         });
     }
-    function toggleBadges(idx: number) {
-        setBadgesShownIdx(prev => {
-            const next = new Set(prev);
-            if (next.has(idx)) next.delete(idx); else next.add(idx);
-            return next;
-        });
-    }
     function expandAll() { setExpandedIdx(new Set(displayMessages.map((_, i) => i))); }
-    function collapseAll() { setExpandedIdx(new Set()); setBadgesShownIdx(new Set()); }
+    function collapseAll() { setExpandedIdx(new Set()); }
     const allMessagesExpanded = displayMessages.length > 0 && expandedIdx.size === displayMessages.length;
 
     function clampFloatingPosition(value: number, max: number): number {
@@ -777,15 +680,18 @@ export function DebugPromptPanel() {
     function handleModeChange(nextMode: DebugMode) {
         if (isExtraPromptMode(nextMode)) {
             setExtraAppId(nextMode);
+            setExtraItem("");
+            setExtraText("");
         }
         setMode(nextMode);
+        setAppListOpen(false);
     }
 
     const totalChars = displayMessages.reduce((sum, m) => sum + stringifyContent(m.content).length, 0);
-    const estimatedTokens = Math.round(totalChars / 2);
 
     const debugTabs: [DebugMode, string][] = [
-        ["chat", activeChatSession?.isGroup ? "群聊" : "聊天"],
+        ["chat", "私聊"],
+        ["group", "群聊"],
         ["moments", "朋友圈"],
         ["calendar", "日曆"],
         ["story", "劇情"],
@@ -827,16 +733,36 @@ export function DebugPromptPanel() {
         const posts = getAllPosts();
         const chars = loadCharacters();
         return posts.slice(0, 30).map(p => {
-            const authorName = p.authorType === "user" ? "我" : (chars.find(c => c.id === p.authorId)?.name ?? "?");
-            return { id: p.id, label: `${authorName}: ${p.content.slice(0, 30)}...` };
+            const authorName = p.authorType === "user" ? "我" : (chars.find(c => c.id === p.authorId)?.name ?? "其他人");
+            return { id: p.id, label: `${authorName}：${clipText(p.content.replace(/\s+/g, " "), 30)}` };
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [momentsType]);
 
+    /** 後來加的幾個 App 可以挑的那一欄 */
+    const extraItems: { label: string; empty?: string; options: Choice[] } | null = useMemo(() => {
+        if (collapsed) return null;
+        const short = (text: string) => clipText(text.replace(/\s+/g, " ").trim(), 24);
+        if (extraAppId === "threads") return { label: "貼文", empty: "還沒有讀到貼文", options: loadCachedThreadsPosts().slice(0, 30).map(post => ({ id: post.id, label: short(post.text ?? "") || "只有圖片或影片" })) };
+        if (extraAppId === "letters") return { label: "哪一種", options: [{ id: "write", label: "他寫一封信給你" }, ...loadFutureLetters().filter(letter => letter.characterId === extraCharacterId && isUserLetter(letter)).slice(-20).reverse().map(letter => ({ id: letter.id, label: `回你的信：${short(letter.body)}` }))] };
+        if (extraAppId === "dreams") return { label: "哪一種", options: [{ id: "inner", label: "偷看一場夢（內心）" }, { id: "action", label: "偷看一場夢（動作）" }, { id: "new", label: "寫一場新的夢" }, ...loadDreamStories().filter(story => story.characterId === extraCharacterId && !isDreamStoryEnded(story)).slice(0, 20).map(story => ({ id: story.id, label: `接著寫：${dreamStoryTitle(story)}` }))] };
+        if (extraAppId === "strategy") return { label: "哪一種", options: [{ id: "novel", label: "開一局小說" }, { id: "world", label: "開一局遊戲世界" }, { id: "quiz", label: "請他幫忙出一題" }, { id: "next", label: "接著玩最近那一局" }] };
+        if (extraAppId === "black_market") return { label: "小劇場", empty: "沒有還沒演完的小劇場", options: loadBlackMarketSceneSessions().filter(session => session.status === "active").map(session => ({ id: session.id, label: `${session.title}・${session.characterName}` })) };
+        if (extraAppId === "mixology") return { label: "哪一局", empty: "還沒有開過局", options: loadMixSessions().slice(0, 30).map(session => ({ id: session.id, label: `${session.recipe.name}・${session.charName}` })) };
+        return null;
+    }, [collapsed, extraAppId, extraCharacterId]);
     useEffect(() => {
-        if (calendarOwnerId || charOptions.length === 0) return;
-        setCalendarOwnerId(charOptions[0].id);
-    }, [calendarOwnerId, charOptions]);
+        if (extraItems && !extraItems.options.some(option => option.id === extraItem)) setExtraItem(extraItems.options[0]?.id ?? "");
+    }, [extraItems, extraItem]);
+
+    useEffect(() => {
+        const first = charOptions[0]?.id;
+        if (!first) return;
+        if (!calendarOwnerId) setCalendarOwnerId(first);
+        if (!selectedCharId) setSelectedCharId(first);
+        if (!storyCharacterId) setStoryCharacterId(first);
+        if (!vnCharacterId) setVnCharacterId(first);
+    }, [calendarOwnerId, selectedCharId, storyCharacterId, vnCharacterId, charOptions]);
 
     useEffect(() => {
         if (extraCharacterId || charOptions.length === 0) return;
@@ -895,7 +821,8 @@ export function DebugPromptPanel() {
     if (!enabled) return null;
 
     const isPanelOpen = !collapsed;
-    const showFloatingButton = collapsed || floatingDockEnabled;
+    // 打開時不放懸浮球：會蓋到字，右上角就能關
+    const showFloatingButton = collapsed;
     const isDual = floatingDockEnabled && quickActionEnabled && enabled;
     const isPromptPrimary = !isDual || dockState.primaryTool === "prompt-viewer";
 
@@ -956,342 +883,158 @@ export function DebugPromptPanel() {
         return floatingButton;
     }
 
-    const renderCharSelect = (value: string, onChange: (v: string) => void) => (
-        <select value={value} onChange={e => onChange(e.target.value)} className="pv-select">
-            <option value="">選擇角色...</option>
-            {charOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+    const extraWarnings: Partial<Record<ExtraPromptAppId, string>> = {
+        reading: "實際會照你看到的那一段來，這裡用整章代替",
+        dwelling: dwellingMode === "explore" ? "實際照你點的房間和物品，這裡用第一個物品代替" : "",
+        notewall: noteWallMode === "reply" ? "實際照那一次遇到的便籤和評論，這裡拿現有的便籤代替" : "",
+        xiaohongshu: "實際照那一次遇到的筆記和評論，這裡拿現有的代替",
+        cocreate: "只算已經存著的內容，正在打的字不算",
+        interview: "實際會帶著前面的採訪內容，這裡當成剛開始",
+        adventure: "照最近的存檔算，這一輪才發生的不算",
+    };
+    const note = result?.note || (isExtraPromptMode(mode) ? extraWarnings[mode] : "");
+
+    const people = charOptions.map(c => ({ id: c.id, label: c.name }));
+    const charRow = (value: string, onChange: (v: string) => void) => (
+        <PickRow label="角色" icon={<UserRound size={15} />} value={value} options={people} empty="還沒有角色" onChange={onChange} />
+    );
+    const row = <V extends string>(label: string, value: V, onChange: (v: V) => void, options: [V, string][]) => (
+        <PickRow label={label} value={value} options={options.map(([id, text]) => ({ id, label: text }))} onChange={v => onChange(v as V)} />
     );
 
-    const renderPreviewBtn = (onClick: () => void, disabled: boolean) => (
-        <button onClick={onClick} disabled={disabled} className="pv-btn pv-btn-primary">
-            {loading ? "載入中..." : "預覽"}
-        </button>
-    );
-
-    const getExtraPreviewWarning = () => {
-        if (extraAppId === "reading") {
-            return "實際上下文以閱讀實際場景注入，不按章節注入，此處僅為模擬";
-        }
-        if (extraAppId === "dwelling" && dwellingMode === "explore") {
-            return "實際上下文以棲所目前點選的房間、傢俱和物品注入，此處僅用首個物品模擬";
-        }
-        if (extraAppId === "notewall" && noteWallMode === "reply") {
-            return "實際上下文以便籤牆真實觸發的便籤和評論注入，此處僅取候選便籤模擬";
-        }
-        if (extraAppId === "xiaohongshu") {
-            return "實際上下文以小紅書目前觸發的筆記、評論或@注入，此處僅取現有資料模擬";
-        }
-        if (extraAppId === "cocreate") {
-            return "實際上下文以共創目前會話和剛傳送內容注入，此處僅基於已儲存會話模擬";
-        }
-        if (extraAppId === "interview") {
-            return "實際上下文以在場採訪流程和已有轉錄注入，此處僅用空轉錄模擬";
-        }
-        if (extraAppId === "adventure") {
-            return "實際上下文以冒險目前事件、隊伍狀態和本輪行為注入，此處僅基於最近存檔模擬";
-        }
+    /** 後來加的幾個 App 要她打字的那一欄 */
+    const extraTextRow = () => {
+        const field = (label: string, placeholder: string) => <TextRow label={label} placeholder={placeholder} value={extraText} onChange={setExtraText} />;
+        if (extraAppId === "letters") return extraItem === "write" ? field("你想跟他說的話", "可以不填") : null;
+        if (extraAppId === "dreams") return extraItem === "inner" || extraItem === "action" ? null : field(extraItem === "new" ? "主題或開頭" : "你在夢裡做什麼", "可以不填");
+        if (extraAppId === "strategy") return extraItem === "next" ? field("你的回應", "不填就當你選第一個") : null;
+        if (extraAppId === "black_market") return field("你這一步", "要做什麼或說什麼");
+        if (extraAppId === "mixology") return field("你這一句", "不填就是按「繼續」");
         return null;
     };
 
-    const renderExtraPreviewWarning = () => {
-        const warning = getExtraPreviewWarning();
-        return warning ? <span className="pv-context-warning">{warning}</span> : null;
-    };
-
-    const renderExtraControls = () => (
+    const extraControls = () => (
         <>
-            {extraAppId !== "shopping" && renderCharSelect(extraCharacterId, setExtraCharacterId)}
-            {extraAppId === "checkphone" && (
-                <select value={checkPhoneAppId} onChange={e => setCheckPhoneAppId(e.target.value as CheckPhoneAppId | "manifest")} className="pv-select">
-                    <option value="manifest">桌面清單</option>
-                    {Object.values(CHECKPHONE_APP_SPECS).map(spec => (
-                        <option key={spec.id} value={spec.id}>{spec.label}</option>
-                    ))}
-                </select>
-            )}
+            {!NO_CHARACTER.has(extraAppId) && charRow(extraCharacterId, setExtraCharacterId)}
+            {extraItems && <PickRow label={extraItems.label} empty={extraItems.empty} value={extraItem} options={extraItems.options} onChange={setExtraItem} />}
+            {extraTextRow()}
+            {extraAppId === "checkphone" && row<CheckPhoneAppId | "manifest">("他手機裡的", checkPhoneAppId, setCheckPhoneAppId, [["manifest", "桌面"], ...Object.values(CHECKPHONE_APP_SPECS).map(spec => [spec.id, spec.label] as [CheckPhoneAppId, string])])}
             {extraAppId === "reading" && (
                 <>
-                    <select value={readingMode} onChange={e => setReadingMode(e.target.value as "annotate" | "discuss")} className="pv-select">
-                        <option value="annotate">批註</option>
-                        <option value="discuss">對話</option>
-                    </select>
-                    <select value={readingBookId} onChange={e => setReadingBookId(e.target.value)} className="pv-select">
-                        <option value="">選擇書籍...</option>
-                        {readingBookOptions.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}
-                    </select>
-                    <select value={readingChapterIndex} onChange={e => setReadingChapterIndex(e.target.value)} className="pv-select">
-                        <option value="">選擇章節...</option>
-                        {readingChapters.map(chapter => (
-                            <option key={chapter.id} value={String(chapter.index)}>{chapter.title}</option>
-                        ))}
-                    </select>
+                    {row("哪一種", readingMode, setReadingMode, [["annotate", "畫線批註"], ["discuss", "一起聊"]])}
+                    <PickRow label="書" value={readingBookId} empty="書架上還沒有書" options={readingBookOptions.map(book => ({ id: book.id, label: book.title }))} onChange={setReadingBookId} />
+                    <PickRow label="章節" value={readingChapterIndex} options={readingChapters.map(chapter => ({ id: String(chapter.index), label: chapter.title }))} onChange={setReadingChapterIndex} />
                 </>
             )}
-            {extraAppId === "dwelling" && (
-                <select value={dwellingMode} onChange={e => setDwellingMode(e.target.value as DwellingRefreshMode | "explore")} className="pv-select">
-                    <option value="full">完整棲所</option>
-                    <option value="items">重新整理物品</option>
-                    <option value="explore">探索物品</option>
-                </select>
-            )}
-            {extraAppId === "notewall" && (
-                <select value={noteWallMode} onChange={e => setNoteWallMode(e.target.value as "note" | "reply")} className="pv-select">
-                    <option value="note">生成便籤</option>
-                    <option value="reply">回覆便籤</option>
-                </select>
-            )}
-            {extraAppId === "xiaohongshu" && (
-                <select value={xiaohongshuMode} onChange={e => setXiaohongshuMode(e.target.value as "activity" | "reaction" | "comment" | "mention")} className="pv-select">
-                    <option value="activity">瀏覽互動</option>
-                    <option value="reaction">回應使用者筆記</option>
-                    <option value="comment">回覆評論</option>
-                    <option value="mention">回覆@</option>
-                </select>
-            )}
-            {extraAppId === "cocreate" && (
-                <select value={coCreateMode} onChange={e => setCoCreateMode(e.target.value as CoCreateMode)} className="pv-select">
-                    <option value="write">寫作</option>
-                    <option value="discuss">討論</option>
-                </select>
-            )}
-            {extraAppId === "shopping" && (
-                <>
-                    <select value={shoppingMode} onChange={e => setShoppingMode(e.target.value as "catalog" | "search")} className="pv-select">
-                        <option value="catalog">首頁推薦</option>
-                        <option value="search">搜尋結果</option>
-                    </select>
-                    {shoppingMode === "search" && (
-                        <input value={shoppingQuery} onChange={e => setShoppingQuery(e.target.value)} className="pv-select" placeholder="搜尋詞" />
-                    )}
-                </>
-            )}
-            {extraAppId === "interview" && (
-                <>
-                    <select value={interviewMode} onChange={e => setInterviewMode(e.target.value as "opening" | "host" | "answer" | "article")} className="pv-select">
-                        <option value="opening">開場提問</option>
-                        <option value="host">主持人追問</option>
-                        <option value="answer">嘉賓回答</option>
-                        <option value="article">專欄成稿</option>
-                    </select>
-                    <input value={interviewTheme} onChange={e => setInterviewTheme(e.target.value)} className="pv-select" placeholder="在場主題" />
-                </>
-            )}
+            {extraAppId === "dwelling" && row<DwellingRefreshMode | "explore">("哪一種", dwellingMode, setDwellingMode, [["full", "整個住處"], ["items", "重新整理物品"], ["explore", "翻看物品"]])}
+            {extraAppId === "notewall" && row("哪一種", noteWallMode, setNoteWallMode, [["note", "寫便籤"], ["reply", "回覆便籤"]])}
+            {extraAppId === "xiaohongshu" && row("哪一種", xiaohongshuMode, setXiaohongshuMode, [["activity", "逛一逛"], ["reaction", "看你的筆記"], ["comment", "回覆評論"], ["mention", "被提到時回覆"]])}
+            {extraAppId === "cocreate" && row<CoCreateMode>("哪一種", coCreateMode, setCoCreateMode, [["write", "寫作"], ["discuss", "討論"]])}
+            {extraAppId === "shopping" && row("哪一種", shoppingMode, setShoppingMode, [["catalog", "首頁推薦"], ["search", "搜尋商品"]])}
+            {extraAppId === "shopping" && shoppingMode === "search" && <TextRow label="搜尋什麼" value={shoppingQuery} onChange={setShoppingQuery} />}
+            {extraAppId === "interview" && row("哪一種", interviewMode, setInterviewMode, [["opening", "開場提問"], ["host", "主持人追問"], ["answer", "他的回答"], ["article", "寫成專欄"]])}
+            {extraAppId === "interview" && <TextRow label="採訪主題" value={interviewTheme} onChange={setInterviewTheme} />}
             {extraAppId === "adventure" && (
                 <>
-                    <select value={adventureWorldId} onChange={e => setAdventureWorldId(e.target.value)} className="pv-select">
-                        <option value="">選擇冒險世界...</option>
-                        {adventureWorldOptions.map(world => (
-                            <option key={world.id} value={world.id}>{world.skeleton.world.name || "未命名世界"}</option>
-                        ))}
-                    </select>
-                    <select value={adventureInstructionMode} onChange={e => setAdventureInstructionMode(e.target.value as "turn" | "exit")} className="pv-select">
-                        <option value="turn">角色宣言</option>
-                        <option value="exit">離開回應</option>
-                    </select>
+                    <PickRow label="世界" value={adventureWorldId} empty="還沒有冒險世界" options={adventureWorldOptions.map(world => ({ id: world.id, label: world.skeleton.world.name || "未命名世界" }))} onChange={setAdventureWorldId} />
+                    {row("哪一種", adventureInstructionMode, setAdventureInstructionMode, [["turn", "他這一輪"], ["exit", "你離開時"]])}
                 </>
             )}
-            {renderPreviewBtn(handleExtraPreview, loading || (extraAppId !== "shopping" && !extraCharacterId))}
-            {renderExtraPreviewWarning()}
         </>
     );
 
+    const [ready, look]: [boolean, () => Promise<PromptPreviewResult>] = isChatMode ? [Boolean(activeChatSession), () => buildChat(activeChatSession!)]
+        : mode === "moments" ? [Boolean(selectedCharId), buildMoments]
+            : mode === "calendar" ? [Boolean(calendarOwnerId), async () => shown(await previewCalendarPromptPayload("character", calendarOwnerId, calendarWeekStart))]
+                : mode === "story" ? [Boolean(storyCharacterId), buildStory]
+                    : mode === "vn" ? [Boolean(vnCharacterId), buildVn]
+                        : [NO_CHARACTER.has(extraAppId) || Boolean(extraCharacterId), buildExtra];
+    const appLabel = debugTabs.find(([key]) => key === mode)?.[1] ?? "";
+    const chatKind = offlinePreviewMode ? "offline" : followUpMode && mode === "chat" ? "followup" : "reply";
+
     return (
-        <>
-            {floatingButton}
-            <div className="pv-panel" onPointerDown={e => e.stopPropagation()}>
-            {/* Header */}
-            <div className="pv-header">
-                <span className="pv-header-title">提示詞檢視器</span>
-                {resultMeta && <span className="pv-header-meta">{resultMeta.characterName}</span>}
-                <span style={{ flex: 1 }} />
-                <button type="button" className="pv-close-btn" aria-label="關閉" onClick={(e) => { e.stopPropagation(); handleClosePanel(); }}>
-                    <X size={18} strokeWidth={2} />
+        <div className="pv-panel" role="dialog" aria-label="提示詞檢視器" data-own-colors={hasOwnColors() ? "" : undefined} onPointerDown={e => e.stopPropagation()}>
+            <div className="quick-action-header">
+                <div className="quick-action-title">
+                    <span className="quick-action-title-icon"><FileText size={18} /></span>
+                    <div>
+                        <h3>提示詞檢視器</h3>
+                        <p>{[appLabel, result?.characterName].filter(Boolean).join("・")}</p>
+                    </div>
+                </div>
+                {insideIdx !== null ? <button type="button" className="quick-action-clear-btn pv-fold" onClick={() => closeInside(insideIdx)}>收起這段</button> : null}
+                <button type="button" className="quick-action-icon-btn" aria-label="關閉" onClick={(e) => { e.stopPropagation(); handleClosePanel(); }}>
+                    <X size={18} />
                 </button>
             </div>
 
-            {/* Tabs */}
-            <div className="pv-tabs">
-                {debugTabs.map(([key, label]) => (
-                    <button key={key} className="pv-tab" onClick={() => handleModeChange(key)} {...(mode === key ? { "data-active": "" } : {})}>
-                        {label}
-                    </button>
-                ))}
-            </div>
-            <div className="pv-divider" />
-
-            {/* Toolbar */}
-            <div className="pv-toolbar">
-                {mode === "chat" && (
-                    <>
-                        <select
-                            value={activeChatSession?.id || ""}
-                            onChange={e => setSelectedChatSessionId(e.target.value)}
-                            className="pv-select"
-                        >
-                            <option value="">選擇聊天...</option>
-                            {chatSessionOptions.map(option => (
-                                <option key={option.session.id} value={option.session.id}>{option.label}</option>
-                            ))}
-                        </select>
-                        <button onClick={handleChatPreview} disabled={loading || !activeChatSession} className="pv-btn pv-btn-primary">
-                            {loading ? "載入中..." : "預覽 Prompt"}
+            {/* 選項和內容一起捲：小螢幕上不會只剩一小條可以看 */}
+            <div ref={scrollRef} className="quick-action-body pv-body" onScroll={trackInside}>
+                <div className="quick-action-section">
+                    <div className="quick-action-select-wrap">
+                        <span><LayoutGrid size={15} />App</span>
+                        <button type="button" className="quick-action-select-shell" aria-label={`App：${appLabel}`} aria-expanded={appListOpen} onClick={() => setAppListOpen(value => !value)}>
+                            <span>{appLabel}</span>
+                            <ChevronDown size={16} />
                         </button>
-                        {activeChatSession && !activeChatSession.isGroup && (
-                            <button onClick={() => { setFollowUpMode(!followUpMode); if (!followUpMode) setOfflinePreviewMode(false); }} className="pv-toggle" {...(followUpMode ? { "data-active": "" } : {})}>
-                                {followUpMode ? "追發 ON" : "追發 OFF"}
-                            </button>
-                        )}
-                        {activeChatSession && (
-                            <>
-                                <button onClick={() => { setOfflinePreviewMode(!offlinePreviewMode); if (!offlinePreviewMode) setFollowUpMode(false); }} className="pv-toggle" {...(offlinePreviewMode ? { "data-active": "" } : {})}>
-                                    {offlinePreviewMode ? "線下 ON" : "線下 OFF"}
+                    </div>
+                    {appListOpen ? (
+                        <div className="quick-action-chip-grid">
+                            {debugTabs.map(([key, label]) => (
+                                <button type="button" key={key} className="quick-action-chip" data-selected={mode === key} aria-pressed={mode === key} onClick={() => handleModeChange(key)}>
+                                    <span>{label}</span>
                                 </button>
-                                {offlinePreviewMode && (
-                                    <input
-                                        value={offlinePendingText}
-                                        onChange={e => setOfflinePendingText(e.target.value)}
-                                        className="pv-select"
-                                        placeholder="輸入下一條線下訊息（可選）"
-                                    />
-                                )}
-                            </>
-                        )}
+                            ))}
+                        </div>
+                    ) : null}
+                </div>
+
+                {isChatMode && (
+                    <>
+                        <PickRow label={mode === "group" ? "哪個群" : "跟誰聊"} icon={<UserRound size={15} />} value={activeChatSession?.id || ""} empty={mode === "group" ? "還沒有群聊" : "還沒有聊天"}
+                            options={chatSessionOptions.map(option => ({ id: option.session.id, label: option.label }))} onChange={setSelectedChatSessionId} />
+                        <PickRow label="哪一種" value={chatKind} onChange={kind => { setOfflinePreviewMode(kind === "offline"); setFollowUpMode(kind === "followup"); }}
+                            options={[{ id: "reply", label: "平常回覆" }, ...(mode === "chat" ? [{ id: "followup", label: "你沒回，他再傳一則" }] : []), { id: "offline", label: "線下見面" }]} />
+                        {offlinePreviewMode && <TextRow label="你下一句線下訊息" placeholder="可以不填" value={offlinePendingText} onChange={setOfflinePendingText} />}
                     </>
                 )}
                 {mode === "moments" && (
                     <>
-                        <select value={momentsType} onChange={e => setMomentsType(e.target.value as "post" | "comment" | "npc" | "reply")} className="pv-select">
-                            <option value="post">發帖</option>
-                            <option value="comment">評論</option>
-                            <option value="npc">NPC互動</option>
-                            <option value="reply">回覆</option>
-                        </select>
-                        {renderCharSelect(selectedCharId, setSelectedCharId)}
-                        {(momentsType !== "post") && (
-                            <select value={selectedPostId} onChange={e => setSelectedPostId(e.target.value)} className="pv-select">
-                                <option value="">選擇帖子...</option>
-                                {postOptions.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                            </select>
-                        )}
-                        {renderPreviewBtn(handleMomentsPreview, !selectedCharId || loading)}
+                        {charRow(selectedCharId, setSelectedCharId)}
+                        {row("哪一種", momentsType, setMomentsType, [["post", "發文"], ["comment", "留言"], ["npc", "配角互動"], ["reply", "回覆留言"]])}
+                        {momentsType !== "post" && <PickRow label="貼文" value={selectedPostId} empty="還沒有貼文" options={postOptions} onChange={setSelectedPostId} />}
                     </>
                 )}
                 {mode === "calendar" && (
                     <>
-                        {renderCharSelect(calendarOwnerId, setCalendarOwnerId)}
-                        <input type="date" value={calendarWeekStart} onChange={e => setCalendarWeekStart(e.target.value || getWeekStartIso(new Date()))} className="pv-select" />
-                        {renderPreviewBtn(handleCalendarPreview, loading || !calendarOwnerId)}
+                        {charRow(calendarOwnerId, setCalendarOwnerId)}
+                        <TextRow label="哪一週" type="date" value={calendarWeekStart} onChange={value => setCalendarWeekStart(value || getWeekStartIso(new Date()))} />
                     </>
                 )}
-                {mode === "story" && (
-                    <>
-                        {renderCharSelect(storyCharacterId, setStoryCharacterId)}
-                        {renderPreviewBtn(handleStoryPreview, loading || !storyCharacterId)}
-                    </>
-                )}
-                {mode === "vn" && (
-                    <>
-                        {renderCharSelect(vnCharacterId, setVnCharacterId)}
-                        {renderPreviewBtn(handleVnPreview, loading || !vnCharacterId)}
-                    </>
-                )}
-                {isExtraPromptMode(mode) && renderExtraControls()}
-                {displayMessages.length > 0 && (
-                    <button onClick={allMessagesExpanded ? collapseAll : expandAll} className="pv-btn pv-btn-ghost">
-                        {allMessagesExpanded ? "全部摺疊" : "全部展開"}
-                    </button>
-                )}
-                {resultMeta && (
-                    <span className="pv-toolbar-meta">{resultMeta.model} · {resultMeta.presetName}</span>
-                )}
-            </div>
-            <div className="pv-divider" />
+                {mode === "story" && charRow(storyCharacterId, setStoryCharacterId)}
+                {mode === "vn" && charRow(vnCharacterId, setVnCharacterId)}
+                {isExtraPromptMode(mode) && extraControls()}
 
-            {/* Body */}
-            <div ref={scrollRef} className="pv-body">
-                {error && <div className="pv-error">{error}</div>}
+                <button type="button" className="quick-action-chip pv-go" data-selected="true" disabled={loading || !ready} onClick={() => runPreview(look)}>
+                    <span>{loading ? "正在整理" : result ? "重新整理" : "看提示詞"}</span>
+                </button>
 
-                {displayMessages.map((msg, idx) => {
-                    const isExpanded = expandedIdx.has(idx);
-                    const textContent = stringifyContent(msg.content);
-                    const preview = clipText(textContent, 120);
-                    const needsTruncation = textContent.length > 120;
-                    const markerBadges = splitMarkerBadges(msg.marker);
+                {error && <div className="pv-error" role="alert">{error}</div>}
+                {note && !error ? <p className="pv-note">{note}</p> : null}
 
-                    const badgesVisible = badgesShownIdx.has(idx);
-
-                    return (
-                        <div key={idx} className="pv-msg">
-                            <div className="pv-msg-header" onClick={() => toggleExpand(idx)}>
-                                <span className="pv-msg-role" data-role={msg.role}>{msg.role}</span>
-                                {markerBadges.length > 0 && (
-                                    <button
-                                        type="button"
-                                        className="pv-msg-badge-toggle"
-                                        aria-label={badgesVisible ? "收起組成標籤" : "展開組成標籤"}
-                                        {...(badgesVisible ? { "data-active": "" } : {})}
-                                        onClick={e => { e.stopPropagation(); toggleBadges(idx); }}
-                                    >
-                                        <Tags size={11} strokeWidth={2} />
-                                        {markerBadges.length}
-                                    </button>
-                                )}
-                                {msg.depth !== undefined && (
-                                    <span className="pv-msg-depth">D:{msg.depth} O:{msg.order}</span>
-                                )}
-                                <span style={{ flex: 1 }} />
-                                <span className="pv-msg-toggle">
-                                    {isExpanded ? "▼" : "▶"} {textContent.length}c
-                                </span>
-                            </div>
-                            {badgesVisible && markerBadges.length > 0 && (
-                                <div className="pv-msg-badges">
-                                    {markerBadges.map((badge, bi) => (
-                                        <span key={`${idx}-${bi}`} className="pv-msg-badge">{badge}</span>
-                                    ))}
-                                </div>
-                            )}
-                            <div className="pv-msg-body" style={{
-                                maxHeight: isExpanded ? undefined : 60,
-                                overflow: isExpanded ? undefined : "hidden",
-                            }}>
-                                {isExpanded ? textContent : (needsTruncation ? preview + "..." : preview)}
-                            </div>
+                {displayMessages.length > 0 ? (
+                    <div ref={resultsRef} className="pv-results">
+                        <div className="quick-action-section-heading">
+                            <small>{`${displayMessages.length} 段，共 ${totalChars.toLocaleString()} 字`}</small>
+                            <button type="button" className="quick-action-clear-btn" onClick={allMessagesExpanded ? collapseAll : expandAll}>{allMessagesExpanded ? "全部收起" : "全部展開"}</button>
                         </div>
-                    );
-                })}
-
-                {displayMessages.length === 0 && !error && (
-                    <div className="pv-empty">
-                        {mode === "chat"
-                            ? (activeChatSession
-                                ? (offlinePreviewMode ? "點選「預覽 Prompt」檢視線下模式的真實提示詞（含 <content> 與摘要 XML）" : "點選「預覽 Prompt」檢視下一輪會發送的真實提示詞")
-                                : "選擇聊天物件後點擊「預覽 Prompt」")
-                            : mode === "moments" ? "選擇角色後點擊「預覽」檢視朋友圈 Prompt"
-                            : mode === "calendar" ? "選擇角色與日期後點擊「預覽」"
-                            : mode === "vn" ? "選擇角色後點擊「預覽」檢視漫卷 Prompt"
-                            : mode === "story" ? "選擇角色後點擊「預覽」檢視劇情 Prompt"
-                            : isExtraPromptMode(mode)
-                                ? EXTRA_PROMPT_APPS.find(app => app.id === mode)?.emptyText ?? "選擇 APP 後點擊「預覽」"
-                                : "選擇 APP 後點擊「預覽」"
-                        }
+                        <p className="pv-note">{[`模型：${result!.model || "沒寫"}`, result!.presetName && `預設：${result!.presetName}`].filter(Boolean).join("・")}</p>
+                        {displayMessages.map((message, idx) => <PromptBlock key={idx} message={message} open={expandedIdx.has(idx)} onToggle={() => toggleExpand(idx)} />)}
                     </div>
-                )}
+                ) : !error ? (
+                    <div className="quick-action-empty pv-empty">按「看提示詞」列出要送出的內容<br />只是看，不會送給角色</div>
+                ) : null}
             </div>
-
-            {/* Footer */}
-            {displayMessages.length > 0 && (
-                <>
-                    <div className="pv-divider" />
-                    <div className="pv-footer">
-                        <span>{displayMessages.length} 條訊息</span>
-                        <span>{totalChars.toLocaleString()} 字元</span>
-                        <span>~{estimatedTokens.toLocaleString()} tokens</span>
-                    </div>
-                </>
-            )}
         </div>
-        </>
     );
 }

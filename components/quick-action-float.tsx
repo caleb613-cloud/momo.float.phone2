@@ -86,7 +86,7 @@ function getStatusSafeTop(element: HTMLElement): number {
 }
 
 /** 使用者自己定過這幾個顏色沒有；沒有的話深色在每個 App 裡都用跟桌面同一套透灰 */
-function hasOwnColors(): boolean {
+export function hasOwnColors(): boolean {
     const theme = readThemeProfile();
     return ["--c-panel", "--c-text-title", "--c-text", "--c-icon-active"].some(name =>
         Boolean(theme.cssOverrides?.[name]) || new RegExp(`${name}\\s*:`).test(theme.globalCustomCSS || ""));
