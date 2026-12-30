@@ -8,14 +8,21 @@
   & > .modal-body p { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
   & > .modal-footer .ui-btn { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
 }
+/* 按鈕：每一頁都一樣矮，按得到的範圍用看不見的往外補到 44。通話畫面照它自己的 */
+.modal-dialog.confirm-dialog:not(#_):not([data-call-art] *) {
+  --confirm-btn: 32px;
+  & > .modal-footer { gap: 10px; }
+  & > .modal-footer .ui-btn { position: relative; min-height: var(--confirm-btn); height: auto; padding-block: 4px; border-radius: 999px; line-height: 1.4; }
+  & > .modal-footer .ui-btn::after { content: ""; position: absolute; inset: calc((var(--confirm-btn) - 44px) / 2) 0; }
+}
 /* 聊天室在手機上掛在 body，拿不到 .phone-shell 的字型變數，標題和按鈕會變成系統字：補一份，跟聊天資訊（chat-info-art.css）同一套。
    使用者選了別的字體就照她的 */
 .chat-room-wrapper .modal-dialog.confirm-dialog:not(#_) {
   --confirm-serif: "Float Art Digits", "Float Serif TC", var(--float-serif);
   --confirm-sans: "Float Sans TC", var(--float-sans);
   & > .modal-header .modal-title { font-family: var(--confirm-serif); letter-spacing: .04em; }
-  & > .modal-body p, & .rewrite-reason :is(label, .ui-chip) { font-family: var(--confirm-sans); }
-  & > .modal-footer .ui-btn { font-family: var(--confirm-serif); letter-spacing: .03em; }
+  & > .modal-body p, & .rewrite-reason-label { font-family: var(--confirm-sans); }
+  & > .modal-footer .ui-btn, & .rewrite-reason .ui-chip { font-family: var(--confirm-serif); letter-spacing: .03em; }
 }
 body:has(.phone-shell[data-type-mode="sans"]) .chat-room-wrapper .modal-dialog.confirm-dialog:not(#_) { --confirm-serif: var(--float-sans); }
 body:has(.phone-shell[data-type-mode="serif"]) .chat-room-wrapper .modal-dialog.confirm-dialog:not(#_) { --confirm-sans: var(--confirm-serif); }
