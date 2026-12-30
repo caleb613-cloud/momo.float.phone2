@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import type {
     GenerationParameterKey,
     PresetConfig,
@@ -153,6 +154,15 @@ function collectCustomAppPromptOrder(
     return entries;
 }
 
+/** 升版換掉的是條目內容；使用者自己調的溫度這些照留。「重置預設」不走這裡，全部回出廠 */
+const KEPT_GENERATION_FIELDS = ["temperature", "top_p", "top_k", "top_a", "min_p", "frequency_penalty", "presence_penalty", "repetition_penalty", "openai_max_tokens"] as const;
+function keepGenerationParameters(fresh: PresetConfig, previous: PresetConfig): PresetConfig {
+    const kept: Partial<PresetConfig> = {};
+    for (const field of KEPT_GENERATION_FIELDS) if (typeof previous[field] === "number" && Number.isFinite(previous[field])) kept[field] = previous[field];
+    if (Array.isArray(previous.enabled_generation_parameters)) kept.enabled_generation_parameters = [...previous.enabled_generation_parameters];
+    return { ...fresh, ...kept };
+}
+
 function preserveCustomAppPresetPrompts(fresh: PresetConfig, previous: PresetConfig | null | undefined): PresetConfig {
     const customPrompts = collectCustomAppPresetPrompts(previous);
     if (!previous || customPrompts.length === 0) return fresh;
@@ -199,7 +209,7 @@ export function loadPresets(): PresetConfig[] {
             savePresets(presets);
             shouldPersistCleanup = false;
         } else if ((existingBuiltin.builtInVersion ?? 0) < BUILTIN_PRESET_VERSION) {
-            const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin);
+            const fresh = keepGenerationParameters(preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin), existingBuiltin);
             fresh.id = existingBuiltin.id;
             const idx = presets.indexOf(existingBuiltin);
             presets[idx] = fresh;
@@ -732,6 +742,10 @@ export function saveApiConfigs(configs: ApiConfig[]): void {
     kvSet(API_CONFIGS_KEY, JSON.stringify(configs.map(normalizeApiConfig)));
 }
 
+/** 舊的簡體預設名字顯示成現在的寫法 */
+const withCurrentNames = <T extends { name?: string }>(rows: T[]): T[] =>
+    Array.isArray(rows) ? rows.map(row => typeof row?.name === "string" ? { ...row, name: currentDefaultName(row.name) } : row) : rows;
+
 // --- Voice Configs ──────────────────────────────────────────
 
 export function loadVoiceConfigs(): VoiceApiConfig[] {
@@ -739,7 +753,7 @@ export function loadVoiceConfigs(): VoiceApiConfig[] {
     try {
         const raw = kvGet(VOICE_CONFIGS_KEY);
         if (!raw) return [];
-        return JSON.parse(raw) as VoiceApiConfig[];
+        return withCurrentNames(JSON.parse(raw) as VoiceApiConfig[]);
     } catch {
         return [];
     }
@@ -798,7 +812,7 @@ export const DEFAULT_IMAGE_GENERATION_SETTINGS: ImageGenerationSettings = {
 function normalizeNovelAiPreset(preset: Partial<import("./settings-types").NovelAiPreset> | null | undefined, index: number): import("./settings-types").NovelAiPreset {
     return {
         id: typeof preset?.id === "string" && preset.id.trim() ? preset.id.trim() : `preset_nai_${Date.now()}_${index}`,
-        name: typeof preset?.name === "string" && preset.name.trim() ? preset.name.trim() : `預設 ${index + 1}`,
+        name: typeof preset?.name === "string" && preset.name.trim() ? currentDefaultName(preset.name.trim()) : `預設 ${index + 1}`,
         model: normalizeNovelAiModel(preset?.model),
         resolution: normalizeNovelAiResolution(preset?.resolution),
         steps: normalizeNovelAiSteps(preset?.steps),
@@ -816,7 +830,7 @@ function normalizeNovelAiPreset(preset: Partial<import("./settings-types").Novel
 function normalizeOpenAiPreset(preset: Partial<OpenAiImagePreset> | null | undefined, index: number): OpenAiImagePreset {
     return {
         id: typeof preset?.id === "string" && preset.id.trim() ? preset.id.trim() : `preset_openai_${Date.now()}_${index}`,
-        name: typeof preset?.name === "string" && preset.name.trim() ? preset.name.trim() : "預設方案",
+        name: typeof preset?.name === "string" && preset.name.trim() ? currentDefaultName(preset.name.trim()) : "預設方案",
         requestMode: preset?.requestMode === "server" || preset?.requestMode === "direct" ? preset.requestMode : DEFAULT_IMAGE_GENERATION_SETTINGS.requestMode,
         apiKey: typeof preset?.apiKey === "string" ? preset.apiKey : "",
         baseUrl: typeof preset?.baseUrl === "string" ? preset.baseUrl : DEFAULT_IMAGE_GENERATION_SETTINGS.baseUrl,
@@ -1381,7 +1395,7 @@ export function loadUserIdentities(): UserIdentity[] {
     try {
         const raw = kvGet(USER_IDENTITIES_KEY);
         if (!raw) return [];
-        return JSON.parse(raw) as UserIdentity[];
+        return withCurrentNames(JSON.parse(raw) as UserIdentity[]);
     } catch {
         return [];
     }

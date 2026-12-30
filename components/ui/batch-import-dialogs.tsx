@@ -38,11 +38,13 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
     setConflict(null);
   };
 
+  const unit = noun === "角色" ? "位" : "本";
   const overwriteNote = conflict && (!conflict.req.candidates || targetId) ? conflict.req.overwriteNote?.(targetId || undefined) : "";
 
   const dialogs = (
     <>
-      {progress && (
+      {/* 問同名時先收起來：兩層疊著，進度條會透過毛玻璃變成一道白光 */}
+      {progress && !conflict && (
         <div className="modal-overlay" data-ui="modal">
           <div className="modal-dialog" data-ui="modal-dialog">
             <div className="modal-header" data-ui="modal-header">
@@ -60,21 +62,21 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">已有同名{noun}</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body">
+            <div className="modal-body batch-body" data-ui="modal-body">
               <p style={{ wordBreak: "break-all" }}>「{conflict.req.itemName}」（{conflict.req.fileName}）</p>
               {conflict.req.candidates && (
-                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一位${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                  <option value="">同名的有 {conflict.req.candidates.length} 位，要覆蓋先選一位</option>
+                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一${unit}${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <option value="">同名的有 {conflict.req.candidates.length} {unit}，要覆蓋先選一{unit}</option>
                   {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               )}
-              <ul style={{ margin: "12px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, textAlign: "left" }}>
+              <ul className="batch-choices">
                 {([["skip", "略過"], ["copy", "另存一份"], ["overwrite", "覆蓋"]] as const).map(([choice, label]) => (
-                  <li key={choice} style={{ textWrap: "pretty" }}>{label}：{hints[choice]}</li>
+                  <li key={choice}><span>{label}</span><span>{hints[choice]}</span></li>
                 ))}
               </ul>
-              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "pretty" }}>{overwriteNote}</p>}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
+              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "wrap" }}>{overwriteNote}</p>}
+              <label className="batch-apply-all">
                 <input
                   type="checkbox"
                   checked={applyAll}
@@ -97,11 +99,11 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">匯入結果</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
+            <div className="modal-body batch-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p style={{ marginBottom: 8 }}>{summarizeBatch(results)}</p>
-              <ul style={{ maxHeight: "40vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+              <ul className="batch-results">
                 {results.map((r, i) => (
-                  <li key={i} style={{ wordBreak: "break-all", fontSize: 13 }}>
+                  <li key={i}>
                     <strong data-outcome={r.outcome satisfies BatchOutcome}>{BATCH_OUTCOME_LABEL[r.outcome]}</strong>
                     {"　"}{r.file}
                     {r.name && r.name !== r.file ? `（${r.name}）` : ""}

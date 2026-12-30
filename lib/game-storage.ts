@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { GAME_BUILTIN_TEMPLATES } from "./game-builtins";
 import { GAME_SINGLE_FILE_EXAMPLE_HTML } from "./game-creator-guide";
 import { GAME_ABILITIES, WORKSHOP_DRAFT_ID_PREFIX, WORKSHOP_GAME_AUTHOR_ID, type GameAbility } from "./game-access";
@@ -226,7 +227,7 @@ function normalizeDraft(value: unknown): GameTemplateDraft | null {
   const ownPlayNote = draftText(record.playNote, 3000);
   const playNote = ownPlayNote.trim() ? ownPlayNote : cleanText(record.synopsis, 3000);
   return {
-    title: cleanText(record.title, 80) || "自訂遊戲",
+    title: currentDefaultName(cleanText(record.title, 80)) || "自訂遊戲",
     codeName: "✦",
     subtitle: "",
     synopsis: "",
@@ -357,7 +358,7 @@ export function loadGameState(): GameState {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return track({
       userId: cleanText(parsed.userId, 160) || createDefaultGameState().userId,
-      displayName: cleanText(parsed.displayName, 80) || "本機玩家",
+      displayName: currentDefaultName(cleanText(parsed.displayName, 80)) || "本機玩家",
       avatarUrl: cleanText(parsed.avatarUrl, 120000),
       likedGameIds: Array.isArray(parsed.likedGameIds)
         ? parsed.likedGameIds.map(id => cleanText(id, 160)).filter(Boolean)

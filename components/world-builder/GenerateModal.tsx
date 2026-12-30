@@ -604,6 +604,7 @@ export default function GenerateModal({ open, categories, characters = [], onSho
               <label className="wb-modal-hint" style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", marginTop: 8 }}>
                 <input
                   type="checkbox"
+                  className="float-check"
                   checked={animateAvatar}
                   onChange={(e) => setAnimateAvatar(e.target.checked)}
                   disabled={status === "generating"}

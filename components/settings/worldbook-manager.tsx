@@ -1207,6 +1207,16 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                 {/* Expanded Edit */}
                                                 {isEditing && (
                                                     <div className="ui-entry-separator flex flex-col gap-3">
+                                                        <div className="flex flex-col gap-1">
+                                                            <label className="menu-desc">條目名稱</label>
+                                                            <input
+                                                                type="text"
+                                                                value={entry.comment}
+                                                                onChange={(e) => updateEntry(entry.uid, { comment: e.target.value })}
+                                                                placeholder="例如：角色的房間"
+                                                                className="ui-input ts-14"
+                                                            />
+                                                        </div>
 
                                                         <div className="flex flex-col gap-1">
                                                             <div className="flex justify-between items-end">
@@ -1235,7 +1245,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
                                                         {/* 次要關鍵字、掃描範圍、大小寫與整字（酒館世界書匯入會帶進來，這裡可以看和改） */}
                                                         {!entry.constant && (
-                                                        <div className="worldbook-entry-advanced grid grid-cols-2 gap-3">
+                                                        <div className="worldbook-entry-advanced grid grid-cols-2 items-end gap-3">
                                                                 <div className="flex flex-col gap-1">
                                                                     <label className="menu-desc">次要條件</label>
                                                                     <select
@@ -1250,7 +1260,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                     </select>
                                                                 </div>
                                                                 <div className="flex flex-col gap-1">
-                                                                    <label className="menu-desc">只看最近幾則訊息（1～100）</label>
+                                                                    <label className="menu-desc">只看最近幾則<span className="whitespace-nowrap">（1～100）</span></label>
                                                                     <input
                                                                         type="number"
                                                                         min="1"
@@ -1412,16 +1422,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                             </div>
                                                         </div>
 
-                                                        <div className="flex flex-col gap-1">
-                                                            <label className="menu-desc">備註</label>
-                                                            <input
-                                                                type="text"
-                                                                value={entry.comment}
-                                                                onChange={(e) => updateEntry(entry.uid, { comment: e.target.value })}
-                                                                placeholder="描述設定的作用…"
-                                                                className="ui-input ts-13"
-                                                            />
-                                                        </div>
 
                                                         <div className="flex flex-col gap-1">
                                                             <label className="menu-desc">設定內容</label>
@@ -1437,6 +1437,10 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                             </div>
                                                         </div>
 
+                                                        <button type="button" className="settings-pill is-danger self-start" onClick={() => setConfirmDeleteTarget({ type: 'entry', id: entry.uid })}>
+                                                            <Trash2 size={15} strokeWidth={1.8} />
+                                                            <span>刪除條目</span>
+                                                        </button>
                                                     </div>
                                                 )}
                                             </div>

@@ -28,3 +28,12 @@ tools/weixin-local-assistant/config.txt
 *.ts.net.crt
 *.ts.net.key
 /public/models/world-builder/
+
+# 檢查用的截圖不進 main，放圖片專用的分支（evan/ui-from-art-shots）
+docs/qa/**/*.png
+docs/qa/**/*.jpg
+docs/qa/**/*.jpeg
+docs/qa/**/*.webp
+docs/qa/**/*.gif
+docs/qa/**/*.webm
+docs/qa/**/*.mp4

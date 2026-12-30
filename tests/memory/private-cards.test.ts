@@ -106,7 +106,7 @@ test("P150 覆蓋匯入：角色已經掛著、使用者後來關掉的書，不
     // 沒有 enabled 欄位的舊卡＝開著，跟開著的書沿用同一本
     const on = port();
     const old = planRestoreCharacterWorldBooks("b", card(undefined as never), [on], { globalDefaults: {}, characterBindings: [] }, createWorldBook, []);
-    assert.deepEqual(old.result, { created: 0, reused: 1, bookIds: [on.id] });
+    assert.deepEqual(old.result, { created: 0, reused: 1, bookIds: [on.id], replaced: [] });
 });
 
 test("P150 整組關掉的書放進角色卡時記成關閉", () => {

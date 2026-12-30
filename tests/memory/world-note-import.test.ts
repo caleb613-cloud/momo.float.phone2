@@ -7,6 +7,7 @@ import * as store from "../../lib/character-storage";
 import type { Character } from "../../lib/character-types";
 import * as transfer from "../../lib/character-worldbook-transfer";
 import * as versions from "../../lib/character-version-storage";
+import * as settings from "../../lib/settings-storage";
 import * as batch from "../../lib/batch-import";
 import * as cardNotes from "../../lib/character-card-notes";
 import * as view from "../../lib/character-board-view";
@@ -150,6 +151,12 @@ test("資源集市：JSON 和 PNG 都帶得進來，讀不懂的寫在訊息裡"
     assert.match(said, /已加入角色庫；卡上的世界觀選項認不得/);
     body = jsonFile({ ...cardOf("小安", { worldView: "parallel" }), first_mes: "雨停了" }); const skipped = await hub.importResourceHubFile(source, "a/小安.json", "character");
     assert.match(skipped, /；略過了開場白，沒有加進人設/); assert.equal(rw.worldViewValueOf(idOf("小安")).worldView, "parallel");
+    // 卡裡附的世界書一起收；這裡沒有詢問視窗，同名不同內容就另存，原本那本不動
+    for (const [name, content, want] of [["阿一", "舊的", /附的世界書「霧港」收了 1 條，掛給這個角色/], ["阿二", "新的", /附的世界書另存成「霧港（2）」，收了 1 條，掛給這個角色/]] as const) {
+      body = jsonFile({ spec: "chara_card_v2", data: { name, description: "圖書館員", character_book: { name: "霧港", entries: [{ keys: ["燈塔"], content }] } } });
+      assert.match(await hub.importResourceHubFile(source, `a/${name}.json`, "character"), want);
+    }
+    assert.deepEqual(settings.loadWorldBooks().filter(b => b.name.startsWith("霧港")).map(b => [b.name, b.entries[0].content]), [["霧港（2）", "新的"], ["霧港", "舊的"]]);
   } finally { globalThis.fetch = real; }
 });
 

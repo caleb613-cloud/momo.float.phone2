@@ -392,6 +392,8 @@
   --cs-sheet: linear-gradient(transparent calc(var(--cs-hz) - 150px), rgb(24 29 37 / 46%) calc(var(--cs-hz) - 40px), rgb(24 29 37 / 46%) var(--cs-hz), transparent calc(var(--cs-hz) + 70px)), rgb(255 255 255 / 12%);
   text-shadow: 0 0 2px rgb(20 24 31 / 62%), 0 0 6px rgb(20 24 31 / 46%), 0 0 12px rgb(20 24 31 / 34%); /* 字後面一圈暗暈，不靠加厚底色 */
 }
+/* 置中視窗跟其他視窗一樣不帶字影 */
+[data-float-theme="dark"][data-float-dark="app"] .char-app .modal-dialog { text-shadow: none; }
 /* 深色面板變透了，後面的字和頭像跟淺色一樣退得更淡 */
 [data-float-theme="dark"][data-float-dark="app"] .char-app {
   &:has(.cs-scrim:not([data-top], [data-closing])) :is(.cs-name, .cs-chat, .cs-rail, .char-bottom-bar) { opacity: .06; }

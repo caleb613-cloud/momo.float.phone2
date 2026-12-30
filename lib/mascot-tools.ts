@@ -1123,7 +1123,7 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
         subTools: [
             { name: "列出世界卷宗", description: "列出所有世界卷宗，含成員名單、關係線（帶 relationId）與世界觀描述。操作前建議先看。", parameterSchema: LIST_CHARACTER_WORLDS_SCHEMA },
             { name: "建立世界卷宗", description: "新建一個世界卷宗（如：現代都市 / 仙俠界），初始為空，之後用「移動角色到世界」把角色放進去。", parameterSchema: CREATE_CHARACTER_WORLD_SCHEMA },
-            { name: "重新命名世界卷宗", description: "修改某個世界卷宗的名字（預設世界不可改名）。", parameterSchema: RENAME_CHARACTER_WORLD_SCHEMA },
+            { name: "重新命名世界卷宗", description: "修改某個世界卷宗的名字。", parameterSchema: RENAME_CHARACTER_WORLD_SCHEMA },
             { name: "更新世界描述", description: "寫入或修改某個世界卷宗的世界觀描述，會注入該世界所有角色的上下文。", parameterSchema: UPDATE_CHARACTER_WORLD_DESC_SCHEMA },
             { name: "刪除世界卷宗", description: "刪除某個世界卷宗（預設世界不可刪除），其成員自動並回預設世界。", parameterSchema: DELETE_CHARACTER_WORLD_SCHEMA },
             { name: "移動角色到世界", description: "把某個角色移入目標世界卷宗；角色會自動從原世界移出。", parameterSchema: MOVE_CHARACTER_TO_WORLD_SCHEMA },
@@ -2783,7 +2783,7 @@ async function handleListCharacterWorlds(): Promise<ToolResult> {
     const nameById = new Map(chars.map((c) => [c.id, c.name || c.id]));
     const lines: string[] = [];
     for (const group of groups) {
-        lines.push(`· ${group.name} [id: ${group.id}]${group.id === DEFAULT_CHARACTER_WORLD_ID ? "（預設世界，不可改名/刪除）" : ""}`);
+        lines.push(`· ${group.name} [id: ${group.id}]${group.id === DEFAULT_CHARACTER_WORLD_ID ? "（預設世界，可以改名，不可刪除）" : ""}`);
         const description = group.description.trim().replace(/\s+/g, " ");
         if (description) lines.push(`  描述：${clipText(description, 80)}${description.length > 80 ? "…（後面已截斷）" : ""}`);
         const memberNames = group.memberIds.map((id) => nameById.get(id) || id);
@@ -2813,7 +2813,6 @@ async function handleRenameCharacterWorld(args: Record<string, unknown>): Promis
     if (!newName) return { name: "重新命名世界卷宗", success: false, error: "newName 不能為空" };
     const world = await resolveCharacterWorldIdByName(name);
     if (!world) return { name: "重新命名世界卷宗", success: false, error: `找不到世界卷宗：${name}。用「列出世界卷宗」確認名稱。` };
-    if (world.isDefault) return { name: "重新命名世界卷宗", success: false, error: "預設世界不可改名" };
     const { loadCharacterWorldGroups } = await import("./character-world-storage");
     if (loadCharacterWorldGroups().some((g) => g.id !== world.id && g.name.trim() === newName)) return { name: "重新命名世界卷宗", success: false, error: `已存在同名世界卷宗「${newName}」` };
     renameCharacterWorldGroup(world.id, newName);

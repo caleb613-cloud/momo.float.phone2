@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { clipText } from "./clip-text";
 import { compareTime } from "./time-order";
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
@@ -232,7 +233,7 @@ function sanitizeProseStyleScheme(raw: unknown): StoryProseStyleScheme | null {
   // 新建方案時 prompt 留空是正常狀態（等使用者填寫），不能因此丟棄整個方案。
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名文風",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名文風",
     prompt: typeof item.prompt === "string" ? item.prompt : "",
   };
 }
@@ -243,7 +244,7 @@ function sanitizeTailScheme(raw: unknown): StoryTailScheme | null {
   if (typeof item.id !== "string" || !item.id.trim()) return null;
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名方案",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名方案",
     prompt: typeof item.prompt === "string" ? item.prompt : "",
     renderHtml: typeof item.renderHtml === "string" ? item.renderHtml : "",
     preview: typeof item.preview === "string" ? item.preview : "",
@@ -259,7 +260,7 @@ function sanitizeQuickInputScheme(raw: unknown): StoryQuickInputScheme | null {
   const cursor = item.cursor === "left" || item.cursor === "right" ? item.cursor : "middle";
   return {
     id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "未命名方案",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名方案",
     options,
     cursor,
   };
@@ -343,7 +344,7 @@ export function effectiveStorySettings(value: StoryCharacterSettings | undefined
   const known = (id: string | undefined, shared: { id: string }[], own?: { id: string }[]) => !!id && [...shared, ...(own ?? [])].some((item) => item.id === id);
   return {
     ...settings,
-    presetName: settings.presetName || "預設劇情",
+    presetName: currentDefaultName(settings.presetName || "預設劇情"),
     minChars: settings.minChars ?? 800,
     maxChars: settings.maxChars ?? 1500,
     userPerspective: settings.userPerspective || "username",
@@ -617,7 +618,7 @@ function normalizeStorySessions(sessions: StorySession[]): { items: StorySession
     const ownerType: StoryOwnerType = session.ownerType === "group" ? "group" : "single";
     const ownerId = session.ownerId?.trim() || characterId;
     const branchId = session.branchId?.trim() || "main";
-    const branchName = session.branchName?.trim() || (branchId === "main" ? "主線劇情" : session.title?.trim() || "分線劇情");
+    const branchName = currentDefaultName(session.branchName?.trim() || "") || (branchId === "main" ? "主線劇情" : session.title?.trim() || "分線劇情");
     const createdAt = session.createdAt || session.updatedAt || new Date().toISOString();
     const participantIds = ownerType === "group"
       ? Array.from(new Set((session.participantIds || [characterId]).map((value) => value.trim()).filter(Boolean)))
@@ -637,7 +638,7 @@ function normalizeStorySessions(sessions: StorySession[]): { items: StorySession
     };
     if (
       id !== session.id || characterId !== session.characterId || ownerType !== session.ownerType
-      || ownerId !== session.ownerId || branchId !== session.branchId || branchName !== session.branchName
+      || ownerId !== session.ownerId || branchId !== session.branchId || branchName !== currentDefaultName(session.branchName || "")
       || createdAt !== session.createdAt || branchOrder !== session.branchOrder
       || participantIds.join("\u0000") !== (session.participantIds || []).join("\u0000")
     ) changed = true;
@@ -974,7 +975,7 @@ function sanitizeStoryGroup(raw: unknown): StoryGroup | null {
   const now = new Date().toISOString();
   return {
     id,
-    name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : "多人劇情",
+    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "多人劇情",
     characterIds,
     createdAt: typeof item.createdAt === "string" ? item.createdAt : now,
     updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : now,

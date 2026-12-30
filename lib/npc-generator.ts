@@ -16,6 +16,7 @@ import {
     getCharacterWorldGroupId,
     getVisibleMomentCommentsForCharacter,
     getVisibleMomentLikesForCharacter,
+    isUnnamedWorld,
     loadCharacterWorldGroups,
     moveCharacterToWorld,
     uniqueCharacterRelations,
@@ -80,7 +81,7 @@ function buildWorldContext(character: Character): string {
 
     const lines: string[] = [];
     if (group) {
-        lines.push(`世界觀：${group.name}`);
+        if (!isUnnamedWorld(group)) lines.push(`世界觀：${group.name}`);
         if (group.description.trim()) lines.push(`世界觀描述：${group.description.trim()}`);
         const memberNames = group.memberIds
             .map(id => nameById.get(id))

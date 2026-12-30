@@ -11,7 +11,7 @@ import {
     resetBuiltinPreset,
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
-import { applyRecallPlacement, recallPlacementText } from "@/lib/builtin-preset";
+import { applyRecallPlacement, createBuiltinPreset, recallPlacementText } from "@/lib/builtin-preset";
 import { currentPresetText } from "@/lib/preset-current";
 import type { GenerationParameterKey, PresetConfig, Prompt, PromptOrderEntry } from "@/lib/settings-types";
 import {
@@ -267,6 +267,9 @@ const MASCOT_PRESET_STORAGE_TOOL_NAMES = new Set([
     "更新預設條目",
     "更新預設資訊",
 ]);
+
+/** 出廠就有的條目：刪掉要說清楚後果和怎麼找回來 */
+const isFactoryEntry = (identifier: string): boolean => createBuiltinPreset().prompts.some(prompt => prompt.identifier === identifier);
 
 const AutoResizeTextarea = ({ value, onChange, placeholder, style, rows = 1, className }: { value: string, onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void, placeholder?: string, style?: React.CSSProperties, rows?: number, className?: string }) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1976,6 +1979,10 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                                                     實際標籤：{getPromptTagsInlineLabel(prompt)}
                                                                 </span>
                                                             </div>
+                                                            <button type="button" className="settings-pill is-danger self-start" onClick={() => setConfirmDeleteEntry(prompt.identifier)}>
+                                                                <Trash2 size={15} strokeWidth={1.8} />
+                                                                <span>刪除條目</span>
+                                                            </button>
                                                         </div>
                                                     )}
                                                     </div>
@@ -2080,7 +2087,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             {confirmDeleteEntry !== null && editingId && (
                 <ConfirmDialog
                     title="確認刪除？"
-                    message="刪除條目後無法恢復。是否繼續？"
+                    message={presets.find(x => x.id === editingId)?.builtIn && isFactoryEntry(confirmDeleteEntry)
+                        ? "這是內建的條目，刪掉後就不會再送這一段給他。要找回來可以按「重置預設」，但整份預設都會回到出廠內容。"
+                        : "刪除條目後無法恢復。是否繼續？"}
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="確認刪除"

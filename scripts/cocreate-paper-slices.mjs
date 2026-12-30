@@ -5,6 +5,7 @@
 import sharp from "sharp";
 
 const DIR = "public/art/cocreate/";
+const SRC = "scripts/art-src/cocreate/"; // 原圖不上線，只給這支用
 const W = 1290, H = 2795, K = W / 600; // 座標都用寬 600 的單位
 const px = (v) => Math.round(v * K);
 const OUT = { width: 1206 };
@@ -128,5 +129,5 @@ async function sliceNight(source) {
 }
 
 // 不指定就兩套都做：node scripts/cocreate-paper-slices.mjs [day|night]
-if (process.argv[2] !== "night") await slice(`${DIR}manuscript.webp`, "");
-if (process.argv[2] !== "day") await sliceNight(`${DIR}manuscript-dark.webp`);
+if (process.argv[2] !== "night") await slice(`${SRC}manuscript.webp`, "");
+if (process.argv[2] !== "day") await sliceNight(`${SRC}manuscript-dark.webp`);

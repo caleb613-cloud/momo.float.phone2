@@ -23,7 +23,7 @@ import {
   mergeCharacterEdits,
 } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
-import { collectCharacterWorldBooks, countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks, type CardWorldBook } from "@/lib/character-worldbook-transfer";
+import { collectCharacterWorldBooks, countCardWorldBooks, importCardOwnBook, readCardOwnBook, readCardWorldBooks, restoreCharacterWorldBooks, type CardOwnBook, type CardWorldBook } from "@/lib/character-worldbook-transfer";
 import { createWorldBook } from "@/lib/settings-storage";
 import { generateBriefPersonaText, isBriefPersonaStale } from "@/lib/brief-persona";
 import { noticeRoutineAfterEdit } from "@/lib/char-routine";
@@ -564,6 +564,7 @@ function CharListView({
   const currentGroup = worldGroups.find(g => g.id === currentWorldId)
     ?? worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)
     ?? worldGroups[0];
+  const homeWorldName = worldGroups.find(g => g.id === DEFAULT_CHARACTER_WORLD_ID)?.name ?? "預設世界";
   const memberSet = new Set(currentGroup?.memberIds ?? []);
   const worldCharacters = characters.filter(c => memberSet.has(c.id));
   /** 選單用的先後（設定 › 角色顯示）；存檔的 characters 不照它排 */
@@ -883,6 +884,12 @@ function CharListView({
     copy: "兩位都留著，新的會多一個編號",
     overwrite: "換成新卡，舊的留在歷史版本，聊天還在",
   });
+  /** 卡裡附的世界書遇到同名的書 */
+  const bookUi = useBatchImportUi("世界書", {
+    skip: "這本不收，也不掛給這個角色",
+    copy: "兩本都留著，新的掛給這個角色",
+    overwrite: "內容換成卡裡的，舊內容不會留；也掛給這個角色",
+  });
   const placementActive = !!(pendingPlacementChar || pendingBgType);
 
   useEffect(() => {
@@ -1083,12 +1090,13 @@ function CharListView({
 
   // 解析單一檔案（沿用既有的 JSON／PNG 解析）；失敗丟出帶原因的 Error。
   // 卡裡掛載的世界書另外回傳，角色寫入後再建立並綁回。
-  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld; skipped: string[] }> {
+  async function parseImportFile(file: File): Promise<{ char: Character; books: CardWorldBook[]; badBooks: number; realWorld: CardRealWorld; skipped: string[]; ownBook: CardOwnBook["book"] }> {
     const styleIdx = pendingStyleRef.current;
     const fileName = file.name.toLowerCase();
-    const booksOf = (json: string | null) => {
+    const booksOf = (json: string | null, name: string) => {
       const books = readCardWorldBooks(json);
-      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json), skipped: cardSkippedNotes(json) };
+      const own = readCardOwnBook(json, name);
+      return { books, badBooks: countCardWorldBooks(json) - books.length, realWorld: readCardRealWorld(json), skipped: [...cardSkippedNotes(json), ...own.notes], ownBook: own.book };
     };
     if (file.type === "application/json" || fileName.endsWith(".json")) {
       const text = await file.text();
@@ -1096,7 +1104,7 @@ function CharListView({
       if (!data) throw new Error("讀不懂這個檔案，要選角色卡匯出的 .json");
       const c = createCharacter(data);
       c.polaroidStyle = styleIdx;
-      return { char: c, ...booksOf(text) };
+      return { char: c, ...booksOf(text, c.name) };
     }
     if (file.type === "image/png" || fileName.endsWith(".png")) {
       const buffer = await file.arrayBuffer();
@@ -1113,7 +1121,7 @@ function CharListView({
       }
       const c = createCharacter({ ...data, avatar });
       c.polaroidStyle = styleIdx;
-      return { char: c, ...booksOf(readCharacterJsonFromPng(buffer)) };
+      return { char: c, ...booksOf(readCharacterJsonFromPng(buffer), c.name) };
     }
     throw new Error("只支援 .json 或 .png");
   }
@@ -1124,12 +1132,15 @@ function CharListView({
     if (files.length === 0 || importingRef.current) return;
     importingRef.current = true;
     batchUi.begin();
+    bookUi.begin();
     const resolveConflict = createConflictResolver(batchUi.askConflict);
+    const resolveBookConflict = createConflictResolver(bookUi.askConflict);
     const list = [...characters];
     const known = new Set([...characters, ...loadCharacters()].map(c => c.id));
     const added = new Set<string>();
     const rows: BatchResultRow[] = [];
     const bookRestores: Array<{ id: string; books: CardWorldBook[]; row: BatchResultRow }> = [];
+    const ownBooks: Array<{ id: string; book: NonNullable<CardOwnBook["book"]>; row: BatchResultRow }> = [];
     const worlds: Array<{ id: string; card: CardRealWorld; row: BatchResultRow }> = [];
     /** 這位現在的世界觀，連同這一批前面幾張要換的 */
     const worldNow = (id: string) => worlds.reduce((value, item) => item.id === id ? { ...value, ...item.card.patch } : value, worldViewValueOf(id));
@@ -1142,9 +1153,10 @@ function CharListView({
         batchUi.setProgress({ done: i + 1, total: files.length });
         await yieldToUi();
         try {
-          const { char: parsed, books: cardBooks, badBooks, realWorld, skipped } = await parseImportFile(file);
+          const { char: parsed, books: cardBooks, badBooks, realWorld, skipped, ownBook } = await parseImportFile(file);
           const finish = (id: string, row: BatchResultRow) => {
             if (cardBooks.length > 0) bookRestores.push({ id, books: cardBooks, row });
+            if (ownBook) ownBooks.push({ id, book: ownBook, row });
             worlds.push({ id, card: realWorld, row });
             for (const note of skipped) addNote(row, note);
             if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
@@ -1224,17 +1236,28 @@ function CharListView({
           added.forEach(id => moveCharacterToWorld(id, currentWorldId));
         }
       }
-      // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不覆蓋既有世界書
+      // 卡裡帶的世界書：建立（同名同內容沿用、同名不同內容另存）並綁回角色，不改既有世界書；覆蓋角色時把他勾著的同名舊書換下來
       let booksCreated = 0;
       let booksReused = 0;
       for (const item of bookRestores) {
         try {
-          const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook);
+          const res = restoreCharacterWorldBooks(item.id, item.books, createWorldBook, item.row.outcome === "overwrite");
+          if (res.replaced.length > 0) addNote(item.row, `換下了 ${res.replaced.length} 本舊的世界書，還留在世界書裡`);
           booksCreated += res.created;
           booksReused += res.reused;
         } catch (e) {
           console.error("restore character world books failed", e);
           addNote(item.row, `世界書${item.books.map(b => `「${b.name}」`).join("")}沒有存進去，角色有匯入`);
+        }
+      }
+      // 外部卡附的世界書：同名的書內容不一樣就問，不自己覆蓋。進度條先收掉，不會透在詢問視窗後面
+      if (ownBooks.length > 0) batchUi.setProgress(null);
+      for (const item of ownBooks) {
+        try {
+          addNote(item.row, await importCardOwnBook(item.id, item.book, item.row.file, createWorldBook, resolveBookConflict));
+        } catch (e) {
+          console.error("import card world book failed", e);
+          addNote(item.row, `附的世界書「${item.book.name}」沒有存進去，角色有匯入`);
         }
       }
       if (booksCreated + booksReused > 0) {
@@ -1738,6 +1761,7 @@ function CharListView({
       )}
 
       {batchUi.dialogs}
+      {bookUi.dialogs}
       {importError && (
         <ConfirmDialog
           title="匯入失敗"
@@ -1765,13 +1789,14 @@ function CharListView({
       {showWorldEditor && currentGroup && (
         <WorldCaseSheet
           group={currentGroup}
+          homeName={homeWorldName}
           onRename={name => renameCharacterWorldGroup(currentGroup.id, name)}
           onUpdateDescription={description => updateCharacterWorldDescription(currentGroup.id, description)}
           onDelete={() => {
             deleteCharacterWorldGroup(currentGroup.id);
             setShowWorldEditor(false);
             selectWorld(DEFAULT_CHARACTER_WORLD_ID);
-            onNotice("世界已刪除，角色移回預設世界");
+            onNotice(`世界已刪除，角色移回「${homeWorldName}」`);
           }}
           onClose={() => setShowWorldEditor(false)}
         />

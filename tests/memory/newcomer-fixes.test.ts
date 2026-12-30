@@ -64,14 +64,6 @@ test("開場白、場景略過，世界觀和世界書照樣讀進去並綁對�
     check(copied.list, copied.list.find(c => c.name === "甲（2）")!.id, "甲", copied.rows[0], "copy");
 });
 
-test("外部卡附的世界書沒收進來：說出名字和幾條；空的、沒附的不提", () => {
-    const book = (entries: unknown) => cardNotes.cardSkippedNotes(JSON.stringify({ spec: "chara_card_v2", data: { name: "甲", character_book: { name: "霧港", entries } } }));
-    assert.deepEqual(book([{}, {}]), ["卡裡附的世界書「霧港」（2 條）沒有收進來，要用得另外匯入世界書檔"]);
-    assert.match(book({ 0: {}, 1: {}, 2: {} })[0], /3 條/);
-    for (const none of [[], null, undefined]) assert.deepEqual(book(none), []);
-    for (const bad of ["壞掉", "null", "[1]", null]) assert.deepEqual(cardNotes.cardSkippedNotes(bad), []);
-});
-
 test("「用在」點下去：一處直接開，同一個人的開他的設定，好幾處先問；世界書和正則一樣", () => {
     const [a, b, gone] = [person("林澄"), person("小安"), "gone"];
     store.saveCharacters([a, b]);
@@ -128,10 +120,19 @@ test("同名視窗三個選項各有一句，角色和世界書各說各的；�
     const hook = dialogs.out.useBatchImportUi; let ui: Rec = {};
     dialogs.out.useBatchImportUi = () => { ui = hook("角色", hints); return ui.dialogs; };
     dialogs.render(); void ui.askConflict({ fileName: "a.json", itemName: "甲" });
-    const lines = dialogs.render().filter(node => node.type === "li").map(node => [node.props.children].flat().join(""));
+    const lines = dialogs.render().filter(node => node.type === "li").map(node => [node.props.children].flat().map((part: any) => part.props.children).join("："));
     assert.deepEqual(lines, ["略過：甲句", "另存一份：乙句", "覆蓋：丙句"]);
     for (const [file, said] of [["components/phone-character-app.tsx", /舊的留在歷史版本/], ["components/settings/worldbook-manager.tsx", /舊內容不會留/]] as const) {
         const text = readFileSync(file, "utf8"); assert.match(text, said); for (const key of Object.keys(hints)) assert.match(text, new RegExp(`${key}: "`));
     }
     assert.match(readFileSync("components/phone-character-app.tsx", "utf8"), /世界觀和能不能見面不在版本裡/);
+});
+
+test("條目：展開後第一格是條目名稱，只有一格；世界書、正則、預設展開時都有刪除，走原本的確認", () => {
+    const read = (name: string) => readFileSync(`components/settings/${name}-manager.tsx`, "utf8");
+    const books = read("worldbook"), opened = books.slice(books.indexOf("{/* Expanded Edit */}"));
+    assert.ok(opened.indexOf("條目名稱") < opened.indexOf("觸發關鍵字")); assert.doesNotMatch(books, />備註</);
+    assert.equal(books.match(/comment: e\.target\.value/g)?.length, 1);
+    for (const [name, open, text] of [["worldbook", "setConfirmDeleteTarget", "刪除條目"], ["regex", "setConfirmDeleteTarget", "刪除規則"], ["preset", "setConfirmDeleteEntry", "刪除條目"]] as const)
+        assert.match(read(name), new RegExp(`settings-pill is-danger self-start" onClick=\\{\\(\\) => ${open}\\([\\s\\S]{0,260}${text}`), name);
 });

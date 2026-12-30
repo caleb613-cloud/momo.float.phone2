@@ -70,6 +70,7 @@ import { startStorageNotices } from "@/lib/storage-health";
 import { reportHydrationFailure } from "@/lib/hydration-gate";
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
 import { deleteDatabase } from "@/lib/data-management/idb";
+import { usesSystemGlass } from "@/lib/home-glass";
 import { hydrateStoryStorage } from "@/lib/story-storage";
 import { hydrateMomentsStorage } from "@/lib/moments-storage";
 import { hydrateVnStorage } from "@/lib/vn-storage";
@@ -4404,6 +4405,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               data-ui="phone-screen"
               data-active-app={activeApp || ""}
               data-app={activeApp || ""}
+              data-system-glass={usesSystemGlass(activeApp, cssOverrides, draftTheme.globalCustomCSS || "") ? "" : undefined}
               data-shadows={Number(draftTheme.cssOverrides["--desktop-global-shadow"] ?? (draftTheme.enableGlobalShadows ? "0.5" : "0")) > 0 ? "on" : "off"}
               data-ui-motion={powerSave ? "off" : cssOverrides["--ui-motion"]}
               data-type-mode={cssOverrides["--float-type-mode"] || "mixed"}
