@@ -7425,6 +7425,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <RoomSheet>
                 <ConfirmDialog
                     title={deletePrompt.title}
+                    dialogClassName={deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry" ? "rewrite-dialog" : undefined} overlayClassName={deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry" ? "rewrite-overlay" : undefined}
                     message={deletePrompt.message}
                     icon={deletePrompt.safe ? undefined : AlertCircle}
                     variant={deletePrompt.safe ? "default" : "danger"}

@@ -3,7 +3,7 @@
 
 export const REWRITE_REASON_MAX = 200;
 /** 點了填進格子，還能改 */
-export const REWRITE_PICKS = ["太長", "太短", "不像本人", "太兇"] as const;
+export const REWRITE_PICKS = ["太長", "不像本人", "太兇"] as const;
 const REJECTED_MAX = 1500;
 
 /** 點快選：沒有就接在後面，已經有就拿掉 */

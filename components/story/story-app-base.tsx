@@ -2832,11 +2832,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
 
       {pendingDelete && (
         <ConfirmDialog
+          dialogClassName={pendingDelete.kind === "retry" ? "rewrite-dialog" : undefined}
           title={{ one: "刪除這段？", from: "刪除這段和之後的內容？", retry: "重寫這裡？" }[pendingDelete.kind]}
           message={{
             one: "這段會被刪除，無法復原。",
             from: `共 ${pendingDelete.count} 段會被刪除，無法復原。`,
-            retry: pendingDelete.last ? "寫成後會換掉這一段，沒寫成就放回原本的。" : `從這裡開始的 ${pendingDelete.count} 段會被刪除再重寫，寫成後無法復原。`,
+            retry: pendingDelete.last ? "沒寫成就放回原本的。" : `從這裡開始的 ${pendingDelete.count} 段會被刪除再重寫，寫成後無法復原。`,
           }[pendingDelete.kind]}
           icon={pendingDelete.last ? undefined : AlertCircle}
           variant={pendingDelete.last ? "default" : "danger"}

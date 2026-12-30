@@ -1,5 +1,24 @@
 /* 重試視窗裡的「哪裡不對」：一格字加幾個小快選。顏色都沿用現有變數 */
+/* 鍵盤開著時剩下的高度很小：視窗在裡面自己捲，不會被切掉 */
+.modal-dialog.rewrite-dialog { max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.modal-dialog.rewrite-dialog > * { flex-shrink: 0; }
 .rewrite-reason { width: 100%; margin-top: 4px; padding: 0 2px; text-align: left; }
 .rewrite-reason-label { display: block; margin-bottom: 6px; font-size: calc(13px * var(--app-text-scale, 1)); color: var(--c-text); }
 .rewrite-reason-input { display: block; width: 100%; min-height: 0; resize: none; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.5; }
 .rewrite-reason-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rewrite-reason-picks .ui-chip[data-selected] { background: color-mix(in srgb, var(--c-text) 32%, transparent); color: var(--c-text-title); }
+/* 聊天室自己會縮到鍵盤上面：視窗跟著聊天室走，不貼整個螢幕（其他頁由 use-keyboard-fit 處理） */
+.chat-viewport .modal-overlay.rewrite-overlay { position: absolute; width: 100%; height: 100%; box-sizing: border-box; }
+.chat-viewport[data-keyboard="open"] .modal-overlay.rewrite-overlay { padding-top: calc(var(--page-header-safe-top, var(--safe-area-top, 48px)) + 4px); padding-bottom: 8px; }
+.chat-viewport[data-keyboard="open"] .modal-dialog.rewrite-dialog { max-height: 100%; }
+/* 劇情：跟書頁同一套墨色和字型 */
+.story-app-shell .modal-dialog.rewrite-dialog {
+  --c-text: var(--story-caption); --c-text-title: var(--story-ink); --c-icon: var(--story-ink);
+  --c-input: color-mix(in srgb, var(--story-ink) 5%, transparent); --c-input-border: color-mix(in srgb, var(--story-ink) 16%, transparent);
+  & .rewrite-reason-input { background: var(--c-input); border-color: var(--c-input-border); color: var(--story-ink); font-family: var(--story-font); }
+  & .rewrite-reason-input::placeholder { color: color-mix(in srgb, var(--story-ink) 52%, transparent); }
+  & :is(.rewrite-reason-label, .ui-chip) { font-family: var(--story-font); }
+  & .ui-chip { background: color-mix(in srgb, var(--story-ink) 8%, transparent); }
+  & .ui-chip[data-selected] { background: color-mix(in srgb, var(--story-ink) 24%, transparent); }
+  & .ui-btn-primary { border: 0; background: color-mix(in srgb, var(--story-ink) 12%, transparent); color: var(--story-ink); }
+}
