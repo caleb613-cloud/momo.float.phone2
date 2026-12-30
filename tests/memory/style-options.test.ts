@@ -92,6 +92,8 @@ test("夢境：三種各送一次、只在最後一則，佔全文一半只講�
       for (const [key, line] of Object.entries(want)) assert.equal(times(text, line), key === style ? 1 : 0, `${style} ${key}`);
       assert.ok(String(messages.at(-1)!.content).includes(want[style])); assert.ok(times(text, "一半") <= (style === "inner" ? 1 : 0) + times(houseProse("dream"), "一半"), style); assert.doesNotMatch(text, /側重/); noNotes(text, style);
     }
+    // 迷離也要守夢境原本的規矩：跳場景要接得上，禁止沒有交代就跳（一條都沒放寬）
+    if (style === "hazy") { const text = joined(dreams.buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "" } as Any, { ...dreams.newDreamStory(id, "", style), direction: "absurd", oddness: "wild", turns: [{ role: "char", text: "他推開門。" }] } as Any, { kind: "continue" })); assert.match(text, /寫出兩人怎麼過去的/); assert.match(text, /禁止沒有交代就跳到別的時間地點/); assert.doesNotMatch(text, /沒有預告/); }
     const peek = joined((await previewDreamPrompt(id, style)).messages);
     for (const [key, line] of Object.entries(want)) assert.equal(times(peek, line), key === style ? 1 : 0, `偷看 ${style} ${key}`);
     noNotes(peek, style);

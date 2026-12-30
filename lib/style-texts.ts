@@ -10,10 +10,10 @@ export const GROUP_INNER_TEXT = INNER_TEXT.replace("緊貼他的", "緊貼鏡頭
 export const GROUP_ACTION_TEXT = ACTION_TEXT.replace("從他的表現", "從鏡頭跟著的主要角色的表現");
 export const GROUP_KNOWS_TEXT = "每個人只想得到自己知道的事";
 
-/** 夢境 */
+/** 夢境。迷離那句 2026-12-31 照夢境「換場景要接得上、禁止沒有交代就跳」改過，其他照定稿 */
 export const DREAM_INNER_TEXT = `${INNER_TEXT}內心活動佔全文一半左右，場景只當背景，夠交代在哪裡就好。`;
 export const DREAM_ACTION_TEXT = `${ACTION_TEXT}以動作、神情、對話和場景變化為主。`;
-export const DREAM_HAZY_TEXT = "場景、地點和時間可以沒有預告地跳轉。放大局部的感官細節（聲音、溫度、觸感或顏色），把周圍其餘的東西留模糊，讓畫面像夢裡一樣一段一段跳著走。";
+export const DREAM_HAZY_TEXT = "場景、地點和時間可以忽然跳轉，每次都從上一刻接過去，帶一筆兩個人是怎麼過去的。放大局部的感官細節（聲音、溫度、觸感或顏色），把周圍其餘的東西留模糊，讓畫面像夢裡一樣一段一段跳著走。";
 
 /** 選了「動作」：不寫念頭。線下、群聊線下、夢境、劇情都看這一句在不在 */
 const NO_THOUGHTS = "禁止寫出他的念頭和心裡的獨白";

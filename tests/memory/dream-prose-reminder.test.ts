@@ -1,4 +1,5 @@
 import "./helpers/env";
+import { LONG_TURN_LINES } from "../../lib/writing-habits";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TONE_RULE } from "../../lib/tone-rule-text";
@@ -38,8 +39,10 @@ test("醒來那段：只留文筆，不提夢裡進行中的事；醒來寫到�
 test("提醒本身：通用、簡短、不放可以照抄的例句，自己也不用破折號", () => {
   const names = { char: "角色甲", user: "使用者乙" }, text = dreamProseReminder(names, false, true);
   assert.ok(text.split("\n").length <= 6);
-  assert.ok(text.length < 420, String(text.length));
-  assert.doesNotMatch(text.replace("【內建文風】", "").replace("「個性如此」", ""), /[「『—]/);
+  // 「不是……而是……」那串禁止整條留在最後（Amber 2026-12-31 要補回來的），其他的照樣要短
+  const bans = LONG_TURN_LINES[2].slice("- 一律禁止：".length, LONG_TURN_LINES[2].indexOf("。角色固定"));
+  assert.ok(text.includes(bans)); assert.ok(text.replace(bans, "").length < 300, String(text.length));
+  assert.doesNotMatch(text.replace(bans, "").replace("【內建文風】", "").replace("「個性如此」", ""), /[「『—]/);
   // 內建文風關掉、改過的：那邊寫的收不到，整條禁止照列
   const off = dreamProseReminder(names);
   assert.match(off, /不是……而是……[\s\S]*段尾點題或昇華[\s\S]*同一層意思換句話講[\s\S]*小說套話和 AI 腔[\s\S]*破折號製造停頓/);

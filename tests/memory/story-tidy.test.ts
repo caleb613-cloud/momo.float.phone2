@@ -14,7 +14,8 @@ import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { LONG_TURN_LINES } from "../../lib/writing-habits";
 import { NOT_FOR_USER_RULE, OFFLINE_PERSON_RULES } from "../../lib/chat-offline-bridge";
-import { tidyOfflineMessages } from "../../lib/prompt-once";
+import { tidyOfflineMessages, tidyStoryMessages } from "../../lib/prompt-once";
+import { storyLengthRule } from "../../lib/length-limits";
 
 type Any = any;
 type Kind = "私聊線下" | "群聊線下" | "圍觀" | "劇情" | "劇情多人";
@@ -120,6 +121,17 @@ test("跟文風重複的：文風有送就留那邊；關掉、清空、只改�
       if (name === "她改了那一行") assert.ok(text.includes("（我改的）"));
     }
   }
+});
+
+test("禁止替她決定或說話：文風關掉、清空、改過，線下和劇情每一步都還有一條；她改過格式、合併不了時，字數那句照送", async () => {
+  for (const change of [() => {}, off, () => { saveProse("common", ""); saveProse("fiction", ""); }]) {
+    reset(); change();
+    await each(KINDS.filter(kind => kind !== "圍觀"), (text, name) => assert.match(text, /禁止替小滿(?:寫|編)台詞、動作/, name));
+    await each(["劇情", "劇情多人"], (text, name) => assert.match(text, /禁止替小滿寫台詞、動作、表情、想法或決定|禁止替小滿決定或說話|禁止代寫使用者的想法、決定和沒說過的話/, name));
+  }
+  // 包裡沒有那條完整的「不代寫」：字數那句一個字都不拿
+  const line = storyLengthRule(800, 1500, "小滿"), bare = [{ role: "system", content: `### 這一輪的寫法（劇情）\n${line}` }];
+  tidyStoryMessages(bare as never, { char: "周遠", user: "小滿" }); assert.match(bare[0].content, /禁止替小滿決定或說話/);
 });
 
 test("她改過格式的行原樣留著，每輪那段也照舊；別人的字、對話紀錄不碰", () => {
