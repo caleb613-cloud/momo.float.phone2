@@ -74,13 +74,14 @@ import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
-import { overusedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "./memory-storage";
 import { pickSpark, sparkBlock } from "./memory-lifelike";
 import { withoutRetracted } from "./memory-revise";
 import { changedMessages } from "./changed-messages";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { buildListenTogetherBlock, getListenTogetherNow, isListenTogetherOff } from "./music-lyrics";
 import { recordListenTogether } from "./cross-app-timeline";
@@ -109,7 +110,7 @@ import { lookupLine } from "./asked-lookup";
 import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
 import { buildRealWorldPromptParts, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { locationForTurn } from "./real-world/location";
+import { getLocationResult, locationForTurn, TURN_STALE_MS } from "./real-world/location";
 import { composeRealWorldMessage, dropLinesAlreadySent, insertRealWorldMessage } from "./real-world/chat-hint";
 import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
@@ -436,6 +437,8 @@ export type DebugPromptRequestOptions = {
 };
 
 type ChatPromptBuildOptions = {
+    /** 提示詞檢視：不連線（向量、重排序、定位都不打）、不記「想起過」、不改行程和不想提的事 */
+    preview?: boolean;
     /** 要送到伺服器的組裝（背景推播等）：不帶手機定位 */
     noLiveLocation?: boolean;
     followUpCount?: number;
@@ -2262,6 +2265,8 @@ export type PrivateChatTailContext = {
     isCall?: boolean;
     /** 她傳了訊息、他本來就要回的那一次：可以順便寫一封信 */
     mayWriteLetter?: boolean;
+    /** 提示詞檢視：只讀不存 */
+    preview?: boolean;
     /** 不知道幾點才會送出的快照：畫面上那句「此刻」不帶 */
     noLiveNow?: boolean;
 
@@ -2278,6 +2283,7 @@ type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: strin
 /** 她說過不要再提、還沒自己提起的事（同一次組裝只看一次歷史） */
 const restedByContext = new WeakMap<ChatMessage[], RestedTopic[]>();
 function restedFor(ctx: PrivateChatTailContext): RestedTopic[] {
+    if (ctx.preview) return peekRestedTopics(ctx.character.id, ctx.history);
     const known = restedByContext.get(ctx.history);
     if (known) return known;
     const rested = updateRestedTopics([ctx.character.id], ctx.history);
@@ -2736,7 +2742,7 @@ export async function buildChatPromptMessages(
     const hasNowBlock = !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && promptTimeAware;
     promptTimeContext.timeContext = privateChatTimeContextText(promptTimeContext, { character, characterEra, hasNowBlock, now });
     // 前景這一輪重新定位（最多等約 5 秒，跟下面的記憶檢索同時跑）；角色看不到、排程、快照、自訂 App 任務都不定位
-    const wantsTurnLocation = !session.isGroup && !options?.noLiveLocation && !options?.snapshotForLater && !futureNow
+    const wantsTurnLocation = !session.isGroup && !options?.noLiveLocation && !options?.snapshotForLater && !futureNow && !options?.preview
         && !promptProfile && !resolvedAppId.startsWith("custom_app:");
     const turnLocationPromise = wantsTurnLocation ? locationForTurn(character.id).catch(() => null) : Promise.resolve(null);
     const effectiveAppTags = mergeAppTags(options?.appTags, promptProfile?.appTags, resolvedAppId);
@@ -2788,9 +2794,9 @@ export async function buildChatPromptMessages(
         || Boolean(options?.groupAftertalk)
         || Boolean(options?.saidWake)
         || (effectiveAppTags ?? []).some(tag => tag === "idle_wake" || tag === "timed_wake" || tag === "user_timed_wake" || tag === "period_care");
-    noteTalk(session.id, character.id, { history });
+    if (!options?.preview) noteTalk(session.id, character.id, { history });
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
-        retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
+        (options?.preview ? recallForPreview : retrieveMemoriesForPrompt)(character.id, wbActivationContext, memConfig, { history: historyForPrompt, participantNames: [character.name, userIdentity?.name], answeringNow: !proactiveTurn && !options?.snapshotForLater }).catch(() => null),
         retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null),
         buildMusicLocalMacro(),
         buildMusicCloudMacro(),
@@ -2799,16 +2805,18 @@ export async function buildChatPromptMessages(
     const groupTopicText = quietFor(character.id)(buildCharacterGroupTopicText(character.id, historyForPrompt, now.getTime()));
     // 平常聊天、他在回話時，隔一陣子多帶一件他自己想起的舊事
     const mayRecall = !session.isGroup && resolvedAppId === "chat" && !isOfflineMode && !proactiveTurn && !promptProfile && !options?.snapshotForLater && !futureNow;
-    const recalled = mayRecall ? await pickSpark({ characterId: character.id, history: historyForPrompt, now: Date.now(), load: async () => withoutRetracted(await loadMemoryEntriesByType(character.id, "long_term"), changedMessages(character.id), true) }).catch(() => null) : null;
+    const recalled = mayRecall ? await pickSpark({ characterId: character.id, history: historyForPrompt, now: Date.now(), peek: Boolean(options?.preview), load: async () => withoutRetracted(await loadMemoryEntriesByType(character.id, "long_term"), changedMessages(character.id), true) }).catch(() => null) : null;
     const spark = recalled && !memResults?.some(entry => entry.id === recalled.id) ? recalled : null;
     const longTermMemories = [memResults ? formatLongTermMemories(memResults) : "", groupTopicText, spark ? sparkBlock(formatLongTermMemories([spark])) : "", memResults?.length || spark ? MEMORY_USE_NOTE : ""].filter(Boolean).join("\n");
     // 便利貼（有時效、這幾天要記得的事）：私聊時不放在開頭的核心記憶裡，改貼在最新訊息旁（約兩萬字外容易被忽略）
     const pinsEntry = coreResults?.find(entry => entry.id.startsWith("mem_pins_"));
     const pinsNearLatest = !session.isGroup && resolvedAppId === "chat" && Boolean(pinsEntry);
     const coreMemories = coreResults ? formatCoreMemories(pinsNearLatest ? coreResults.filter(entry => entry !== pinsEntry) : coreResults) : "";
-    recordMemoryUsage(session.id, character.id, memResults, coreResults, undefined, { history, also: spark });
-    // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
-    settleCancelledPlans(character.id);
+    if (!options?.preview) {
+        recordMemoryUsage(session.id, character.id, memResults, coreResults, undefined, { history, also: spark });
+        // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
+        settleCancelledPlans(character.id);
+    }
     const scheduleSummary = aiSelf ? "" : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));
     const currentSchedule = privateChatCurrentSchedule(character.id, now, { aiSelf, hasNowBlock });
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推薦任何歌曲，系統會線上搜尋並播放。不侷限於使用者本地音樂庫。\n" : "\n";
@@ -2820,7 +2828,9 @@ export async function buildChatPromptMessages(
     });
     const pluginPromptHint = pluginPrompt.hint?.trim() ? `\n\n### 擴充套件外掛\n${pluginPrompt.hint.trim()}\n` : "";
     const customAppTask = Boolean(promptProfile) || resolvedAppId.startsWith("custom_app:");
-    const turnLocation = await turnLocationPromise;
+    // 預覽不重新定位：這幾分鐘內定過位就照那次的
+    const known = options?.preview ? getLocationResult() : null;
+    const turnLocation = known && known.kind !== "fail" && Date.now() - known.at <= TURN_STALE_MS ? known : await turnLocationPromise;
     const { realWorldLines, realWorldBlocks, nowRealityLines } = buildPrivateChatRealWorldParts({
         session,
         character,
@@ -2938,13 +2948,14 @@ export async function buildChatPromptMessages(
         groupAftertalk: Boolean(options?.groupAftertalk),
         saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
+        ...(options?.preview ? { preview: true } : {}),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
         // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附
         mayWriteLetter: options?.mayWriteLetter === true && !promptProfile
             && historyForPrompt.filter(message => message.role === "user" || message.role === "assistant").slice(-1).some(isRealUserHistoryMessage),
     };
     // 晚點才送的訊息早就備好了，裡面還是舊的約定：重新準備（只重傳，不呼叫模型）
-    if (privateTail.corrections?.length && typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds: [character.id] } }));
+    if (!options?.preview && privateTail.corrections?.length && typeof window !== "undefined" && typeof CustomEvent !== "undefined") window.dispatchEvent?.(new CustomEvent(RESTED_TOPICS_CHANGED_EVENT, { detail: { characterIds: [character.id] } }));
     if (options?.groupAftertalk) llmMessages.push({ role: "user", content: options.groupAftertalk });
     if (options?.saidWake) llmMessages.push({ role: "user", content: options.saidWake });
     if (proactiveTurn) markScheduleNotUser(llmMessages, userIdentity?.name?.trim() || "對方");
@@ -4096,7 +4107,7 @@ export async function previewPromptPayload(
     }
 
     // Use the SAME shared builder as generateChatCompletion
-    const { llmMessages, character, config, preset } = await buildChatPromptMessages(session, effectiveHistory, options);
+    const { llmMessages, character, config, preset } = await buildChatPromptMessages(session, effectiveHistory, { ...options, preview: true });
 
     const apiMessages = previewMessagesForApi(config, preset, llmMessages);
 
@@ -4158,7 +4169,7 @@ export async function previewPromptRequestSnapshot(
         effectiveHistory = annotated;
     }
 
-    const { llmMessages, character, config, preset, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, effectiveHistory, options);
+    const { llmMessages, character, config, preset, userIdentity, toolsEnabled } = await buildChatPromptMessages(session, effectiveHistory, { ...options, preview: true });
     const requestMessages = toLlmRequestMessages(llmMessages);
     const enabledTools = toolsEnabled ? getEnabledTools(options?.appId ?? "chat") : [];
     const meta = { characterName: character.name, userName: userIdentity?.name };

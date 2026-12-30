@@ -12,6 +12,7 @@ import { loadBindingConfig, loadApiConfigs, loadPresets, loadWorldBooks, loadReg
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { appStyleRule, savedAppStyle } from "./app-styles";
@@ -41,6 +42,7 @@ async function resolveDiaryEntryGeneration(
   entries: DiaryEntry[],
   /** 真的要生成才算「被想起」；預覽提示詞不算 */
   countRecall = false,
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<ResolvedDiaryEntryGeneration> {
   const stored = new Set(loadDiaryEntries().map(entry => entry.id));
   await nextPaint(); // 先讓「生成中」畫出來
@@ -76,7 +78,7 @@ async function resolveDiaryEntryGeneration(
   const prepared = prepareShortTermContext(character.id, "diary", { history: [] });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+    recall(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => []),
   ]);
   if (countRecall) recordAppRecall(character.id, memories);
@@ -150,7 +152,7 @@ export async function previewDiaryEntryPromptPayload(
   characterId: string,
   entries: DiaryEntry[],
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
-  const resolved = await resolveDiaryEntryGeneration(characterId, entries);
+  const resolved = await resolveDiaryEntryGeneration(characterId, entries, false, recallForPreview);
   return {
     messages: previewMessagesForApi(resolved.apiConfig, resolved.preset, resolved.messages),
     characterName: `日記:${resolved.character.name}`,

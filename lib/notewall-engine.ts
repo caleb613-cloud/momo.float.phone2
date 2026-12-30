@@ -7,6 +7,7 @@ import { loadBindingConfig, loadApiConfigs, loadPresets, loadWorldBooks, loadReg
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { parseNoteWallActionContent, parseNoteWallReplyContent, type ParsedNoteWallAction, type ParsedNoteWallReply } from "./notewall-utils";
@@ -110,6 +111,7 @@ async function resolveNoteWallGeneration(
   appTags: string[],
   noteWallContext = "",
   hers: readonly string[] = [],
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<ResolvedNoteWallGeneration> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find(entry => entry.id === characterId);
@@ -144,7 +146,7 @@ async function resolveNoteWallGeneration(
   const prepared = prepareShortTermContext(character.id, "diary", { history: [] });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+    recall(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => []),
   ]);
 
@@ -226,6 +228,7 @@ export async function previewNoteWallPromptPayload(
     mode === "reply" ? ["diary", "notewall_reply"] : ["diary", "notewall"],
     mode === "reply" ? formatNoteWallReplyContext(candidates, { characterId }) : formatNoteWallContext(notes, { characterId }),
     mode === "reply" ? herNoteWords(candidates) : [],
+    recallForPreview,
   );
   return {
     messages: previewMessagesForApi(resolved.apiConfig, resolved.preset, resolved.messages),

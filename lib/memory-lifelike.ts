@@ -246,13 +246,14 @@ export function onThisDay(entry: MemoryEntry, now: number, zone: string): boolea
 }
 
 /** 這次要不要多帶一件；大部分時候沒有。load：輪到了才讀記憶 */
-export async function pickSpark(input: { characterId: string; history: readonly Line[]; now: number; load: () => Promise<MemoryEntry[]>; rng?: () => number }): Promise<MemoryEntry | null> {
+export async function pickSpark(input: { characterId: string; history: readonly Line[]; now: number; load: () => Promise<MemoryEntry[]>; rng?: () => number; /** 只是預覽：不排日子、不抽，已經想起的那件照帶 */ peek?: boolean }): Promise<MemoryEntry | null> {
     const { characterId, history, now, load, rng = Math.random } = input;
     if (!LIFELIKE.randomRecall) return null;
     const spark = readAll()[characterId]?.spark;
+    if (input.peek && !(spark?.id !== undefined && now < (spark.until ?? 0))) return null;
     const later = (days: number) => now + days * DAY_MS;
     // 剛開始用、或手機日期被調過：先排一個日子，不馬上來
-    if (!spark || spark.next > later(SPARK_EVERY_DAYS + SPARK_EXTRA_DAYS + 1)) { save(characterId, state => ({ ...state, spark: { next: later(1 + rng() * SPARK_EXTRA_DAYS) } })); return null; }
+    if (!spark || !input.peek && spark.next > later(SPARK_EVERY_DAYS + SPARK_EXTRA_DAYS + 1)) { save(characterId, state => ({ ...state, spark: { next: later(1 + rng() * SPARK_EXTRA_DAYS) } })); return null; }
     const holding = spark.id !== undefined && now < (spark.until ?? 0);
     if (!holding && now < spark.next) return null;
     // 她正在難過，不是時候

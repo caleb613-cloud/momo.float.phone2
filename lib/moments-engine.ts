@@ -52,6 +52,7 @@ import {
 import type { PresetConfig, ApiConfig } from "./settings-types";
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { maybeRunSummarization } from "./memory-summarizer";
 import { assemblePromptPayload, type LLMMessage, type AssemblerInput } from "./llm-prompt-assembler";
@@ -257,6 +258,7 @@ async function resolveAssemblerInput(
     focus: string[] = [],
     /** 真的要生成才算「被想起」；預覽提示詞不算 */
     countRecall = false,
+    /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<AssemblerResult | null> {
     await nextPaint(); // 先讓「生成中」畫出來
     const chars = loadCharacters();
@@ -312,7 +314,7 @@ async function resolveAssemblerInput(
             const [coreResults, results] = await Promise.all([
                 coreResultsPromise,
                 ctx.trim()
-                    ? retrieveMemoriesForPrompt(characterId, ctx, memConfig, { events })
+                    ? recall(characterId, ctx, memConfig, { events })
                     : Promise.resolve([]),
             ]);
                 coreMemories = formatCoreMemories(coreResults);
@@ -1869,7 +1871,7 @@ export type MomentsPreviewResult = {
  * Uses the same assemblePromptPayload() pipeline as the actual generation.
  */
 export async function previewMomentsPostPrompt(characterId: string): Promise<MomentsPreviewResult | null> {
-    const resolved = await resolveAssemblerInput(characterId, "post");
+    const resolved = await resolveAssemblerInput(characterId, "post", [], false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;
@@ -1909,7 +1911,7 @@ export async function previewMomentsCommentPrompt(characterId: string, postId: s
     if (!post) return null;
 
     assertCanSeePost(post, characterId);
-    const resolved = await resolveAssemblerInput(characterId, "comment", momentFocusEvents(post, characterId));
+    const resolved = await resolveAssemblerInput(characterId, "comment", momentFocusEvents(post, characterId), false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;
@@ -1966,7 +1968,7 @@ export async function previewMomentsReplyPrompt(characterId: string, postId: str
     // For preview: simulate new comments = all non-character comments (NPC + user)
     const simulatedNewComments = existingComments.filter(c => c.authorType !== "character");
 
-    const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, getVisibleMomentCommentsForCharacter(post, characterId, simulatedNewComments.slice(-5))));
+    const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, getVisibleMomentCommentsForCharacter(post, characterId, simulatedNewComments.slice(-5))), false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;

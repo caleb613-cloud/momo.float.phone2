@@ -28,6 +28,7 @@ import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { loadScheduleThreads, parseThreadLines, saveScheduleThreads } from "./schedule-threads";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { getCustomStickerExample, getCustomStickerNames } from "./custom-sticker-storage";
@@ -449,6 +450,7 @@ async function resolveCalendarAssemblerInput(
   countRecall = false,
   /** 正要重排的日子：提示詞裡不放這幾天舊的 AI 條目 */
   rewriting?: readonly string[],
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<CalendarAssemblerResolved> {
   await nextPaint(); // 先讓「生成中」畫出來
   const bindings = loadBindingConfig();
@@ -502,7 +504,7 @@ async function resolveCalendarAssemblerInput(
     wbActivationContext = prepared.wbActivationContext;
     const [coreResults, longResults] = await Promise.all([
       retrieveCoreMemoriesForPrompt(ownerId, memConfig).catch(() => []),
-      retrieveMemoriesForPrompt(ownerId, wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+      recall(ownerId, wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     ]);
     coreMemories = formatCoreMemories(coreResults);
     longTermMemories = formatLongTermMemories(longResults);
@@ -771,7 +773,7 @@ export async function previewCalendarPromptPayload(
   if (ownerType !== "character") {
     throw new Error("使用者行程不支援 AI 生成預覽。");
   }
-  const resolved = await resolveCalendarAssemblerInput(ownerType, ownerId, weekStart);
+  const resolved = await resolveCalendarAssemblerInput(ownerType, ownerId, weekStart, false, undefined, recallForPreview);
   const remaining = remainingWeekDates(weekStart, formatIsoDate(ownerToday(ownerId)));
   const triggerInstruction = buildCalendarTriggerInstruction(resolved.ownerName, remaining.length > 0 ? remaining : getWeekDates(weekStart), {
     recentLines: [], threads: [], routine: "", lateFact: "", userName: resolveUserIdentity(ownerId, "calendar")?.name?.trim(), canMeet: loadUserPlanContext(ownerId).canMeet,

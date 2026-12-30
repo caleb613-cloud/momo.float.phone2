@@ -48,7 +48,7 @@ html:root:root:root:root:root .chat-room-wrapper[data-room-art="photo"] .room-sh
 .phone-shell .qa-header:where([data-power-save] *) {
   background-color: rgb(from var(--qa-bg-canvas) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000))) !important;
 }
-.quick-action-popover:where([data-power-save] *) {
+:is(.quick-action-popover, .pv-panel):where([data-power-save] *) {
   background-color: rgb(from color-mix(in srgb, var(--c-panel) 84%, transparent) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
 }
 .ui-icon-btn:where([data-power-save] *) {

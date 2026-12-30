@@ -18,6 +18,7 @@ import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { appStyleRule, savedAppStyle } from "./app-styles";
@@ -30,7 +31,7 @@ import { clipTail, clipText } from "./clip-text";
 import { assertCharacterHere } from "./gone";
 import type { VnMessage } from "./vn-storage";
 import { findVnChapter, vnSummaryOf } from "./vn-chapter";
-import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig, loadVnMessages, loadVnSessions } from "./vn-storage";
+import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig, loadVnMessages, loadVnSessions, peekVnSession } from "./vn-storage";
 import { DEFAULT_VN_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 
 export const DEFAULT_VN_SUMMARY_PROMPT = "以下是{{char}}與{{user}}在漫卷模式中的一章對話。請用200字以內的台灣繁體中文總結這一章的關鍵劇情、關係變化和情感走向。";
@@ -179,6 +180,8 @@ async function buildVnPromptMessages(
   worldBooks: WorldBookConfig[],
   chapterIndex?: number,
   recalled: VnRecalled = {},
+  /** 提示詞檢視：不連線、不開新的一篇 */
+  preview = false,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((c) => c.id === characterId);
@@ -201,7 +204,7 @@ async function buildVnPromptMessages(
   );
   const { recentBlocks, wbActivationContext } = shortTerm;
   // 跨章前文超過短期範圍、整段送不到的：已完結的章換成那一章的章節總結（總量照設定的上限；自訂「最近幾則」時照她的，不補）
-  const chapters = createOrGetVnSession(characterId).chapters;
+  const chapters = (preview ? peekVnSession : createOrGetVnSession)(characterId).chapters;
   const chapterOf = new Map(history.map(message => [message.id, message.chapterIndex]));
   const folded = resolveContextRangeMode(memConfig) === "manual" ? null : foldDroppedTurns({
     history: historyMessages,
@@ -229,13 +232,13 @@ async function buildVnPromptMessages(
     loadVnConfig("bilingualTranslationPrompt"),
   );
   recalled.memories ??= Promise.all([
-    retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, // 敘事為主：最近幾段各自查（她常只說「繼續」，只看她那句會查不到）
+    (preview ? recallForPreview : retrieveMemoriesForPrompt)(characterId, wbActivationContext, memConfig, // 敘事為主：最近幾段各自查（她常只說「繼續」，只看她那句會查不到）
     historyMessages.length ? { events: historyMessages.slice(-6).map(message => message.content) } : undefined).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   const [memories, coreMemories] = await recalled.memories;
 
-  const vnSession = createOrGetVnSession(characterId);
+  const vnSession = (preview ? peekVnSession : createOrGetVnSession)(characterId);
   const activeChapter = findVnChapter(vnSession, chapterIndex ?? vnSession.activeChapterIndex) ?? findVnChapter(vnSession, vnSession.activeChapterIndex);
   const beats = activeChapter ? formatBeatsForPrompt(activeChapter) : { beatsList: "", currentBeat: "" };
   const messages = assemblePromptPayload({
@@ -299,8 +302,8 @@ export async function previewVnPromptPayload(
   assertOwnHistory(characterId, history);
   const { apiConfig, preset, regexes, worldBooks } = resolveVnConfigs(characterId);
   // 預覽的是下一次送出：新開的空章用那一章的節拍；前文停在還沒歸檔的章就跟著它
-  const lastChapter = findVnChapter(createOrGetVnSession(characterId), history.at(-1)?.chapterIndex ?? -1);
-  const llmMessages = await buildVnPromptMessages(characterId, history, preset, regexes, worldBooks, lastChapter && !lastChapter.archived ? lastChapter.index : undefined);
+  const lastChapter = findVnChapter(peekVnSession(characterId), history.at(-1)?.chapterIndex ?? -1);
+  const llmMessages = await buildVnPromptMessages(characterId, history, preset, regexes, worldBooks, lastChapter && !lastChapter.archived ? lastChapter.index : undefined, {}, true);
   return {
     messages: previewMessagesForApi(apiConfig, preset, llmMessages),
     characterName: character.name,

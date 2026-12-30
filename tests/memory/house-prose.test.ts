@@ -126,7 +126,7 @@ test("像真的人：日記、信、專訪只有前四條適用的；重要的�
   assert.match(spectator, /只發生一次/);
   assert.doesNotMatch(spectator, /寫到那裡就停，禁止替使用者回答/);
   assert.doesNotMatch(houseProse("dream"), /只發生一次|寫到那裡就停/);
-  assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /STORY_MAX_TOKENS,\r?\n\s+"ending"/);
+  assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /maxTokens: STORY_MAX_TOKENS,\r?\n\s+prose: "ending"/);
 });
 
 test("自己改一段：下一次就送改過的、其他段不變；恢復後跟原本一字不差；跟原本一樣就不算改過", () => {
