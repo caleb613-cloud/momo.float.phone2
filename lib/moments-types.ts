@@ -49,10 +49,12 @@ export type AIMomentSchedule = {
 
 export type PendingReaction = {
     id: string;
-    type: "npc_reaction" | "ai_comment" | "character_reply" | "npc_reply";
+    type: "npc_reaction" | "ai_comment" | "ai_like" | "character_reply" | "npc_reply";
     postId: string;
     characterId: string;
     fireAt: number;                   // 觸發時間戳 ms
     triggeringCommentIds?: string[];   // character_reply 專用
     targetNpcName?: string;            // npc_reply 專用
+    failed?: string;                   // 沒回應成的原因：停在這裡，她按「重新生成」才再送
+    retried?: true;                    // 重新生成的那次：讚已經擲過，不再擲
 };

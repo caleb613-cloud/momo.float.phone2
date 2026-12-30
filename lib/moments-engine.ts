@@ -9,13 +9,16 @@ import { dropEmptyFences, unwrapModelFence } from "./model-wrap";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
+import { NO_API_MESSAGE } from "./provider-error-text";
+import { explainRequestFailure } from "./usage-log";
 import { loadChatContacts, loadChatSessions } from "./chat-storage";
 import type { Character } from "./character-types";
 import {
     addMomentPost,
     addMomentComment,
     findRecentDuplicateMomentPost,
-    toggleMomentLike,
+    addMomentLike,
+    noteScheduledPostDone,
     loadMomentPosts,
     saveMomentPosts,
     loadMomentComments,
@@ -26,6 +29,7 @@ import {
     loadPendingReactions,
     addPendingReaction,
     removePendingReaction,
+    updatePendingReaction,
     loadMomentsConfig,
     updateMomentPost,
 } from "./moments-storage";
@@ -57,6 +61,8 @@ import { parseActionTags, dispatchActions } from "./action-parser";
 import { momentsCareBlock, momentsRules, noteMomentsMention, type MomentsCareInput } from "./moments-care";
 import { extractHiddenBlocks } from "./hidden-blocks";
 import { isCharacterGone } from "./gone";
+import { compareTime } from "./time-order";
+import { beginMomentPhotoRun } from "./moment-photo-runs";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
@@ -75,6 +81,7 @@ import { isAbortError, throwIfAborted } from "./abort-utils";
 import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "./chat-asset-storage";
 import {
+    canCharacterSeeMomentPost,
     getVisibleMomentCommentsForCharacter,
     getVisibleMomentLikesForCharacter,
     isMomentCommentVisibleToCharacter,
@@ -155,6 +162,7 @@ function pollScheduledPosts() {
 /** Queue of character IDs waiting for immediate post. Processed by the engine independently of UI. */
 const immediatePostQueue: string[] = [];
 let immediatePostRunning = false;
+let immediatePostNow = "";
 
 async function processImmediatePostQueue() {
     if (immediatePostRunning) return;
@@ -162,6 +170,7 @@ async function processImmediatePostQueue() {
     let missed = 0;
     while (immediatePostQueue.length > 0) {
         const id = immediatePostQueue.shift()!;
+        immediatePostNow = id;
         isGenerating = true;
         try {
             if (!await triggerAIPost(id)) missed += 1;
@@ -173,6 +182,7 @@ async function processImmediatePostQueue() {
         }
     }
     immediatePostRunning = false;
+    immediatePostNow = "";
     // Notify UI globally
     if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("moments-immediate-post-done"));
@@ -183,7 +193,8 @@ async function processImmediatePostQueue() {
 /** Trigger immediate posts for one or more characters. Runs in background, survives UI unmount. */
 export function triggerImmediatePost(characterIds: string | string[]): void {
     const ids = Array.isArray(characterIds) ? characterIds : [characterIds];
-    immediatePostQueue.push(...ids);
+    // 這一位已經在寫或在排隊：離開再回來又按一次，不多送一次
+    immediatePostQueue.push(...ids.filter(id => id !== immediatePostNow && !immediatePostQueue.includes(id)));
     processImmediatePostQueue();
 }
 
@@ -355,6 +366,8 @@ async function resolveAssemblerInput(
         customStickerExample: getCustomStickerExample(characterId),
         // NPC 任務不是以角色身分發言，不套本體說明
         skipAiSelfBlock: isNPC,
+        // 角色自己寫的由 momentsCareBlock 放；路人不知道你們的約定
+        skipRestedTopics: true,
         // 角色自己發朋友圈、留言：帶現實世界（所在地、天氣），範例不再寫死地名
         includeRealWorld: !isNPC,
     };
@@ -400,17 +413,20 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
             input.regexes,
             input.appTags,
             input.userIdentity?.name,
-        );
+        ).catch(() => null);
         if (!responseText || isCharacterGone(characterId)) return false;
 
-        // Extract cross-engine actions before moments-specific parsing
-        const { cleanText: postText, actions } = parseActionTags(closeMomentBlock(responseText));
+        // 心裡想的先拿掉：不發出去，裡面寫的動作也不做
+        const { cleanText: postText, actions } = parseActionTags(closeMomentBlock(extractHiddenBlocks(responseText).cleaned));
         if (actions.length > 0) {
             dispatchActions(actions, { characterId, sourceEngine: "moments" })
                 .catch(err => console.warn("[Moments] Action dispatch failed:", err));
         }
         // [朋友圈] 區塊已經由動作發出去了；區塊外多寫的話不再變成第二則
-        if (actions.some(action => action.type === "朋友圈")) return true;
+        if (actions.some(action => action.type === "朋友圈")) {
+            noteScheduledPostDone(characterId);
+            return true;
+        }
 
         const parsed = parseMomentPostResponse(postText);
         if (!parsed) return false;
@@ -443,6 +459,7 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
             console.warn(`[Moments] SKIP duplicate AI post from ${character.name}`);
             return true;
         }
+        noteScheduledPostDone(characterId);
 
         if (parsed.photoDescription) {
             attachMomentPhotoInBackground(post.id, parsed.photoDescription, characterId, parsed.photoUseReferenceImage === true);
@@ -488,11 +505,12 @@ function generateNPCReactions(
 
 /** Build the LLM messages for NPC reactions using full prompt assembly pipeline. */
 async function buildNPCReactionMessages(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
-): Promise<{ messages: LLMMessage[]; apiConfig: ApiConfig | null; preset: PresetConfig | null; regexes: RegexConfig[]; appTags?: string[]; userName?: string } | null> {
+): Promise<{ post: MomentPost; messages: LLMMessage[]; apiConfig: ApiConfig | null; preset: PresetConfig | null; regexes: RegexConfig[]; appTags?: string[]; userName?: string } | null> {
     const resolved = await resolveAssemblerInput(character.id, "npc", [], true);
-    if (!resolved) return null;
+    const post = latestPost(asked);
+    if (!resolved || !post) return null;
 
     const { input, apiConfig, preset } = resolved;
 
@@ -503,6 +521,7 @@ async function buildNPCReactionMessages(
     llmMessages.push(await buildMomentSnapshotMessage(post, character.id, apiConfig, "npc_reaction_post"));
 
     return {
+        post,
         messages: llmMessages,
         apiConfig,
         preset,
@@ -512,6 +531,9 @@ async function buildNPCReactionMessages(
     };
 }
 
+/** 模型沒回：要給她看原因的會記在那則貼文下面，其他的算了 */
+class MomentsCallError extends Error {}
+
 async function callLLM(
     config: ApiConfig,
     preset: PresetConfig | null,
@@ -520,10 +542,11 @@ async function callLLM(
     regexes?: RegexConfig[],
     appTags?: string[],
     userName?: string,
-): Promise<string | null> {
+): Promise<string> {
+    let text = "";
     try {
         // 整份回覆包在 ``` 裡的先拆掉，不然反引號會留在貼文和留言上
-        return unwrapModelFence(await sendLLMRequest(
+        text = unwrapModelFence(await sendLLMRequest(
             config,
             preset,
             messages,
@@ -533,23 +556,26 @@ async function callLLM(
         ));
     } catch (err) {
         console.warn(`[Moments] LLM call failed for ${characterName}:`, err);
-        return null;
+        throw new MomentsCallError(explainRequestFailure(err));
     }
+    if (!text.trim()) throw new MomentsCallError("模型沒有回內容");
+    return text;
 }
 
 /** Single LLM call to generate both NPC comments and NPC likes for a character's post. */
 async function generateNPCReactionsViaLLM(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
 ): Promise<void> {
-    const result = await buildNPCReactionMessages(post, character);
+    const result = await buildNPCReactionMessages(asked, character);
     if (!result) return;
 
-    const { messages, apiConfig, preset, regexes, appTags, userName } = result;
+    const { post, messages, apiConfig, preset, regexes, appTags, userName } = result;
     if (!apiConfig) return;
 
     const rawResponse = await callLLM(apiConfig, preset, messages, `NPC-for-${character.name}`, regexes, appTags, userName);
-    if (!rawResponse) return;
+    if (!rawResponse || isCharacterGone(character.id) || !momentPostExists(post.id)) return;
+    assertStillSaid(post, rawResponse);
 
     // 簡體 NPC 標籤（[NPC点赞]/[NPC评论]、回复）先正規化為繁體，否則讚／留言靜默消失。
     // 動作標籤（[訊息]/[群訊息]…）同時剝掉再解析：NPC 回應不派發動作，
@@ -561,7 +587,9 @@ async function generateNPCReactionsViaLLM(
     const findCharacterByName = (name: string) => {
         const normalized = normalizeIdentityName(name);
         if (!normalized) return undefined;
-        return chars.find(c => normalizeIdentityName(c.name) === normalized);
+        const same = chars.filter(c => normalizeIdentityName(c.name) === normalized);
+        // 同名的先認看得到這則的那位
+        return same.find(c => canCharacterSeeMomentPost(post, c.id)) ?? same[0];
     };
     const resolveGeneratedMomentActor = (name: string, npcIdPrefix: string) => {
         const matchedCharacter = findCharacterByName(name);
@@ -598,7 +626,8 @@ async function generateNPCReactionsViaLLM(
             console.warn("[Moments] Skipping NPC-generated reaction by the post author character.");
             return false;
         }
-        return isMomentRealCharacterAllowedForPost(post, actor.authorId, character.id);
+        // 看不到這則的人不能按讚、留言
+        return isMomentRealCharacterAllowedForPost(post, actor.authorId, character.id) && canCharacterSeeMomentPost(post, actor.authorId);
     };
 
     // Parse NPC likes
@@ -643,6 +672,11 @@ async function generateNPCReactionsViaLLM(
             }
             if (ec.authorType === "character" && ecName) characterReplyTargetNames.add(ecName);
         }
+        /** 記下這個名字的留言給後面的人回；路人剛好跟她同名的不記，不然會變成在回她 */
+        const rememberName = (name: string, comment: MomentComment) => {
+            if (comment.authorType === "npc" && normalizeIdentityName(name) === normalizeIdentityName(userDisplayName)) return;
+            npcNameToCommentId.set(name, comment.id);
+        };
         // Also map the post author's character name
         const postCharName = chars.find(c => c.id === post.authorId)?.name;
         if (postCharName) {
@@ -729,8 +763,8 @@ async function generateNPCReactionsViaLLM(
                     ...replyTarget,
                 });
                 npcCommentsCreated.push(newComment);
-                npcNameToCommentId.set(name, newComment.id);
-                npcNameToCommentId.set(displayName, newComment.id);
+                rememberName(name, newComment);
+                rememberName(displayName, newComment);
                 if (actor.authorType === "character") characterReplyTargetNames.add(displayName);
                 continue;
             }
@@ -756,6 +790,7 @@ async function generateNPCReactionsViaLLM(
             if (inlineMatch) {
                 inlineReplyName = inlineMatch[1].trim();
                 content = content.replace(inlineMatch[0], "").replace(/\[\/回覆[）)\]]*\]?/g, "").trim();
+                if (!content) continue;
             }
 
             // Build reply fields if [回覆 xxx] was found
@@ -774,8 +809,8 @@ async function generateNPCReactionsViaLLM(
                 ...replyFields,
             } as Parameters<typeof addMomentComment>[0]);
             npcCommentsCreated.push(newComment);
-            npcNameToCommentId.set(name, newComment.id);
-            npcNameToCommentId.set(displayName, newComment.id);
+            rememberName(name, newComment);
+            rememberName(displayName, newComment);
             if (actor.authorType === "character") characterReplyTargetNames.add(displayName);
         }
     }
@@ -804,11 +839,14 @@ function triggerAIReactionsForPost(post: MomentPost, excludeAuthorId: string): v
 
     // Collect who will comment
     const cfg = loadMomentsConfig();
-    const commenters: Character[] = [];
+    const commenters: Character[] = [], likers: Character[] = [];
     for (const { char } of visibleChars) {
-        if (Math.random() < cfg.commentProb) {
-            commenters.push(char);
-        }
+        if (Math.random() < cfg.commentProb) commenters.push(char);
+        // 留言的人到時候自己再決定要不要按讚；不留言的也可能只按讚（不用問模型）
+        else if (Math.random() < cfg.likeProb) likers.push(char);
+    }
+    for (const char of likers) {
+        addPendingReaction({ type: "ai_like", postId: post.id, characterId: char.id, fireAt: Date.now() + (cfg.firstCommentDelaySec + Math.random() * cfg.firstCommentDelaySec) * 1000 });
     }
 
     // Persist tasks to localStorage — survives refresh.
@@ -826,12 +864,34 @@ function triggerAIReactionsForPost(post: MomentPost, excludeAuthorId: string): v
     }
 }
 
-async function generateAIComment(post: MomentPost, character: Character): Promise<boolean> {
-    const resolved = await resolveAssemblerInput(character.id, "comment", momentFocusEvents(post, character.id), true);
-    if (!resolved) return false;
+/** 等模型的時候貼文可能已經刪掉 */
+const momentPostExists = (postId: string): boolean => loadMomentPosts().some(post => post.id === postId);
+/** 找記憶的時候改過的，照改好的送出去；刪掉的回 undefined，不送 */
+const latestPost = (post: MomentPost): MomentPost | undefined => loadMomentPosts().find(item => item.id === post.id);
+const wordsOnly = (text = ""): string => text.replace(/[\s\p{P}\p{S}]/gu, "");
+/** 改掉的那幾個字（連續三個字以上，本來就很短的看整段）回來的話裡還寫著 */
+function repeatsRemoved(before: string | undefined, after: string | undefined, reply: string): boolean {
+    const old = wordsOnly(before), now = wordsOnly(after), size = Math.min(3, old.length);
+    if (!size || old === now) return false;
+    for (let i = 0; i + size <= old.length; i += 1) { const piece = old.slice(i, i + size); if (!now.includes(piece) && reply.includes(piece)) return true; }
+    return false;
+}
+/** 送出去以後貼文（或在回的那幾則留言）改過，回來的話又寫到改掉的字：不放上去。沒寫到的照放，不浪費那次呼叫 */
+function assertStillSaid(post: MomentPost, response: string, asked: readonly MomentComment[] = []): void {
+    const reply = wordsOnly(response);
+    const now = latestPost(post), comments = loadMomentComments(post.id);
+    const changed = (now && (["content", "photoDescription", "location"] as const).some(key => repeatsRemoved(post[key], now[key], reply)))
+        || asked.some(comment => { const later = comments.find(item => item.id === comment.id); return later && repeatsRemoved(comment.content, later.content, reply); });
+    if (changed) throw new MomentsCallError("內容改過了，這次寫到改掉的字，沒有放上去");
+}
+
+async function generateAIComment(asked: MomentPost, character: Character): Promise<boolean> {
+    const resolved = await resolveAssemblerInput(character.id, "comment", momentFocusEvents(asked, character.id), true);
+    const post = latestPost(asked);
+    if (!resolved || !post) return false;
 
     const { input, apiConfig, preset } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
@@ -851,10 +911,11 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText) return false;
+    if (!responseText || isCharacterGone(character.id) || !momentPostExists(post.id)) return false;
+    assertStillSaid(post, responseText);
 
-    // Extract cross-engine actions before comment-specific parsing
-    const { cleanText: commentText, actions } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
+    // 心裡想的先拿掉：不留出去，裡面寫的動作也不做
+    const { cleanText: commentText, actions } = parseActionTags(extractHiddenBlocks(responseText).cleaned, { ignoreHeader: OWN_REPLY_HEADER_RE });
     if (actions.length > 0) {
         dispatchActions(actions, { characterId: character.id, sourceEngine: "moments" })
             .catch(err => console.warn("[Moments] Action dispatch failed:", err));
@@ -865,7 +926,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
         .replace(/^["\s]+|["\s]+$/g, "")
         .trim();
 
-    if (!cleaned) return false;
+    if (!cleaned || cleaned.includes("[不回覆]")) return false;
     noteMomentsMention(care, cleaned);
 
     const userName = getUserName(character.id);
@@ -887,6 +948,7 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
                 replyToAuthorId = "user";
             } else {
                 const replyChar = chars.find(c => c.name === replyToName);
+                if (replyChar?.id === character.id) return false; // 不回自己
                 if (replyChar) {
                     if (!isMomentRealCharacterAllowedForViewer(character.id, replyChar.id)) {
                         console.warn(`[Moments] Skipping AI comment reply to cross-world character: "${replyToName}"`);
@@ -898,10 +960,11 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
             }
 
             // Find the latest comment by this person
-            const latestByTarget = existingComments
+            const byName = (type?: MomentComment["authorType"]) => existingComments
                 .slice()
                 .reverse()
                 .find(c => {
+                    if (type && c.authorType !== type) return false;
                     const cName = c.authorType === "user"
                         ? userName
                         : c.authorType === "npc"
@@ -909,8 +972,12 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
                             : (chars.find(ch => ch.id === c.authorId)?.name ?? "");
                     return cName === replyToName;
                 });
+            const latestByTarget = byName(replyToAuthorType) ?? byName();
             if (latestByTarget) {
                 replyToCommentId = latestByTarget.id;
+                // 是誰照那則留言記的，不只看名字：路人可能跟她同名
+                replyToAuthorType = latestByTarget.authorType;
+                replyToAuthorId = latestByTarget.authorId;
             }
 
             addMomentComment({
@@ -945,16 +1012,17 @@ async function generateAIComment(post: MomentPost, character: Character): Promis
 }
 
 async function generateTargetedNPCReply(
-    post: MomentPost,
+    asked: MomentPost,
     character: Character,
-    triggeringComment: MomentComment,
+    askedComment: MomentComment,
     targetNpcName: string,
 ): Promise<boolean> {
     const resolved = await resolveAssemblerInput(character.id, "npc_reply", [], true);
-    if (!resolved) return false;
+    const post = latestPost(asked), triggeringComment = loadMomentComments(asked.id).find(comment => comment.id === askedComment.id);
+    if (!resolved || !post || !triggeringComment) return false;
 
     const { input, apiConfig, preset } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     const llmMessages = assemblePromptPayload(input);
     llmMessages.push({ role: "system", content: momentsRules() });
@@ -976,13 +1044,12 @@ async function generateTargetedNPCReply(
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText) return false;
+    // 等的時候貼文、她那則留言可能已經刪掉
+    if (!responseText || !loadMomentComments(post.id).some(comment => comment.id === triggeringComment.id)) return false;
+    assertStillSaid(post, responseText, [triggeringComment]);
 
-    const { cleanText, actions } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
-    if (actions.length > 0) {
-        dispatchActions(actions, { characterId: character.id, sourceEngine: "moments" })
-            .catch(err => console.warn("[Moments] NPC reply action dispatch failed:", err));
-    }
+    // 路人不是他：夾帶的動作拿掉、不做
+    const { cleanText } = parseActionTags(responseText, { ignoreHeader: OWN_REPLY_HEADER_RE });
 
     const cleaned = cleanNpcReply(cleanText);
 
@@ -1014,28 +1081,37 @@ const MAX_CHARACTER_REPLIES_PER_POST = 5;
  * Called when the character's post or comment receives a new comment from user/NPC.
  */
 async function triggerCharacterReply(
-    post: MomentPost,
+    asked: MomentPost,
     characterId: string,
     newComments: MomentComment[],
 ): Promise<boolean> {
-    const visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, newComments);
+    let post = asked;
+    let visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, newComments);
     if (visibleNewComments.length === 0) return false;
 
     // Check reply cap
     const existingComments = loadMomentComments(post.id);
     const visibleExistingComments = getVisibleMomentCommentsForCharacter(post, characterId, existingComments);
-    const charReplyCount = existingComments.filter(
+    const replyCount = () => loadMomentComments(post.id).filter(
         c => c.authorType === "character" && c.authorId === characterId && c.replyToCommentId
     ).length;
-    if (charReplyCount >= MAX_CHARACTER_REPLIES_PER_POST) {
+    if (replyCount() >= MAX_CHARACTER_REPLIES_PER_POST) {
         return false;
     }
+    /** 真的要寫的那一刻再看：那則還在、還沒到上限 */
+    const canStillReply = (commentId?: string) => replyCount() < MAX_CHARACTER_REPLIES_PER_POST
+        && (!commentId || loadMomentComments(post.id).some(c => c.id === commentId));
 
     const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, visibleNewComments), true);
-    if (!resolved) return false;
+    const latest = latestPost(post);
+    if (!resolved || !latest) return false;
+    post = latest;
+    const askedIds = new Set(visibleNewComments.map(comment => comment.id));
+    visibleNewComments = getVisibleMomentCommentsForCharacter(post, characterId, loadMomentComments(post.id)).filter(comment => askedIds.has(comment.id));
+    if (visibleNewComments.length === 0) return false;
 
     const { input, apiConfig, preset, character } = resolved;
-    if (!apiConfig) return false;
+    if (!apiConfig) throw new MomentsCallError(NO_API_MESSAGE);
 
     // Assemble prompt via shared pipeline
     const llmMessages = assemblePromptPayload(input);
@@ -1057,16 +1133,20 @@ async function triggerCharacterReply(
         input.appTags,
         input.userIdentity?.name,
     );
-    if (!responseText || isCharacterGone(characterId)) return false;
+    if (!responseText || isCharacterGone(characterId) || !momentPostExists(post.id)) return false;
+    assertStillSaid(post, responseText, visibleNewComments);
 
-    noteMomentsMention(care, responseText);
+    // 心裡想的先拿掉：不當成回覆，裡面寫的動作也不做
+    const spoken = extractHiddenBlocks(responseText).cleaned;
+    noteMomentsMention(care, spoken);
     // 預設格式 [回覆 "評論片段"]內容[/回覆]：先對到這一條朋友圈的評論，不交給通用動作到所有朋友圈裡找
     const scopedComments = [...visibleExistingComments, ...visibleNewComments.filter(c => !visibleExistingComments.some(e => e.id === c.id))];
-    const scoped = extractScopedReplies(responseText, scopedComments, visibleNewComments.map(c => c.id));
+    const scoped = extractScopedReplies(spoken, scopedComments, visibleNewComments.map(c => c.id));
     let repliedAny = false;
     let repliedToUser = false;
     for (const { comment, content } of scoped.replies) {
         if (comment.authorType === "character" && comment.authorId === characterId) continue; // 不回自己
+        if (!canStillReply(comment.id)) continue;
         addMomentComment({
             postId: post.id,
             authorType: "character",
@@ -1115,6 +1195,7 @@ async function triggerCharacterReply(
             replyToAuthorId = "user";
         } else {
             const replyChar = chars.find(c => c.name === replyToName);
+            if (replyChar?.id === characterId) continue; // 不回自己
             if (replyChar) {
                 if (!isMomentRealCharacterAllowedForViewer(characterId, replyChar.id)) {
                     console.warn(`[Moments] Skipping character reply to cross-world character: "${replyToName}"`);
@@ -1145,7 +1226,11 @@ async function triggerCharacterReply(
         } else if (replyToAuthorType === "user") {
             console.warn(`[Moments] Skipping character reply to user without existing target: "${replyToName}"`);
             continue;
+        } else if (replyToAuthorType === "npc") {
+            console.warn(`[Moments] Skipping character reply to non-existent commenter: "${replyToName}"`);
+            continue;
         }
+        if (!canStillReply(replyToCommentId)) continue;
 
         addMomentComment({
             postId: post.id,
@@ -1245,13 +1330,14 @@ function triggerNpcReplyIfNeeded(
 }
 
 /** Called after user submits a comment — trigger character reply if applicable. */
-export function onUserComment(postId: string): void {
+export function onUserComment(postId: string, commentId?: string): void {
     const posts = loadMomentPosts();
     const post = posts.find(p => p.id === postId);
     if (!post) return;
 
     const comments = loadMomentComments(postId);
-    const latestComment = comments[comments.length - 1];
+    // 她剛留的那則；手機時間調過時，排在最後的不一定是它
+    const latestComment = commentId ? comments.find(comment => comment.id === commentId) : comments[comments.length - 1];
     if (!latestComment) return;
 
     if (latestComment.authorType === "user" && latestComment.replyToAuthorType === "npc") {
@@ -1291,8 +1377,8 @@ export function parseMomentPostResponse(rawText: string): {
     photoDescription?: string;
     photoUseReferenceImage?: boolean;
 } | null {
-    // 簡體 [照片:使用参考图] 等先正規化，否則參考圖生成被靜默關掉。
-    rawText = normalizeSimplifiedText(rawText);
+    // 心裡想的不發出去。簡體 [照片:使用参考图] 等先正規化，否則參考圖生成被靜默關掉。
+    rawText = normalizeSimplifiedText(extractHiddenBlocks(rawText).cleaned);
     const blockMatch = rawText.match(/\[朋友圈\]\s*([\s\S]*?)\s*\[\/朋友圈\]/);
     // 照片標記寫到一半就停（少了右括號）：補上，描述不會露在貼文裡
     const text = (blockMatch ? blockMatch[1] : rawText).replace(/\[照片[:：][^\]\n]*(?=\n|$)(?![\s\S]*\])/g, "$&]");
@@ -1332,6 +1418,7 @@ export function attachMomentPhotoInBackground(
     useReferenceImage: boolean,
     signal?: AbortSignal,
 ): void {
+    const stillMine = beginMomentPhotoRun(postId);
     void (async () => {
         let photoUrl: string | undefined;
         let errorMessage: string | undefined;
@@ -1343,6 +1430,15 @@ export function attachMomentPhotoInBackground(
             errorMessage = error instanceof Error ? error.message : String(error);
         }
         const reason = errorMessage || "沒有拿到圖片，再試一次";
+        const current = loadMomentPosts().find(post => post.id === postId);
+        // 貼文刪了、或她後來自己重畫了：這張不用
+        if (!current || !stillMine()) return;
+        if ((current.photoDescription ?? "").trim() !== description.trim()) {
+            // 等的時候她改了圖片描述：舊描述的圖不掛上去，留著可以重新生成
+            if (current.photoGenerationStatus === "pending") updateMomentPost(postId, { photoGenerationStatus: "failed", photoGenerationError: undefined });
+            dispatchMomentsUpdated();
+            return;
+        }
         updateMomentPost(postId, photoUrl
             ? { photoUrl, photoGenerationStatus: "generated", photoGenerationError: undefined }
             : { photoGenerationStatus: "failed", photoGenerationError: reason });
@@ -1484,6 +1580,8 @@ function buildMomentUiSnapshot(
     options?: {
         triggeringCommentIds?: string[];
         snapshotTitle?: string;
+        /** 圖真的有附在這次請求裡 */
+        photoAttached?: boolean;
     },
 ): string {
     const userName = getUserName(characterId);
@@ -1499,7 +1597,7 @@ function buildMomentUiSnapshot(
     const commentIndexMap = new Map<string, string>();
     comments
         .slice()
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .sort((a, b) => compareTime(a.createdAt, b.createdAt))
         .forEach((comment, index) => {
             commentIndexMap.set(comment.id, `c${index + 1}`);
         });
@@ -1519,8 +1617,9 @@ function buildMomentUiSnapshot(
         parts.push(`發布時間：${age}${at && age !== "剛剛" ? `（${userName}那邊 ${at}）` : ""}`);
     }
     if (post.location) parts.push(`地點：${post.location}`);
-    if (post.photoUrl) parts.push("配圖：見附圖");
+    if (post.photoUrl && options?.photoAttached) parts.push("配圖：見附圖");
     else if (post.photoDescription) parts.push(`配圖：${post.photoDescription}`);
+    else if (post.photoUrl) parts.push("配圖：有一張圖（這次沒有附上）");
     const likes = characterId
         ? getVisibleMomentLikesForCharacter(post, characterId, post.likes)
         : post.likes;
@@ -1586,13 +1685,13 @@ async function buildMomentSnapshotMessage(
         prefixLines?: string[];
     },
 ): Promise<LLMMessage> {
-    const snapshot = buildMomentUiSnapshot(post, characterId, options);
-    const text = options?.prefixLines?.length
-        ? [...options.prefixLines, snapshot].join("\n")
-        : snapshot;
     const imageUrl = apiConfig?.enableImageRecognition
         ? await resolveMomentPhotoForVision(post)
         : null;
+    const snapshot = buildMomentUiSnapshot(post, characterId, { ...options, photoAttached: Boolean(imageUrl) });
+    const text = options?.prefixLines?.length
+        ? [...options.prefixLines, snapshot].join("\n")
+        : snapshot;
 
     if (!imageUrl) {
         return {
@@ -1644,15 +1743,49 @@ function pollPendingReactions() {
     const now = Date.now();
     const tasks = loadPendingReactions(), paused = isAutoApiPaused();
     for (const task of tasks) {
-        if (task.fireAt > now || firingSet.has(task.id)) continue;
+        // 沒回應成的停在那裡，不自己重送
+        if (task.failed || task.fireAt > now || firingSet.has(task.id)) continue;
         // 全部暫停：他自己那則貼文底下的互動先等著；她發的文、她留的言照常回
         if (paused && !answersUser(task)) continue;
-        firingSet.add(task.id);
-        executeReactionTask(task)
-            .then(() => removePendingReaction(task.id))       // remove only on success
-            .catch(err => console.error("[Moments] Reaction task error, will retry:", err))
-            .finally(() => firingSet.delete(task.id));
+        runReactionTask(task);
     }
+}
+
+function runReactionTask(task: PendingReaction): Promise<void> {
+    firingSet.add(task.id);
+    let shown = Boolean(task.failed); // 貼文下面那行有變才通知
+    return executeReactionTask(task)
+        .then(() => removePendingReaction(task.id))       // remove only on success
+        .catch(err => {
+            // 在回她的：把原因留在貼文下面，等她自己按，不重送（API 按次算）
+            if (answersUser(task)) shown = true, updatePendingReaction(task.id, { failed: err instanceof MomentsCallError ? err.message : explainRequestFailure(err) });
+            else if (err instanceof MomentsCallError) removePendingReaction(task.id);
+            else console.error("[Moments] Reaction task error, will retry:", err);
+        })
+        .finally(() => { firingSet.delete(task.id); if (shown) dispatchMomentsUpdated(); });
+}
+
+export type FailedMomentReaction = { id: string; who: string; text: string; reason: string; running: boolean };
+
+/** 這則貼文底下沒回應成的：她發的文沒人留言成、她留的言沒回成。那則留言刪了就不列 */
+export function failedMomentReactions(postId: string): FailedMomentReaction[] {
+    const comments = loadMomentComments(postId), chars = loadCharacters();
+    return loadPendingReactions().flatMap(task => {
+        if (task.postId !== postId || !task.failed) return [];
+        if (task.triggeringCommentIds?.length && !comments.some(comment => task.triggeringCommentIds!.includes(comment.id))) return [];
+        const who = task.type === "npc_reply" ? task.targetNpcName : chars.find(char => char.id === task.characterId)?.name;
+        if (!who) return [];
+        return [{ id: task.id, who, text: task.type === "ai_comment" ? "的留言沒寫成" : "沒回成你的留言", reason: task.failed, running: firingSet.has(task.id) }];
+    });
+}
+
+/** 她按「重新生成」：照那次原本的再送一次 */
+export async function retryMomentReaction(taskId: string): Promise<void> {
+    const task = loadPendingReactions().find(item => item.id === taskId);
+    if (!task?.failed || firingSet.has(taskId)) return;
+    const run = runReactionTask({ ...task, retried: true });
+    dispatchMomentsUpdated();
+    await run;
 }
 
 async function executeReactionTask(task: PendingReaction) {
@@ -1676,8 +1809,9 @@ async function executeReactionTask(task: PendingReaction) {
             if (!character) return;
             const likeProb = loadMomentsConfig().likeProb;
             let didLike = false;
-            if (Math.random() < likeProb) {
-                didLike = toggleMomentLike(post.id, "character", character.id);
+            if (!task.retried && Math.random() < likeProb) {
+                didLike = addMomentLike(post.id, character.id);
+                if (didLike) dispatchMomentsUpdated();
             }
             const didComment = await generateAIComment(post, character);
             if (isUserPost && didComment) {
@@ -1685,6 +1819,13 @@ async function executeReactionTask(task: PendingReaction) {
             } else if (isUserPost && didLike) {
                 sendBrowserNotification("朋友圈", { body: `${character.name} 讚了你的朋友圈` });
             }
+            break;
+        }
+        case "ai_like": {
+            const character = chars.find(c => c.id === task.characterId);
+            if (!character || !addMomentLike(post.id, character.id)) return;
+            dispatchMomentsUpdated();
+            if (isUserPost) sendBrowserNotification("朋友圈", { body: `${character.name} 讚了你的朋友圈` });
             break;
         }
         case "character_reply": {
@@ -1754,6 +1895,11 @@ export async function previewMomentsPostPrompt(characterId: string): Promise<Mom
     };
 }
 
+/** 他看不到的貼文不會叫他留言，預覽也不拼出來 */
+function assertCanSeePost(post: MomentPost, characterId: string): void {
+    if (!canCharacterSeeMomentPost(post, characterId)) throw new Error("這位角色看不到這則貼文，不會留言或回覆");
+}
+
 /**
  * Preview the prompt that would be sent for AI commenting on a specific post.
  * Uses the same assemblePromptPayload() pipeline as the actual generation.
@@ -1762,6 +1908,7 @@ export async function previewMomentsCommentPrompt(characterId: string, postId: s
     const post = loadMomentPosts().find(p => p.id === postId);
     if (!post) return null;
 
+    assertCanSeePost(post, characterId);
     const resolved = await resolveAssemblerInput(characterId, "comment", momentFocusEvents(post, characterId));
     if (!resolved) return null;
 
@@ -1813,6 +1960,7 @@ export async function previewMomentsReplyPrompt(characterId: string, postId: str
     const post = loadMomentPosts().find(p => p.id === postId);
     if (!post) return null;
 
+    assertCanSeePost(post, characterId);
     const existingComments = loadMomentComments(post.id);
 
     // For preview: simulate new comments = all non-character comments (NPC + user)

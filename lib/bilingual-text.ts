@@ -54,10 +54,12 @@ export function splitBilingualText(text: string): { original: string; translated
     if (firstPipe <= 0) return null;
     if (firstPipe === trimmed.lastIndexOf("|")) {
         const original = trimmed.slice(0, firstPipe).trim();
-        const translated = trimmed.slice(firstPipe + 1).trim();
-        if (!original || !translated) return null;
-        if (!containsChinese(translated)) return null;
-        return { original, translated };
+        const [first, ...rest] = trimmed.slice(firstPipe + 1).split("\n");
+        // 只翻了一行、後面又另外寫了沒翻的：那幾行是原文，收起中文時也要看得到
+        const untranslated = rest.filter(line => line.trim() && !containsChinese(line));
+        const translated = [first, ...rest].join("\n").trim();
+        if (!original || !first.trim() || !containsChinese(translated)) return null;
+        return { original: [original, ...untranslated.map(line => line.trim())].join("\n"), translated };
     }
     if (trimmed.includes("\n")) {
         const originalLines: string[] = [];

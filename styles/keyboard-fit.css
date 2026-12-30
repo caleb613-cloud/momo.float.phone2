@@ -1,0 +1,20 @@
+/* iPhone 鍵盤開著時的彈窗（components/ui/use-keyboard-fit.ts 標上）：遮罩縮到看得見的那一塊，視窗自己就會停在鍵盤上面。
+   上緣用透明邊框留出狀態列，遮罩的底色照樣鋪到最上面 */
+[data-kb-fit][data-kb-fit] {
+  --home-bar: 0px;
+  top: var(--kb-top, 0px) !important;
+  bottom: var(--kb-bottom, 0px) !important;
+  box-sizing: border-box !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding-block: 0 !important;
+  border-top: calc(var(--page-header-safe-top, var(--safe-area-top, 48px)) + 4px) solid transparent !important;
+}
+[data-kb-fit] [data-kb-panel][data-kb-panel] {
+  min-height: 0 !important;
+  max-height: 100% !important;
+  margin-block: 0 !important;
+}
+[data-kb-fit] [data-kb-panel="scroll"][data-kb-panel] { overflow-y: auto !important; }
+[data-kb-fit] :is(input, textarea, [contenteditable]) { scroll-margin-block: 12px; }

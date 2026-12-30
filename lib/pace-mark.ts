@@ -11,21 +11,24 @@ export function buildPaceRule(name: string, group = false): string {
         HEAD,
         "- 你的訊息會一則一則出現，每一則多快出現由你決定：沒多想就送出的，在那一則最前面加〔脫口而出〕；打了又停、斟酌過才送出的，在那一則最前面加〔猶豫〕；沒標就是普通。",
         group
-            ? "- 每位成員照自己的個性和當下的心情標，寫在名字和冒號後面、那則訊息前面。大部分是普通；禁止每則都標。"
-            : `- 照${name}的個性和當下的心情標。大部分是普通；禁止每則都標。`,
+            ? "- 每位成員照自己的個性、當下的心情和忙不忙標，寫在名字和冒號後面、那則訊息前面。大部分是普通；禁止每則都標。"
+            : `- 照${name}的個性、當下的心情和忙不忙標。大部分是普通；禁止每則都標。`,
         "- 對方看不到標記，它只影響快慢。禁止為了標記改變要說的內容，禁止故意加刪節號，禁止寫在一則的中間、內心或狀態列裡，也不要用別的字或別的括號。",
     ].join("\n");
 }
 
 type AnyMessage = { content?: unknown };
+/** 整條規則的開頭（標題＋第一句）：她自己貼的文章剛好同一個標題，不能當成是我們請他標的 */
+const RULE_START = `${HEAD}\n- 你的訊息會一則一則出現，`;
+
 /** 這次送出去的提示詞有沒有請他標 */
 export function asksForPace(messages: readonly AnyMessage[]): boolean {
     return messages.some(({ content }) => typeof content === "string"
-        ? content.includes(HEAD)
-        : Array.isArray(content) && content.some(item => typeof (item as { text?: unknown })?.text === "string" && (item as { text: string }).text.includes(HEAD)));
+        ? content.includes(RULE_START)
+        : Array.isArray(content) && content.some(item => typeof (item as { text?: unknown })?.text === "string" && (item as { text: string }).text.includes(RULE_START)));
 }
 /** 組好的提示詞裡單獨的那一則（送去雲端的要拿掉） */
-export const isPaceRule = (message: AnyMessage): boolean => typeof message.content === "string" && message.content.startsWith(HEAD);
+export const isPaceRule = (message: AnyMessage): boolean => typeof message.content === "string" && message.content.startsWith(RULE_START);
 
 const BLURT = "脫口而出|脱口而出|脫口|脱口", HESITATE = "猶豫|犹豫|遲疑|迟疑";
 const WORD = `(?:${BLURT}|${HESITATE}|普通)`;
@@ -60,15 +63,25 @@ export function readPaceMarks(raw: string, loose = false): { text: string; marks
     }
     const marks: Mark[] = [];
     const lines = text.split("\n");
+    const plainLines: Array<{ key: string; at: number }> = [];
     lines.forEach((line, index) => {
         const slot = line.match(/[\uE0F1-\uE0F3]/)?.[0];
-        if (!slot) return;
+        if (!slot) {
+            const key = plain(line.replace(new RegExp(`^${NAME}`), "")).slice(0, 40);
+            if (key) plainLines.push({ key, at: marks.length });
+            return;
+        }
         const pace = (Object.keys(SLOT) as MessagePace[]).find(key => SLOT[key] === slot)!;
         const own = plain(line.replace(new RegExp(`^${NAME}`), ""));
         // 標記自己一行：說的是下一則
         const target = own || plain((lines.slice(index + 1).find(next => plain(next)) ?? "").replace(new RegExp(`^${NAME}`), ""));
         if (target && pace !== "normal") marks.push({ key: target.slice(0, 40), pace });
     });
+    // 一模一樣的話前面還有沒標的：也記一筆，標記才不會被前面那句先拿走
+    for (const { key, at } of plainLines.reverse()) {
+        const alone = lines.some((line, i) => plain(lines[i + 1] ?? "").slice(0, 40) === key && /[\uE0F1-\uE0F3]/.test(line) && !plain(line));
+        if (!alone && marks.slice(at).some(mark => mark.key === key)) marks.splice(at, 0, { key, pace: "normal" });
+    }
     if (/[\uE0F1-\uE0F3]/.test(text)) {
         text = text.replace(/^[^\S\n]*[\uE0F1-\uE0F3][\uE0F1-\uE0F3\s]*(?:\n|$)/gm, "").replace(/[\uE0F1-\uE0F3][^\S\n]*/g, "");
     }
@@ -97,5 +110,7 @@ export function paceFor(sessionId: string, part: { content?: string; mediaData?:
     const text = plain(part.content?.trim() || part.mediaData?.label || "").slice(0, 40);
     if (!text) return undefined;
     const at = marks.findIndex(({ key }) => key === text || (text.length >= 3 && (key.startsWith(text) || text.startsWith(key) || key.includes(text.slice(0, 12)))));
-    return at < 0 ? undefined : marks.splice(at, 1)[0].pace;
+    if (at < 0) return undefined;
+    const { pace } = marks.splice(at, 1)[0];
+    return pace === "normal" ? undefined : pace;
 }

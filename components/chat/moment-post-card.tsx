@@ -23,6 +23,9 @@ import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { Trash2, MoreHorizontal, MapPin, Heart, MessageCircle, Pencil } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
+import { failedMomentReactions, retryMomentReaction } from "@/lib/moments-engine";
 import { CommentLineIcon, HeartLineIcon, MoreDotsIcon } from "./chat-art-icons";
 
 type Props = {
@@ -72,8 +75,11 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
 
     // Resolve asset:// photo URLs from IndexedDB
     const [resolvedPhotoUrl, setResolvedPhotoUrl] = useState<string | null>(null);
+    /** 圖讀不到了（不是還在讀）：改顯示圖片描述，還能重新生成 */
+    const [photoMissing, setPhotoMissing] = useState(false);
     useEffect(() => {
         let cancelled = false;
+        setPhotoMissing(false);
 
         if (!post.photoUrl) {
             setResolvedPhotoUrl(null);
@@ -85,7 +91,8 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
             getChatImageFromIndexedDB(assetId).then(url => {
                 if (cancelled) return;
                 setResolvedPhotoUrl(url || null);
-            });
+                setPhotoMissing(!url);
+            }).catch(() => { if (!cancelled) setPhotoMissing(true); });
         } else {
             setResolvedPhotoUrl(post.photoUrl);
         }
@@ -116,7 +123,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
     };
 
     const getAuthorName = (authorType: "user" | "character" | "npc", authorId: string, authorName?: string): string => {
-        if (authorType === "npc") return authorName!;
+        if (authorType === "npc") return authorName || authorId;
         return authorType === "user" ? (userIdentity?.name ?? "我") : getCharName(authorId);
     };
 
@@ -203,12 +210,13 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
         const content = postContentDraft.trim();
         if (!content) return;
         const photoDescription = postPhotoDescDraft.trim();
-        updateMomentPost(post.id, {
+        const saved = updateMomentPost(post.id, {
             content,
             photoDescription: photoDescription || undefined,
             photoUseReferenceImage: photoDescription ? postUseReferenceDraft : false,
             location: postLocationDraft.trim() || undefined,
         });
+        if (!saved) { window.dispatchEvent(new CustomEvent("global-notice", { detail: "這則貼文已經刪掉了，沒有存" })); return; }
         setEditingPostOpen(false);
         onUpdate();
         dispatchMomentsUpdated();
@@ -223,7 +231,10 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
         if (!editingComment) return;
         const content = commentDraft.trim();
         if (!content) return;
-        updateMomentComment(editingComment.id, { content });
+        if (!updateMomentComment(editingComment.id, { content })) {
+            window.dispatchEvent(new CustomEvent("global-notice", { detail: "這則留言已經刪掉了，沒有存" }));
+            return;
+        }
         setEditingComment(null);
         setCommentDraft("");
         setComments(loadMomentComments(post.id));
@@ -281,7 +292,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
     // Liked names list
     const likeNames = post.likes.map(l => getAuthorName(l.authorType, l.authorId, l.authorName));
     const commentThreads = useMemo(() => buildTwoLevelMomentThreads(comments), [comments]);
-    const fallbackPhotoDescription = post.photoDescription && !post.photoUrl
+    const fallbackPhotoDescription = post.photoDescription && (!post.photoUrl || photoMissing)
         ? post.photoDescription
         : null;
     const canRetryPhoto = Boolean(fallbackPhotoDescription);
@@ -401,6 +412,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                         filename={`moment-${post.id}.png`}
                         onError={() => {
                             setResolvedPhotoUrl(null);
+                            setPhotoMissing(true);
                         }}
                         onRegenerate={canRegeneratePhoto ? openPhotoPromptEditor : undefined}
                         regenerating={photoRegenerating}
@@ -438,7 +450,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 />
             )}
             {showPhotoPromptEditor && typeof document !== "undefined" && createPortal(
-                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => { if (photoPromptDraft === (post.photoDescription?.trim() || "")) setShowPhotoPromptEditor(false); }}>
+                <div className={`modal-overlay ${modalClassName}`} data-ui="modal" onClick={() => { if (photoPromptDraft === (post.photoDescription?.trim() || "") && photoUseReferenceDraft === (hasRef && post.photoUseReferenceImage === true)) setShowPhotoPromptEditor(false); }}>
                     <div className="modal-dialog feed-post-photo-prompt-dialog" data-ui="modal-dialog" onClick={e => e.stopPropagation()}>
                         <div className="modal-header" data-ui="modal-header">
                             <h3 className="modal-title">重新生成圖片</h3>
@@ -621,6 +633,13 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                 {postActionMenu}
             </div>
 
+            {/* 沒回應成的：說原因，她按了才再送一次 */}
+            {failedMomentReactions(post.id).map(item => (
+                <p key={item.id} className="moment-art-unanswered" role="status">
+                    {item.running ? `${item.who}正在回應…` : <>{item.who}{item.text}：<ErrorText text={item.reason} comeBack /><RegenerateButton onClick={() => void retryMomentReaction(item.id)} /></>}
+                </p>
+            ))}
+
             {/* Likes + Comments section */}
             {(likeNames.length > 0 || comments.length > 0) && showFeedback && (
                 <div className="feed-feedback-section w-full flex flex-col gap-2 mb-3 mt-1">
@@ -729,7 +748,7 @@ export function MomentPostCard({ post, fresh = false, modalClassName = "", onUpd
                                                     const replyName = getAuthorName(reply.authorType, reply.authorId, reply.authorName);
                                                     const replyAvatar = getAuthorAvatar(reply.authorType, reply.authorId);
                                                     const replyTargetName = reply.replyToAuthorId
-                                                        ? getAuthorName(reply.replyToAuthorType || "character", reply.replyToAuthorId, reply.replyToAuthorName)
+                                                        ? getAuthorName(reply.replyToAuthorType || "character", reply.replyToAuthorId, reply.replyToAuthorName || comments.find(comment => comment.id === reply.replyToCommentId)?.authorName)
                                                         : null;
                                                     return (
                                                         <div
@@ -882,9 +901,12 @@ function formatTimeAgo(isoStr: string): string {
     if (diff < 60) return "剛剛";
     if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
     if (diff < 86400) return `${Math.floor(diff / 3600)} 小時前`;
-    if (diff < 172800) return "昨天";
-    if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`;
-
     const d = new Date(isoStr);
+    // 昨天、幾天前看日期，不是滿幾個 24 小時
+    const today = new Date(now);
+    const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86_400_000);
+    if (days <= 1) return "昨天";
+    if (days < 7) return `${days} 天前`;
+
     return `${d.getMonth() + 1}月${d.getDate()}日`;
 }

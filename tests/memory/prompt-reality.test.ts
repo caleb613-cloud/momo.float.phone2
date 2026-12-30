@@ -7,7 +7,7 @@ import { composeRealWorldMessage, insertRealWorldMessage, REAL_WORLD_HEADING } f
 import { buildRealWorldGroupBlock } from "../../lib/real-world/prompt";
 import type { RealWorldSettings } from "../../lib/real-world/types";
 import type { WeatherEntry } from "../../lib/real-world/weather";
-import { adaptFactoryTone } from "../../lib/chat-alive";
+import { currentPresetText } from "../../lib/preset-current";
 
 type Msg = { role: string; content: string };
 const sys = (content: string): Msg => ({ role: "system", content });
@@ -83,6 +83,8 @@ test("現實世界訊息：只認自己放的那則；預設或使用者寫了�
 
 // ── S5：群聊每位成員一行 ──
 
+// 平行、架空沒選見面方式
+const NO_MEET = "不能實際見面，只能透過手機相處；見面情節視為想像或遠端互動";
 const REAL_NOW = Date.UTC(2026, 11, 22, 4, 0);
 const weather = (city: string, fetchedAt = REAL_NOW - 3600_000): WeatherEntry => ({
     text: city === "台北" ? "小雨" : "晴", tempC: 18, feelsC: 17, minC: 15, maxC: 20, rainChance: 70, fetchedAt,
@@ -118,9 +120,9 @@ test("群聊現實世界：每位成員一行所在地／天氣／世界觀；�
     assert.equal(lines[0], "### 現實世界（成員）");
     assert.deepEqual(lines.slice(1), [
         "- 阿哲：所在地 台北；天氣 小雨 18°C；世界觀 同世界，和小美在同一個現實世界",
-        "- 小星：所在地 星見町；天氣 晴 18°C；世界觀 平行，在另一個真實世界，只靠手機和小美相通；隔著世界，不能轉帳、發紅包或代付請求給小美",
-        "- 無名：所在地 他的世界（不說真實城市）；世界觀 平行，在另一個真實世界，只靠手機和小美相通；隔著世界，不能轉帳、發紅包或代付請求給小美",
-        "- 遊戲角：世界觀 架空，知道自己出自遊戲或動畫；隔著世界，不能轉帳、發紅包或代付請求給小美",
+        `- 小星：所在地 星見町；天氣 晴 18°C；世界觀 平行，在另一個真實世界，只靠手機和小美相通；能不能見面 ${NO_MEET}；隔著世界，不能轉帳、發紅包或代付請求給小美`,
+        `- 無名：所在地 他的世界（不說真實城市）；世界觀 平行，在另一個真實世界，只靠手機和小美相通；能不能見面 ${NO_MEET}；隔著世界，不能轉帳、發紅包或代付請求給小美`,
+        `- 遊戲角：世界觀 架空，知道自己出自遊戲或動畫；能不能見面 ${NO_MEET}；隔著世界，不能轉帳、發紅包或代付請求給小美`,
         "- 小美（使用者）：所在地 台北；天氣 小雨 18°C",
     ]);
     assert.ok(!block.includes("東京"));
@@ -144,11 +146,11 @@ test("群聊現實世界：天氣過期、關閉或替未來組裝時不帶天�
 });
 
 test("朋友圈範例：出廠原文的寫死地名組裝時拿掉，改過的不動", () => {
-    const factory = "【示例】\n[朋友圈]\n今天在北海道跑了趟山路，彎道和風都是自由的味道。  下次有人要一起嗎？";
-    assert.ok(!adaptFactoryTone(factory).includes("北海道"));
-    assert.ok(adaptFactoryTone(factory).includes("今天跑了趟山路"));
+    const factory = "【示例】\n[朋友圈]\n今天在北海道跑了趟山路，彎道和風都是自由的味道。  下次有人要一起嗎？副駕位置長期招募勇敢乘客 😎";
+    assert.ok(!currentPresetText("moments_post", factory).includes("北海道"));
+    assert.ok(currentPresetText("moments_post", factory).includes("今天跑了趟山路"));
     const custom = "今天在北海道看雪";
-    assert.equal(adaptFactoryTone(custom), custom);
+    assert.equal(currentPresetText("moments_post", custom), custom);
 });
 
 test("其他 App 的現實世界段：預設只帶本體說明；明確要才帶所在地；想像類不帶所在地；不另講現在幾點", async () => {

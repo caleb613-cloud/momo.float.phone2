@@ -8,7 +8,7 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { setChatPluginSafeMode } from "@/lib/chat-plugin-runtime";
-import { saveChatPlugins } from "@/lib/chat-plugin-storage";
+import { uninstallAllChatPlugins } from "@/lib/chat-plugin-storage";
 
 type ChatPluginPageBoundaryProps = {
     /** 頁面名，用於錯誤詳情與文案（如「工坊」「擴充套件外掛」） */
@@ -48,9 +48,9 @@ export class ChatPluginPageBoundary extends Component<ChatPluginPageBoundaryProp
 
     private copyDiagnostics = (): void => {
         const text = this.buildDiagnostics();
-        void navigator.clipboard?.writeText(text)
-            .then(() => this.setState({ copied: true }))
-            .catch(() => { window.prompt("複製失敗，請手動複製：", text); });
+        const manual = () => { window.prompt("複製失敗，請手動複製：", text); };
+        if (!navigator.clipboard?.writeText) { manual(); return; }
+        void navigator.clipboard.writeText(text).then(() => this.setState({ copied: true }), manual);
     };
 
     private enterSafeMode = (): void => {
@@ -63,7 +63,7 @@ export class ChatPluginPageBoundary extends Component<ChatPluginPageBoundaryProp
             this.setState({ confirmClear: true });
             return;
         }
-        try { saveChatPlugins([]); } catch { /* ignore */ }
+        try { uninstallAllChatPlugins(); } catch { /* ignore */ }
         window.location.reload();
     };
 

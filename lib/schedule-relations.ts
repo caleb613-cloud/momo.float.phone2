@@ -7,7 +7,7 @@ import type { Character } from "./character-types";
 import { areCharactersInSameWorld, getCharacterWorldGroup } from "./character-world-storage";
 import { loadChatSessions } from "./chat-storage";
 import { getWeekStartIso, parseIsoDate } from "./calendar-utils";
-import { isUserPromise, loadUserPlanContext, planTitle } from "./schedule-user-plan";
+import { isUserPromise, loadUserPlanContext, namesUser, planTitle } from "./schedule-user-plan";
 
 const MAX_PEOPLE = 5;
 const MAX_SHARED_LINES = 24;
@@ -21,6 +21,8 @@ export function isTogetherItem(text: string, name: string): boolean {
   if (!mentions(text, name)) return false;
   const who = escapeName(name);
   if (new RegExp(`(?:瞞|背|避開|躲|不讓|別讓|不想讓|不告訴|沒告訴|別告訴)[^，。；！？]{0,4}${who}`).test(text)) return false;
+  // 「不跟他吃飯」「沒空陪他」：寫明沒有一起
+  if (new RegExp(`(?:不|沒|別|無法)[^，。；！？]{0,3}(?:和|跟|與|陪|約|找)[^，。；！？]{0,6}${who}`).test(text)) return false;
   if (new RegExp(`(?:和|跟|與|陪|約|找)[^，。；！？]{0,6}${who}(?!的(?:禮物|生日|驚喜|事|資料|報告|信|東西)|有關|無關)`).test(text)) return true;
   return new RegExp(`${who}[^，。；！？]{0,8}(?:一起|一同|同行|約好|約了|相約|碰面|會合)|(?:一起|一同|同行|約好|約了|相約|碰面|會合)[^，。；！？]{0,8}${who}`).test(text);
 }
@@ -64,7 +66,7 @@ export function findScheduleRelatedCharacters(characterId: string, weekStart: st
 const weekOf = (date: string): string => getWeekStartIso(parseIsoDate(date));
 
 /**
- * 兩個人一起的事（日程兩邊都有、都寫到對方名字、同一天同時間開始）：一邊改了時間地點或取消，另一邊跟著改。
+ * 兩個人一起的事（日程兩邊都有、都寫明跟對方一起、同一天同時間開始）：一邊改了時間地點或取消，另一邊跟著改。
  * next＝null 是取消。跟使用者約好的不算（那是他跟她兩個人的事）。回傳跟著改的人名。
  */
 export function syncSharedSchedule(characterId: string, prev: CalendarScheduleItem, next: Pick<CalendarScheduleItem, "date" | "startTime" | "endTime" | "location"> | null): string[] {
@@ -72,13 +74,16 @@ export function syncSharedSchedule(characterId: string, prev: CalendarScheduleIt
   const characters = loadCharacters();
   const selfName = characters.find(c => c.id === characterId)?.name?.trim() ?? "";
   if (!selfName || prev.kind === "meetup" || prev.agreed) return [];
+  // 同名的人分不出寫的是哪一位：不跟著改
+  const alone = (name: string) => characters.filter(c => c.name?.trim() === name && (c.id === characterId || areCharactersInSameWorld(characterId, c.id))).length === 1;
+  if (!alone(selfName)) return [];
   const changed: string[] = [];
   for (const other of characters) {
     const name = other.name?.trim() ?? "";
-    if (other.id === characterId || !mentions(itemText(prev), name) || !areCharactersInSameWorld(characterId, other.id)) continue;
+    if (other.id === characterId || !isTogetherItem(itemText(prev), name) || !areCharactersInSameWorld(characterId, other.id) || !alone(name)) continue;
     const week = weekOf(prev.date);
     const twin = (loadCalendarWeekPlan("character", other.id, week)?.items ?? []).find(item =>
-      item.date === prev.date && item.startTime === prev.startTime && item.kind !== "meetup" && !item.agreed && mentions(itemText(item), selfName));
+      item.date === prev.date && item.startTime === prev.startTime && item.kind !== "meetup" && !item.agreed && isTogetherItem(itemText(item), selfName));
     if (!twin) continue;
     if (!next) {
       deleteCalendarScheduleItem("character", other.id, week, twin.id);
@@ -109,8 +114,9 @@ const PRIVATE_PLAN = "有私人安排";
  */
 export function toGroupVisibleItem(item: CalendarScheduleItem, characterId: string, userName?: string): CalendarScheduleItem {
   const context = loadUserPlanContext(characterId);
-  const names = [...context.names, ...(userName?.trim() ? [userName.trim()] : [])];
-  const withUser = ((item.kind === "meetup" || item.agreed) && isUserPromise(item, context)) || names.some(name => mentions(`${planTitle(item, context)} ${item.location} ${item.detail ?? ""}`, name));
+  const extra = userName?.trim() ?? "";
+  const who = { names: [...context.names, ...(extra.length > 1 ? [extra] : [])], short: [...(context.short ?? []), ...(extra.length === 1 ? [extra] : [])] };
+  const withUser = ((item.kind === "meetup" || item.agreed) && isUserPromise(item, context)) || namesUser(`${planTitle(item, context)} ${item.location} ${item.detail ?? ""}`, who);
   const { detail: _detail, ...rest } = item;
   return withUser ? { ...rest, title: PRIVATE_PLAN, location: "", kind: undefined, agreed: undefined } : rest;
 }
@@ -120,13 +126,16 @@ export function buildRelatedScheduleLines(characterId: string, weekStart: string
   const selfName = loadCharacters().find(c => c.id === characterId)?.name?.trim() ?? "";
   if (!selfName) return [];
   // 跟使用者有關的都不帶：她的全名、只叫後兩個字，還有標題沒寫名字但標了約好的
-  const userNames = [...loadUserPlanContext(characterId).names, ...(userName?.trim() ? [userName.trim()] : [])];
+  const mine = loadUserPlanContext(characterId), extra = userName?.trim() ?? "";
   const wanted = new Set(dates);
   const shared: string[] = [];
   const others: string[] = [];
   for (const person of findScheduleRelatedCharacters(characterId, weekStart)) {
+    // 每個人叫她的名字可能不一樣：那個人那邊的叫法也要認
+    const theirs = loadUserPlanContext(person.id);
+    const who = { names: [...mine.names, ...theirs.names, ...(extra.length > 1 ? [extra] : [])], short: [...(mine.short ?? []), ...(theirs.short ?? []), ...(extra.length === 1 ? [extra] : [])] };
     const items = (loadCalendarWeekPlan("character", person.id, weekStart)?.items ?? [])
-      .filter(item => wanted.has(item.date) && !item.cancelled && item.kind !== "meetup" && !item.agreed && !userNames.some(name => mentions(`${item.title} ${item.location}`, name)));
+      .filter(item => wanted.has(item.date) && !item.cancelled && item.kind !== "meetup" && !item.agreed && !namesUser(`${item.title} ${item.location}`, who));
     for (const item of items) {
       const when = `${item.date} ${item.startTime}-${item.endTime} ${person.name.trim()}`;
       if (isTogetherItem(itemText(item), selfName)) shared.push(`${when}：${item.title.slice(0, 40)}${item.location ? ` @${item.location.slice(0, 20)}` : ""}`);

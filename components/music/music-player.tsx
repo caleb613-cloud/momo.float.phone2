@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMusicPlayer, type PlayMode } from "@/lib/music-context";
 import { scrollElementWithinContainer } from "@/lib/dom-scroll";
 import { findLyricIndex, mergeTranslation, parseLrc, type LyricLine } from "@/lib/music-lyrics";
+import { playTurnPassed, takePlayTurn } from "@/lib/music-queue";
+import { isTrackLiked, updateTrackMeta } from "@/lib/music-storage";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { extractCoverPalette, DEFAULT_COVER_PALETTE, type CoverPalette } from "@/lib/cover-color";
 import {
@@ -252,15 +254,26 @@ export default function MusicPlayer() {
     }, [player]);
 
     const [liked, setLiked] = useState(false);
-    const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
+    /** 正在替哪一首選歌單；選的時候換歌了，收藏的還是按喜歡那一首 */
+    const [pickerSongId, setPickerSongId] = useState<number | null>(null);
+    const pickerRef = useRef(pickerSongId);
+    pickerRef.current = pickerSongId;
     const [playlists, setPlaylists] = useState<NeteasePlaylist[]>([]);
     const [loadingPlaylists, setLoadingPlaylists] = useState(false);
     const [addResult, setAddResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-    // Sync liked state with current track
-    useEffect(() => {
-        setLiked(player.currentTrack?.liked ?? false);
-    }, [player.currentTrack?.id, player.currentTrack?.liked]);
+    // Sync liked state with current track：愛心照真的收藏了沒有（線上看有沒有加進歌單，裝置上的看存著的）
+    const trackId = player.currentTrack?.id;
+    const trackIdRef = useRef(trackId);
+    trackIdRef.current = trackId;
+    const syncLiked = useCallback(() => {
+        const id = trackIdRef.current;
+        if (!id) { setLiked(false); return; }
+        if (id.startsWith("netease_")) { setLiked(Boolean(getTrackPlaylistId(parseInt(id.replace("netease_", ""), 10)))); return; }
+        setLiked(false);
+        void isTrackLiked(id).then(saved => { if (trackIdRef.current === id) setLiked(saved); }).catch(() => undefined);
+    }, []);
+    useEffect(() => { syncLiked(); }, [syncLiked, trackId]);
 
     // Clear add result after 2s
     useEffect(() => {
@@ -269,14 +282,27 @@ export default function MusicPlayer() {
         return () => clearTimeout(t);
     }, [addResult]);
 
+    // 拖到一半被系統打斷：不跳過去
+    const handleProgressCancel = useCallback(() => setIsDragging(false), []);
+
     const handleLike = useCallback(async () => {
         if (!player.currentTrack) return;
         const newLiked = !liked;
         setLiked(newLiked);
+        if (!isNeteaseTrack) {
+            const id = player.currentTrack.id;
+            const saved = await updateTrackMeta(id, { liked: newLiked }).catch(() => false);
+            if (saved) window.dispatchEvent(new Event("music-library-updated"));
+            else {
+                if (trackIdRef.current === id) setLiked(!newLiked);
+                setAddResult({ ok: false, message: "沒存進去，再試一次" });
+            }
+            return;
+        }
         if (newLiked) {
             // For Netease tracks, open playlist picker to add to a playlist
             if (isNeteaseTrack && isNeteaseConfigured()) {
-                setShowPlaylistPicker(true);
+                setPickerSongId(neteaseId);
                 setLoadingPlaylists(true);
                 getUserPlaylists().then(p => { setPlaylists(p); setLoadingPlaylists(false); });
             }
@@ -286,22 +312,32 @@ export default function MusicPlayer() {
                 const pid = getTrackPlaylistId(neteaseId);
                 if (pid) {
                     const result = await removeTracksFromPlaylist(pid, [neteaseId]);
-                    removeTrackPlaylistRecord(neteaseId);
+                    // 沒移除成功：還在歌單裡，記著的和愛心都留著
+                    if (result.ok) removeTrackPlaylistRecord(neteaseId);
+                    else syncLiked();
                     setAddResult(result);
                 }
             }
         }
-    }, [liked, player.currentTrack, isNeteaseTrack, neteaseId]);
+    }, [liked, player.currentTrack, isNeteaseTrack, neteaseId, syncLiked]);
 
+    // 沒選歌單就關掉：沒有收藏，愛心照原本的
+    const closePicker = useCallback(() => { setPickerSongId(null); syncLiked(); }, [syncLiked]);
+    const addingRef = useRef(new Set<number>());
     const handleAddToPlaylist = useCallback(async (playlist: NeteasePlaylist) => {
-        if (!neteaseId) return;
-        const result = await addTracksToPlaylist(playlist.id, [neteaseId]);
+        if (!pickerSongId || addingRef.current.has(pickerSongId)) return;
+        addingRef.current.add(pickerSongId);
+        const result = await addTracksToPlaylist(playlist.id, [pickerSongId]);
+        addingRef.current.delete(pickerSongId);
         if (result.ok) {
-            recordTrackPlaylist(neteaseId, playlist.id);
+            recordTrackPlaylist(pickerSongId, playlist.id);
         }
         setAddResult(result);
-        setShowPlaylistPicker(false);
-    }, [neteaseId]);
+        // 等的時候換成替別首選歌單：那個選單留著
+        if (pickerRef.current !== null && pickerRef.current !== pickerSongId) return;
+        setPickerSongId(null);
+        syncLiked();
+    }, [pickerSongId, syncLiked]);
 
     const openShareViaChat = useCallback(() => {
         if (!player.currentTrack) return;
@@ -320,7 +356,9 @@ export default function MusicPlayer() {
             showMusicToast("裝置上的歌沒有歌手主頁");
             return;
         }
+        const asked = trackIdRef.current;
         const detail = await getNeteaseSongDetail(neteaseId);
+        if (trackIdRef.current !== asked) return; // 等的時候換歌了
         const first = detail?.artistList?.[0];
         if (!first) {
             showMusicToast("沒有找到歌手資訊");
@@ -347,9 +385,11 @@ export default function MusicPlayer() {
     const handleSwitchToTrack = useCallback(async (target: typeof player.currentTrack) => {
         if (!target) return;
         if (target.id.startsWith("netease_")) {
+            const turn = takePlayTurn();
             beginMusicLoadingToast(target.id);
             const nid = parseInt(target.id.replace("netease_", ""), 10);
             const info = await getNeteasePlayInfo(nid);
+            if (playTurnPassed(turn)) return;
             if (!info.url) {
                 showMusicToast(info.reason || "載入失敗，請稍後重試", 2600);
                 return;
@@ -509,7 +549,7 @@ export default function MusicPlayer() {
                     onPointerDown={handleProgressDown}
                     onPointerMove={handleProgressMove}
                     onPointerUp={handleProgressUp}
-                    onPointerCancel={handleProgressUp}
+                    onPointerCancel={handleProgressCancel}
                 >
                     {waveBars.map((h, i) => {
                         const lit = (i + 0.5) / WAVE_BAR_COUNT <= progress;
@@ -646,12 +686,12 @@ export default function MusicPlayer() {
             )}
 
             {/* Playlist picker overlay */}
-            {showPlaylistPicker && (
-                <div className="music-playlist-picker-overlay" onClick={() => setShowPlaylistPicker(false)}>
+            {pickerSongId !== null && (
+                <div className="music-playlist-picker-overlay" onClick={closePicker}>
                     <div className="music-playlist-picker" onClick={e => e.stopPropagation()}>
                         <div className="music-playlist-picker-header">
                             <span>收藏到歌單</span>
-                            <button className="music-playlist-picker-close" onClick={() => setShowPlaylistPicker(false)}>
+                            <button className="music-playlist-picker-close" onClick={closePicker}>
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                             </button>
                         </div>

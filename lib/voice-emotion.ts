@@ -1,81 +1,82 @@
-// lib/voice-emotion.ts — 語音條合成用情緒判斷（純函數，不依賴任何模組）
+// lib/voice-emotion.ts — 劇情、漫卷：旁白已經寫明這句話是用什麼聲音說的，才告訴語音服務；其他一律不指定。
 //
-// 2026-12-13 06:06 停用：實測證明 emotion 參數本身就是問題。打電話不帶 emotion
-// 聽起來完美；語音條帶 happy 太誇張、帶 calm 還是像唸稿。所以現在一律回 neutral，
-// 讓語音條合成和打電話完全一樣（同模型、同聲音、同速度、不帶 emotion），只靠文字
-// 本身（預設的說話方式＋語音世界書）帶語氣。VOICE_EMOTION_KEYWORDS 對應表留著，
-// 以後如果想再啟用情緒，拿掉 detectSpeechEmotion 裡的 early return 就好。
-//
-// 只給語音條用（components/chat/message-bubble.tsx 的 synthesizeVoiceForMessage）。
-// 通話的合成不走這裡，不要在其他地方呼叫。
-//
-// 改對應表的方法：VOICE_EMOTION_KEYWORDS 按優先順序排，先命中先贏；要加詞就往
-// 對應情緒的陣列裡加（繁簡都寫，模型偶爾會寫簡體）。合法情緒只有下面九個
-//（MiniMax voice_setting.emotion；寫其他的會被 tts-service 過濾掉，不會出錯，
-// 只是等於沒傳）。
-export type MinimaxEmotion =
-    | "happy"
-    | "sad"
-    | "angry"
-    | "fearful"
-    | "disgusted"
-    | "surprised"
-    | "calm"
-    | "neutral"
-    | "fluent";
+// MiniMax 官方文件：不傳 voice_setting.emotion 時，模型會照文字自己選最自然的，指定了就照指定的唸。
+// 以前整批指定 calm、happy 聽起來很假，所以寧可少帶：
+// - 只看緊貼著這句對白的那一句旁白，而且要在同一個小句裡寫著「怎麼說」（生氣地說、哽咽著說、聲音裡帶著怒氣）
+// - 「笑著說」「低聲說」「輕聲說」不指定：苦笑、冷笑、逗人都叫笑著；服務沒有「低聲」，calm 又太平
+// - 有否定、假裝、忍住、像是這類字，或同時寫了兩種，就不指定
+export type VoiceEmotion = "angry" | "sad" | "fearful" | "disgusted" | "surprised" | "happy" | "whisper";
 
-/** 預設情緒：neutral，和打電話一樣不帶情緒參數。 */
-export const DEFAULT_VOICE_EMOTION: MinimaxEmotion = "neutral";
-
-// 優先順序：強烈的情緒先贏。
-// 例如「對不起，我愛你」應該是道歉（sad）不是開心；「想你想到生氣了」應該是
-// 生氣（angry）不是開心。所以負面／強烈情緒排在 happy 前面，最後才輪到 happy，
-// 什麼都沒命中就回預設 calm。
-//
-// 2026-12-13 修正：happy 只留真正開心／興奮的詞。MiniMax 的 happy 渲染得非常
-// 活潑外放，「我愛你」這種帶撒嬌＋輕微管教口吻的親密句子用 happy 會像在慶祝，
-// 使用者實測說「很誇張」。親密／溫柔的詞另外收在 calm 組（排在 happy 之後）：
-// calm 已是預設值，這組是明確記錄「親密句子＝溫柔 calm，不是 happy」。
-// MiniMax voice_setting 只有 emotion，沒有 intensity 可調，所以只能換情緒，
-// 不能把 happy 調小。
-const VOICE_EMOTION_KEYWORDS: { emotion: MinimaxEmotion; keywords: string[] }[] = [
-    {
-        emotion: "angry",
-        keywords: ["生氣", "生气", "氣死", "气死", "火大", "煩死", "烦死", "好煩", "好烦", "閉嘴", "闭嘴", "滾", "滚", "欠揍", "混蛋"],
-    },
-    {
-        emotion: "sad",
-        keywords: ["難過", "难过", "傷心", "伤心", "對不起", "对不起", "抱歉", "心疼", "好累", "累死了", "好想哭", "委屈", "捨不得", "舍不得"],
-    },
-    {
-        emotion: "fearful",
-        keywords: ["害怕", "好怕", "擔心", "担心"],
-    },
-    {
-        emotion: "disgusted",
-        keywords: ["噁心", "恶心", "好髒", "好脏"],
-    },
-    {
-        emotion: "surprised",
-        keywords: ["真的假的", "真的嗎", "真的吗", "怎麼可能", "怎么可能", "天啊", "不會吧", "不会吧", "居然", "竟然"],
-    },
-    {
-        emotion: "happy",
-        keywords: ["開心", "开心", "興奮", "兴奋", "哈哈", "嘿嘿", "嘻嘻", "笑死", "好耶", "太好了", "好開心", "好开心"],
-    },
-    {
-        // 親密／溫柔：明確對應 calm，不是 happy（見上面註解）。
-        emotion: "calm",
-        keywords: ["愛你", "爱你", "喜歡你", "喜欢你", "喜歡", "喜欢", "想你", "好想你", "寶貝", "宝贝", "親愛的", "亲爱的", "謝謝", "谢谢", "乖", "乖乖"],
-    },
+/** self：這幾個詞本身就是在出聲；manner：後面要接說話的動詞，或同一小句裡寫著聲音、語氣 */
+const WORDS: ReadonlyArray<readonly [VoiceEmotion, RegExp | null, RegExp | null]> = [
+    ["angry", /怒吼|怒喝|怒斥|怒道|怒聲|厲聲|咆哮/, /生氣|憤怒|惱怒|惱火|暴怒|怒氣|怒意|怒火|火氣/],
+    ["sad", /哽咽|抽噎|抽泣|啜泣|哭腔|泣不成聲/, /哭著|難過|傷心|悲傷/],
+    ["fearful", null, /害怕|驚恐|恐懼|惶恐|驚慌/],
+    ["disgusted", null, /厭惡|嫌惡/],
+    ["surprised", /驚呼|驚叫/, /驚訝|吃驚|詫異|震驚/],
+    ["happy", /歡呼/, /大笑著|開心|高興|興奮|雀躍|歡快/],
+    ["whisper", /耳語|悄聲|氣音|壓低(?:了)?(?:聲音|嗓音|嗓子|音量)/, /耳邊/],
 ];
+const SAID = /(?:說道|問道|答道|喊道|叫道|罵道|回道|說|問|喊|叫|罵|答|回答|開口)(?![話法的過起到服明不])/;
+const VOICE = /聲音|嗓音|嗓子|語氣|口氣|聲線|語調/;
+/** 說不準的：沒有、假裝、忍住、像是、差點、開玩笑 */
+const UNSURE = /[沒不未別無非]|假裝|裝作|裝出|故作|佯|忍|壓下|壓住|似乎|好像|像是|彷彿|差點|以為|玩笑|打趣|逗|撒嬌|苦笑|冷笑/;
+
+/** 一個小句寫明了哪種聲音 */
+function inClause(clause: string): VoiceEmotion[] {
+    return WORDS.flatMap(([emotion, self, manner]) => {
+        if (self?.test(clause)) return [emotion];
+        const found = manner?.exec(clause);
+        if (!found) return [];
+        const rest = clause.slice(found.index + found[0].length), said = SAID.exec(rest);
+        // 中間又換了一個人（他生氣她說…）就不是在寫這句怎麼說
+        const spoken = said !== null && said.index <= 8 && !/[他她你妳我]/.test(rest.slice(0, said.index));
+        return spoken || (emotion !== "whisper" && VOICE.test(clause)) ? [emotion] : [];
+    });
+}
+/** 一句旁白：寫明一種就回那種，寫了兩種是 "mixed"，沒寫是 null */
+function inSentence(sentence: string): VoiceEmotion | "mixed" | null {
+    const found = new Set(sentence.split(/[，,、：:]/).flatMap(inClause));
+    return found.size > 1 || (found.size === 1 && UNSURE.test(sentence)) ? "mixed" : [...found][0] ?? null;
+}
+const END = /[。！？!?；;…\n]+/;
+
+type Quote = { start: number; end: number };
+/** 一句對白旁邊寫的：前面用冒號、逗號帶出來的那一句，和後面緊接著的那一句 */
+function besideQuote(source: string, quote: Quote, before: Quote | undefined, after: Quote | undefined): VoiceEmotion | "mixed" | null {
+    const lead = source.slice(before?.end ?? 0, quote.start).trimEnd();
+    const trail = source.slice(quote.end, after?.start ?? source.length).split("\n")[0];
+    const sentence = trail.split(END)[0];
+    // 後面那句用冒號帶出下一句對白：講的是下一句
+    const own = sentence === trail && /[：:]\s*$/.test(sentence) ? "" : sentence;
+    const found = [/[：:，,]$/.test(lead) ? inSentence(lead.split(END).pop() ?? "") : null, inSentence(own)].filter(item => item !== null);
+    return new Set(found).size > 1 ? "mixed" : found[0] ?? null;
+}
 
 /**
- * 按訊息文字判斷 MiniMax 合成情緒。目前一律回 neutral（見檔案頂部說明）：
- * 舊語音存的情緒是 happy/calm，和 neutral 不同，下次點播會重新合成一次，
- * 之後就穩定用 neutral。對應表留著，要再啟用時拿掉下面這行 early return。
+ * 每一句對白要帶的情緒，同一組（groups 一樣的）都一樣。一組只合成一次，所以要第一句就寫明、其他句沒有寫別的才帶。
  */
-export function detectSpeechEmotion(text: string): MinimaxEmotion {
-    void text;
-    return DEFAULT_VOICE_EMOTION;
+export function quoteVoiceEmotions(source: string, quotes: readonly Quote[], groups: readonly number[]): Array<VoiceEmotion | undefined> {
+    const own = quotes.map((quote, i) => besideQuote(source, quote, quotes[i - 1], quotes[i + 1]));
+    return quotes.map((_, i) => {
+        const first = own[groups.indexOf(groups[i])];
+        const same = own.every((item, j) => groups[j] !== groups[i] || item === null || item === first);
+        return first && first !== "mixed" && same ? first : undefined;
+    });
+}
+
+type Frame = { text: string; speaker?: string; sourceMessageId?: string; sourceFrameIndex?: number };
+/**
+ * 漫卷的一幕對白：看同一則回覆裡緊接在前面那幕旁白的最後一句，而且寫的是說話的這個人。
+ * otherPronoun：旁白裡叫她「她」或「他」，那不是在說角色
+ */
+export function frameVoiceEmotion(frames: readonly Frame[], target: Frame, otherPronoun?: string): VoiceEmotion | undefined {
+    if (!target.speaker || !target.sourceMessageId || !target.sourceFrameIndex) return undefined;
+    const before = frames.find(item => item.sourceMessageId === target.sourceMessageId && item.sourceFrameIndex === target.sourceFrameIndex! - 1);
+    if (!before || before.speaker) return undefined;
+    const sentence = before.text.trim().split(END).filter(item => item.trim()).pop()?.trim() ?? "";
+    const pronoun = /^[他她]/.exec(sentence)?.[0];
+    if (!sentence.startsWith(target.speaker) && (!pronoun || pronoun === otherPronoun)) return undefined;
+    const found = inSentence(sentence);
+    return found && found !== "mixed" ? found : undefined;
 }

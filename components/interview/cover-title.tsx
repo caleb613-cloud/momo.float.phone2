@@ -14,7 +14,7 @@ function measure(text: string): number {
 function splitWords(text: string): string[] {
   const words = typeof Intl !== "undefined" && "Segmenter" in Intl
     ? Array.from(new Intl.Segmenter("zh-Hant", { granularity: "word" }).segment(text), (part) => part.segment)
-    : text.match(/[\x21-\x7e]+|\s+|[^\x21-\x7e\s]/g) ?? [text];
+    : text.match(/[\x21-\x7e]+|\s+|\p{RI}{2}|[^\x21-\x7e\s](?:[\p{M}\p{Emoji_Modifier}]|\u200d.)*/gu) ?? [text];
   // 斷詞器常把「關係的暗面」拆成 關係／的暗／面：「的」先分出來，再把落單的字兩兩併回去
   const pairs = words.flatMap((word) => /^的./.test(word) ? ["的", word.slice(1)] : [word]).reduce<string[]>((merged, word) => {
     const previous = merged[merged.length - 1];
@@ -102,9 +102,33 @@ function shorten(text: string, quoted: boolean): Fitted | null {
   return at(text.match(/[^，；：。！？,;:!?]+[，；：。！？,;:!?]*/g) ?? []) ?? at(splitWords(text));
 }
 
+const QUOTE_PAIRS = [["「", "」"], ["『", "』"], ["“", "”"], ['"', '"']];
+
+/** 中間沒有先關掉外框，才是一對包住整句（「他」和「她」不是） */
+function isWrapped(inner: string, open: string, close: string): boolean {
+  if (open === close) return !inner.includes(open);
+  let depth = 0;
+  for (const char of inner) {
+    if (char === open) depth += 1;
+    else if (char === close && (depth -= 1) < 0) return false;
+  }
+  return depth === 0;
+}
+
+/** 拿掉包住整句的外框，和前後落單的半邊引號；句子裡成對的留著 */
+function stripOuterQuotes(raw: string): string {
+  const text = raw.trim();
+  for (const [open, close] of QUOTE_PAIRS) {
+    if (text.length > 1 && text.startsWith(open) && text.endsWith(close) && isWrapped(text.slice(1, -1), open, close)) return stripOuterQuotes(text.slice(1, -1));
+    if (text.startsWith(open) && !text.slice(1).includes(close)) return stripOuterQuotes(text.slice(1));
+    if (text.endsWith(close) && !text.slice(0, -1).includes(open)) return stripOuterQuotes(text.slice(0, -1));
+  }
+  return text;
+}
+
 /** 大引言，靠左。封面最多四行，字不小於設計圖的六成；內頁（full）放全文，可以更多行 */
 export function CoverQuote({ text, quoted, full = false }: { text: string; quoted: boolean; full?: boolean }) {
-  const clean = text.replace(/\s+/g, " ").trim().replace(/^[「『“"]+|[」』”"]+$/g, "");
+  const clean = stripOuterQuotes(text.replace(/\s+/g, " "));
   const shown = quoted ? `「${clean}」` : clean;
   const fitted = fit(clean, { ...QUOTE, quoted }) ?? (full ? fit(clean, { ...QUOTE, quoted, height: 330, min: 20, lines: 8 }) : shorten(clean, quoted));
   if (!fitted) return <p className="interview-quote" data-long="">{shown}</p>;

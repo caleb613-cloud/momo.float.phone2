@@ -38,6 +38,8 @@ export type WalletState = {
   transactions: WalletTransaction[];
   defaultCardId: string;
   updatedAt: string;
+  /** 只能退一次、付一次的那些，明細擠掉以後記在這裡：對應的編號 → 那筆交易的編號 */
+  settledOrders?: Record<string, string>;
 };
 
 export type WalletPaymentInput = {

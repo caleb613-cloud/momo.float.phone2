@@ -19,26 +19,32 @@ type PendingConflict = {
 };
 
 /** 批次匯入的進度、同名詢問與結果清單，世界書與角色卡共用。 */
-export function useBatchImportUi(noun: string) {
+export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, string>) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [applyAll, setApplyAll] = useState(true);
+  /** 同名有好幾位時，要覆蓋的那一位 */
+  const [targetId, setTargetId] = useState("");
   const [results, setResults] = useState<BatchResultRow[] | null>(null);
 
   const askConflict: ConflictAsker = useCallback(
-    (req) => new Promise<ConflictAnswer>((resolve) => setConflict({ req, resolve })),
+    (req) => new Promise<ConflictAnswer>((resolve) => { setTargetId(""); setConflict({ req, resolve }); }),
     [],
   );
 
   const answer = (choice: ConflictChoice) => {
     if (!conflict) return;
-    conflict.resolve({ choice, applyAll });
+    conflict.resolve({ choice, applyAll, ...(targetId ? { targetId } : {}) });
     setConflict(null);
   };
 
+  const unit = noun === "角色" ? "位" : "本";
+  const overwriteNote = conflict && (!conflict.req.candidates || targetId) ? conflict.req.overwriteNote?.(targetId || undefined) : "";
+
   const dialogs = (
     <>
-      {progress && (
+      {/* 問同名時先收起來：兩層疊著，進度條會透過毛玻璃變成一道白光 */}
+      {progress && !conflict && (
         <div className="modal-overlay" data-ui="modal">
           <div className="modal-dialog" data-ui="modal-dialog">
             <div className="modal-header" data-ui="modal-header">
@@ -56,9 +62,21 @@ export function useBatchImportUi(noun: string) {
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">已有同名{noun}</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body">
+            <div className="modal-body batch-body" data-ui="modal-body">
               <p style={{ wordBreak: "break-all" }}>「{conflict.req.itemName}」（{conflict.req.fileName}）</p>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, justifyContent: "center" }}>
+              {conflict.req.candidates && (
+                <select className="ui-input" style={{ marginTop: 12, width: "100%" }} aria-label={`要覆蓋哪一${unit}${noun}`} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <option value="">同名的有 {conflict.req.candidates.length} {unit}，要覆蓋先選一{unit}</option>
+                  {conflict.req.candidates.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              )}
+              <ul className="batch-choices">
+                {([["skip", "略過"], ["copy", "另存一份"], ["overwrite", "覆蓋"]] as const).map(([choice, label]) => (
+                  <li key={choice}><span>{label}</span><span>{hints[choice]}</span></li>
+                ))}
+              </ul>
+              {overwriteNote && <p style={{ marginTop: 12, whiteSpace: "pre-line", textWrap: "wrap" }}>{overwriteNote}</p>}
+              <label className="batch-apply-all">
                 <input
                   type="checkbox"
                   checked={applyAll}
@@ -70,7 +88,7 @@ export function useBatchImportUi(noun: string) {
             <div className="modal-footer" data-ui="modal-footer">
               <button className="ui-btn ui-btn-ghost" onClick={() => answer("skip")}>略過</button>
               <button className="ui-btn ui-btn-outline" onClick={() => answer("copy")}>另存一份</button>
-              <button className="ui-btn ui-btn-danger" onClick={() => answer("overwrite")}>覆蓋</button>
+              <button className="ui-btn ui-btn-danger" disabled={Boolean(conflict.req.candidates) && !targetId} onClick={() => answer("overwrite")}>覆蓋</button>
             </div>
           </div>
         </div>
@@ -81,11 +99,11 @@ export function useBatchImportUi(noun: string) {
             <div className="modal-header" data-ui="modal-header">
               <h3 className="modal-title">匯入結果</h3>
             </div>
-            <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
+            <div className="modal-body batch-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p style={{ marginBottom: 8 }}>{summarizeBatch(results)}</p>
-              <ul style={{ maxHeight: "40vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+              <ul className="batch-results">
                 {results.map((r, i) => (
-                  <li key={i} style={{ wordBreak: "break-all", fontSize: 13 }}>
+                  <li key={i}>
                     <strong data-outcome={r.outcome satisfies BatchOutcome}>{BATCH_OUTCOME_LABEL[r.outcome]}</strong>
                     {"　"}{r.file}
                     {r.name && r.name !== r.file ? `（${r.name}）` : ""}
@@ -105,5 +123,5 @@ export function useBatchImportUi(noun: string) {
 
   const begin = useCallback(() => setApplyAll(true), []);
 
-  return { begin, setProgress, setResults, askConflict, dialogs };
+  return { begin, setProgress, setResults, askConflict, dialogs, asking: conflict !== null };
 }

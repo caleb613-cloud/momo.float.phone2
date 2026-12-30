@@ -248,12 +248,15 @@ function extractModels(data: unknown): string[] {
   return Array.from(new Set(results));
 }
 
+/** 圖做好了但下載不到：不自動重做，再做一次要她自己按 */
+class ImageMadeButBlockedError extends Error {}
+
 async function fetchImageUrlAsBase64(url: string, signal?: AbortSignal): Promise<{ b64: string; mimeType: string }> {
   throwIfAborted(signal);
   const res = await fetch(url, { signal }).catch((error: unknown) => {
-    // 開頭要保留「瀏覽器直連失敗」：伺服器轉發模式靠它改走伺服器
+    // 開頭不能寫「瀏覽器直連失敗」：圖已經做好、算過錢了，不能靠它自動再做一張
     if (error instanceof TypeError) {
-      throw new Error("瀏覽器直連失敗：圖已經做好，但服務商的圖片網址不讓瀏覽器下載，到「影像生成 API」把請求方式改成「伺服器轉發」");
+      throw new ImageMadeButBlockedError("圖已經做好，但服務商的圖片網址不讓瀏覽器下載，到「影像生成 API」把請求方式改成「伺服器轉發」");
     }
     throw error;
   });
@@ -454,6 +457,11 @@ async function generateImageViaServerOrProxy(params: {
     try {
       return await generateImageDirect(params);
     } catch (error) {
+      if (error instanceof ImageMadeButBlockedError) {
+        // 記住這一家：她再按一次就直接走伺服器
+        directCorsFailedBaseUrls.add(baseUrlKey);
+        throw new Error("圖已經做好，但服務商的圖片網址不讓瀏覽器下載。再按一次會改走伺服器重新做一張（會再算一次）");
+      }
       const message = error instanceof Error ? error.message : String(error);
       // 只有連線層失敗(CORS/斷網)才回落;API 自身的錯誤(金鑰無效、餘額不足等)
       // 說明直連是通的,換服務端轉發也會得到同樣錯誤,直接丟擲避免重複計費。
@@ -873,8 +881,9 @@ function resolveImageCast(params: {
 }): { cast: PhotoCast; nameOf: (id: string) => string } {
   const { characterId, appId } = params;
   const unnamed: PhotoCast = { kind: "unnamed", subjects: characterId ? [characterId] : [] };
-  // 棲所只畫房間；沒有指定角色也不用參考圖的（素材、頭像）照描述畫就好
-  if (appId === "dwelling" || (!characterId && !params.useReferenceImage)) return { cast: unnamed, nameOf: () => "" };
+  // 棲所只畫沒有人的房間，角色長相不送；沒有指定角色也不用參考圖的（素材、頭像）照描述畫就好
+  if (appId === "dwelling") return { cast: { kind: "unnamed", subjects: [] }, nameOf: () => "" };
+  if ((!characterId && !params.useReferenceImage)) return { cast: unnamed, nameOf: () => "" };
   const user = resolveUserIdentity(characterId, appId);
   // 使用者沒有參考圖設定：認得出她入鏡，只是為了不帶錯別人的
   const userId = user ? `user:${user.id}` : undefined;

@@ -19,6 +19,7 @@ const OPACITY_LEVELS: FloatBallOpacityLevel[] = ["low", "normal", "high"];
 export function FloatBallAppearance({ onNotice }: { onNotice: (message: string) => void }) {
     const [style, setStyle] = useState<FloatBallStyle>(DEFAULT_FLOAT_BALL_STYLE);
     const fileRef = useRef<HTMLInputElement | null>(null);
+    const pickRef = useRef(0);
 
     useEffect(() => {
         const sync = () => setStyle(loadFloatBallStyle());
@@ -28,17 +29,21 @@ export function FloatBallAppearance({ onNotice }: { onNotice: (message: string) 
     }, []);
 
     const update = (patch: Partial<FloatBallStyle>) => {
-        const next = { ...style, ...patch };
+        // 照最新存著的改：讀圖要一會兒，這中間改過的顏色、透明度不蓋回去
+        const next = { ...loadFloatBallStyle(), ...patch };
         setStyle(next);
         saveFloatBallStyle(next);
     };
 
     const handleFile = async (file: File | undefined) => {
         if (!file) return;
+        const pick = ++pickRef.current;
         try {
-            update({ image: await cropImageToBallDataUrl(file) });
+            const image = await cropImageToBallDataUrl(file);
+            // 又選了一張、或按了移除：先前那張不套上去
+            if (pick === pickRef.current) update({ image });
         } catch {
-            onNotice("這張圖讀不了，換一張試試");
+            if (pick === pickRef.current) onNotice("這張圖讀不了，換一張試試");
         }
     };
 
@@ -75,7 +80,7 @@ export function FloatBallAppearance({ onNotice }: { onNotice: (message: string) 
                         {style.image ? "換一張圖" : "放一張小圖"}
                     </button>
                     {style.image ? (
-                        <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12 min-h-11" onClick={() => update({ image: null })}>
+                        <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12 min-h-11" onClick={() => { pickRef.current += 1; update({ image: null }); }}>
                             移除圖片
                         </button>
                     ) : null}

@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import type { DesktopIconId, IconId } from "@/lib/desktop-config";
 
 /* ═══════════════════════════════════════════
@@ -248,7 +249,7 @@ function normalizeIconScheme(raw: unknown): IconSkinScheme | null {
   return {
     id: typeof source.id === "string" && source.id.trim() ? source.id.trim() : makeSchemeId("icon_scheme"),
     name: typeof source.name === "string" && source.name.trim()
-      ? decodeEscapedUnicode(source.name.trim())
+      ? currentDefaultName(decodeEscapedUnicode(source.name.trim()))
       : "圖示方案",
     iconSkins: normalizeIconSkins(source.iconSkins),
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : new Date().toISOString()
@@ -278,11 +279,11 @@ export function normalizeThemeProfile(raw: unknown): ThemeProfile {
 
   // ── Name ──
   base.name = typeof source.name === "string" && (source.name as string).trim()
-    ? decodeEscapedUnicode((source.name as string).trim())
+    ? currentDefaultName(decodeEscapedUnicode((source.name as string).trim()))
     : base.name;
 
   // ── Wallpaper ──
-  base.wallpaperAssetId = typeof source.wallpaperAssetId === "string" ? source.wallpaperAssetId : null;
+  base.wallpaperAssetId = typeof source.wallpaperAssetId === "string" ? source.wallpaperAssetId.trim() || null : null;
   base.wallpaperLibrary = normalizeWallpaperLibrary(source.wallpaperLibrary);
   if (base.wallpaperAssetId && !base.wallpaperLibrary.includes(base.wallpaperAssetId)) {
     base.wallpaperLibrary = [base.wallpaperAssetId, ...base.wallpaperLibrary];
@@ -310,8 +311,9 @@ export function normalizeThemeProfile(raw: unknown): ThemeProfile {
   const resolvedIconSchemes = sourceIconSchemes.length > 0
     ? sourceIconSchemes
     : [{ ...createDefaultIconScheme(), iconSkins: legacyIconSkins }];
+  const activeId = typeof source.activeIconSchemeId === "string" ? source.activeIconSchemeId.trim() : "";
   const activeIconScheme =
-    resolvedIconSchemes.find((item) => item.id === source.activeIconSchemeId) ?? resolvedIconSchemes[0];
+    resolvedIconSchemes.find((item) => item.id === activeId) ?? resolvedIconSchemes[0];
   base.iconSchemes = resolvedIconSchemes;
   base.activeIconSchemeId = activeIconScheme.id;
   base.iconSkins = activeIconScheme.iconSkins;

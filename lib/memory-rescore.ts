@@ -80,12 +80,15 @@ export function parseRescore(text: string, batch: MemoryEntry[]): Map<string, nu
     const data = extractJson(text, "[");
     if (!Array.isArray(data)) return out;
     const valid = (value: unknown) => typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)));
-    const rows = data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && valid((row as Record<string, unknown>).importance));
-    // 刻度只看有效的分數，免得一個 null 被當成 0、整批誤判成 0～1
+    const entryOf = (row: Record<string, unknown>) => {
+        const match = /^R(\d+)$/i.exec(String(row.id ?? "").trim());
+        return match ? batch[Number(match[1]) - 1] : undefined;
+    };
+    const rows = data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && valid((row as Record<string, unknown>).importance) && Boolean(entryOf(row as Record<string, unknown>)));
+    // 刻度只看有效的分數，而且真的有那一條：混進一個 null 或不存在的編號，整批會誤判成 0～1、瑣事變滿分
     const scale = importanceScaleOf(rows.map(row => row.importance));
     for (const row of rows) {
-        const match = /^R(\d+)$/i.exec(String(row.id ?? "").trim());
-        const entry = match ? batch[Number(match[1]) - 1] : undefined;
+        const entry = entryOf(row);
         const value = Number(row.importance);
         if (!entry || !Number.isFinite(value)) continue;
         if (!out.has(entry.id)) out.set(entry.id, importanceFromLevel(value, scale));
@@ -161,7 +164,8 @@ export type RescoreDeps = {
     now?: () => number;
 };
 
-export type RescoreResult = { checked: number; changed: number; failedBatches: number };
+/** failed：評好了但沒存進去的條數（有才給） */
+export type RescoreResult = { checked: number; changed: number; failedBatches: number; failed?: number };
 
 /** 重新評分：分批問模型 → 算出要改的 → 先存備份（失敗就整個不動）→ 寫入。 */
 export async function runRescore(characterName: string, deps: RescoreDeps): Promise<RescoreResult> {
@@ -183,13 +187,26 @@ export async function runRescore(characterName: string, deps: RescoreDeps): Prom
             failedBatches++;
         }
     }
-    // 問模型期間記憶可能被改：用最新的資料算，被刪的就不管
-    const latest = (await deps.load()).filter(entry => scores.has(entry.id));
+    // 問模型期間記憶可能被改：用最新的資料算，被刪的、她改過內容或重要度的就不管
+    const asked = new Map(candidates.map(entry => [entry.id, entry]));
+    const latest = rescoreCandidates(await deps.load(), runs).filter(entry => {
+        const was = scores.has(entry.id) && asked.get(entry.id);
+        return was && was.content === entry.content && was.importance === entry.importance;
+    });
     const { updates, backup } = applyRescore(latest, scores, deps.recall, now);
-    const run: RescoreRun = { id: `rescore_${now}`, at: new Date(now).toISOString(), checked: [...scores.keys()], items: backup };
+    const run: RescoreRun = { id: `rescore_${now}`, at: new Date(now).toISOString(), checked: latest.map(entry => entry.id), items: backup };
     if (run.checked.length) await deps.writeRuns([...runs, run].slice(-RESCORE_KEEP));
-    for (const entry of updates) await deps.save(entry);
-    return { checked: scores.size, changed: updates.length, failedBatches };
+    const failed = new Set<string>();
+    for (const entry of updates) {
+        try {
+            if (await deps.save(entry) === false) failed.add(entry.id);
+        } catch { failed.add(entry.id); }
+    }
+    if (failed.size === 0) return { checked: scores.size, changed: updates.length, failedBatches };
+    // 沒存進去的不算檢查過，下次還能再評
+    const done: RescoreRun = { ...run, checked: run.checked.filter(id => !failed.has(id)), items: run.items.filter(item => !failed.has(item.id)) };
+    await deps.writeRuns(done.checked.length ? [...runs, done].slice(-RESCORE_KEEP) : runs);
+    return { checked: scores.size, changed: updates.length - failed.size, failedBatches, failed: failed.size };
 }
 
 export async function writeRescoreRuns(characterId: string, runs: RescoreRun[], write = kvSetAsync): Promise<void> {

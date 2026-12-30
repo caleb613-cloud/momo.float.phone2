@@ -40,6 +40,18 @@ select {
   font-family: inherit;
 }
 
+/* 下拉選單的箭頭：手機內建的固定是黑的，深色看不到。改成跟選單裡的字同一個顏色。
+   已經自己畫箭頭的（設定、現實世界、角色視窗、記帳、漫卷、專注、在場、特調、快捷面板）和棲所不套。 */
+.phone-shell.phone-shell.phone-shell select:where(:not([multiple], [size], .ledger-select, .vna-char-select, .rw-input, .fcs-pick *, .interview-select *, .quick-action-select-shell *, .mix-input, .mix-cond-sel, .char-app .modal-dialog *, [data-home-glass] .settings-inner *, [data-home-glass] .modal-overlay *, [data-app="dwelling"] *)) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 24px;
+  background-image: linear-gradient(45deg, transparent calc(50% - .6px), currentColor calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .6px)), linear-gradient(-45deg, transparent calc(50% - .6px), currentColor calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .6px));
+  background-position: right 13px center, right 8px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
 a {
   color: inherit;
 }

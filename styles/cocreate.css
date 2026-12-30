@@ -963,6 +963,15 @@
   font-family: var(--cc-serif);
 }
 
+/* 沒寫成、還沒有回應：寫在最後一段下面，字多就往下長 */
+.cocreate-unwritten {
+  height: auto;
+  min-height: calc(var(--cc-row) * 1.2);
+  padding-right: 19px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
 /* 正在進行：三個點輪流亮 */
 .cocreate-dots {
   display: inline-flex;
@@ -1127,6 +1136,11 @@
   gap: 12px;
   min-height: 44px;
   margin-bottom: var(--cc-mode-gap);
+}
+
+.cocreate-composer .cocreate-send-note {
+  margin: 0 0 8px;
+  padding-left: calc(7.8px * var(--cc-k));
 }
 
 .cocreate-mode-toggle {

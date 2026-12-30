@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Send as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import {
   Bookmark,
@@ -81,9 +82,26 @@ function formatTelegramClockTime(iso: string): string {
   });
 }
 
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
+
+/** 照完整的字拆開；表情不切成半個 */
+function splitChars(text: string): string[] {
+  return segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : Array.from(text);
+}
+
+function clipChars(text: string, max: number): string {
+  let result = "";
+  for (const char of splitChars(text)) {
+    if (result.length + char.length > max) break;
+    result += char;
+  }
+  return result;
+}
+
 function getLastMessage(thread: CheckPhoneTelegramThread): CheckPhoneTelegramMessage | null {
   if (!thread.messages.length) return null;
-  return [...thread.messages].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null;
+  // 跟詳情用同一個排序，同時間的訊息才會是同一則
+  return sortThreadMessages(thread.messages)[thread.messages.length - 1] ?? null;
 }
 
 function buildThreadPreview(thread: CheckPhoneTelegramThread): string {
@@ -92,7 +110,7 @@ function buildThreadPreview(thread: CheckPhoneTelegramThread): string {
   const prefix = thread.kind === "group" && last.authorName ? `${last.authorName}: ` : "";
   const body = getTelegramListPlainText(getTelegramMessageText(last));
   const compact = `${prefix}${body}`.replace(/\s+/g, " ").trim();
-  return compact.length > 70 ? `${compact.slice(0, 67).trimEnd()}...` : compact;
+  return compact.length > 70 ? `${clipChars(compact, 67).trimEnd()}...` : compact;
 }
 
 function getTelegramListPlainText(text: string): string {
@@ -138,7 +156,7 @@ function getThreadKindLabel(thread: CheckPhoneTelegramThread): string {
 }
 
 function getThreadAvatarLabel(thread: CheckPhoneTelegramThread): string {
-  if (thread.avatarLabel?.trim()) return thread.avatarLabel.trim().slice(0, 2);
+  if (thread.avatarLabel?.trim()) return splitChars(thread.avatarLabel.trim()).slice(0, 2).join("");
   if (thread.kind === "saved") return "";
   return getInitial(thread.title);
 }
@@ -169,6 +187,9 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -177,9 +198,10 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
     setSnapshot(null);
     setSelectedFilter("all");
     setSelectedThreadId(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneTelegramPayload>(character.id, "telegram");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -215,6 +237,7 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedThreadId(null);
     }
@@ -300,11 +323,11 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
           <div className="cp-telegram-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有 Telegram 內容</p>
-            <span className="cp-telegram-hint">重新整理就會產生頻道、群組和聊天。</span>
+            <span className="cp-telegram-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {!activeThread && payload && (
           <>
@@ -371,6 +394,7 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
               {activeMessages.map((message, index) => {
                 const isOutgoing = message.direction === "outgoing";
                 const messageText = getTelegramMessageText(message);
+                const unreadByPeer = !activeMessages[index + 1] && activeThread.lastStatus === "sent";
                 const nextMessage = activeMessages[index + 1];
                 const showTail = !nextMessage
                   || nextMessage.direction !== message.direction
@@ -401,14 +425,14 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
                           <CheckPhoneBilingualText text={messageText} tone="light" variant="inline" />
                           <time className="cp-telegram-message-time">
                             {formatTelegramClockTime(message.createdAt)}
-                            {isOutgoing ? <CheckCheck size={16} strokeWidth={2.4} /> : null}
+                            {isOutgoing ? (unreadByPeer ? <Check size={16} strokeWidth={2.4} /> : <CheckCheck size={16} strokeWidth={2.4} />) : null}
                           </time>
                         </p>
                       ) : null}
                       {!messageText ? (
                         <time className="cp-telegram-message-time cp-telegram-message-time--block">
                           {formatTelegramClockTime(message.createdAt)}
-                          {isOutgoing ? <CheckCheck size={16} strokeWidth={2.4} /> : null}
+                          {isOutgoing ? (unreadByPeer ? <Check size={16} strokeWidth={2.4} /> : <CheckCheck size={16} strokeWidth={2.4} />) : null}
                         </time>
                       ) : null}
                     </div>

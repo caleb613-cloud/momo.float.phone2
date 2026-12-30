@@ -1,3 +1,5 @@
+import { clipText } from "./clip-text";
+import { loadXiaohongshuState } from "./xiaohongshu-storage";
 import { kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import type { XiaohongshuComment, XiaohongshuNote } from "./xiaohongshu-types";
@@ -54,16 +56,20 @@ function cleanEventText(value: unknown, maxLength: number): string {
     .replace(/\r\n?/g, "\n")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+  return text.length > maxLength ? `${clipText(text, maxLength)}...` : text;
 }
 
 function formatAuthorLabel(
   authorType: XiaohongshuNote["source"] | XiaohongshuComment["authorType"] | undefined,
   value: unknown,
   fallback: string,
+  characterId: string,
 ): string {
   const name = cleanEventText(value, 80) || fallback;
-  return authorType === "user" ? `“${name}”（使用者的小紅書帳號）` : `“${name}”`;
+  // 沒關注的角色不知道那是使用者的帳號，記憶裡也不寫明
+  const known = authorType === "user" && loadXiaohongshuState().socialGraph.followers
+    .some(account => account.type === "character" && account.id === characterId);
+  return known ? `“${name}”（使用者的小紅書帳號）` : `“${name}”`;
 }
 
 function loadEventsByKey(key: string): XiaohongshuProjectionEntry[] {
@@ -121,10 +127,10 @@ function imageText(note: XiaohongshuNote): string {
 }
 
 function belongsToNote(entry: XiaohongshuProjectionEntry, noteId: string): boolean {
-  return entry.noteId === noteId
-    || entry.id === `xiaohongshu_post_${noteId}`
-    || entry.content.includes(`noteId：${noteId}`)
-    || entry.content.includes(`noteId:${noteId}`);
+  if (entry.id === `xiaohongshu_post_${noteId}`) return true;
+  if (entry.noteId) return entry.noteId === noteId;
+  // 沒有欄位的舊紀錄才看內文，編號要整個對上
+  return ["noteId：", "noteId:"].some(mark => entry.content.split(mark + noteId).slice(1).some(rest => !/^[\w-]/.test(rest)));
 }
 
 export function recordXiaohongshuPostEvent(input: RecordXiaohongshuPostEventInput): void {
@@ -148,7 +154,7 @@ export function recordXiaohongshuCommentEvent(input: RecordXiaohongshuCommentEve
   const timestamp = input.comment.createdAt || new Date().toISOString();
   const time = formatChatTimestamp(timestamp);
   const characterName = cleanEventText(input.characterName, 80) || "角色";
-  const authorLabel = formatAuthorLabel(input.note.source, input.note.authorName, "小紅書使用者");
+  const authorLabel = formatAuthorLabel(input.note.source, input.note.authorName, "小紅書使用者", input.characterId);
   const title = noteTitle(input.note);
   const body = cleanEventText(input.comment.text, 360);
 
@@ -167,8 +173,8 @@ export function recordXiaohongshuReplyEvent(input: RecordXiaohongshuReplyEventIn
   const time = formatChatTimestamp(timestamp);
   const characterName = cleanEventText(input.characterName, 80) || "角色";
   const targetLabel = input.targetComment
-    ? formatAuthorLabel(input.targetComment.authorType, input.targetComment.authorName, "某人")
-    : formatAuthorLabel(undefined, input.comment.replyTo, "某人");
+    ? formatAuthorLabel(input.targetComment.authorType, input.targetComment.authorName, "某人", input.characterId)
+    : formatAuthorLabel(undefined, input.comment.replyTo, "某人", input.characterId);
   const title = noteTitle(input.note);
   const targetBody = cleanEventText(input.targetComment?.text, 360);
   const body = cleanEventText(input.comment.text, 360);
@@ -234,5 +240,6 @@ export function loadXiaohongshuProjectionEntries(
 ): XiaohongshuProjectionEntry[] {
   const events = loadEvents(characterId);
   if (!options?.afterTimestamp) return events;
-  return events.filter(entry => entry.timestamp > options.afterTimestamp!);
+  const after = Date.parse(options.afterTimestamp);
+  return events.filter(entry => Date.parse(entry.timestamp) > after);
 }

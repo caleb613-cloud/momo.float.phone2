@@ -1,6 +1,9 @@
 "use client";
 
-import { PLAIN_TALK_RULE } from "@/lib/plain-talk";
+import { extractHiddenBlocks } from "@/lib/hidden-blocks";
+import { isToolFlowMessage } from "@/lib/tool-flow-message";
+import { plainTalkAndRested } from "@/lib/rested-topics";
+import { toneAfter } from "@/lib/tone-rule";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { searchHaystackOf, searchTextOf } from "@/lib/chat-search-text";
@@ -26,6 +29,7 @@ import {
     resolveVisionImagePromptLimit,
     type ChatMessage,
 } from "@/lib/chat-storage";
+import { refundDeletedMoney } from "@/lib/chat-money";
 import {
     GROUP_SELF_KEY,
     applyGroupAdminAction,
@@ -214,6 +218,7 @@ import { MessageBubble, isStandaloneHtmlPreviewContent } from "./message-bubble"
 import { ScreenEffectSettingsModal } from "./screen-effect-settings-modal";
 import { GroupExtrasSection } from "./group-extras-section";
 import { groupExtrasOf, isGroupExtraId } from "@/lib/group-extras";
+import { senderNameNow } from "@/lib/group-sender-name";
 
 type ChatSettingsPanelProps = {
     /** 使用者自己放的背景圖；有的話鋪這張，不鋪天空 */
@@ -235,7 +240,8 @@ const chatInfoIconStyle = (color: string): CSSProperties => ({
 type SearchResultRole = "user" | "assistant" | "system";
 type SearchResultMediaType = NonNullable<ChatMessage["mediaType"]>;
 const SEARCH_RESULT_LIMIT = 80;
-const SEARCH_TEXT_SCAN_LIMIT = 20_000;
+/** 一則最多查這麼長：再長的貼文也查得到最後面 */
+const SEARCH_TEXT_SCAN_LIMIT = 1_000_000;
 /** 搜尋一段最多做這麼久就讓畫面喘口氣。每段之間瀏覽器至少等 4 毫秒，切太碎時間都花在等 */
 const SEARCH_SCAN_SLICE_MS = 12;
 
@@ -283,6 +289,8 @@ function isSearchHiddenMessage(msg: ChatMessage): boolean {
         || msg.mediaType === "tool_result"
         || msg.mediaType === "tool_notice"
         || msg.mediaType === "memory_write_request"
+        // 他寫好、還沒送到的信：聊天室看不到，這裡也不列
+        || msg.mediaData?.letterEvent === "wrote"
         || Boolean(msg.nativeToolCalls?.length && !msg.content.trim());
 }
 
@@ -369,7 +377,7 @@ export function ChatSettingsPanel({
             if (!contract && !renderHtml) throw new Error("empty");
             setDraftContract(contract);
             setDraftRender(renderHtml);
-            if (typeof parsed.previewRaw === "string" && parsed.previewRaw) setStatusPreviewRaw(parsed.previewRaw);
+            if (typeof parsed.previewRaw === "string") setStatusPreviewRaw(parsed.previewRaw);
             setPreviewHtml(renderHtml);
         } catch {
             alert("方案資料損壞，無法套用");
@@ -389,7 +397,7 @@ export function ChatSettingsPanel({
                 if (!contract && !renderHtml) throw new Error("empty");
                 setDraftContract(contract);
                 setDraftRender(renderHtml);
-                if (typeof parsed.previewRaw === "string" && parsed.previewRaw) setStatusPreviewRaw(parsed.previewRaw);
+                if (typeof parsed.previewRaw === "string") setStatusPreviewRaw(parsed.previewRaw);
                 setPreviewHtml(renderHtml);
             } catch {
                 alert("匯入失敗：不是有效的狀態列設定檔");
@@ -601,10 +609,11 @@ export function ChatSettingsPanel({
         setChatTransferBusy(true);
         setChatTransferStatus(null);
         try {
+            const count = loadChatMessages(session.id).length; // 下載時又傳來的不在檔案裡，不能算進去
             const blob = await createChatRecordExport(session, characterName);
             const safeName = characterName.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 40) || "聊天";
             await downloadFile(blob, `Float-${safeName}-聊天記錄.json`);
-            setChatTransferStatus({ success: true, message: `已匯出 ${loadChatMessages(session.id).length} 則訊息。` });
+            setChatTransferStatus({ success: true, message: `已匯出 ${count} 則訊息。` });
         } catch (error) {
             setChatTransferStatus({ success: false, message: error instanceof Error ? error.message : "匯出失敗" });
         } finally {
@@ -638,8 +647,12 @@ export function ChatSettingsPanel({
     const effectiveUserAvatar = resolveChatUserAvatar(session, userIdentity?.avatarUrl);
     const [notifyAvatarChange, setNotifyAvatarChange] = useState(session.notifyCharacterOnUserAvatarChange !== false);
 
+    /** 同一格連著選兩張圖：只認最後選的那張；自己的和對方的分開算 */
+    const avatarPickRef = useRef({ own: 0, character: 0 });
     const updateOwnAvatar = async (file: File) => {
+        const pick = ++avatarPickRef.current.own;
         const avatarUrl = await fileToAvatarDataUrl(file);
+        if (pick !== avatarPickRef.current.own) return;
         updateSession({ userAvatarOverride: avatarUrl });
         if (notifyAvatarChange) {
             const occurredAt = new Date();
@@ -660,7 +673,9 @@ export function ChatSettingsPanel({
     };
 
     const updateCharacterAvatar = async (file: File) => {
+        const pick = ++avatarPickRef.current.character;
         const avatar = await fileToAvatarDataUrl(file);
+        if (pick !== avatarPickRef.current.character) return;
         const latest = loadCharacters();
         saveCharacters(latest.map(item => item.id === session.contactId
             ? { ...item, avatar, updatedAt: new Date().toISOString() }
@@ -802,7 +817,7 @@ export function ChatSettingsPanel({
                 ?? presets.find(item => item.builtIn)
                 ?? null;
             const recentMessages = loadChatMessages(session.id)
-                .filter(msg => !msg.isRetracted && (msg.role === "user" || msg.role === "assistant"))
+                .filter(msg => !msg.isRetracted && !isToolFlowMessage(msg) && (msg.role === "user" || msg.role === "assistant"))
                 .slice(-30);
             const historyMessages: Parameters<typeof sendLLMRequest>[2] = recentMessages.map(msg => ({
                 role: msg.role === "user" ? "user" : "assistant",
@@ -811,12 +826,12 @@ export function ChatSettingsPanel({
             const promptMessages: Parameters<typeof sendLLMRequest>[2] = [
                 {
                     role: "system",
-                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${PLAIN_TALK_RULE}`,
+                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${plainTalkAndRested(session.contactId, userLabel)}`,
                 },
                 ...historyMessages,
                 {
                     role: "user",
-                    content: `請結合你的人設、以上最近30條聊天記錄和當前關係，給${userLabel}設定一個不超過20字的私聊備註。只輸出備註內容，不要解釋，不要模擬聊天，不要輸出標籤。`,
+                    content: toneAfter(`請結合你的人設、以上最近30條聊天記錄和當前關係，給${userLabel}設定一個不超過20字的私聊備註。只輸出備註內容，不要解釋，不要模擬聊天，不要輸出標籤。`),
                 },
             ];
             const rawRemark = await sendLLMRequest(
@@ -827,12 +842,12 @@ export function ChatSettingsPanel({
                 { characterName: charLabel, userName: userLabel },
                 { skipOutputRegex: true, appId: "chat-remark", debugSessionId: session.id },
             );
-            const unwrappedRemark = rawRemark
+            const unwrappedRemark = extractHiddenBlocks(rawRemark).cleaned
                 .trim()
                 .replace(/^\[給使用者備註[:：]\s*([\s\S]*?)\]$/, "$1")
-                .replace(/^[“\"']|[”\"']$/g, "")
+                .trim()
                 .split(/\r?\n/, 1)[0]
-                .trim();
+                .replace(/^[\s“”"'「」『』]+|[\s“”"'「」『』]+$/g, "");
             const nextRemark = Array.from(unwrappedRemark).slice(0, 20).join("");
             if (!nextRemark) throw new Error("AI 沒有生成有效備註，請重試");
 
@@ -878,7 +893,9 @@ export function ChatSettingsPanel({
 
     const handleClearHistory = () => {
         dropReveal(session.id);
+        const gone = loadChatMessages(session.id);
         clearOnlineChatMessages(session.id);
+        refundDeletedMoney(gone);
         setShowConfirmClear(false);
     };
 
@@ -897,7 +914,9 @@ export function ChatSettingsPanel({
 
     const handleDeleteSession = () => {
         if (offlineHistoryBusy) return;
+        const gone = loadChatMessages(session.id);
         removeChatSessionCompletely(session.id);
+        refundDeletedMoney(gone);
         setShowConfirmDeleteSession(false);
         onSessionDeleted?.();
     };
@@ -916,12 +935,12 @@ export function ChatSettingsPanel({
     };
 
     const saveBilingualPromptDraft = () => {
-        setBilingualTranslationPrompt(bilingualPromptDraft);
-        setOfflineBilingualTranslationPrompt(offlineBilingualPromptDraft);
-        updateSession({
-            bilingualTranslationPrompt: bilingualPromptDraft,
-            offlineBilingualTranslationPrompt: offlineBilingualPromptDraft,
-        });
+        // 清空就是用預設：畫面和真的送出去的要一樣
+        const online = bilingualPromptDraft.trim() ? bilingualPromptDraft : defaultBilingualPrompt;
+        const offline = offlineBilingualPromptDraft.trim() ? offlineBilingualPromptDraft : defaultOfflineBilingualPrompt;
+        setBilingualTranslationPrompt(online);
+        setOfflineBilingualTranslationPrompt(offline);
+        updateSession({ bilingualTranslationPrompt: online, offlineBilingualTranslationPrompt: offline });
         setEditingBilingualPrompt(false);
     };
 
@@ -976,7 +995,7 @@ export function ChatSettingsPanel({
             : character;
         const senderName = msg.role === "user"
             ? "我"
-            : (session.isGroup ? (msg.senderName || senderChar?.name || characterName) : characterName);
+            : (session.isGroup ? (senderNameNow(msg) || senderChar?.name || characterName) : characterName);
         const isSystemMessage = resultRole === "system";
         const isStandaloneHtmlPreview = !msg.mediaType && isStandaloneHtmlPreviewContent(msg.content);
         const isMediaBubble = (msg.mediaType && SEARCH_MEDIA_BUBBLE_TYPES.has(msg.mediaType)) || isStandaloneHtmlPreview;
@@ -2132,7 +2151,7 @@ export function ChatSettingsPanel({
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onKeyDown={e => {
-                                    if (e.key === "Enter") {
+                                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                                         e.preventDefault();
                                         runSearch();
                                     }

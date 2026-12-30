@@ -1,20 +1,27 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, BookOpen } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Plus, BookOpen, Trash2 } from "lucide-react";
 import { BackIcon } from "./vn-ui";
+import { VnDeleteDialog } from "./vn-delete-dialog";
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createOrGetVnSession,
+  getVnStorageVersion,
+  subscribeVnStorage,
   startNewChapter,
   updateChapterSummary,
   loadVnMessagesForChapter,
+  isVnChapterGone,
 } from "@/lib/vn-storage";
+import { autoVnChapterTitle, isVnSummaryStale } from "@/lib/vn-chapter";
 import { summarizeVnChapter } from "@/lib/vn-engine";
 import { getGenerationNote, isGenerationRunning, runGenerationOnce } from "@/lib/generation-runs";
 import { useGenerationFailure, useGenerationRunning } from "@/lib/use-generation-running";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { ErrorText } from "@/components/ui/error-text";
+
+const chapterText = (messages: { id: string; rawContent: string }[]) => JSON.stringify(messages.map((m) => [m.id, m.rawContent]));
 
 interface VnChaptersProps {
   characterId: string;
@@ -26,6 +33,8 @@ interface VnChaptersProps {
 export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChaptersProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [, forceUpdate] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  useSyncExternalStore(subscribeVnStorage, getVnStorageVersion, getVnStorageVersion);
 
   const character = useMemo(() => {
     return loadCharacters().find((c) => c.id === characterId);
@@ -52,13 +61,14 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
   const canCreateNewChapter = !lastChapter || lastChapter.archived;
 
   const handleNewChapter = useCallback(() => {
-    if (!canCreateNewChapter) return;
-    const index = chapters.length;
-    const title = `第${numberToChinese(index + 1)}章`;
-    startNewChapter(session.id, title);
+    // 看存著的現況：連按時畫面還沒重畫
+    const current = createOrGetVnSession(characterId).chapters;
+    const last = current.at(-1);
+    if (last && !last.archived) return;
+    const chapter = startNewChapter(session.id, autoVnChapterTitle(current.length));
     forceUpdate((n) => n + 1);
-    onSelect(index);
-  }, [canCreateNewChapter, chapters.length, session.id, onSelect]);
+    if (chapter) onSelect(chapter.index);
+  }, [characterId, session.id, onSelect]);
 
   const handleSummarize = useCallback(async (chapterIndex: number) => {
     if (isGenerationRunning(summaryKey)) return;
@@ -67,11 +77,18 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
       await runGenerationOnce(summaryKey, async () => {
         const messages = loadVnMessagesForChapter(session.id, chapterIndex);
         if (messages.length === 0) throw new Error("這一章還沒有內容可以整理");
+        const before = chapterText(messages);
+        let summary: string;
         try {
-          updateChapterSummary(session.id, chapterIndex, await summarizeVnChapter(characterId, messages));
+          summary = await summarizeVnChapter(characterId, messages);
         } catch (err) {
           throw new Error(explainRequestFailure(err));
         }
+        // 等的時候原文可能被刪、被改、又多了一則：舊的整理不存，也不自己再送一次
+        if (isVnChapterGone(session.id, chapterIndex) || chapterText(loadVnMessagesForChapter(session.id, chapterIndex)) !== before) {
+          throw new Error("整理的時候內容變了，沒有存。要的話請再按一次。");
+        }
+        updateChapterSummary(session.id, chapterIndex, summary);
       }, String(chapterIndex));
       forceUpdate((n) => n + 1);
     } catch (err) {
@@ -107,8 +124,8 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
           {chapters.map((ch, i) => (
             <Fragment key={ch.id}>
               <div className="vnc-node" data-archived={ch.archived || undefined}
-                aria-current={!ch.archived && i === session.activeChapterIndex ? "step" : undefined}>
-                <button type="button" className="vnc-open" onClick={() => onSelect(i)}>
+                aria-current={!ch.archived && ch.index === session.activeChapterIndex ? "step" : undefined}>
+                <button type="button" className="vnc-open" onClick={() => onSelect(ch.index)}>
                   <span className="vnc-star">
                     <span className="vnc-star-flare" />
                     <span className="vnc-star-ring" />
@@ -118,24 +135,27 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
                     <small>第 {i + 1} 章 · {ch.archived ? "已歸檔" : "進行中"}</small>
                     <span className="vnc-chapter-title">{ch.title}</span>
                     {ch.subtitle && <span className="vnc-chapter-sub">{ch.subtitle}</span>}
-                    {ch.summaryContent && <span className="vnc-summary-badge">已生成記憶</span>}
+                    {ch.summaryContent && <span className="vnc-summary-badge">{isVnSummaryStale(ch) ? "總結已過期，目前不採用" : "已生成記憶"}</span>}
                   </span>
                 </button>
-                {/* Summarize button for archived chapters without summary */}
-                {ch.archived && !ch.summaryContent && (
-                  <div className="vnc-actions" onClick={(e) => e.stopPropagation()}>
+                {/* Summarize button for archived chapters without a usable summary */}
+                <div className="vnc-actions">
+                  {ch.archived && (!ch.summaryContent || isVnSummaryStale(ch)) && (
                     <button
                       className="vnc-action-btn"
-                      title="生成全域記憶"
-                      aria-label="生成全域記憶"
-                      data-loading={summarizing === i ? "true" : undefined}
+                      title={ch.summaryContent ? "重新總結" : "生成全域記憶"}
+                      aria-label={ch.summaryContent ? "重新總結" : "生成全域記憶"}
+                      data-loading={summarizing === ch.index ? "true" : undefined}
                       disabled={summaryRunning}
-                      onClick={() => handleSummarize(i)}
+                      onClick={() => handleSummarize(ch.index)}
                     >
                       <BookOpen size={17} strokeWidth={1.2} />
                     </button>
-                  </div>
-                )}
+                  )}
+                  <button type="button" className="vnc-action-btn" title="刪除這章" aria-label={`刪除第 ${i + 1} 章`} onClick={() => setDeletingId(ch.id)}>
+                    <Trash2 size={16} strokeWidth={1.2} />
+                  </button>
+                </div>
               </div>
               <svg className="vnc-svg" viewBox="0 0 52 18" preserveAspectRatio="none" aria-hidden="true">
                 <path className="vnc-path" d="M26 0v18" />
@@ -153,15 +173,7 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
         </div>
       </div>
 
+      {deletingId && <VnDeleteDialog characterId={characterId} chapterId={deletingId} characterName={character?.name ?? "角色"} onClose={() => setDeletingId(null)} />}
     </div>
   );
-}
-
-function numberToChinese(n: number): string {
-  const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
-  if (n <= 10) return digits[n];
-  if (n < 20) return `十${digits[n - 10]}`;
-  const tens = Math.floor(n / 10);
-  const ones = n % 10;
-  return `${digits[tens]}十${ones ? digits[ones] : ""}`;
 }

@@ -1,18 +1,23 @@
 // lib/llm-prompt-assembler.ts
 
-import { toneRule } from "./tone-rule";
+import { withoutPrivateSummaries } from "./round-summary";
+import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
+import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
 import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
-import { houseProse, houseProseKindForTags, mergeHouseProse, sendsHouseBase } from "./house-prose";
-import { isTechnicalNotice, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
+import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
+import { quietFor } from "./rested-text";
+import { restedBlock } from "./rested-topics";
+import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
+import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
 import { estimateTokens } from "./token-counter";
 import { ChatMessage } from "./chat-storage";
 import type { StateValue } from "./chat-storage";
 import { PresetConfig, Prompt, PromptOrderEntry, WorldBookConfig, RegexConfig, WorldBookEntry } from "./settings-types";
-import { filterActiveWorldBooks, loadWorldBookGroups } from "./worldbook-groups";
+import { filterActiveWorldBooks, loadWorldBookGroups, sharedBooks } from "./worldbook-groups";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import type { RecentBlock, UnifiedRecentItem } from "./short-term-assembler";
@@ -26,13 +31,16 @@ import { formatCharacterRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
-import { normalizeScriptForMatch } from "./simplified-normalizer";
+import { mergeSimplifiedHomographs, normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
-import { adaptPresetFactoryText } from "./preset-factory-compat";
+import { adaptChatOutputRules } from "./chat-alive";
+import { pairFormatTag } from "./format-tag-pair";
+import { currentPresetText } from "./preset-current";
+import { adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
+import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
-import { activationItemsFor, entryInScenes, scenesForTags } from "./worldbook-scenes";
+import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
 import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
@@ -178,7 +186,16 @@ export interface AssemblerInput {
     cocreateChapterIndex?: string;
     cocreateArchivedChapterContext?: string;
     cocreateWriterNotebook?: string;
+    /** 她在這個 App 當下寫的或要求的：自己提到「先不要提的事」，這次就以她寫的為準。劇情、漫卷、共創、小劇場不給就看她最近幾句 */
+    hers?: readonly string[];
+    /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
+    skipRestedTopics?: boolean;
 }
+
+/** 對話紀錄就是這個 App 自己的：最近幾句裡有她當下寫的 */
+const OWN_HISTORY_APPS = new Set(["story", "vn", "cocreate", "black_market_theater", "adventure"]);
+export const latestOwnWords = (history: readonly Pick<ChatMessage, "role" | "content">[]): string[] =>
+    history.filter(message => message.role === "user").slice(-3).map(message => String(message.content ?? ""));
 
 type PromptBlock = {
     text: string;
@@ -684,10 +701,12 @@ function worldBookDepthOrder(entry: WorldBookEntry): number {
 const TRADITIONAL_OUTPUT_INSTRUCTION =
     "【語言】所有回覆與結構化輸出（工具標籤、動作標籤、查手機各區塊、朋友圈、回覆標記等）一律使用繁體中文，不要輸出簡體中文；區塊標題與欄位名稱也必須用繁體。";
 
-/** 說話口氣那條要不要在這裡補：線上聊天由「台灣繁中用語」那句帶（設定可以關），內建文風裡有的也不重複 */
-function toneForTags(tags: readonly string[], house: string): string {
-    const online = !tags.includes("offline") && (tags.includes("chat") || tags.includes("group_chat"));
-    return online ? "" : toneRule(house);
+/** 寫法規則放在輸出格式後面，離模型開始寫的地方近一點 */
+const AFTER_FORMAT = 900;
+
+/** 說話口氣那條放在整包最後面；聊天的在組完後段之後才放（withChatTone），這裡不放 */
+function toneForTags(tags: readonly string[], messages: LLMMessage[]): LLMMessage[] {
+    return tags.includes("chat") || tags.includes("group_chat") ? messages : withToneLast(messages);
 }
 
 /**
@@ -728,23 +747,29 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks) : "";
-    const mergeProse = houseKind === "story" && sendsHouseBase(worldBooks) ? mergeHouseProse : (text: string) => text;
-    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
-    const tone = toneForTags(activeTags, house);
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: [PLAIN_TALK_RULE, tone].filter(Boolean).join("\n"), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags) }) : "";
+    const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
+    if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
+    if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
+    // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
+    const quiet = quietFor(character.id);
+    if (wantsNoCopy(activeTags)) blocks.push({ text: NO_COPY_RULE, role: "system", depth: 0, order: -1, marker: "NoCopy" });
     const timeAware = resolveTimeAware(input.timeAware);
     const promptTimeContext = input.timeContext ?? buildCharacterTimeContext(aiSelf ? undefined : character.timeZone, input.now === undefined ? undefined : new Date(input.now));
     const promptTimestampOptions = input.promptTimestampOptions
         ?? getPromptTimestampOptionsForTimeContext(promptTimeContext);
 
     // --- World Book keyword activation ---
-    const { context: recentHistoryStr, scoped: scopedWbContext } = buildWorldBookScan(input, history, { char: character.name, user: resolvedUserName });
+    const { context: recentHistoryStr, scoped: scopedWbContext } = buildWorldBookScan(input, hideUnseenRetractions(history, ""), { char: character.name, user: resolvedUserName });
     const wbScenes = scenesForTags(activeTags);
     const wbCandidates = worldBooks.flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
-        input.activateAllWorldBooks || isWorldBookEntryActivated(entry, recentHistoryStr, scopedWbContext));
-    activatedWBEntries = chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated);
+        input.activateAllWorldBooks || entryFires(entry, recentHistoryStr, scopedWbContext));
+    activatedWBEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated), entry => entry);
 
     // {{state}} is the explicit state update input; keep it separate from chat history/short-term memory.
     const latestStateValues = input.initialStateValues?.length ? input.initialStateValues : findLatestStateValues(history);
@@ -761,9 +786,10 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         const engine = new MacroEngine(character.name, resolvedUserName);
         engine.nowMs = input.now;
         applyTimeContextToMacroEngine(engine, promptTimeContext, timeAware);
-        engine.lastUserMessage = history.filter(m => m.role === "user").pop()?.content ?? "";
-        engine.lastCharMessage = history.filter(m => m.role === "assistant").pop()?.content ?? "";
-        engine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        const spoken = hideUnseenRetractions(history, unseenRetractionText(resolvedUserName));
+        engine.lastUserMessage = spoken.filter(m => m.role === "user").pop()?.content ?? "";
+        engine.lastCharMessage = spoken.filter(m => m.role === "assistant").pop()?.content ?? "";
+        engine.lastMessage = spoken.length > 0 ? spoken[spoken.length - 1].content : "";
         engine.description = character.persona ?? "";
         engine.personality = character.personality ?? "";
         engine.persona = userIdentity?.bio ?? "";
@@ -800,7 +826,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         engine.xiaohongshuBilingualInstruction = input.xiaohongshuBilingualInstruction ?? "";
         engine.phoneAppId = input.phoneAppId ?? "";
         engine.phoneAppLabel = input.phoneAppLabel ?? "";
-        engine.phoneSnapshotSummary = input.phoneSnapshotSummary ?? "";
+        engine.phoneSnapshotSummary = quiet(input.phoneSnapshotSummary ?? "");
         engine.phoneLastRefreshAt = input.phoneLastRefreshAt ?? "";
         engine.dwellingRoom = input.dwellingRoom ?? "";
         engine.dwellingFurniture = input.dwellingFurniture ?? "";
@@ -810,8 +836,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         engine.chapterTitle = input.chapterTitle ?? "";
         engine.chapterContent = input.chapterContent ?? "";
         engine.annotationHistory = input.annotationHistory ?? "";
-        engine.noteWallContext = input.noteWallContext ?? "";
-        engine.diaryEntryContext = input.diaryEntryContext ?? "";
+        engine.noteWallContext = quiet(input.noteWallContext ?? "");
+        engine.diaryEntryContext = quiet(input.diaryEntryContext ?? "");
         engine.xiaohongshuFeedContext = input.xiaohongshuFeedContext ?? "";
         engine.xiaohongshuUserPostContext = input.xiaohongshuUserPostContext ?? "";
         engine.xiaohongshuCommentContext = input.xiaohongshuCommentContext ?? "";
@@ -837,6 +863,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
         const userPersonaText = buildUserPersonaText(userIdentity, resolvedUserName);
         const processingOrder = buildProcessingOrder(preset!);
+        const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
 
         // Classify WB entries for marker placement
         const wbBeforeEntries = activatedWBEntries.filter(e => isWBBeforePosition(e));
@@ -910,7 +937,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, adaptPresetFactoryText(adaptFactoryTone(p.content)), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
@@ -1205,6 +1233,12 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             order: 6,
             marker: "StoryMeet",
         });
+        // 劇情、漫卷：她寫的世界觀補充。共創、冒險、小劇場、桌遊不帶
+        let worldNote = "";
+        try {
+            if (input.storyMeet === "story" || input.storyMeet === "vn") worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
+        } catch { /* 讀不到設定不影響生成 */ }
+        if (worldNote) blocks.push({ text: `### 世界觀補充\n- ${worldNote}`, role: "system", depth: 0, order: 7, marker: "WorldNote" });
     }
 
     // --- Sort: depth descending, then order ascending ---
@@ -1219,7 +1253,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const breakdown: PromptBreakdown = { persona: 0, memory: 0, history: 0, worldBook: 0, other: 0 };
     blocks.forEach(b => {
         const inputCtx: RegexContext = b.fromHistory
-            ? { depth: b.depth, activeTags, history: true }
+            ? { depth: b.depth - 1, activeTags, history: true } // 區塊深度最新是 1，正則的深度最新是 0
             : { activeTags };
         const processedText = b.role === "tool" ? b.text : applyInputRegex(b.text, regexes, inputCtx);
         breakdown[breakdownCategory(b)] += estimateTokens(processedText || "");
@@ -1300,7 +1334,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
-    return finalPayload;
+    return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
 }
 
 
@@ -1489,6 +1523,13 @@ function resolveWorldBookDepth(entry: WorldBookEntry): number {
     return 995;
 }
 
+/** 沒讀到就收回的那幾則，原文換成 text（則數不變）；規則跟聊天紀錄段同一套，沒有這種訊息時原樣回傳 */
+function hideUnseenRetractions(history: ChatMessage[], text: string): ChatMessage[] {
+    if (!history.some(msg => msg.isRetracted)) return history;
+    const seen = retractedSeen(history);
+    return history.map((msg, i) => msg.isRetracted && !seen[i] ? { ...msg, content: text } : msg);
+}
+
 /** 世界書觸發預設掃描最近幾則對話（條目的 scanDepth 可覆蓋）。 */
 export const WORLD_BOOK_DEFAULT_SCAN_DEPTH = 6;
 
@@ -1548,7 +1589,11 @@ function matchWorldBookKey(key: string, ctx: string, lowerCtx: string, useRegex:
     }
     const needle = caseSensitive ? k : k.toLowerCase();
     const hay = caseSensitive ? ctx : lowerCtx;
-    if (!wholeWords || !/^[\w\s'-]+$/.test(needle)) return hay.includes(needle);
+    if (!wholeWords || !/^[\w\s'-]+$/.test(needle)) {
+        if (hay.includes(needle)) return true;
+        // 「头发」和「頭髮」：簡體寫成同一個字的，兩個字以上才放寬比
+        return /\p{Script=Han}{2}/u.test(needle) && mergeSimplifiedHomographs(hay).includes(mergeSimplifiedHomographs(needle));
+    }
     // 整字只對西文關鍵字有意義；中日文沒有詞界，維持子字串比對
     const re = new RegExp("(?<![\\w])" + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w])", caseSensitive ? "" : "i");
     return re.test(hay);
@@ -1566,6 +1611,7 @@ export function isWorldBookEntryActivated(
     entry: WorldBookEntry,
     contextText: string,
     scopedContext?: (depth: number) => string,
+    passes: (entry: WorldBookEntry) => boolean = passesProbability,
 ): boolean {
     if (entry.constant) return true;
 
@@ -1593,13 +1639,40 @@ export function isWorldBookEntryActivated(
         if (!pass) return false;
     }
 
-    // Probability gate: if useProbability is enabled, roll a random check
+    return passes(entry);
+}
+
+/** Probability gate: if useProbability is enabled, roll a random check */
+function passesProbability(entry: WorldBookEntry): boolean {
     if (entry.useProbability && typeof entry.probability === "number" && entry.probability < 100) {
         if (entry.probability <= 0) return false;
         if (Math.random() * 100 >= entry.probability) return false;
     }
-
     return true;
+}
+
+/** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理仍走 isWorldBookEntryActivated，常駐一律帶 */
+function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
+    return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
+}
+
+/** 一份請求用一個：同一條只抽一次，這一段帶了、另一段就不會又沒帶 */
+export function worldBookRoll(): (entry: WorldBookEntry) => boolean {
+    const rolled = new Map<string, boolean>();
+    return entry => {
+        const id = `${entry.uid}\u0000${entry.content}`;
+        const known = rolled.get(id);
+        if (known !== undefined) return known;
+        const passed = passesProbability(entry);
+        rolled.set(id, passed);
+        return passed;
+    };
+}
+
+/** 不走組裝器、自己掃世界書的地方用：跟聊天一樣，常駐條目也照勾選的觸發機率 */
+export function worldBookMatcher(passes = worldBookRoll()) {
+    return (entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean =>
+        entry.constant ? passes(entry) : isWorldBookEntryActivated(entry, contextText, scopedContext, passes);
 }
 
 // ── Regex Processing ─────────────────
@@ -1630,7 +1703,7 @@ const _regexFromStringCache = new Map<string, RegExp | null>();
  * 呼叫方若自行驅動匹配（exec/test 迴圈等），需在每次使用前 reset lastIndex 或複製例項；
  * 直接用 replace/matchAll 等一次性 API 則無需處理。
  */
-function regexFromString(input: string): RegExp | null {
+export function regexFromString(input: string): RegExp | null {
     if (_regexFromStringCache.has(input)) return _regexFromStringCache.get(input)!;
     let compiled: RegExp | null = null;
     try {
@@ -1712,6 +1785,8 @@ function runRegexRule(rule: import("./settings-types").RegexRule, text: string, 
     }
 
     const newString = text.replace(findRegex, function (...args: unknown[]) {
+        // 參數依序是整段、各組、位置、原文（有具名組時最後再多一個物件）；只有前面這些是組
+        const groupEnd = args.length - (typeof args[args.length - 1] === "object" ? 3 : 2);
         // Bridge {{match}} → $0
         const replaceStr = (rule.replaceString || "").replace(/\{\{match\}\}/gi, "$0");
 
@@ -1721,7 +1796,7 @@ function runRegexRule(rule: import("./settings-types").RegexRule, text: string, 
             (_: string, num?: string, groupName?: string) => {
                 let match: string | undefined;
                 if (num !== undefined) {
-                    match = args[Number(num)] as string | undefined;
+                    match = Number(num) < groupEnd ? args[Number(num)] as string | undefined : undefined;
                 } else if (groupName) {
                     // Named group: last argument is the groups object
                     const groups = args[args.length - 1] as Record<string, string> | undefined;
@@ -1760,7 +1835,8 @@ function shouldRunRule(
     const po = rule.promptOnly === true;
     const fires =
         (md && isMarkdown) ||
-        (po && isPrompt) ||
+        // 只勾「僅歷史訊息」：聊天紀錄只有送出去時才拿得到，等同只改送給他的內容
+        ((po || (rule.historyOnly === true && !md)) && isPrompt) ||
         (!md && !po && !isMarkdown && !isPrompt);
     if (!fires) return false;
 
@@ -1866,6 +1942,7 @@ export interface GroupAssemblerInput {
     groupName?: string;
     memberNames?: string;
     worldBookActivationContext?: string;
+    activateAllWorldBooks?: boolean;      // 同 AssemblerInput
     worldBookCrossAppContext?: string;
     worldBookScanDepth?: number;
     recentBlocks?: RecentBlock[];
@@ -2075,17 +2152,18 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         order: 0,
         marker: "TraditionalOutput",
     });
-    const groupBooks = members.flatMap(member => member.worldBooks ?? []);
+    // 每位成員都綁了的才算：只有一個人綁，那本書只在他那一段
+    const groupBooks = sharedBooks(members.map(member => member.worldBooks ?? []));
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator") }) : "";
-    const mergeProse = houseKind === "story" && sendsHouseBase(groupBooks) ? mergeHouseProse : (text: string) => text;
-    if (house) blocks.push({ text: house, role: "system", depth: 0, order: -2, marker: "HouseProse" });
-    const tone = toneForTags(activeTags, house);
-    blocks.push({ text: [PLAIN_TALK_RULE, tone].filter(Boolean).join("\n"), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags) }) : "";
+    const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
+    if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
+    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
-    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history);
+    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
     const wbScenes = scenesForTags(activeTags);
 
     let orderIdx = 0;
@@ -2131,6 +2209,9 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const sharedAfterBlocks: { text: string; marker: string }[] = [];
 
     const seenSharedBooks = new Set<string>();
+    // 先看完每本共享書這次會送哪些，內文相同的留一份，再各自放到位置上
+    const sharedPicks: { wb: WorldBookConfig; engine: MacroEngine; names: string; entry: WorldBookEntry }[] = [];
+    const sharedRounds: { wb: WorldBookConfig; engine: MacroEngine }[] = [];
     for (const m of members) {
         for (const wb of m.worldBooks) {
             if (!isSharedBook(wb.id) || seenSharedBooks.has(wb.id)) continue;
@@ -2138,36 +2219,43 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             const bookEngine = new MacroEngine((bookBinderNames.get(wb.id) ?? []).join("、"), resolvedUserName);
             applyTimeContextToMacroEngine(bookEngine, groupTimeContext, timeAware);
             const candidates = (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes));
-            const firstRound = candidates.filter(entry => isWorldBookEntryActivated(entry, activationContext, scopedActivation));
-            const activated = chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated);
-            activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
-                atDepthInjections.push({ entry, engine: bookEngine });
+            const firstRound = candidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
+            const names = (bookBinderNames.get(wb.id) ?? []).join("、");
+            sharedRounds.push({ wb, engine: bookEngine });
+            for (const entry of chainForPlace(usesWorldBookChain(activeTags), firstRound, candidates, bookEngine, isWorldBookEntryActivated)) sharedPicks.push({ wb, engine: bookEngine, names, entry });
+        }
+    }
+    const sharedKept = dropRepeatedEntries(sharedPicks, pick => pick.entry, pick => pick.names);
+    for (const { wb, engine: bookEngine } of sharedRounds) {
+        const activated = sharedKept.filter(pick => pick.wb === wb).map(pick => pick.entry);
+        activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
+            atDepthInjections.push({ entry, engine: bookEngine });
+        });
+        const renderJoined = (entries: WorldBookEntry[]): string => {
+            const sorted = [...entries].sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
+            return postProcessTrim(bookEngine.expand(
+                sorted.map(e => applyWorldInfoRegex(e.content, regexes, { macroEngine: bookEngine, activeTags })).join("\n\n"),
+            )).trim();
+        };
+        const beforeText = renderJoined(activated.filter(e => isWBBeforePosition(e)));
+        if (beforeText) {
+            blocks.push({
+                text: beforeText,
+                role: "system",
+                depth: beforeHistoryDepth,
+                order: orderIdx++,
+                marker: `sharedWorldInfo(before): ${wb.name || wb.id}`,
             });
-            const renderJoined = (entries: WorldBookEntry[]): string => {
-                const sorted = [...entries].sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50));
-                return postProcessTrim(bookEngine.expand(
-                    sorted.map(e => applyWorldInfoRegex(e.content, regexes, { macroEngine: bookEngine, activeTags })).join("\n\n"),
-                )).trim();
-            };
-            const beforeText = renderJoined(activated.filter(e => isWBBeforePosition(e)));
-            if (beforeText) {
-                blocks.push({
-                    text: beforeText,
-                    role: "system",
-                    depth: beforeHistoryDepth,
-                    order: orderIdx++,
-                    marker: `sharedWorldInfo(before): ${wb.name || wb.id}`,
-                });
-            }
-            const afterText = renderJoined(activated.filter(e => !isWBBeforePosition(e) && !isWBAtDepthPosition(e)));
-            if (afterText) {
-                sharedAfterBlocks.push({ text: afterText, marker: `sharedWorldInfo(after): ${wb.name || wb.id}` });
-            }
+        }
+        const afterText = renderJoined(activated.filter(e => !isWBBeforePosition(e) && !isWBAtDepthPosition(e)));
+        if (afterText) {
+            sharedAfterBlocks.push({ text: afterText, marker: `sharedWorldInfo(after): ${wb.name || wb.id}` });
         }
     }
 
     // 2. Per-member <member> blocks — preset-driven marker iteration
     const processingOrder = preset ? buildProcessingOrder(preset) : [];
+    const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
     /** 各成員排在聊天紀錄之後的資料（想起的記憶等），全部成員跑完後一起放到聊天紀錄後面 */
     const memberAfterBlocks: string[] = [];
 
@@ -2185,7 +2273,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         engine.stateStr = formatStateValuesForPrompt(m.currentStateValues, history.length === 0);
         engine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         engine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        engine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        engine.lastMessage = lastRealMessage(history)?.content ?? "";
         engine.customStickerNames = input.customStickerNames ?? "";
         engine.customStickerExample = input.customStickerExample ?? "";
         engine.musicLocal = input.musicLocal ?? "";
@@ -2211,8 +2299,11 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         const ownCandidates = m.worldBooks
             .filter(wb => !isSharedBook(wb.id))
             .flatMap(wb => (wb.entries || []).filter(entry => !entry.disable && entryInScenes(entry, wbScenes)));
-        const ownFirstRound = ownCandidates.filter(entry => isWorldBookEntryActivated(entry, activationContext, scopedActivation));
-        const activatedEntries = chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated);
+        const ownFirstRound = ownCandidates.filter(entry => input.activateAllWorldBooks || entryFires(entry, activationContext, scopedActivation));
+        // 他也綁著的共享書已經送過同一段的，他自己那本不再送；別的成員各自那本不互相影響
+        const ownShared = new Set(sharedKept.filter(pick => bookBinderIds.get(pick.wb.id)?.has(char.id) && !pick.entry.content?.includes("{{")).map(pick => pick.entry.content?.trim()));
+        const activatedEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated), entry => entry)
+            .filter(entry => !ownShared.has(entry.content?.trim()));
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
             atDepthInjections.push({ entry, engine });
@@ -2338,7 +2429,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         groupEngine.group = groupName || "";
         groupEngine.lastUserMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "user").pop()?.content ?? "";
         groupEngine.lastCharMessage = history.filter(msg => resolveHistoryPromptRole(msg) === "assistant").pop()?.content ?? "";
-        groupEngine.lastMessage = history.length > 0 ? history[history.length - 1].content : "";
+        groupEngine.lastMessage = lastRealMessage(history)?.content ?? "";
         groupEngine.customStickerNames = input.customStickerNames ?? "";
         groupEngine.customStickerExample = input.customStickerExample ?? "";
         groupEngine.musicLocal = input.musicLocal ?? "";
@@ -2386,7 +2477,8 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 continue;
             }
 
-            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, adaptPresetFactoryText(p.content), input.offlineStyle)));
+            let content = groupEngine.expand(mergeProse(adaptGroupOfflineFormatRules(p.identifier, activeTags.includes("spectator") ? adaptSpectatorOfflineText(currentPresetText(p.identifier, p.content)) : currentPresetText(p.identifier, p.content), input.offlineStyle, members.map(m => m.character.id))));
+            content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
 
@@ -2488,14 +2580,6 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 order: 1000,
                 marker: `${historyWrapperTag}-close`,
             });
-        } else if (lastBlock && lastBlock.content) {
-            blocks.push({
-                text: `<${lastBlock.tag}>\n${lastBlock.content}\n</${lastBlock.tag}>`,
-                role: "system",
-                depth: history.length + 1,
-                order: blockOrder++,
-                marker: lastBlock.tag,
-            });
         }
 
         blocks.push({
@@ -2573,7 +2657,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const finalPayload: LLMMessage[] = [];
     blocks.forEach(b => {
         const inputCtx: RegexContext = b.fromHistory
-            ? { depth: b.depth, activeTags, history: true }
+            ? { depth: b.depth - 1, activeTags, history: true } // 區塊深度最新是 1，正則的深度最新是 0
             : { activeTags };
         const processedText = b.role === "tool" ? b.text : applyInputRegex(b.text, regexes, inputCtx);
         const carriesNativeToolData = b.role === "tool" || Boolean(b.toolCalls?.length);
@@ -2644,7 +2728,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     }
 
     markPromptCacheBoundary(finalPayload);
-    return finalPayload;
+    return toneForTags(activeTags, finalPayload);
 }
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
@@ -20,6 +20,8 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [groupName, setGroupName] = useState("");
     const [isSpectator, setIsSpectator] = useState(false);
+
+    const createdRef = useRef(false);
 
     const contacts = loadChatContacts();
     const chars = loadCharacters();
@@ -48,6 +50,21 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
     const defaultName = isSpectator
         ? selectedChars.map(c => c.name).join("、")
         : [...selectedChars.map(c => c.name), userName].join("、");
+
+    const create = () => {
+        if (createdRef.current) return;
+        // 選好之後可能有角色在別處被刪了：不夠兩位就回去重選
+        const alive = new Set(loadCharacters().map(c => c.id));
+        const ids = [...selectedIds].filter(id => alive.has(id));
+        if (ids.length < 2) {
+            setSelectedIds(new Set(ids));
+            setStep("pick");
+            return;
+        }
+        createdRef.current = true;
+        for (const id of ids) if (!friendIds.has(id)) addFriend(id);
+        onCreate(groupName.trim() || defaultName, ids, isSpectator);
+    };
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -134,7 +151,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 type="checkbox"
                                 checked={isSpectator}
                                 onChange={e => setIsSpectator(e.target.checked)}
-                                className="mt-[3px] shrink-0"
+                                className="float-check mt-[1px] shrink-0"
                             />
                             <span className="ts-13 text-[var(--c-text)]">
                                 圍觀模式：我不加入群聊
@@ -149,7 +166,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 返回
                             </button>
                             <button
-                                onClick={() => { for (const id of selectedIds) if (!friendIds.has(id)) addFriend(id); onCreate(groupName.trim() || defaultName, [...selectedIds], isSpectator); }}
+                                onClick={create}
                                 className="ui-btn ui-btn-success flex-1"
                             >
                                 建立

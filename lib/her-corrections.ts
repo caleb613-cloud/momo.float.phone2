@@ -35,14 +35,23 @@ export type HerCorrection = {
 
 type Line = Pick<ChatMessage, "role" | "content" | "createdAt"> & Partial<Pick<ChatMessage, "id" | "mediaType" | "mediaData" | "isRetracted">>;
 
-const JOKE = /開玩笑|騙[你妳]|逗[你妳]|鬧[你妳]|才怪|假的啦|愚人節|亂講的|說說而已|唬[你妳]|整[你妳]的/;
-export const saysJoking = (text: string): boolean => JOKE.test(text);
+const JOKING = /開玩笑|騙[你妳]|逗[你妳]|鬧[你妳]|才怪|假的啦|愚人節|亂講的|說說而已|唬[你妳]|整[你妳]的/;
+/** 「我不是開玩笑」「沒騙你」是在強調認真；「是不是開玩笑」「不是開玩笑嗎」還是在問 */
+const SERIOUS = /(?<!是)(?:不是|沒有?|不)(?:在|跟[你妳]|要|想)*(?:開玩笑|騙[你妳]|逗[你妳]|鬧[你妳]|唬[你妳]|亂講的|說說而已)(?!的?[嗎吧]|的?[?？])/g;
+/** 引號裡是別人的話；整則都在引號裡的才算她自己說的 */
+const unquoted = (text: string) => { const own = text.replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"/g, " "); return own.trim() ? own : text; };
+export const saysJoking = (text: string): boolean => JOKING.test(unquoted(text).replace(SERIOUS, " "));
+/** 約看電影、看展是真的約，不是故事裡的事 */
+const OUTING = /(?:電影|影集|漫畫|小說)(?:約會|票|院|場次|行程|之夜|首映|展|課|讀書會)|(?<!部)電影(?=(?:都|就|要|先|臨時|被|已經)*(?:取消(?!上映)|作罷|泡湯|告吹|不(?:去|約|看)了|改期|延期))|(?<=取消(?:了)?(?:我們)?(?:今天|明天|今晚|明晚|後天|週.|星期.|禮拜.)?的?(?:看|去看)?)電影(?![裡中])/g;
+const tellsStory = (text: string): boolean => STORY.test(text.replace(OUTING, " "));
 const STORY = /故事|劇情|小說|電影|影集|這部劇|那部劇|遊戲裡|夢到|夢見|夢裡|台詞|扮演|設定裡|角色|漫畫|主角|男主|女主|歌詞/;
 /** 還在想、在假設，或在反問 */
 const UNSURE = /如果|要是|假如|萬一|可能|也許|搞不好|該不會|難道|怎麼可能|怎麼會|不會是|想(?:要)?(?:取消|改)|考慮|差點|希望|能不能|可不可以|可以.{0,6}[嗎吗]|要不要|是不是|好不好|會不會|還是.*[?？嗎吗]|[嗎吗呢][?？]?$|[?？]$|以為|誰說|不是說/;
 const PERSON = "(?:我)?(?:朋友|同事|同學|媽媽?|爸爸?|哥哥?|弟弟?|姊姊?|姐姐?|妹妹?|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|姑姑|表[哥姊弟妹]|堂[哥姊弟妹]|客戶|家人|閨蜜|兒子|女兒|他們|她們|他|她|別人|人家)";
 const CANCEL = /取消|作罷|泡湯|告吹|停辦|不(?:去|考|約|辦|來|用考|用去|用交|用上台|用面試)了|(?:我們|先|就)不見了|不能去了|不成行|別約了/;
-const NOT_CANCELLED = /(?:沒有?|不會|不用|不|別|還沒)取消|恢復|照常|照舊|照原|還是(?:要|會)(?:去|考|辦|見|約)/;
+/** 「拜託不要取消」「別不去了」：是在留住，不是取消 */
+const KEEP_IT = /(?:不要|別|不准|不許|不可以|不能|不行)(?:再|又|說|就|隨便|突然|臨時|給我|跟我)*(?:取消|作罷|泡湯|告吹|停辦|不(?:去|來|考|約|辦)了)/;
+const NOT_CANCELLED = /(?:沒有?|不會|不用|(?<!不[得能])不|別|還沒)取消|恢復|照常|照舊|照原|還是(?:要|會)(?:去|考|辦|見|約)/;
 /** 取消的是這些，不是約定 */
 const NOT_A_PLAN = /取消(?:了)?(?:訂閱|追蹤|關注|訂單|會員|預購|鬧鐘|收藏|置頂|隱藏|靜音|釘選|按讚|這個字)|(?:訂閱|追蹤|訂單|會員|預購|鬧鐘|收藏|置頂)(?:都|已經|被|我)*取消/;
 const WRONG = /(?:說|講|記|搞|打|弄|寫|聽)錯/;
@@ -83,7 +92,7 @@ function someoneElses(clause: string): boolean {
 /** 她這則在更正或取消什麼；看不出來回 null */
 export function readCorrection(line: Line, before: readonly string[] = []): HerCorrection | null {
   const text = line.content ?? "";
-  if (JOKE.test(text) || STORY.test(text)) return null;
+  if (saysJoking(text) || tellsStory(text)) return null;
   const base = { id: line.id ?? "", at: line.createdAt, said: outside(text).replace(/\s+/g, " ").replace(/；/g, "，").trim().slice(0, 60) };
   for (const sentence of sentences(text)) {
     const parts = clauses(sentence), asks = (part: string) => UNSURE.test(part) || (part === parts.at(-1) && UNSURE.test(sentence.slice(sentence.lastIndexOf(part)))) || UNSURE.test(parts.slice(0, parts.indexOf(part)).join("，").match(/難道|如果|要是|假如|萬一|以為/)?.[0] ?? "");
@@ -92,10 +101,10 @@ export function readCorrection(line: Line, before: readonly string[] = []): HerC
     const other = new RegExp(`^(.{1,14}?)的(?:那個)?(?:人)?(?:其實)?(?:是${PERSON}|不是我)(?:$|[，,。！!～~啦啊喔耶的不])`).exec(sentence);
     if (other && !UNSURE.test(sentence) && !/^(?:我|[你妳])?(?:說|講|問)/.test(other[1])) return { ...base, kind: "change", scope: "other", sure: true, matter: [other[1]], former: other[1] };
     for (const part of parts) {
-      if (!CANCEL.test(part) || asks(part) || NOT_CANCELLED.test(part) || NOT_A_PLAN.test(sentence) || someoneElses(part)) continue;
+      if (!CANCEL.test(part) || asks(part) || NOT_CANCELLED.test(part) || KEEP_IT.test(part) || NOT_A_PLAN.test(sentence) || someoneElses(part)) continue;
       return { ...base, kind: "cancel", scope: "now", sure: true, matter: matterFrom(matterOf(sentence.replace(CANCEL, " "))) };
     }
-    if (UNSURE.test(sentence) || parts.some(part => someoneElses(part))) continue;
+    if (KEEP_IT.test(sentence) || UNSURE.test(sentence) || parts.some(part => someoneElses(part))) continue;
     const past = /以前(.{2,20}?)[，,]?(?:但|可是)?(?:現在|後來)(.{2,})/.exec(sentence);
     if (past) return { ...base, kind: "change", scope: "now", sure: false, matter: [past[1]], former: past[1] };
     const wrong = WRONG.test(sentence) || /更正/.test(sentence);
@@ -124,10 +133,18 @@ export function correctionsIn(history: readonly Line[]): HerCorrection[] {
     const role = speakerRole(line as ChatMessage);
     if (role !== "user") { if (role === "assistant") said.push(line.content); continue; }
     since += 1;
-    if (JOKE.test(line.content) && since <= 3) out.pop();
+    if (saysJoking(line.content) && since <= 3) out.pop();
     if (NOT_CANCELLED.test(line.content) && !UNSURE.test(line.content)) {
       const own = matterOf(outside(line.content).replace(/(?:沒有?|不會|不用|不|別|還沒)取消|恢復|照常|照舊|還是|其實/g, " "));
       const at = out.map(item => item.kind === "cancel" && (nothingLeft(own) || item.matter.some(text => sharesMatter(canon(text), canon(own))))).lastIndexOf(true);
+      if (at >= 0) out.splice(at, 1);
+    }
+    const kept = outside(line.content);
+    if (KEEP_IT.test(kept) && !UNSURE.test(kept)) {
+      // 「算了，不要取消」接著剛才那件；有講是哪一件的，要對得上才算
+      const rest = kept.replace(KEEP_IT, " "), own = matterOf(rest), date = /約|見面|行程/;
+      const bare = nothingLeft(rest.replace(/拜託|算了|還是|其實|好啦|求[你妳]|[那就吧了啦喔好我們你妳]/g, ""));
+      const at = out.map(item => item.kind === "cancel" && (bare || (date.test(rest) && date.test(item.said)) || (!nothingLeft(own) && item.matter.some(text => sharesMatter(canon(text), canon(own)))))).lastIndexOf(true);
       if (at >= 0) out.splice(at, 1);
     }
     const found = readCorrection(line, said.slice(-4));
@@ -268,7 +285,9 @@ export function attachPastNotes(characterId: string, entries: readonly MemoryEnt
   const live = correctedEntries(characterId, all, now);
   let user = "";
   for (const entry of entries) {
-    const item = live.get(entry.id) ?? pastMarkOf(entry);
+    const mark = pastMarkOf(entry);
+    // 補寫以前的信：那時候她還沒改口的不寫
+    const item = live.get(entry.id) ?? (mark && Date.parse(mark.at) > now ? undefined : mark);
     setSentNote(entry, item ? { text: pastNote(item, user ||= correctionNames(characterId).user), from: [item.id] } : undefined);
   }
 }

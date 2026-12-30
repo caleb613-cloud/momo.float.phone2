@@ -13,7 +13,10 @@ const GROUP_FEELING = "在場角色看得出來的感受";
 const REFUSALS = "、對方說過不要或不要再提的事";
 
 /** 三個地方和補提共用的要求。feeling：誰的感受、寫到哪裡 */
-export function roundSummaryDetail(feeling = "{{char}}當下的感受（正文照寫法不寫出來的感受，只寫在這裡）", user = "{{user}}"): string {
+const HIS_FEELING = "{{char}}當下的感受（正文沒寫到的也寫在這裡）";
+/** 上一版：會讓他以為正文不該寫感受 */
+const PREV_HIS_FEELING = "{{char}}當下的感受（正文照寫法不寫出來的感受，只寫在這裡）";
+export function roundSummaryDetail(feeling = HIS_FEELING, user = "{{user}}"): string {
   return `照這一輪的內容寫：平淡的短寫，有事的約 150～400 字。留下發生了什麼、在哪裡、約定和答應的事${REFUSALS}、關鍵的話是誰說的、${feeling}、關係或狀態的變化、還沒完的事。禁止編正文沒有的事，禁止替${user}補想法或感受，禁止把猜測寫成事實，禁止抄寫景和比喻。摘要是另外寫的，正文的篇幅不因此縮短`;
 }
 
@@ -34,18 +37,54 @@ export const LEGACY_ROUND_SUMMARY_RULES: ReadonlyArray<readonly [string, string]
   ["- <{{offlineSummaryTag}}> 中只寫本輪群體互動發生的事，寫成一段共享的事件總結，不要按角色分段，不要總結前文。", GROUP_OFFLINE_SUMMARY_SCOPE_RULE],
   // 上一版（還沒寫她不要的也要記）
   ...[OFFLINE_SUMMARY_RULE, GROUP_OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE].map(rule => [rule.split(REFUSALS).join(""), rule] as const),
+  // 上一版（說正文不寫感受）；更早連「不要的也要記」都沒有
+  ...[OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE].map(rule => rule.split(HIS_FEELING).join(PREV_HIS_FEELING)).flatMap((old, i) => {
+    const rule = [OFFLINE_SUMMARY_RULE, STORY_SUMMARY_RULE][i];
+    return [[old, rule], [old.split(REFUSALS).join(""), rule]] as const;
+  }),
 ];
 
-export type PrivateSummary = { who: string[]; text: string };
-/** 群聊線下「只有這幾位知道」的那幾件事（寫在原文裡，不另外存） */
-export function privateSummaries(raw: string | undefined, summaryTag: string): PrivateSummary[] {
+/** who：標示用的名單；to：確定是誰、可以分送的名字（認不清的不在裡面） */
+export type PrivateSummary = { who: string[]; to: string[]; text: string };
+
+/** 「甲和乙」「甲 乙」的每一種拆法；每一段都要是認得的名字 */
+function readings(text: string, names: readonly string[], from = 0): string[][] {
+  return names.filter(name => text.startsWith(name, from)).flatMap(name => {
+    const end = from + name.length;
+    if (end === text.length) return [[name]];
+    const gap = /^(?:\s*[和與及/]\s*|\s+)/.exec(text.slice(end));
+    return gap ? readings(text, names, end + gap[0].length).map(rest => [name, ...rest]) : [];
+  });
+}
+/**
+ * 名單上是哪幾位。known 是認得的名字，同名的兩位就列兩次。
+ * 整段就是一個名字的照那個名字（名字裡可以有「和」）；同名、拆法不只一種、有一段不認得的，都當作分不清，不分送。
+ */
+function audienceOf(list: string, known: readonly string[]): Pick<PrivateSummary, "who" | "to"> {
+  const text = list.trim(), names = [...new Set(known)].filter(Boolean);
+  const alone = (name: string) => known.filter(item => item === name).length === 1;
+  // 名字裡有頓號逗號：只有整串就是他才認得出來
+  const whole = names.includes(text) || names.some(name => /[、，,]/.test(name) && text.includes(name));
+  const parts = whole ? [text] : text.split(/[、，,]/).map(part => part.trim()).filter(Boolean);
+  const who = new Set<string>(), to = new Set<string>();
+  for (const part of parts) {
+    const ways = names.includes(part) ? [[part]] : readings(part, names);
+    if (!ways.length && !/[和與及/\s、，,]/.test(part)) who.add(part); // 不在群裡的人：只標示
+    for (const name of ways[0] ?? []) if (alone(name) && ways.every(way => way.includes(name))) { who.add(name); to.add(name); }
+  }
+  return { who: [...who], to: [...to] };
+}
+/** 群聊線下「只有這幾位知道」的那幾件事（寫在原文裡，不另外存）。known 見 audienceOf */
+export function privateSummaries(raw: string | undefined, summaryTag: string, known: readonly string[]): PrivateSummary[] {
   if (!raw) return [];
   const tags = [...new Set([summaryTag, "summary"])].map(tag => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   return [...raw.matchAll(new RegExp(`<(${tags})_private([^>]*)>([\\s\\S]*?)</\\1_private>`, "g"))].map(match => ({
-    who: (/=\s*["“”「']?([^"”」'>]*)/.exec(match[2])?.[1] ?? "").split(/[、，,\/和與及\s]+/).map(name => name.trim()).filter(Boolean),
+    ...audienceOf(/=\s*(?:"([^"]*)"|“([^”]*)”|「([^」]*)」|'([^']*)'|["“”「']?([^"”」'>]*))/.exec(match[2])?.slice(1).find(item => item !== undefined) ?? "", known),
     text: match[3].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
   })).filter(item => item.text);
 }
+/** 標出誰知道的那一行 */
+export const privateSummaryLine = (item: Pick<PrivateSummary, "who">, text: string): string => `（只有${item.who.join("、")}知道，其他人不知情）${text}`;
 /** 顯示和存正文前拿掉 */
 export const withoutPrivateSummaries = (text: string): string => text.replace(/<([^<>\s/]+_private)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/g, "").trim();
 

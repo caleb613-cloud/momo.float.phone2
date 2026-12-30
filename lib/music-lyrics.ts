@@ -1,6 +1,7 @@
 // lib/music-lyrics.ts — LRC 解析、翻譯合併，以及「一起聽」的提示詞區塊與場次旗標
 // 熱路徑只讀 music-control-bridge 的快取狀態，不做任何請求。
 
+import { clipText } from "./clip-text";
 import { getMusicControlBridge } from "./music-control-bridge";
 
 export type LyricLine = { time: number; text: string; trans?: string };
@@ -127,7 +128,7 @@ export function buildListenTogetherBlock(sessionId: string): string {
     if (isListenTogetherOff(sessionId)) return "";
     const now = getListenTogetherNow();
     if (!now) return "";
-    const line = now.line.slice(0, 60);
+    const line = clipText(now.line, 60);
     const lyric = line ? `，這句歌詞：${line}` : "";
     return `正在一起聽：${now.title} — ${now.artist}（${fmtClock(now.position)}/${fmtClock(now.duration)}）${lyric}\n（使用者正在用音樂 App 播放這首歌，可以自然地一起聊，不必每句都提。）`;
 }

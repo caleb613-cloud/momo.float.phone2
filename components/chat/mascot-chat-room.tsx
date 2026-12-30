@@ -482,6 +482,10 @@ export function MascotChatRoom({ onBack, onDeleted }: MascotChatRoomProps) {
     const [backgroundUrl, setBackgroundUrl] = useState<string | null>(settings.chatBackgroundImage ? null : "");
     const [inputText, setInputText] = useState("");
     const [pendingImages, setPendingImages] = useState<string[]>([]);
+    const pendingImagesRef = useRef(pendingImages);
+    pendingImagesRef.current = pendingImages;
+    const draftSessionRef = useRef(chat.activeSessionId);
+    const draftsRef = useRef(new Map<string, { text: string; images: string[] }>());
     const [imagePreviewCache, setImagePreviewCache] = useState<Record<string, string>>({});
     const [showEmojiPanel, setShowEmojiPanel] = useState(false);
     const [showInfo, setShowInfo] = useState(false);
@@ -706,6 +710,7 @@ export function MascotChatRoom({ onBack, onDeleted }: MascotChatRoomProps) {
 
     const handlePickImages = useCallback(async (files: File[] | FileList | null) => {
         if (!files || files.length === 0) return;
+        const sessionId = draftSessionRef.current;
         const refs: string[] = [];
         const previews: Record<string, string> = {};
         for (const file of Array.from(files)) {
@@ -720,9 +725,30 @@ export function MascotChatRoom({ onBack, onDeleted }: MascotChatRoomProps) {
         }
         if (refs.length > 0) {
             setImagePreviewCache((prev) => ({ ...prev, ...previews }));
+            // 讀圖途中換了對話：放回選圖時的那一段
+            if (sessionId !== draftSessionRef.current) {
+                const draft = draftsRef.current.get(sessionId ?? "") ?? { text: "", images: [] };
+                draftsRef.current.set(sessionId ?? "", { ...draft, images: [...draft.images, ...refs].slice(0, 4) });
+                return;
+            }
             setPendingImages((prev) => [...prev, ...refs].slice(0, 4));
         }
     }, []);
+
+    // 換對話：沒送出的字和圖留在原本那段（只留在記憶體），不帶過去
+    useEffect(() => {
+        const from = draftSessionRef.current;
+        const to = chat.activeSessionId;
+        if (from === to) return;
+        draftSessionRef.current = to;
+        if (!from || !to) return;
+        const ta = textareaRef.current;
+        draftsRef.current.set(from, { text: ta?.value ?? "", images: pendingImagesRef.current });
+        const next = draftsRef.current.get(to);
+        if (ta) ta.value = next?.text ?? "";
+        setInputText(next?.text ?? "");
+        setPendingImages(next?.images ?? []);
+    }, [chat.activeSessionId]);
 
     const resizeTextarea = () => {
         const ta = textareaRef.current;

@@ -15,6 +15,7 @@ type VnView = "select" | "chapters" | "player";
 export function VnApp({ onClose }: VnAppProps) {
   const [view, setView] = useState<VnView>("select");
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
+  /** 這一章固定的編號，不是排在第幾個 */
   const [activeChapterIndex, setActiveChapterIndex] = useState<number>(0);
   const [vnTheme, setVnThemeState] = useState(() => loadVnConfig("theme") || "default");
 

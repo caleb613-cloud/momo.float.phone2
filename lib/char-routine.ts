@@ -5,7 +5,8 @@ import { kvGet, kvSet } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import type { Character } from "./character-types";
 import { simpleLLMCall } from "./api-helpers";
-import { loadCalendarWeekPlan, zonedWallClock } from "./calendar-storage";
+import { loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
+import { CANCELLED_PLAN_TAG, isUnagreedUserPlan, planTitle, USER_PLAN_TAG } from "./schedule-user-plan";
 import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
@@ -14,6 +15,7 @@ import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
 import { resolveSummaryFirstApiConfig } from "./summary-api-first";
 import { resolveUserIdentity } from "./settings-storage";
 import { cardPersonaText } from "./user-macro";
+import { withoutUnseenRetractions } from "./retracted-messages";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
 export const CHAR_ROUTINE_KEY = "float_char_routine_v1";
@@ -83,6 +85,20 @@ export function saveCharRoutine(characterId: string, routine: CharRoutine | null
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CHAR_ROUTINE_UPDATED_EVENT));
 }
 
+/** 改了人設，作息不會跟著換（重排要用一次 API）：設過作息的提醒一句，換不換由她決定 */
+export function noticeRoutineAfterEdit(before: readonly Character[], after: readonly Character[]): void {
+  if (typeof window === "undefined") return;
+  const old = new Map(before.map(item => [item.id, item]));
+  const text = (item: Character) => `${item.persona?.trim() ?? ""}\n${item.personality?.trim() ?? ""}`;
+  const changed = after.filter(item => old.has(item.id) && text(old.get(item.id)!) !== text(item)).filter(item => {
+    const routine = loadCharRoutine(item.id);
+    return Boolean(routine && (routine.sleepStart || routine.busy.length));
+  });
+  if (!changed.length) return;
+  const who = changed.length > 1 ? `${changed[0].name}等 ${changed.length} 位` : changed[0].name || "他";
+  window.dispatchEvent(new CustomEvent("global-notice", { detail: `人設改了，${who}的作息還是原本的，要換就到「現實世界」的角色頁更新` }));
+}
+
 // ── 時間計算（角色時區） ──────────────────────────────────────────────
 const DOW: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
@@ -96,7 +112,8 @@ function zoned(date: Date, timeZone: string): { min: number; dow: number } {
   }
 }
 
-const toMin = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+/** 「8:00」跟「08:00」一樣，日曆本來就收 */
+const toMin = (clock: string): number => { const t = /^\d:/.test(clock) ? `0${clock}` : clock; return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)); };
 const inWindow = (m: number, s: number, e: number): boolean => (s < e ? m >= s && m < e : m >= s || m < e);
 /** 視窗長度（分鐘） */
 const windowLen = (s: number, e: number): number => (e > s ? e - s : e + 1440 - s);
@@ -126,7 +143,7 @@ export type ScheduleHints = {
   /** 睡覺條目全是午睡、補眠：晚上照樣看習慣，不能因為排了午睡就變成整夜沒睡 */
   napOnly?: boolean;
   /** 醒著的條目：正在進行時以它為準，不套習慣裡的上班或睡覺 */
-  awake?: Array<{ start: number; end: number; title: string; availability: CalendarAvailability; /** 午休、休息 */ rest?: boolean }>;
+  awake?: Array<{ start: number; end: number; title: string; availability: CalendarAvailability; /** 午休、休息 */ rest?: boolean; /** 標題，跟「當前正在進行的日程」同一種寫法；她說取消了的回空的 */ shown?: () => string }>;
 };
 
 /** 他那邊這一週的週一：跨時區時，她這邊週一、他那邊還是週日，要看的是他那一週的日程 */
@@ -179,7 +196,7 @@ export function loadScheduleHints(characterId: string, now: Date, timeZone: stri
       }
       const title = visible(it).title;
       const rest = isRestItem(title, it.availability);
-      awake.push({ start: s, end: e, title, availability: rest ? "free" : it.availability ?? "free", ...(rest ? { rest } : {}) });
+      awake.push({ start: s, end: e, title, availability: rest ? "free" : it.availability ?? "free", ...(rest ? { rest } : {}), shown: () => shownTitle(characterId, visible(it)) });
       if (/午休/.test(it.title)) continue; // 午休不是要趕著起床的事
       if (firstStartMin === null || s < firstStartMin) firstStartMin = s;
     }
@@ -188,6 +205,23 @@ export function loadScheduleHints(characterId: string, now: Date, timeZone: stri
   } catch {
     return null;
   }
+}
+
+function shownTitle(characterId: string, item: CalendarScheduleItem): string {
+  const context = planContextFor(characterId);
+  const title = planTitle(item, context);
+  return title.includes(CANCELLED_PLAN_TAG) ? "" : `「${title}」${isUnagreedUserPlan(item, context) ? USER_PLAN_TAG : ""}`;
+}
+
+/**
+ * 沒在睡、沒在忙、也不是休息，但日程這時排了事：回「正在進行「…」（到約 22:30）」，不再寫空閒。
+ * 她標成忙碌、繁忙、休息的，前面已經照她標的寫了。沒有正在進行的日程回空字串。
+ */
+export function ongoingPlanText(hints: ScheduleHints | null | undefined, now: Date, timeZone: string): string {
+  const { min } = zoned(now, timeZone);
+  const doing = hints?.awake?.find(item => item.start <= min && min < item.end);
+  const title = doing?.shown?.();
+  return doing && title ? `正在進行${title}（到約 ${String(Math.floor(doing.end / 60)).padStart(2, "0")}:${String(doing.end % 60).padStart(2, "0")}）` : "";
 }
 
 /** 他那邊今天的日程條目（照 scheduleTimeZoneOf），依開始時間排序。 */
@@ -227,7 +261,9 @@ export function todayAtClock(clockText: string, now: Date, timeZone?: string): D
   const wall = wallClock(now, timeZone);
   const target = new Date(wall);
   target.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  return new Date(now.getTime() + (target.getTime() - wall.getTime()));
+  const guess = new Date(now.getTime() + (target.getTime() - wall.getTime()));
+  // 中間剛好換日光節約時間會差一小時：用算出來那一刻的鐘再對一次
+  return new Date(guess.getTime() + (target.getTime() - wallClock(guess, timeZone).getTime()));
 }
 
 /** 日程條目今天的結束時刻。 */
@@ -259,9 +295,10 @@ const awakeGraceMs = (heated: boolean): number => (heated ? 180 : 90) * MIN;
 export function getRoutineState(routine: CharRoutine, now: Date, timeZone: string, lateAt?: Date | null, hints?: ScheduleHints | null, heated = false, awake = false): RoutineState {
   const { min, dow } = zoned(now, timeZone);
   const habitLen = routine.sleepStart && routine.sleepEnd ? windowLen(toMin(routine.sleepStart), toMin(routine.sleepEnd)) : 0;
+  const thisMinute = Math.floor(now.getTime() / MIN) * MIN; // 照整分算，查的那一刻多幾秒不會跟著飄
   const span = (s: number, e: number) => ({
-    startsAt: new Date(now.getTime() - ((min - s + 1440) % 1440) * MIN),
-    endsAt: new Date(now.getTime() + ((e - min + 1440) % 1440 || 1440) * MIN),
+    startsAt: new Date(thisMinute - ((min - s + 1440) % 1440) * MIN),
+    endsAt: new Date(thisMinute + ((e - min + 1440) % 1440 || 1440) * MIN),
   });
   let stillAwake = awake;
   if (lateAt && habitLen && !awake) {
@@ -319,7 +356,8 @@ const HEATED_RE = /吵架|生氣|氣死|煩死|不理你|不想理你|不要管�
  * uptoMs：只看這個時間（含）以前的訊息。判斷「聊到很晚才睡」時傳他最後回話的時間，
  * 否則她之後補傳的幾則（嗯嗯、戳一戳）會把吵架那段擠出視窗，誤判成沒在吵、提早睡著。
  */
-export function isChatHeated(history: ChatMessage[], uptoMs?: number): boolean {
+export function isChatHeated(all: ChatMessage[], uptoMs?: number): boolean {
+  const history = withoutUnseenRetractions(all); // 他沒看到就收回的氣話不算
   let hits = 0;
   let seen = 0;
   for (let i = history.length - 1; i >= 0 && seen < 10; i -= 1) {
@@ -479,7 +517,7 @@ export function resolveRoutineNowMode(history: ChatMessage[], now: Date): Exclud
     if (m.isRetracted) continue;
     if (m.role !== "user") return "proactive";
     const t = Date.parse(m.createdAt);
-    return Number.isFinite(t) && now.getTime() - t <= JUST_MESSAGED_MS ? "reply" : "proactive";
+    return Number.isFinite(t) && now.getTime() - t <= JUST_MESSAGED_MS && t - now.getTime() <= 5 * MIN ? "reply" : "proactive";
   }
   return "proactive";
 }
@@ -512,7 +550,10 @@ export function buildRoutineNowLines(
   } else if (state.rest) {
     lines.push(`狀態：休息中（${state.label}${state.endsAt ? `，到約 ${clock(state.endsAt, timeZone)}` : ""}）`);
   } else {
-    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : "狀態：空閒");
+    const { min } = zoned(now, timeZone);
+    const ahead = hints?.sleepWindows.some(([start, end]) => min >= start && min < end);
+    const doing = woken ? "" : ongoingPlanText(hints, now, timeZone);
+    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : ahead ? "狀態：醒著（日程這時排了睡覺，還沒睡）" : doing ? `狀態：${doing}${how === "observe" ? "" : "，看得到訊息"}` : "狀態：空閒");
   }
   if (chattingLate) {
     lines.push(`事實：已經過了平常睡覺的時間，你們還在聊${heated ? "，而且情緒還沒平復" : ""}，你還醒著。`);

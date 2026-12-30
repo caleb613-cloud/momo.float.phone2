@@ -838,9 +838,6 @@ html:root:root:root:root .chat-room-wrapper[data-room-art]:where([data-power-sav
 .cp-music-track-list:where([data-power-save] *) {
   background-color: rgb(from rgba(255, 255, 255, 0.025) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
 }
-.cp-weibo-tabbar:where([data-power-save] *) {
-  background-color: rgb(from rgba(248, 246, 247, 0.94) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
-}
 .cp-telegram-bottom-nav:where([data-power-save] *) {
   background-color: rgb(from rgba(255, 255, 255, 0.82) r g b / max(alpha, min(0.975, (alpha - 0.3) * 1000)));
 }

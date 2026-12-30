@@ -25,7 +25,7 @@ export function parseTemperament(value: unknown): InferredTemperament | undefine
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
   const style = typeof record.style === "string" && isAssociationStyle(record.style.trim()) ? record.style.trim() as AssociationStyle : undefined;
-  const raw = record.rumination ?? record.ruminationTendency, num = Number(raw);
+  const raw = record.rumination ?? record.ruminationTendency, num = typeof raw === "string" && !raw.trim() ? NaN : Number(raw);
   const rumination = raw !== undefined && raw !== null && Number.isFinite(num) ? Math.round(Math.max(0, Math.min(1, num)) * 10) / 10 : undefined;
   if (!style && rumination === undefined) return undefined;
   const reason = typeof record.reason === "string" ? record.reason.replace(/\s+/g, " ").trim().slice(0, TEMPERAMENT_REASON_MAX) : "";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2 } from "lucide-react";
@@ -8,6 +9,7 @@ import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bili
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
+import { parseLooseDate } from "@/lib/chat-time";
 import { formatCheckPhoneTimeLabel } from "@/lib/checkphone-text-compat";
 import type {
   CheckPhonePhotoAlbum,
@@ -34,6 +36,8 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
   const listRef = useScrollReturn(selectedPhotoId ? null : selectedAlbumId ? `album:${selectedAlbumId}` : "list");
   const [homeSection, setHomeSection] = useState<"featured" | "albums" | "recent">("featured");
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "photos", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -49,8 +53,9 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
     setSelectedPhotoId(null);
     setHomeSection("featured");
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhonePhotosPayload>(character.id, "photos");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -85,6 +90,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setSelectedAlbumId(null);
@@ -129,7 +135,19 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
     () => (selectedAlbum ? photos.filter((photo) => photo.albumId === selectedAlbum.id) : []),
     [photos, selectedAlbum],
   );
-  const highlightedPhotos = useMemo(() => photos.slice(0, 4), [photos]);
+  const highlightedPhotos = useMemo(
+    () => photos.filter((photo) => photo.id !== featuredPhoto?.id).slice(0, 3),
+    [photos, featuredPhoto],
+  );
+  // 存檔是照相簿排的，「最近」要照拍攝時間；有讀不出日期的就維持原順序
+  const recentPhotos = useMemo(() => {
+    const timed = photos.map((photo) => ({
+      photo,
+      at: /^\s*(\d{4}-|\d{1,2}[-/.月]\d)/.test(photo.shotAtLabel) ? parseLooseDate(photo.shotAtLabel).getTime() : Number.NaN,
+    }));
+    const ordered = timed.some((item) => Number.isNaN(item.at)) ? photos : timed.sort((a, b) => b.at - a.at).map((item) => item.photo);
+    return ordered.slice(0, 12);
+  }, [photos]);
 
   const backAction = selectedPhoto
     ? () => setSelectedPhotoId(null)
@@ -197,11 +215,11 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
           <div className="cp-photos-status cp-empty-copy">
             <div aria-hidden="true" className="cp-empty-print cp-photo-thumb--mist" />
             <p>還沒有照片內容</p>
-            <span className="cp-photos-hint">點重新整理同步相簿和最近照片</span>
+            <span className="cp-photos-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
-        {error ? <CheckPhoneDebugErrorCard error={error} debugRawOutput={debugRawOutput} /> : null}
+        {error ? <CheckPhoneDebugErrorCard onRetry={handleRefresh} error={error} debugRawOutput={debugRawOutput} /> : null}
 
         {payload && !selectedAlbum && !selectedPhoto && (
           <div ref={listRef} className="cp-photos-scroll">
@@ -243,9 +261,9 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
                   <span>{featuredPhoto.locationLabel}</span>
                   <b>精選記錄</b>
                 </div>
-                {highlightedPhotos.length > 1 ? (
+                {highlightedPhotos.length > 0 ? (
                   <div className="cp-photo-mini-grid">
-                    {highlightedPhotos.slice(1).map((photo) => (
+                    {highlightedPhotos.map((photo) => (
                       <button
                         key={photo.id}
                         type="button"
@@ -293,7 +311,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
               <section className="cp-photo-grid-wrap">
                 <div className="cp-photo-section-title">最近照片</div>
                 <div data-cp-list="" className="cp-photo-grid cp-photo-grid--editorial">
-                  {photos.slice(0, 12).map((photo, index) => (
+                  {recentPhotos.map((photo, index) => (
                     <button
                       key={photo.id}
                       type="button"
@@ -344,7 +362,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
                 <h3><CheckPhoneBilingualText text={selectedPhoto.title} tone="photos" /></h3>
                 <div className="cp-photo-detail-chips">
                   <span className="cp-photo-detail-location">{selectedPhoto.locationLabel}</span>
-                  <span>{selectedAlbum?.title ?? "照片"}</span>
+                  <span>{albums.find((album) => album.id === selectedPhoto.albumId)?.title ?? "照片"}</span>
                 </div>
                 <p><CheckPhoneBilingualText text={selectedPhoto.description} tone="photos" /></p>
               </div>

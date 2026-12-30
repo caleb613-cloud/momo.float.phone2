@@ -12,6 +12,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import { visibleCharacters } from "@/lib/character-view";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
+import { localDateString } from "@/lib/future-letters";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import {
@@ -206,12 +207,25 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener(FOCUS_UPDATED_EVENT, refresh);
   }, [refresh]);
 
+  /** 說過「還沒存進去」的那一輪，不每秒說一次 */
+  const unsavedRef = useRef("");
   const tick = useCallback(() => {
     const t = Date.now();
     const s = loadFocusSession();
     if (!s || s.endAt === null) return;
     if (t >= s.endAt) {
-      const finished = completeFocusSession(s.id, s.endAt);
+      let finished: FocusSession | null;
+      try {
+        finished = completeFocusSession(s.id, s.endAt);
+      } catch (err) {
+        // 存不進去：這一輪還在，下一秒或下次打開再結算
+        console.warn("[focus] history save failed", err);
+        if (unsavedRef.current !== s.id) {
+          unsavedRef.current = s.id;
+          window.dispatchEvent(new CustomEvent("global-notice", { detail: "這輪專注做完了，但還沒存進手機；頁面開著會自動再試" }));
+        }
+        return;
+      }
       refresh();
       setLive(true);
       if (finished) {
@@ -226,6 +240,10 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
   }, [refresh]);
 
   useEffect(() => { tick(); }, [tick]);
+
+  // 暫停著跨過午夜：回到前景或每分鐘看一次，換日了才重畫「今天」
+  const [, setDay] = useState(() => localDateString());
+  useVisibleInterval(() => setDay(localDateString()), 60_000);
 
   // 內容往上捲時頂欄補上天空色，標題才不會跟內容疊在一起
   useEffect(() => {
@@ -324,7 +342,7 @@ export function FocusApp({ onClose }: { onClose: () => void }) {
             </span>
           </button>
           {running && (
-            <button key="quit" type="button" className="fcs-btn fcs-btn-quiet fcs-swap" onClick={() => { setLive(true); giveUpFocusSession(); refresh(); }}>
+            <button key="quit" type="button" className="fcs-btn fcs-btn-quiet fcs-swap" onClick={() => { setLive(true); if (!giveUpFocusSession()) tick(); refresh(); }}>
               {session.phase === "focus" ? "放棄" : "不休息了"}
             </button>
           )}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Ellipsis, Feather, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import {
+    DREAMS_KEY,
     DREAMS_UPDATED_EVENT,
     deleteDream,
     dreamFragmentDuration,
@@ -11,11 +12,12 @@ import {
     loadDreams,
     type Dream,
 } from "@/lib/dream-theatre";
-import { deleteDreamStory, dreamStoryTitle, isDreamStoryEnded, loadDreamStories, loadDreamStyle, saveDreamStyle, type DreamStory } from "@/lib/dream-story";
+import { DREAM_STORIES_KEY, deleteDreamStory, dreamStoryTitle, isDreamStoryEnded, loadDreamStories, loadDreamStyle, saveDreamStyle, type DreamStory } from "@/lib/dream-story";
 import { OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { DreamWriter } from "./dream-writer";
 import { ErrorText } from "@/components/ui/error-text";
 import { isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
+import { kvReload } from "@/lib/kv-db";
 import { useGenerationRunning } from "@/lib/use-generation-running";
 
 type Props = {
@@ -119,6 +121,8 @@ export function DreamTheatre({ characterId, characterName }: Props) {
     const [stories, setStories] = useState<DreamStory[]>([]);
     /** 寫一場夢：null 關著；"new" 新的一場；或打開的那場 */
     const [writing, setWriting] = useState<DreamStory | "new" | null>(null);
+    const openRef = useRef(false);
+    openRef.current = Boolean(playing || writing);
     // 內心／動作：跟寫一場夢共用（記住上次選的）
     const [style, setStyle] = useState<OfflineStyle>("inner");
     useEffect(() => { setStyle(loadDreamStyle()); }, []);
@@ -134,7 +138,13 @@ export function DreamTheatre({ characterId, characterName }: Props) {
     useEffect(() => {
         refresh();
         window.addEventListener(DREAMS_UPDATED_EVENT, refresh);
-        return () => window.removeEventListener(DREAMS_UPDATED_EVENT, refresh);
+        // 別的分頁可能寫過、改過或刪過：回到這頁先讀最新的，才不會拿舊的存回去
+        const onShow = () => { if (!document.hidden) void Promise.all([kvReload(DREAMS_KEY), kvReload(DREAM_STORIES_KEY)]).then(refresh); };
+        document.addEventListener("visibilitychange", onShow);
+        return () => {
+            window.removeEventListener(DREAMS_UPDATED_EVENT, refresh);
+            document.removeEventListener("visibilitychange", onShow);
+        };
     }, [refresh]);
 
     // 離開期間沒寫成：回來說一聲
@@ -149,7 +159,8 @@ export function DreamTheatre({ characterId, characterName }: Props) {
         try {
             const dream = await runGenerationOnce(runKey, () => generateDream(characterId, style));
             refresh();
-            setPlaying(dream);
+            // 等的時候她去看別場、寫別場：不換掉眼前的，新的在清單最上面
+            if (!openRef.current) setPlaying(dream);
         } catch (e) {
             setError(e instanceof Error ? e.message : "這場夢沒抓住，再試一次");
         }
@@ -237,7 +248,7 @@ export function DreamTheatre({ characterId, characterName }: Props) {
 
             {writing && (
                 <DreamWriter characterId={characterId} characterName={characterName}
-                    story={writing === "new" ? null : writing} onClose={() => { setWriting(null); refresh(); }} />
+                    story={writing === "new" ? null : writing} onClose={() => { setWriting(null); setStyle(loadDreamStyle()); refresh(); }} />
             )}
 
             {playing && <DreamStage dream={playing} onExit={() => setPlaying(null)} />}

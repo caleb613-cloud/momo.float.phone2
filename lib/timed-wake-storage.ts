@@ -1,8 +1,20 @@
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import type { SaidWhen } from "./said-wake-text";
 
 export const TIMED_WAKE_SCHEDULES_KEY = "ai_phone_timed_wake_schedules_v1";
 
 registerKvMigration(TIMED_WAKE_SCHEDULES_KEY);
+
+/** 他自己說了晚點會來的那一句（見 said-wake） */
+export type SaidWakeSource = {
+    messageId: string;
+    quote: string;
+    /** 說的時刻 */
+    at: number;
+    when: SaidWhen;
+    /** 0～1，記的時候就決定，重算時間才不會跳來跳去 */
+    jitter: number;
+};
 
 export type TimedWakeSchedule = {
     id: string;
@@ -12,8 +24,9 @@ export type TimedWakeSchedule = {
     createdAt: number;
     delayMinutes: number;
     intent: string;
-    /** 建立來源：tool=角色自己約的（"你當時想著"視角）/ user=使用者預約（"TA拜託你"視角）。預設按 tool。 */
-    source?: "tool" | "user";
+    /** 建立來源：tool=角色自己約的（"你當時想著"視角）/ user=使用者預約（"TA拜託你"視角）/ said=他在聊天裡說了晚點會來。預設按 tool。 */
+    source?: "tool" | "user" | "said";
+    said?: SaidWakeSource;
     /** 為哪一筆約定設的（見 plan-wakes）；沒有就是單獨的提醒 */
     plan?: { id: string; date: string; startTime: string; location: string };
     /** 那筆約定後來改過時間或地點 */
@@ -45,11 +58,13 @@ function saveTimedWakeSchedules(schedules: TimedWakeSchedule[]): void {
     kvSet(TIMED_WAKE_SCHEDULES_KEY, JSON.stringify(schedules));
 }
 
-export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): void {
+/** 每個聊天室一筆，再建就換掉。回傳被換掉的，呼叫的人要把它們的雲端預約也撤掉 */
+export function saveTimedWakeSchedule(schedule: TimedWakeSchedule): TimedWakeSchedule[] {
     const all = loadTimedWakeSchedules();
     const next = all.filter(item => item.cancelled ? item.fireAt > Date.now() - KEEP_CANCELLED_MS : item.sessionId !== schedule.sessionId);
     next.push(schedule);
     saveTimedWakeSchedules(next);
+    return all.filter(item => item.sessionId === schedule.sessionId && item.id !== schedule.id);
 }
 
 export function updateTimedWakeSchedule(schedule: TimedWakeSchedule): void {
@@ -67,6 +82,8 @@ export function removeTimedWakeSchedule(id: string): void {
 function isTimedWakeSchedule(value: unknown): value is TimedWakeSchedule {
     if (!value || typeof value !== "object") return false;
     const item = value as Partial<TimedWakeSchedule>;
+    // 看不出是哪一句說的：不知道還算不算數，不送
+    if (item.source === "said" && !(item.said && typeof item.said.messageId === "string" && typeof item.said.quote === "string" && Number.isFinite(item.said.at) && Number.isFinite(item.said.jitter) && typeof item.said.when?.kind === "string")) return false;
     return typeof item.id === "string"
         && typeof item.sessionId === "string"
         && typeof item.characterId === "string"

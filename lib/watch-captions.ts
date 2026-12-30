@@ -200,8 +200,10 @@ async function bilibiliInfo(bvid: string, page: number): Promise<WatchInfo> {
     info.title = String(d?.title ?? "").slice(0, 200);
     info.author = String(d?.owner?.name ?? "").slice(0, 100);
     const p = d?.pages?.[page - 1];
-    cid = p?.cid ?? d?.cid ?? 0;
-    info.duration = Number(p?.duration ?? d?.duration ?? 0) || 0;
+    // 指定的那一集不存在：不拿第一集的字幕來頂
+    const missing = !p && page > 1;
+    cid = missing ? 0 : p?.cid ?? d?.cid ?? 0;
+    info.duration = missing ? 0 : Number(p?.duration ?? d?.duration ?? 0) || 0;
   } catch { /* 取不到就只回空資訊 */ }
   if (!cid) return info;
   try {

@@ -99,8 +99,9 @@ export async function suggestGroupExtras(session: ChatSession, count = 3): Promi
     "- 要跟這些成員的生活圈、世界觀合得來，例如鄰居、同事、常去的店裡的人這一類的身分。",
     "- 禁止用主要成員、使用者或已經有的路人的名字。禁止是主要成員的情人、家人或仇人。禁止寫成有秘密的重要角色。",
     `- 名字 ${EXTRA_NAME_MAX} 個字以內，簡介一句話、30 字以內，寫他是誰、講話什麼樣子。`,
-    PLAIN_TALK_RULE, toneRule(),
+    PLAIN_TALK_RULE,
     "只輸出這幾行，一行一個，繁體中文（台灣用語），格式：名字｜簡介",
+    toneRule(),
   ].filter(Boolean).join("\n") }], { temperature: 0.9, label: `群聊路人·${session.groupName || "群聊"}` });
   if (!content) return { added: 0, error: error || "這次沒有寫出來，再試一次" };
   let added = 0;
@@ -111,7 +112,10 @@ export async function suggestGroupExtras(session: ChatSession, count = 3): Promi
     // 等模型的時候群被刪了：不寫
     if (!latest) return { added, error: "這個群已經不在了" };
     if (name.length > EXTRA_NAME_MAX || extraNameProblem(name, latest)) continue;
-    saveGroupExtra(session.id, { name, intro: intro.join("，") });
+    // 等模型的時候可能已經補滿了：存不進去的不算
+    if (!saveGroupExtra(session.id, { name, intro: intro.join("，") }).some(item => item.name === name)) {
+      return added ? { added } : { added: 0, error: `最多 ${GROUP_EXTRAS_MAX} 個，先刪掉一個` };
+    }
     added += 1;
   }
   return added ? { added } : { added: 0, error: "這次寫的都不能用，再試一次" };

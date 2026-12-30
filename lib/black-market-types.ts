@@ -50,6 +50,9 @@ export type BlackMarketTheaterTemplate = {
   updatedAt: string;
 };
 
+/** 從雲端取回的、買過的那一份；purchasedAt 是當時買的時間 */
+export type BlackMarketPurchasedTheater = BlackMarketTheaterTemplate & { purchasedAt?: string };
+
 export type BlackMarketOwnedTheater = {
   localId: string;
   remoteTemplateId: string;

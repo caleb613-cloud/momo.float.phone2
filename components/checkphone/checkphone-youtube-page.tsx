@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Clapperboard as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { pinyin } from "pinyin-pro";
 import {
@@ -110,14 +111,16 @@ function parseYoutubeTimeSeconds(label: string): number | null {
 }
 
 function getYoutubeProgressPercent(video: CheckPhoneYoutubeHistoryVideo): number {
-  const progressLabel = video.progressLabel.trim();
+  // 全形數字和符號先轉半形
+  const progressLabel = video.progressLabel.normalize("NFKC").trim();
   const percent = progressLabel.match(/(\d+(?:\.\d+)?)\s*%/);
   if (percent) return clampYoutubeProgress(Number(percent[1]));
-  if (/看完|已看完|finished|complete|completed/i.test(progressLabel)) return 100;
+  const unfinished = /[沒没未](?:有)?(?:全部)?(?:看)?完|unfinished|incomplete|(?:not|n't)\s+(?:yet\s+)?(?:finished|completed?)/i.test(progressLabel);
+  if (!unfinished && /看完|已看完|finished|complete|completed/i.test(progressLabel)) return 100;
 
   const progressTimes = progressLabel.match(/\d{1,3}(?::\d{2}){1,2}/g) ?? [];
   const watchedSeconds = progressTimes[0] ? parseYoutubeTimeSeconds(progressTimes[0]) : parseYoutubeTimeSeconds(progressLabel);
-  const totalSeconds = progressTimes[1] ? parseYoutubeTimeSeconds(progressTimes[1]) : parseYoutubeTimeSeconds(video.durationLabel);
+  const totalSeconds = progressTimes[1] ? parseYoutubeTimeSeconds(progressTimes[1]) : parseYoutubeTimeSeconds(video.durationLabel.normalize("NFKC"));
   if (!watchedSeconds || !totalSeconds || totalSeconds <= 0) return 0;
   return clampYoutubeProgress((watchedSeconds / totalSeconds) * 100);
 }
@@ -233,6 +236,10 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
   const [debugNormalizeError, setDebugNormalizeError] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+  const playlistFromHomeRef = useRef(false);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -245,9 +252,10 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
     setDebugParseMode(null);
     setDebugParseError(null);
     setDebugNormalizeError(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneYoutubePayload>(character.id, "youtube");
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -257,6 +265,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
   }, [character.id]);
 
   function navigate(nextView: YoutubeView) {
+    if (nextView === "watchLater" || nextView === "likedVideos") playlistFromHomeRef.current = view === "home";
     setView(nextView);
     setExpandedEntryKeys([]);
   }
@@ -269,7 +278,8 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
 
   function handleBack() {
     if (view === "watchLater" || view === "likedVideos") {
-      navigate("playlists");
+      // 從首頁直接點進來的就回首頁
+      navigate(playlistFromHomeRef.current ? "home" : "playlists");
       return;
     }
     if (view === "history" || view === "playlists") {
@@ -310,6 +320,7 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
         payload,
       };
       await savePhoneSnapshot(nextSnapshot);
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setExpandedEntryKeys([]);
       setView("home");
@@ -389,12 +400,13 @@ export function CheckPhoneYoutubePage({ character, onBack }: CheckPhoneYoutubePa
           <div className="cp-youtube-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有 YouTube 內容</p>
-            <span className="cp-youtube-hint">重新整理就會產生觀看紀錄、稍後觀看和喜歡的影片。</span>
+            <span className="cp-youtube-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析 YouTube 內容。"
             error={error}
             debugParseMode={debugParseMode}

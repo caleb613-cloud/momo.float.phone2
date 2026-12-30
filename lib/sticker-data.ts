@@ -5,7 +5,7 @@
  * packaged image assets when a pack provides dedicated files.
  */
 
-import { loadCustomStickers } from "./custom-sticker-storage";
+import { findCustomStickerByName } from "./custom-sticker-storage";
 
 export interface StickerItem {
     name: string;
@@ -113,7 +113,7 @@ export function isKnownStickerLabel(label: string, characterIds: (string | undef
     if (findStickerByName(name)) return true;
     for (const cid of characterIds) {
         if (!cid) continue;
-        if (loadCustomStickers(cid).some(s => (s.name || "").trim() === name)) return true;
+        if (findCustomStickerByName(cid, name)) return true;
     }
     return false;
 }

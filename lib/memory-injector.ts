@@ -5,12 +5,15 @@ import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { memoryCategoryLabel } from "./memory-types";
 import { loadCharacters } from "./character-storage";
 import { memoryTimeRange } from "./memory-recall-query";
-import { memoryEventIso } from "./memory-event-time";
+import { isDateKey, memoryEventDateKey, memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
 import { getSystemTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
 import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
 import { sentNoteOf } from "./memory-sent-notes";
+import { quietFor } from "./rested-text";
+import { formerNamesIn } from "./former-names";
+import { resolveUserIdentity } from "./settings-storage";
 
 const DAY_MS = 86_400_000;
 
@@ -39,14 +42,17 @@ export function memoryDateLabel(entry: MemoryEntry, now: number, timeZone?: stri
     // 事件盒的 timeSpan 是盒裡記憶事情發生的起訖（見 boxTimeSpan），不看整合或更新的時間，免得整合完變成「今天」
     const b = zonedYmd(now, timeZone);
     // 只寫日期的（搬家來的）就是那一天，不換時區
-    const dateOnly = span.split("~").pop()?.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const lastDay = span.split("~").pop()!.trim();
+    const dateOnly = isDateKey(lastDay) ? lastDay.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
     const a = dateOnly
         ? { y: Number(dateOnly[1]), m: Number(dateOnly[2]), d: Number(dateOnly[3]) }
         : zonedYmd(Math.min(range.end, now), timeZone);
     const days = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
-    const relative = days <= 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
-        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     const absolute = a.y === b.y ? `${a.m}/${a.d}` : `${a.y}/${a.m}/${a.d}`;
+    // 還沒到的日子只寫日期，不叫今天
+    if (days < 0) return absolute;
+    const relative = days === 0 ? "今天" : days === 1 ? "昨天" : days < 7 ? `${days} 天前`
+        : days < 30 ? `${Math.floor(days / 7)} 週前` : days < 365 ? `${Math.floor(days / 30)} 個月前` : `${Math.floor(days / 365)} 年前`;
     return `${relative}（${absolute}）`;
 }
 
@@ -59,6 +65,14 @@ function characterTimeZone(entry: MemoryEntry | undefined): string | undefined {
     }
 }
 
+/** 記憶裡寫的是改名前的名字：註明是同一個人，不然會當成別人。沒有舊名字就不加 */
+function renamedNote(lines: readonly string[], characterId: string): string[] {
+    try {
+        const found = formerNamesIn(lines.join("\n"), loadCharacters(), resolveUserIdentity(characterId, "chat"));
+        return found.length ? [`（${found.map(({ was, now }) => `「${was}」是${now}以前的名字`).join("，")}，是同一個人，不是別人。）`] : [];
+    } catch { return []; }
+}
+
 /**
  * Format long-term memories for prompt injection.
  * The service layer already handles token-budget filtering,
@@ -69,22 +83,32 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
     const now = options.now ?? Date.now();
     const timeZone = options.timeZone === undefined ? characterTimeZone(memories[0]) : options.timeZone ?? undefined;
 
+    // 只在講「她叫我別提」的句子不送；整條都是的就不列（存著的不動）
+    const quiet = quietFor(memories[0].characterId);
+
     const line = (entry: MemoryEntry) => {
+        const content = quiet(entry.content);
+        if (!content && entry.content) return "";
         // 事件盒帶標題；每條帶日期（相對＋絕對），讓角色知道是多久以前的事
         const label = isBox(entry) ? `事件：${boxTitle(entry)}` : memoryCategoryLabel(entry.category);
         const date = memoryDateLabel(entry, now, timeZone);
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
         // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
         const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
-        return `${head ? `${head} ` : ""}${entry.content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
+        return `${head ? `${head} ` : ""}${content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
-    for (const group of groupRecalledMemories(memories)) {
-        lines.push(`- ${line(group.entry)}`);
-        for (const member of group.details) lines.push(`  - 當時記下：${line(member)}`);
+    for (const group of groupRecalledMemories(memories, timeZone || getSystemTimeZone())) {
+        const top = line(group.entry);
+        if (top) lines.push(`- ${top}`);
+        for (const member of group.details) {
+            const text = line(member);
+            if (text) lines.push(`${top ? "  " : ""}- 當時記下：${text}`);
+        }
     }
+    const renamed = renamedNote(lines, memories[0].characterId);
     if (memories.some(howKnownNote)) lines.push(HOW_KNOWN_RULE);
-    return lines.join("\n");
+    return [...lines, ...renamed].join("\n");
 }
 
 /**
@@ -119,14 +143,14 @@ const normalized = (text: string) => text.replace(/\s+/g, "").trim();
  *   盒的經過已經一字不差寫到的那條才省掉，其他照留（具體日期、原話可能只在原始那條）
  * - 盒沒被想起的成員照一般一行寫
  */
-export function groupRecalledMemories(memories: MemoryEntry[]): Array<{ entry: MemoryEntry; details: MemoryEntry[] }> {
+export function groupRecalledMemories(memories: MemoryEntry[], timeZone = getSystemTimeZone()): Array<{ entry: MemoryEntry; details: MemoryEntry[] }> {
     const seenIds = new Set<string>();
     const seenContent = new Set<string>();
     const unique: MemoryEntry[] = [];
     for (const entry of memories) {
         const text = normalized(entry.content ?? "");
-        // 同一句話但是不同天的經歷（又發生一次）：各寫各的
-        const content = text && (entry.category === "experience" || entry.category === "emotion") ? `${text}|${memoryEventIso(entry).slice(0, 10)}` : text;
+        // 同一句話但是不同天的經歷（又發生一次）：各寫各的；哪一天照角色那邊的日子
+        const content = text && (entry.category === "experience" || entry.category === "emotion") ? `${text}|${memoryEventDateKey(entry, timeZone)}` : text;
         if (seenIds.has(entry.id) || (content && seenContent.has(content))) continue;
         seenIds.add(entry.id);
         if (content) seenContent.add(content);
@@ -207,9 +231,11 @@ function coreDayNote(entry: MemoryEntry, now: number): string {
 export function formatCoreMemories(memories: MemoryEntry[], now = Date.now()): string {
     if (memories.length === 0) return "";
 
+    const quiet = quietFor(memories[0].characterId);
     const lines: string[] = [];
     for (const entry of memories) {
-        lines.push(`- ${entry.content}${coreDayNote(entry, now)}`);
+        const content = quiet(entry.content);
+        if (content || !entry.content) lines.push(`- ${content}${coreDayNote(entry, now)}`);
     }
-    return lines.join("\n");
+    return [...lines, ...renamedNote(lines, memories[0].characterId)].join("\n");
 }

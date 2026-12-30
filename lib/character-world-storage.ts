@@ -1,3 +1,4 @@
+import { currentDefaultName } from "./old-default-names";
 import { loadCharacters } from "./character-storage";
 import { loadChatContacts } from "./chat-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -5,8 +6,13 @@ import type { Character } from "./character-types";
 import type { MomentComment, MomentLike, MomentPost } from "./moments-types";
 
 const CHARACTER_WORLDS_KEY = "ai_phone_character_worlds_v1";
+const CHARACTERS_KEY = "ai_phone_characters_v1";
 export const CHARACTER_WORLDS_UPDATED_EVENT = "character-worlds-updated";
 export const DEFAULT_CHARACTER_WORLD_ID = "world_default";
+const DEFAULT_CHARACTER_WORLD_NAME = "預設世界";
+
+/** 沒取過名字的預設世界：這個名字不算世界觀，不送給角色 */
+export const isUnnamedWorld = (group: Pick<CharacterWorldGroup, "id" | "name">): boolean => group.id === DEFAULT_CHARACTER_WORLD_ID && group.name === DEFAULT_CHARACTER_WORLD_NAME;
 
 registerKvMigration(CHARACTER_WORLDS_KEY);
 
@@ -44,7 +50,7 @@ function dispatchUpdated(): void {
 function createDefaultGroup(memberIds: string[], now = new Date().toISOString()): CharacterWorldGroup {
     return {
         id: DEFAULT_CHARACTER_WORLD_ID,
-        name: "預設世界",
+        name: DEFAULT_CHARACTER_WORLD_NAME,
         description: "",
         memberIds,
         relations: [],
@@ -63,9 +69,17 @@ function parseGroups(raw: string | null): CharacterWorldGroup[] {
     }
 }
 
-function normalizeGroups(groups: CharacterWorldGroup[], characters: Character[]): { groups: CharacterWorldGroup[]; changed: boolean } {
+/** 讀不到角色清單時回 null。真的刪光了存的是 []，那是空的，不是讀不到。 */
+function readCharacters(): Character[] | null {
+    const characters = loadCharacters();
+    return characters.length > 0 || kvGet(CHARACTERS_KEY)?.trim() === "[]" ? characters : null;
+}
+
+/** known 是 null（清單讀不到）時不知道誰被刪了：成員和關係都留著 */
+function normalizeGroups(groups: CharacterWorldGroup[], known: Character[] | null): { groups: CharacterWorldGroup[]; changed: boolean } {
     const now = new Date().toISOString();
-    const validIds = new Set(characters.map(character => character.id));
+    const characters = known ?? [];
+    const validIds = known && new Set(known.map(character => character.id));
     const assigned = new Set<string>();
     let changed = false;
 
@@ -74,7 +88,7 @@ function normalizeGroups(groups: CharacterWorldGroup[], characters: Character[])
         .map((group): CharacterWorldGroup => {
             const members: string[] = [];
             for (const memberId of Array.isArray(group.memberIds) ? group.memberIds : []) {
-                if (!validIds.has(memberId) || assigned.has(memberId)) {
+                if ((validIds && !validIds.has(memberId)) || assigned.has(memberId)) {
                     changed = true;
                     continue;
                 }
@@ -104,7 +118,7 @@ function normalizeGroups(groups: CharacterWorldGroup[], characters: Character[])
 
             return {
                 id: group.id,
-                name: group.name.trim() || "未命名世界",
+                name: (group.id === DEFAULT_CHARACTER_WORLD_ID ? currentDefaultName(group.name.trim()) : group.name.trim()) || "未命名世界",
                 description: typeof group.description === "string" ? group.description.trim() : "",
                 memberIds: members,
                 relations,
@@ -137,16 +151,16 @@ function normalizeGroups(groups: CharacterWorldGroup[], characters: Character[])
 }
 
 export function loadCharacterWorldGroups(): CharacterWorldGroup[] {
-    const characters = loadCharacters();
+    const characters = readCharacters();
     const { groups, changed } = normalizeGroups(parseGroups(kvGet(CHARACTER_WORLDS_KEY)), characters);
-    if (changed && isBrowser()) {
+    if (changed && characters && isBrowser()) {
         kvSet(CHARACTER_WORLDS_KEY, JSON.stringify(groups));
     }
     return groups;
 }
 
 export function saveCharacterWorldGroups(groups: CharacterWorldGroup[]): void {
-    const { groups: normalized } = normalizeGroups(groups, loadCharacters());
+    const { groups: normalized } = normalizeGroups(groups, readCharacters());
     if (!isBrowser()) return;
     kvSet(CHARACTER_WORLDS_KEY, JSON.stringify(normalized));
     dispatchUpdated();
@@ -195,14 +209,17 @@ export function deleteCharacterWorldGroup(groupId: string): void {
     saveCharacterWorldGroups(groups
         .filter(group => group.id !== groupId)
         .map(group => group.id === DEFAULT_CHARACTER_WORLD_ID
-            ? { ...group, memberIds: [...group.memberIds, ...target.memberIds], updatedAt: now }
+            // 兩個人一起搬回去，他們之間的關係也一起
+            ? { ...group, memberIds: [...group.memberIds, ...target.memberIds], relations: [...group.relations, ...target.relations], updatedAt: now }
             : group
         ));
 }
 
 export function moveCharacterToWorld(characterId: string, groupId: string): void {
+    const groups = loadCharacterWorldGroups();
+    if (!groups.some(group => group.id === groupId)) return; // 目的地已經不在：留在原本的世界
     const now = new Date().toISOString();
-    saveCharacterWorldGroups(loadCharacterWorldGroups().map(group => {
+    saveCharacterWorldGroups(groups.map(group => {
         const nextMemberIds = group.memberIds.filter(id => id !== characterId);
         const receivesMember = group.id === groupId;
         const memberIds = receivesMember ? [...nextMemberIds, characterId] : nextMemberIds;
@@ -218,6 +235,15 @@ export function moveCharacterToWorld(characterId: string, groupId: string): void
     }));
 }
 
+/** 同方向、同文字的關係只算一條。只給提示詞用，不改存好的資料。 */
+export function uniqueCharacterRelations(relations: readonly CharacterWorldRelation[]): CharacterWorldRelation[] {
+    const seen = new Set<string>();
+    return relations.filter(relation => {
+        const key = JSON.stringify([relation.fromCharacterId, relation.toCharacterId, relation.label.trim()]);
+        return !seen.has(key) && Boolean(seen.add(key));
+    });
+}
+
 export function addCharacterWorldRelation(groupId: string, fromCharacterId: string, toCharacterId: string, label: string): void {
     const trimmedLabel = label.trim();
     if (!trimmedLabel || fromCharacterId === toCharacterId) return;
@@ -226,6 +252,9 @@ export function addCharacterWorldRelation(groupId: string, fromCharacterId: stri
         if (group.id !== groupId) return group;
         const memberSet = new Set(group.memberIds);
         if (!memberSet.has(fromCharacterId) || !memberSet.has(toCharacterId)) return group;
+        if (group.relations.some(relation =>
+            relation.fromCharacterId === fromCharacterId && relation.toCharacterId === toCharacterId && relation.label.trim() === trimmedLabel
+        )) return group;
         return {
             ...group,
             relations: [
@@ -239,6 +268,25 @@ export function addCharacterWorldRelation(groupId: string, fromCharacterId: stri
             ],
             updatedAt: now,
         };
+    }));
+}
+
+/** 一次存好：把 moveIds 放進這個世界、再把關係連上（同方向同文字的不重複）。from 是 to 的 label。 */
+export function linkCharactersInWorld(groupId: string, moveIds: readonly string[], relations: readonly { from: string; to: string; label: string }[]): void {
+    const now = new Date().toISOString();
+    const moving = new Set(moveIds);
+    saveCharacterWorldGroups(loadCharacterWorldGroups().map(group => {
+        const rest = group.memberIds.filter(id => !moving.has(id));
+        if (group.id !== groupId) {
+            if (rest.length === group.memberIds.length) return group;
+            return { ...group, memberIds: rest, relations: group.relations.filter(r => !moving.has(r.fromCharacterId) && !moving.has(r.toCharacterId)), updatedAt: now };
+        }
+        const memberIds = [...rest, ...moving];
+        const members = new Set(memberIds);
+        const added = relations
+            .map(r => ({ id: generateId("relation"), fromCharacterId: r.from, toCharacterId: r.to, label: r.label.trim() }))
+            .filter(r => r.label && r.fromCharacterId !== r.toCharacterId && members.has(r.fromCharacterId) && members.has(r.toCharacterId));
+        return { ...group, memberIds, relations: [...group.relations, ...uniqueCharacterRelations([...group.relations, ...added]).filter(r => added.includes(r))], updatedAt: now };
     }));
 }
 
@@ -290,8 +338,10 @@ export function isMomentRealCharacterAllowedForPost(post: MomentPost, targetChar
 export function isMomentCommentVisibleToCharacter(post: MomentPost, comment: MomentComment, viewerCharacterId: string): boolean {
     if (!canCharacterSeeMomentPost(post, viewerCharacterId)) return false;
 
-    if (comment.replyToAuthorType === "character" && comment.replyToAuthorId) {
-        return areCharactersInSameWorld(viewerCharacterId, comment.replyToAuthorId);
+    // 回覆要作者和被回覆的人都看得見，這裡先看被回覆的人
+    if (comment.replyToAuthorType === "character" && comment.replyToAuthorId
+        && !areCharactersInSameWorld(viewerCharacterId, comment.replyToAuthorId)) {
+        return false;
     }
 
     if (comment.authorType === "user") return true;
@@ -343,7 +393,7 @@ export function formatCharacterRelationsForPrompt(characterId: string): string {
         .filter((name): name is string => Boolean(name));
 
     const lines: string[] = [];
-    lines.push(`當前世界觀：${group.name}。`);
+    if (!isUnnamedWorld(group)) lines.push(`當前世界觀：${group.name}。`);
     if (worldDescription) {
         lines.push(`世界觀描述：${worldDescription}`);
     }
@@ -351,7 +401,7 @@ export function formatCharacterRelationsForPrompt(characterId: string): string {
         lines.push(`同世界角色：${memberNames.join("、")}。`);
     }
 
-    for (const relation of group.relations) {
+    for (const relation of uniqueCharacterRelations(group.relations)) {
         const fromName = nameById.get(relation.fromCharacterId);
         const toName = nameById.get(relation.toCharacterId);
         if (!fromName || !toName) continue;

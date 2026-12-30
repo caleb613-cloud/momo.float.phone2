@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { backupCharacterVersion, loadCharacterVersions } from "../../lib/character-version-storage";
-import { CHAR_BLOCKED_FIELDS, loadCharacters, parseCharacterFromJson, saveCharacters } from "../../lib/character-storage";
+import { loadCharacters, parseCharacterFromJson, saveCharacters } from "../../lib/character-storage";
 import { loadChatSessions, pushChatMessage } from "../../lib/chat-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { assembleGroupPromptPayload } from "../../lib/llm-prompt-assembler";
@@ -54,16 +54,18 @@ test("整理記憶的那次呼叫看不到示例對話", async () => {
 test("只有自己開口的地方讀這一欄；記憶、總結、搜尋的檔案都沒有", () => {
   const root = resolve(__dirname, "../../lib");
   const users = readdirSync(root).filter(f => /\.ts$/.test(f) && /exampleDialogue/.test(readFileSync(resolve(root, f), "utf8"))).sort();
-  assert.deepEqual(users, ["character-storage.ts", "character-types.ts", "companion-line.ts", "example-dialogue.ts", "float-invites.ts", "focus.ts", "future-letters.ts", "llm-prompt-assembler.ts", "threads-reply-engine.ts"]);
+  // mascot-tools：小助手幫忙看角色卡時照卡上寫的列出來；prompt-slim：聊天時只看裡面有沒有外語，不會送出去
+  assert.deepEqual(users, ["character-storage.ts", "character-types.ts", "companion-line.ts", "example-dialogue.ts", "float-invites.ts", "focus.ts", "future-letters.ts", "llm-prompt-assembler.ts", "mascot-tools.ts", "prompt-slim.ts", "threads-reply-engine.ts"]);
 });
 
-test("匯入：自家欄位、外部卡的 mes_example；沒有就不帶欄位；別的不支援欄位照舊擋", () => {
+test("匯入：自家欄位、外部卡的 mes_example；沒有就不帶欄位；場景略過，不塞進人設", () => {
   const read = (obj: unknown) => parseCharacterFromJson(JSON.stringify(obj))!;
   assert.equal(read({ name: "甲", exampleDialogue: LINE }).exampleDialogue, LINE);
   assert.equal(read({ spec: "chara_card_v2", data: { name: "甲", description: "x", mes_example: "<START>\n{{char}}：早\n<START>\n{{char}}：晚" } }).exampleDialogue, "{{char}}：早\n\n{{char}}：晚");
   assert.ok(!("exampleDialogue" in read({ name: "甲", mes_example: "" })), "覆蓋匯入不會洗掉原有的");
   assert.deepEqual(exampleDialogueField({ exampleDialogue: 3 }), {});
-  assert.throws(() => read({ name: "甲", mes_example: "早", scenario: "雨夜" }), new RegExp(CHAR_BLOCKED_FIELDS));
+  const skipped = read({ name: "甲", mes_example: "早", scenario: "雨夜" });
+  assert.equal(skipped.exampleDialogue, "早"); assert.doesNotMatch(JSON.stringify(skipped), /雨夜/);
 });
 
 test("備份還原、舊版本都帶著；舊資料沒有這一欄照樣讀", async () => {

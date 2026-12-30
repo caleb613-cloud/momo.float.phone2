@@ -52,10 +52,14 @@ export function zonedInstant(day: string, minute: number, timeZone: string): Dat
   return new Date(at);
 }
 
+/** 真的有這一天 */
+const isDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(`${day}T00:00:00Z`)) && nextDay(day, 0) === day;
+
 export type PostedLetter = { id: string; writtenAt: string; deliverOn: string };
 
-/** 這封信哪一刻送到：寄達日當天，收信人那邊的 09:00～12:30 */
+/** 這封信哪一刻送到：寄達日當天，收信人那邊的 09:00～12:30。寄達日壞掉的回 Invalid Date，不會送、也不擋別封 */
 export function letterArrival(letter: PostedLetter, recipientZone: string): Date {
+  if (!isDay(letter.deliverOn)) return new Date(NaN);
   const minute = between(letter.id, POST_FROM_MINUTE, POST_TO_MINUTE);
   const written = Date.parse(letter.writtenAt);
   let day = letter.deliverOn;

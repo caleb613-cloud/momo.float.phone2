@@ -1,3 +1,5 @@
+import { clipText } from "./clip-text";
+import { readNumber } from "./number-draft";
 import type {
     CompositeToolConfig,
     CompositeToolPackageConfig,
@@ -7,6 +9,7 @@ import type {
     RestToolPackageConfig,
     McpServerConfig,
 } from "./settings-types";
+import { noteScheduleChange } from "./schedule-changes";
 import {
     loadCompositeTools,
     loadCompositeToolPackages,
@@ -21,6 +24,7 @@ import {
     expandToolNameMacros,
     toolNameMatches,
 } from "./tool-storage";
+import { builtinPhoneRead } from "./builtin-phone-workflows";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
 import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
@@ -105,6 +109,8 @@ export type ToolExecutionContext = {
     characterId?: string;
     sourceEngine?: "chat" | "group_chat" | "custom_app";
     signal?: AbortSignal;
+    /** 正在跑組合工具裡的一步 */
+    compositeStep?: boolean;
     onShortcutCommandCreated?: (command: {
         id: string;
         actionName: string;
@@ -143,6 +149,8 @@ export type ToolResult = {
     userNotice?: string;
     pendingApproval?: boolean;
     pendingRequest?: MemoryWriteRequest;
+    /** 組合動作一次有好幾筆要確認時，第一筆以外的 */
+    morePendingRequests?: MemoryWriteRequest[];
     mediaAttachments?: MediaAttachment[];
 };
 
@@ -291,6 +299,22 @@ function truncate(text: string): string {
     return text;
 }
 
+/** 清單太長時從尾巴整筆拿掉並寫明少了幾筆，不從中間切斷 JSON */
+function fitJson(value: unknown, pretty = false): string {
+    const write = (v: unknown) => pretty ? JSON.stringify(v, null, 2) : JSON.stringify(v);
+    const full = write(value);
+    if (typeof full !== "string" || full.length <= MAX_RESULT_LENGTH || !value || typeof value !== "object" || Array.isArray(value)) return truncate(full ?? "");
+    const lists = Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]));
+    const longest = lists.sort((a, b) => write(b[1]).length - write(a[1]).length)[0];
+    if (!longest) return truncate(full);
+    const [key, list] = longest;
+    for (let kept = list.length - 1; kept >= 0; kept -= 1) {
+        const text = write({ ...value, [key]: list.slice(0, kept), omitted: list.length - kept });
+        if (text.length <= MAX_RESULT_LENGTH) return text;
+    }
+    return truncate(full);
+}
+
 // ── Parse tool calls from LLM output ──────────
 
 export type ToolFetch = { actor?: string; name: string };
@@ -314,6 +338,8 @@ export type ToolCall = {
     name: string;
     args: Record<string, unknown>;
     actor?: string;
+    /** 參數寫壞了讀不出來：不執行，把原因告訴他 */
+    argsError?: string;
 };
 
 type ParsedToolCallSpan = {
@@ -440,8 +466,9 @@ export function parseToolCalls(text: string): { cleanText: string; toolCalls: To
             pos = start + 1;
             continue;
         }
-        const args = parseToolArgsJson(span.argsRaw) || {};
-        toolCalls.push({ name: span.name, args, actor: span.actor });
+        const args = parseToolArgsJson(span.argsRaw);
+        const broken = !args && /^[{｛]/.test(span.argsRaw.trim());
+        toolCalls.push({ name: span.name, args: args || {}, actor: span.actor, ...(broken ? { argsError: "動作參數的 JSON 寫壞了，沒有執行" } : {}) });
         spans.push(span);
         pos = span.end;
     }
@@ -469,6 +496,8 @@ type ToolExecutionHint = {
     toolType?: CompositeToolStep["toolType"];
     toolId?: string;
     serverId?: string;
+    /** 內建查手機寫死的讀取步驟：本地資料庫關著也讀，只讀這一份（只有 executeCompositeTool 會給） */
+    phoneRead?: ReturnType<typeof builtinPhoneRead>;
 };
 
 const MAX_COMPOSITE_DEPTH = 2;
@@ -490,6 +519,7 @@ async function executeSingleToolCall(
     hint: ToolExecutionHint,
 ): Promise<ToolResult> {
     throwIfAborted(context?.signal);
+    if (call.argsError) return { name: call.name, success: false, error: call.argsError, userNotice: `${call.name}失敗：${call.argsError}` };
     const preferredType = hint.toolType && hint.toolType !== "auto" && hint.toolType !== "script" ? hint.toolType : undefined;
     const restTools = loadRestTools();
     const restPackages = loadRestToolPackages();
@@ -503,7 +533,9 @@ async function executeSingleToolCall(
     const nameMacroContext = buildToolNameMacroContext(context);
 
     const tryInternal = async () => {
-        const internalResult = await executeInternalTool(call, context);
+        const internalResult = hint.phoneRead
+            ? await executeLocalDataTool({ name: "讀取資料檔案", args: hint.phoneRead }, context, true)
+            : await executeInternalTool(call, context);
         return internalResult ? normalizeInternalToolResult(internalResult) : null;
     };
 
@@ -722,6 +754,9 @@ async function executeCompositeTool(
     const steps: Record<string, CompositeStepResult> = {};
     const stepResults: CompositeStepResult[] = [];
     const mediaAttachments: MediaAttachment[] = [];
+    /** 步驟裡要她確認的記憶：帶出去，確認卡才會出現 */
+    const pendingRequests: MemoryWriteRequest[] = [];
+    const pending = () => pendingRequests.length > 0 ? { pendingApproval: true, pendingRequest: pendingRequests[0], morePendingRequests: pendingRequests.slice(1) } : {};
     let last: CompositeStepResult = { name: "", success: true, data: "" };
 
     try {
@@ -737,12 +772,13 @@ async function executeCompositeTool(
                 if (!step.toolName?.trim()) throw new Error(`步驟 ${index + 1} 缺少 toolName`);
                 result = await executeSingleToolCall(
                     { name: step.toolName.trim(), args: stepArgs },
-                    context,
+                    { ...context, compositeStep: true },
                     {
                         depth: depth + 1,
                         toolType: step.toolType,
                         toolId: step.toolId,
                         serverId: step.serverId,
+                        phoneRead: builtinPhoneRead(tool.id, step),
                     },
                 );
             }
@@ -760,8 +796,10 @@ async function executeCompositeTool(
             last = stored;
             stepResults.push(stored);
             mediaAttachments.push(...(result.mediaAttachments || []));
+            if (result.pendingApproval && result.pendingRequest) pendingRequests.push(result.pendingRequest, ...(result.morePendingRequests ?? []));
             if (!result.success) {
                 return {
+                    ...pending(),
                     name: toolDisplayName,
                     success: false,
                     error: `步驟 ${index + 1}「${step.toolType === "script" ? (step.name || step.saveAs || "指令碼步驟") : step.toolName}」失敗：${result.error || result.userNotice || "未知錯誤"}`,
@@ -778,6 +816,7 @@ async function executeCompositeTool(
             ? renderedOutput
             : JSON.stringify(renderedOutput, null, 2);
         return {
+            ...pending(),
             name: toolDisplayName,
             success: true,
             data: truncate(output),
@@ -807,7 +846,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isNoteWallToolName(call.name)) return executeNoteWallTool(call, context);
     if (isMusicControlToolName(call.name)) return executeMusicControlTool(call, context);
     if (isCalendarToolName(call.name)) return executeCalendarTool(call, context);
-    if (isLocalDataToolName(call.name)) return executeLocalDataTool(call);
+    if (isLocalDataToolName(call.name)) return executeLocalDataTool(call, context);
     if (isToolboxManagementToolName(call.name)) return executeToolboxManagementTool(call);
     if (call.name === "傳送檔案") return executeSendFileTool(call);
     if (call.name === "角色電腦") return executeAgentComputerTool(call, context);
@@ -909,7 +948,10 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
     }
 
     const shortcutAction = loadBridgeShortcutActions().find(item => item.enabled && item.name === call.name);
-    if (shortcutAction) {
+    // 舊資料裡可能有同名的資料項：分不出要哪個時只做讀取，不動手機
+    const sameNameAsData = Boolean(shortcutAction)
+        && (call.name === "檢視全部手機資料" || loadBridgeDataItems().some(item => item.name === call.name));
+    if (shortcutAction && !sameNameAsData) {
         try {
             const created = await createShortcutCommand(
                 shortcutAction,
@@ -985,6 +1027,10 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
         }
     }
 
+    const clashNote = sameNameAsData
+        ? `（「${call.name}」同時是快捷動作和手機資料的名稱，這次只讀資料，快捷動作沒有執行；要到現實橋改掉其中一個名稱。）\n`
+        : "";
+
     const { config, ready } = bridgeConnection();
     if (!ready) {
         return { name: call.name, success: false, error: "現實橋未連線（需要先在資料管理裡設定雲端備份的 Supabase）" };
@@ -994,14 +1040,14 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
         try {
             const snapshots = await readAllBridgeStateSnapshots(config);
             if (snapshots.length === 0) {
-                return { name: call.name, success: true, data: "手機還沒有上傳過任何狀態快照（需要先配置上傳快捷指令）" };
+                return { name: call.name, success: true, data: `${clashNote}手機還沒有上傳過任何狀態快照（需要先配置上傳快捷指令）` };
             }
             const items = loadBridgeDataItems();
             const lines = snapshots.map(snapshot => {
                 const item = items.find(entry => entry.key === snapshot.key);
                 return `【${item?.name || snapshot.key}】${snapshot.text}${formatSnapshotAge(snapshot.updatedAt)}`;
             });
-            return { name: call.name, success: true, data: lines.join("\n") };
+            return { name: call.name, success: true, data: clashNote + lines.join("\n") };
         } catch (err) {
             return { name: call.name, success: false, error: err instanceof Error ? err.message : String(err) };
         }
@@ -1018,10 +1064,10 @@ async function executeRealityBridgeTool(call: ToolCall, context?: ToolExecutionC
             return {
                 name: call.name,
                 success: true,
-                data: `「${item.name}」還沒有資料：手機尚未上傳過 ${item.key}.json（請檢查對應的上傳快捷指令是否已配置並執行過）`,
+                data: `${clashNote}「${item.name}」還沒有資料：手機尚未上傳過 ${item.key}.json（請檢查對應的上傳快捷指令是否已配置並執行過）`,
             };
         }
-        return { name: call.name, success: true, data: `${snapshot.text}${formatSnapshotAge(snapshot.updatedAt)}` };
+        return { name: call.name, success: true, data: `${clashNote}${snapshot.text}${formatSnapshotAge(snapshot.updatedAt)}` };
     } catch (err) {
         return { name: call.name, success: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -1088,7 +1134,24 @@ function stringifyLocalDataResult(value: unknown): string {
         text = String(value);
     }
     if (text.length <= MAX_LOCAL_DATA_RESULT_LENGTH) return text;
-    return text.slice(0, MAX_LOCAL_DATA_RESULT_LENGTH);
+    // 太長就少給幾筆、寫明從哪裡接著讀，不從中間切斷（切斷了整份都讀不懂）
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+        const page = value as Record<string, unknown>;
+        const list = ["records", "value", "results", "entries"].find(key => Array.isArray(page[key]) && (page[key] as unknown[]).length > 1);
+        if (list) {
+            const rows = page[list] as unknown[];
+            const start = typeof page.offset === "number" ? page.offset : 0;
+            const cut = (kept: number) => JSON.stringify({ ...page, [list]: rows.slice(0, kept), nextOffset: start + kept, truncated: `內容太長，只給了前 ${kept} 筆，用 offset=${start + kept} 接著讀` }, null, 2);
+            let low = 1, high = rows.length - 1;
+            while (low < high) {
+                const middle = Math.ceil((low + high) / 2);
+                if (cut(middle).length <= MAX_LOCAL_DATA_RESULT_LENGTH) low = middle; else high = middle - 1;
+            }
+            const paged = cut(low);
+            if (paged.length <= MAX_LOCAL_DATA_RESULT_LENGTH) return paged;
+        }
+    }
+    return clipText(text, MAX_LOCAL_DATA_RESULT_LENGTH);
 }
 
 function optionalStringArg(args: Record<string, unknown>, key: string): string | undefined {
@@ -1109,14 +1172,14 @@ function stringArrayArg(args: Record<string, unknown>, key: string): string[] | 
     return items.length > 0 ? items : undefined;
 }
 
-async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
+async function executeLocalDataTool(call: ToolCall, context?: ToolExecutionContext, phoneRead = false): Promise<ToolResult> {
     const capability = getInternalCapability(LOCAL_DATA_LIBRARY_CAPABILITY_ID);
-    if (!capability || !capability.enabled || capability.mode === "off") {
+    if (!phoneRead && (!capability || !capability.enabled || capability.mode === "off")) {
         return {
             name: call.name,
             success: false,
-            error: "本機資料庫能力未啟用",
-            userNotice: "本地資料庫能力未啟用",
+            error: "本地資料庫能力未啟用",
+            userNotice: "本地資料庫沒有打開",
         };
     }
 
@@ -1162,7 +1225,8 @@ async function executeLocalDataTool(call: ToolCall): Promise<ToolResult> {
         return {
             name: call.name,
             success: true,
-            data: stringifyLocalDataResult(data),
+            // 組合工具的步驟是給後面的步驟用的，要完整；給模型看的長度由組合工具最後那步管
+            data: context?.compositeStep ? JSON.stringify(data) : stringifyLocalDataResult(data),
             userNotice: `${call.name}完成`,
         };
     } catch (err) {
@@ -1188,7 +1252,11 @@ function objectStringMapArg(value: unknown, fieldName: string): Record<string, s
 }
 
 function optionalBooleanArg(value: unknown): boolean | undefined {
-    return typeof value === "boolean" ? value : undefined;
+    if (typeof value === "boolean") return value;
+    const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+    if (/^(?:true|1|yes|y|是|開)$/.test(text)) return true;
+    if (/^(?:false|0|no|n|否|關)$/.test(text)) return false;
+    return undefined;
 }
 
 function validateHttpEndpoint(endpoint: string): void {
@@ -1306,7 +1374,7 @@ function resolveOptionalAiRestPackageId(args: Record<string, unknown>, packages:
     const packageName = optionalStringArg(args, "packageName")?.trim();
     if (!hasPackageId && !hasPackageName) return undefined;
     if (!packageId && !packageName) return undefined;
-    return assertAiOwnedRestPackage(findRestPackageByIdOrName(packages, args)).id;
+    return assertAiOwnedRestPackage(findRestPackageByIdOrName(packages, { packageId, packageName })).id;
 }
 
 function summarizeRestTool(tool: RestToolConfig): string {
@@ -1382,7 +1450,7 @@ function resolveOptionalAiCompositePackageId(args: Record<string, unknown>, pack
     const packageName = optionalStringArg(args, "packageName")?.trim();
     if (!hasPackageId && !hasPackageName) return undefined;
     if (!packageId && !packageName) return undefined;
-    return assertAiOwnedCompositePackage(findCompositePackageByIdOrName(packages, args)).id;
+    return assertAiOwnedCompositePackage(findCompositePackageByIdOrName(packages, { packageId, packageName })).id;
 }
 
 function normalizeCompositeStep(raw: unknown, index: number): CompositeToolStep {
@@ -1420,6 +1488,7 @@ function normalizeCompositeStep(raw: unknown, index: number): CompositeToolStep 
 
 function normalizeCompositeSteps(value: unknown): CompositeToolStep[] {
     if (!Array.isArray(value)) throw new Error("steps 必須是陣列");
+    if (value.length === 0) throw new Error("steps 至少要有一個步驟");
     return value.map((item, index) => normalizeCompositeStep(item, index));
 }
 
@@ -1980,13 +2049,13 @@ function executeCalendarListTool(args: Record<string, unknown>, characterId: str
     return {
         name: "檢視日程",
         success: true,
-        data: truncate(JSON.stringify({
+        data: fitJson({
             ownerType: "character",
             ownerId: characterId,
             weekStart,
             dates: getWeekDates(weekStart),
             items: sortScheduleItems(plan?.items ?? []).map(item => formatCalendarItemForTool(item, characterId)),
-        })),
+        }),
         continueConversation: true,
         persistToHistory: true,
         userNotice: "已檢視日程",
@@ -2027,9 +2096,6 @@ function executeCalendarUpdateTool(args: Record<string, unknown>, characterId: s
     if (!parsed.ok) return calendarToolFailure("修改日程", parsed.error, parsed.notice);
 
     const nextWeekStart = getWeekStartIso(parseIsoDate(parsed.item.date));
-    if (found.weekStart !== nextWeekStart) {
-        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
-    }
     const saved = {
         ...parsed.item,
         ...carryScheduleExtras(old, parsed.item),
@@ -2040,7 +2106,13 @@ function executeCalendarUpdateTool(args: Record<string, unknown>, characterId: s
         id: old.id,
         createdAt: old.createdAt,
     };
+    // 新的先寫進去，成功了才拿掉原本那週的：寫失敗時原本的還在
     upsertCalendarScheduleItem("character", characterId, nextWeekStart, saved);
+    if (found.weekStart !== nextWeekStart) {
+        deleteCalendarScheduleItem("character", characterId, found.weekStart, found.item.id);
+        // 刪掉舊的那下會記成「已經取消」，補上改到哪天
+        noteScheduleChange(characterId, old.id, undefined, saved);
+    }
     syncSharedSchedule(characterId, old, saved);
     return {
         name: "修改日程",
@@ -2140,11 +2212,14 @@ function findCalendarItemByArgs(
     const keyword = cleanToolString(args.keyword ?? args.query ?? args.title, 120);
     const date = normalizeCalendarDate(args.date, { fallbackToToday: false });
 
+    // 給了編號就只認編號，給了看不懂的日期（2 月 29 日）也不放寬：找不到就說找不到，不改到、刪到別的事
+    if (cleanToolString(args.date, 24) && !date) return null;
     if (itemId) {
         for (const plan of loadOwnerCalendarPlans(ownerType, ownerId)) {
             const found = plan.items.find(item => item.id === itemId);
             if (found) return { weekStart: plan.weekStart, item: found };
         }
+        return null;
     }
 
     if (!keyword) return null;
@@ -2375,18 +2450,26 @@ async function executeSendFileTool(call: ToolCall): Promise<ToolResult> {
 }
 
 function inferMediaAttachmentType(url: string, title: string): MediaAttachment["type"] {
-    const source = `${title} ${url.split(/[?#]/)[0]}`.toLowerCase();
-    if (/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(source)) return "image";
-    if (/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(source)) return "audio";
-    if (/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(source)) return "video";
+    // 先看網址的副檔名，網址沒有才看標題
+    for (const source of [url.split(/[?#]/)[0], title.trim()]) {
+        if (/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(source)) return "image";
+        if (/\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(source)) return "audio";
+        if (/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(source)) return "video";
+    }
     return "file";
 }
 
 function musicToolSuccess(name: string, data: unknown, options?: { continueConversation?: boolean; userNotice?: string; persistToHistory?: boolean }): ToolResult {
+    // 播放器自己說沒成功（沒有音源、播不出來）：不能告訴他已經放了
+    const failed = data && typeof data === "object" && (data as { ok?: unknown }).ok === false ? data as { message?: unknown } : null;
+    if (failed) {
+        const error = typeof failed.message === "string" && failed.message ? failed.message : "播放器沒有成功";
+        return { name, success: false, error, userNotice: options?.userNotice || error, continueConversation: options?.continueConversation ?? true, persistToHistory: options?.persistToHistory ?? true };
+    }
     return {
         name,
         success: true,
-        data: truncate(typeof data === "string" ? data : JSON.stringify(data, null, 2)),
+        data: typeof data === "string" ? truncate(data) : fitJson(data, true),
         continueConversation: options?.continueConversation ?? true,
         persistToHistory: options?.persistToHistory ?? true,
         ...(options?.userNotice ? { userNotice: options.userNotice } : {}),
@@ -2495,21 +2578,17 @@ async function executeMusicPlayTool(args: Record<string, unknown>): Promise<Tool
     if (songId !== undefined && songId !== null && String(songId).trim()) {
         const track = await resolveMusicTrackById(source, songId);
         if (!track) return { name: "播放音樂", success: false, error: "沒有找到指定歌曲" };
-        const played = await bridge.playTrack(track);
-        return musicToolSuccess("播放音樂", played, {
-            continueConversation: false,
-            persistToHistory: false,
-            userNotice: played.message,
-        });
+        return musicPlayed(await bridge.playTrack(track));
     }
 
     if (!query) return { name: "播放音樂", success: false, error: "缺少 query 或 songId" };
-    const played = await bridge.playByQuery(query);
-    return musicToolSuccess("播放音樂", played, {
-        continueConversation: false,
-        persistToHistory: false,
-        userNotice: played.message,
-    });
+    return musicPlayed(await bridge.playByQuery(query));
+}
+
+/** 照真的有沒有播出來回報；沒播成也不多送一輪 */
+function musicPlayed(played: { ok: boolean; message: string; track?: MusicTrack }): ToolResult {
+    const quiet = { continueConversation: false, persistToHistory: false, userNotice: played.message };
+    return played.ok ? musicToolSuccess("播放音樂", played, quiet) : { name: "播放音樂", success: false, error: played.message, ...quiet };
 }
 
 async function executeMusicQueueTool(args: Record<string, unknown>): Promise<ToolResult> {
@@ -2517,8 +2596,8 @@ async function executeMusicQueueTool(args: Record<string, unknown>): Promise<Too
     if (result || !bridge) return result!;
 
     const limit = clampToolInteger(args.limit, 1, 50, 10);
-    const replace = Boolean(args.replace);
-    const playFirst = Boolean(args.playFirst ?? args.play_first);
+    const replace = boolArg(args.replace);
+    const playFirst = boolArg(args.playFirst ?? args.play_first);
     const playlistId = args.playlistId ?? args.playlist_id;
     const source = cleanToolString(args.source, 20);
     const songId = args.songId ?? args.song_id ?? args.id;
@@ -2562,6 +2641,11 @@ function executeMusicSwitchTool(args: Record<string, unknown>): ToolResult {
         resume: "已繼續播放",
         stop: "已停止播放",
     };
+    // 沒有歌可以切、可以接著播：照實說，不報成功
+    const state = bridge.getState();
+    const nothing = !state.currentTrack && normalizedAction === "resume" ? "現在沒有正在聽的歌"
+        : (normalizedAction === "next" || normalizedAction === "prev" || normalizedAction === "previous") && (!state.currentTrack || state.queue.length === 0) ? "播放列表裡沒有可以切換的歌" : "";
+    if (nothing) return { name: "切換音樂", success: false, error: nothing, continueConversation: false, persistToHistory: false, userNotice: nothing };
     switch (normalizedAction) {
         case "next":
             bridge.next();
@@ -2733,7 +2817,7 @@ function boolArg(value: unknown): boolean {
 }
 
 function numberArg(value: unknown, min: number, max: number, fallback: number): number {
-    const parsed = typeof value === "number" ? value : Number(value);
+    const parsed = typeof value === "number" ? value : typeof value === "string" ? readNumber(value) ?? Number.NaN : Number.NaN;
     if (!Number.isFinite(parsed)) return fallback;
     return Math.max(min, Math.min(max, Math.round(parsed)));
 }
@@ -2951,6 +3035,16 @@ async function executeMemoryWriteTool(
         };
     }
 
+    if (args.content !== undefined && args.content !== null && typeof args.content === "object") {
+        return {
+            name: "寫入記憶",
+            success: false,
+            error: "content 必須是一段文字",
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: "記憶內容格式不對，未寫入",
+        };
+    }
     const content = String(args.content ?? "").trim();
     if (!content) {
         return {
@@ -2974,7 +3068,7 @@ async function executeMemoryWriteTool(
     }
 
     const importance = clampImportance(args.importance);
-    const reason = String(args.reason ?? "").trim() || undefined;
+    const reason = (typeof args.reason === "object" ? "" : String(args.reason ?? "")).trim() || undefined;
 
     const duplicate = await isDuplicateLongTermMemory(context.characterId, content);
     if (duplicate) {
@@ -3051,7 +3145,19 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         };
     }
 
-    const delayMinutes = numberArg(call.args.delayMinutes ?? call.args.delay_minutes, 1, 10080, 15);
+    // 沒填才用 15；填了但是負的、0 或看不懂，不能自己改成別的時間去找她
+    const rawDelay = call.args.delayMinutes ?? call.args.delay_minutes;
+    const wantedDelay = typeof rawDelay === "string" ? readNumber(rawDelay.trim().replace(/\s*(?:分鐘?|分钟|minutes?|mins?)$/i, "")) : rawDelay;
+    const delayGiven = rawDelay !== undefined && rawDelay !== null && rawDelay !== "";
+    if (delayGiven && !(typeof wantedDelay === "number" && Number.isFinite(wantedDelay) && wantedDelay > 0)) {
+        return {
+            name: "稍後主動聯絡",
+            success: false,
+            error: "delayMinutes 要是大於 0 的分鐘數",
+            userNotice: "稍後主動聯絡的時間不對，沒有設定",
+        };
+    }
+    const delayMinutes = numberArg(wantedDelay, 1, 10080, 15);
     const now = Date.now();
     const schedule = {
         id: makeTimedWakeId(context.sessionId),
@@ -3064,9 +3170,12 @@ async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionConte
         // 為哪一筆約定設的：改期跟著改、取消就不送
         plan: planForWake(context.characterId, intent, now + delayMinutes * 60 * 1000),
     };
-    saveTimedWakeSchedule(schedule);
-    // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）
-    void import("./push-bailout-client").then(m => m.armTimedWakeBailout(schedule)).catch(() => undefined);
+    const replaced = saveTimedWakeSchedule(schedule);
+    // 離線推送兜底：到點時 App 被殺也能由服務端接管生成（動態引入避免模組環）；被換掉的那筆雲端也要撤
+    void import("./push-bailout-client").then(m => {
+        for (const old of replaced ?? []) m.cancelBailoutKey(`timedwake:${old.id}`);
+        return m.armTimedWakeBailout(schedule);
+    }).catch(() => undefined);
 
     return {
         name: "稍後主動聯絡",
@@ -3085,6 +3194,9 @@ function clampImportance(value: unknown): number {
 function normalizeMemoryContent(text: string): string {
     return text
         .toLowerCase()
+        // 數字中間的點和冒號有意思（1.5 和 15、10:30 和 1030），先換成別的字留著
+        .replace(/(\d)[.．](?=\d)/g, "$1點")
+        .replace(/(\d)[:：](?=\d)/g, "$1時")
         .replace(/[，。！？；：、,.!?:;\s]+/g, "")
         .trim();
 }
@@ -3151,8 +3263,15 @@ async function persistMemoryWriteRequest(
     };
 }
 
-export async function approveMemoryWriteRequest(request: MemoryWriteRequest): Promise<ToolResult> {
-    return persistMemoryWriteRequest(request, { approvedByUser: true });
+/** 同一張確認卡連按兩次：第二次等第一次的結果，不會存成兩條 */
+const approving = new Map<string, Promise<ToolResult>>();
+export function approveMemoryWriteRequest(request: MemoryWriteRequest): Promise<ToolResult> {
+    const key = `${request.characterId}\n${request.content}`;
+    const running = approving.get(key);
+    if (running) return running;
+    const task = persistMemoryWriteRequest(request, { approvedByUser: true }).finally(() => approving.delete(key));
+    approving.set(key, task);
+    return task;
 }
 
 // ── ZIP media extraction ─────────────────────
@@ -3611,7 +3730,7 @@ function detectBlockedPage(url: string, text: string): string | null {
 // Vercel 共用 IP 容易觸發，故小紅書連結優先直抓，Jina 只作備援。
 
 function isXiaohongshuUrl(url: string): boolean {
-    return /(^|\.)(xhslink\.com|xiaohongshu\.com|rednote\.com)/i.test(url);
+    return /(?:^|\/\/|\.)(xhslink\.com|xiaohongshu\.com|rednote\.com)(?=$|[/:?#])/i.test(url);
 }
 
 function extractJsonStringField(html: string, field: string): string {
@@ -5358,8 +5477,8 @@ function waitForAuthCallback(popup: Window, expectedState: string): Promise<stri
 
 export function formatToolResults(results: ToolResult[]): string {
     const items = results.map(r => {
-        if (r.success && r.data) {
-            return `<action_result name="${r.name}">${r.data}</action_result>`;
+        if (r.success) {
+            return `<action_result name="${r.name}">${r.data || "已完成，沒有回傳內容"}</action_result>`;
         }
         return `<action_result name="${r.name}" error="${r.error || "未知錯誤"}"></action_result>`;
     }).join("\n");

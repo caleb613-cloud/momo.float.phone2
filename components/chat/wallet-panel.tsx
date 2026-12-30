@@ -1,6 +1,6 @@
 "use client";
 
-import { plainDigits } from "@/lib/number-draft";
+import { MONEY_HINT, MONEY_MAX, MONEY_TOO_BIG, plainDigits, readNumber } from "@/lib/number-draft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, CreditCard, Plus, Trash2, WalletCards, Wifi } from "lucide-react";
 
@@ -31,8 +31,10 @@ const WALLET_STYLE_OPTIONS: Array<{ id: WalletCardStyle; label: string }> = [
 
 function formatWalletTimeLabel(value: string): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "剛剛";
+  if (Number.isNaN(date.getTime())) return "時間不明";
   return date.toLocaleString("zh-CN", {
+    // 不是今年的才寫年份
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }),
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -128,6 +130,8 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
   const [newCardStyle, setNewCardStyle] = useState<WalletCardStyle>("graphite");
   const [deleteCardId, setDeleteCardId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 她看著、選好的那張卡：這張被刪掉時不能換成別張就轉過去 */
+  const intendedCardRef = useRef("");
   const cardStackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -155,10 +159,6 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
     [transferCardId, wallet.cards],
   );
   const walletBalance = useMemo(() => getWalletBalance(wallet), [wallet]);
-  const recentTransactions = useMemo(
-    () => wallet.transactions.slice(0, 60),
-    [wallet.transactions],
-  );
 
   useEffect(() => {
     const container = cardStackRef.current;
@@ -215,6 +215,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
   function openBalanceTransfer(mode: "deposit" | "withdraw", options?: { scope?: "balance" | "card" }) {
     const nextCardId = activeCard?.id || wallet.defaultCardId || wallet.cards[0]?.id || "";
     setTransferCardId(nextCardId);
+    intendedCardRef.current = nextCardId;
     setTransferScope(options?.scope ?? "balance");
     setTransferLockedCardId(options?.scope === "card" ? nextCardId : null);
     setTransferAmount("100");
@@ -231,6 +232,11 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
 
   function handleBalanceTransfer() {
     if (!selectedTransferCard || !balanceTransferMode) return;
+    if (selectedTransferCard.id !== intendedCardRef.current) {
+      intendedCardRef.current = selectedTransferCard.id;
+      setError(`原本那張卡已經刪掉了，要改用「${selectedTransferCard.title}」就再按一次`);
+      return;
+    }
     const result = transferScope === "card"
       ? adjustWalletCardAccount(selectedTransferCard.id, Number(transferAmount), balanceTransferMode === "deposit" ? "in" : "out")
       : balanceTransferMode === "deposit"
@@ -250,11 +256,20 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
   }
 
   function handleAddCard() {
+    const start = readNumber(newCardBalance);
+    if (newCardBalance.trim() && (start === null || start < 0 || start > MONEY_MAX)) {
+      setError(start !== null && start > MONEY_MAX ? MONEY_TOO_BIG : start !== null ? "起始金額不能是負的" : MONEY_HINT);
+      return;
+    }
     const tail = newCardTail.replace(/\D/g, "").slice(-4);
+    if (tail && tail.length < 4) {
+      setError("末四碼要填 4 個數字，留空會自動給一組");
+      return;
+    }
     const next = createWalletCard({
       title: newCardTitle,
       maskedNumber: tail ? `**** **** **** ${tail}` : undefined,
-      balance: Number(newCardBalance),
+      balance: start ?? 0,
       cardStyle: newCardStyle,
       bankLabel: "CHAT WALLET",
       accentLabel: "儲蓄",
@@ -455,10 +470,10 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
             <h2 className="ts-15 text-[var(--c-text-title)]">明細</h2>
             <span className="ts-11 text-[var(--c-text)] opacity-55">餘額、銀行卡與購物付款即時同步</span>
           </div>
-          {recentTransactions.length === 0 ? (
+          {wallet.transactions.length === 0 ? (
             <div className="py-8 text-center ts-12 text-[var(--c-text)] opacity-60">還沒有明細</div>
           ) : (
-            recentTransactions.map(transaction => {
+            wallet.transactions.map(transaction => {
               const outgoing = transaction.amount < 0;
               const TransactionIcon = transaction.kind === "payment"
                 ? CreditCard
@@ -515,7 +530,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
                       <button
                         key={card.id}
                         type="button"
-                        onClick={() => setTransferCardId(card.id)}
+                        onClick={() => { intendedCardRef.current = card.id; setTransferCardId(card.id); }}
                         className="min-h-[54px] rounded-2xl px-3 flex items-center gap-3 text-left"
                         style={{ border: active ? "1px solid var(--c-icon-active)" : "1px solid var(--c-card-border)", background: active ? "color-mix(in srgb, var(--c-icon-active) 8%, var(--c-card))" : "var(--c-card)" }}
                       >
@@ -568,6 +583,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
                 </button>
               ))}
             </div>
+            {error ? <div className="ts-12 text-[var(--c-danger)]">{error}</div> : null}
             <button type="button" onClick={handleAddCard} className="h-12 rounded-2xl ts-14" style={{ background: "var(--c-icon-active)", color: "var(--c-on-active, #fff)" }}>新增銀行卡</button>
           </div>
         </div>

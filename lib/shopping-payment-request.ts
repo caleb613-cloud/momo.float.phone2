@@ -1,4 +1,5 @@
 import { loadShoppingState, saveShoppingState } from "./shopping-storage";
+import { roundMoney } from "./number-draft";
 import { shoppingQuantityOf } from "./shopping-price-display";
 import type { ShoppingOrder, ShoppingShippingEvent, ShoppingState } from "./shopping-types";
 
@@ -130,7 +131,7 @@ export function formatShoppingPaymentRequestItems(items: ShoppingPaymentRequestI
 
 export function formatShoppingPaymentAmountForHistory(amount: unknown, fallback?: string): string {
   const numeric = typeof amount === "number" ? amount : Number(amount);
-  if (Number.isFinite(numeric)) return (Math.round(numeric * 100) / 100).toFixed(2);
+  if (Number.isFinite(numeric)) return roundMoney(numeric).toFixed(2);
   return cleanPaymentSegment(fallback) || "0.00";
 }
 
@@ -147,6 +148,16 @@ export function formatShoppingPaymentRequestHistory(input: {
   return `[代付請求:${amount}:${itemsText}]`;
 }
 
+/** 請求還沒回就收回了：他不會再看到，那筆訂單不用一直等 */
+export function cancelShoppingPaymentRequest(input: { orderId?: string; requestId?: string }): boolean {
+  if (!input.orderId || !input.requestId) return false;
+  const state = loadShoppingState();
+  const target = state.orders.find(order => order.id === input.orderId && order.paymentRequestId === input.requestId && order.paymentStatus === "payment_requested");
+  if (!target) return false;
+  saveShoppingState({ ...state, orders: state.orders.map(order => order === target ? { ...order, statusLabel: "已取消", paymentStatus: "payment_canceled" as const } : order) });
+  return true;
+}
+
 export function settleShoppingPaymentRequest(input: {
   orderId?: string;
   requestId?: string;
@@ -156,12 +167,17 @@ export function settleShoppingPaymentRequest(input: {
 }): ShoppingOrder | null {
   if (!input.orderId && !input.requestId) return null;
   const state = loadShoppingState();
+  // 訂單和請求編號對不起來：不知道是哪一筆，都不動
+  const targets = state.orders.filter(order => (input.orderId && order.id === input.orderId) || (input.requestId && order.paymentRequestId === input.requestId));
+  if (new Set(targets.map(order => order.id)).size > 1) return null;
   let updatedOrder: ShoppingOrder | null = null;
   const now = new Date();
   const nextOrders = state.orders.map(order => {
     const matches = (input.orderId && order.id === input.orderId)
       || (input.requestId && order.paymentRequestId === input.requestId);
     if (!matches) return order;
+    // 付過、拒絕過、取消的都定案了，晚到的回覆不能翻案
+    if (order.paymentStatus && order.paymentStatus !== "payment_requested") return order;
 
     if (input.accepted) {
       const paidOrder: ShoppingOrder = {

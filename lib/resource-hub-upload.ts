@@ -97,7 +97,7 @@ export function loadMyUploads(): MyUploadRecord[] {
 }
 
 function saveMyUploads(records: MyUploadRecord[]): void {
-    kvSet(MY_UPLOADS_KEY, JSON.stringify(records.slice(0, 200)));
+    kvSet(MY_UPLOADS_KEY, JSON.stringify(records));
 }
 
 function recordMyUpload(record: MyUploadRecord): void {
@@ -152,7 +152,7 @@ function generateOwnerKey(): Promise<string> {
 export function mergeMyUploads(records: MyUploadRecord[]): void {
     const existing = loadMyUploads();
     const known = new Set(existing.map(r => r.path));
-    saveMyUploads([...existing, ...records.filter(r => !known.has(r.path))]);
+    saveMyUploads([...existing, ...records.filter(r => !known.has(r.path) && known.add(r.path))]);
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -191,6 +191,11 @@ export async function uploadViaService(endpoint: string, payload: UploadPayload)
     if (!res.ok || data.ok === false) {
         throw new Error(data.error || `上傳服務返回 HTTP ${res.status}`);
     }
+    // 只回了作品位置也是收到了：憑證要記下，作者之後才管得到自己的作品
+    const placed = typeof data.path === "string" && data.path.startsWith(`${RESOURCE_ROOT}/`) && !data.error;
+    if (data.ok !== true && !data.prUrl && !placed) {
+        throw new Error("上傳服務沒有回覆成功確認，請先確認投稿是否已送出，再決定要不要重試");
+    }
     recordMyUpload({
         // 服務端會把標題安全化成資料夾名，以它返回的真實路徑為準，
         // 否則本機憑證記錄會對不上，日後刪不掉也改不了
@@ -210,8 +215,8 @@ export async function editViaService(endpoint: string, record: MyUploadRecord, p
         body: JSON.stringify({ action: "edit", path: record.path, ownerKey: record.ownerKey, ...payload }),
     });
     const data = await res.json().catch(() => ({})) as { ok?: boolean; error?: string };
-    if (!res.ok || data.ok === false) {
-        throw new Error(data.error || `編輯服務返回 HTTP ${res.status}`);
+    if (!res.ok || data.ok !== true) {
+        throw new Error(data.error || (res.ok ? "編輯服務沒有回覆成功確認，請稍後再試" : `編輯服務返回 HTTP ${res.status}`));
     }
     // 標題可能改了，本機記錄跟著更新
     saveMyUploads(loadMyUploads().map(r => (r.path === record.path ? { ...r, name: payload.title || r.name } : r)));
@@ -225,8 +230,8 @@ export async function ownerDeleteViaService(endpoint: string, record: MyUploadRe
         body: JSON.stringify({ action: "delete", path: record.path, ownerKey: record.ownerKey }),
     });
     const data = await res.json().catch(() => ({})) as { ok?: boolean; error?: string };
-    if (!res.ok || data.ok === false) {
-        throw new Error(data.error || `刪除服務返回 HTTP ${res.status}`);
+    if (!res.ok || data.ok !== true) {
+        throw new Error(data.error || (res.ok ? "刪除服務沒有回覆成功確認，請稍後再試" : `刪除服務返回 HTTP ${res.status}`));
     }
     removeMyUploadRecord(record.path);
 }
@@ -328,7 +333,8 @@ export function safeSegment(value: string): string {
     return value.trim()
         .replace(/[\\/:*?"<>|#%\x00-\x1f]/g, "")
         .replace(/^\.+|\.+$/g, "")
-        .slice(0, 60);
+        .slice(0, 60)
+        .replace(/[\uD800-\uDBFF]$/, "");   // 剛好切在表情中間時整顆不要
 }
 
 export async function uploadViaToken(token: string, source: ResourceHubSource, payload: UploadPayload): Promise<UploadResult> {
@@ -403,7 +409,7 @@ export async function uploadViaToken(token: string, source: ResourceHubSource, p
         title: `投稿：${dir}`,
         head: `${me.login}:${submitBranch}`,
         base: branch,
-        body: `來自資源集市 App 的投稿。\n\n- 分類：${payload.folder}\n- 名稱：${payload.name}\n- 投稿人：${payload.author || me.login}${payload.description.trim() ? `\n\n${payload.description.trim()}` : ""}`,
+        body: `來自資源集市 App 的投稿。\n\n- 分類：${payload.folder}\n- 名稱：${payload.name}\n- 投稿人：${payload.author || "匿名"}${payload.description.trim() ? `\n\n${payload.description.trim()}` : ""}`,
     });
     recordMyUpload({ path: dir, name: payload.name, ownerKey, uploadedAt: new Date().toISOString() });
     return { merged: false, prUrl: pr.html_url };

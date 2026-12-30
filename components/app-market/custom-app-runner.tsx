@@ -1,5 +1,6 @@
 "use client";
 
+import { contentForApps } from "@/lib/retracted-messages";
 import { useCallback, useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { CheckCircle2, Circle, FileJson, Layers, LoaderCircle, MoreHorizontal, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 
@@ -163,6 +164,7 @@ html, body { min-height: 100%; }
   var pending = {};
   var eventHandlers = {};
   var toolHandlers = {};
+  var launchedHandlers = [];
   var seq = 0;
 
   // ── 首屏失敗上報 ──
@@ -210,12 +212,13 @@ html, body { min-height: 100%; }
       var node = el.childNodes[i];
       if (node.nodeType === 3) text += node.nodeValue;
     }
-    return text.replace(/\s+/g, '');
+    return text.replace(/\\s+/g, '');
   }
   var SKIP_TAGS = { SCRIPT:1, STYLE:1, LINK:1, TEMPLATE:1, META:1, TITLE:1, HEAD:1, NOSCRIPT:1 };
   var MEDIA_TAGS = { IMG:1, SVG:1, CANVAS:1, VIDEO:1, AUDIO:1, IFRAME:1, INPUT:1, BUTTON:1, TEXTAREA:1, SELECT:1, HR:1 };
   function renderedSomething(){
     if (!document.body) return false;
+    if (ownText(document.body)) return true;
     var nodes = document.body.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
@@ -223,6 +226,15 @@ html, body { min-height: 100%; }
       if (SKIP_TAGS[tag]) continue;
       if (MEDIA_TAGS[tag]) return true;
       if (ownText(el)) return true;
+      // 只用背景圖或漸層畫出來的畫面也算有內容
+      var style = getComputedStyle(el);
+      if (style.backgroundImage && style.backgroundImage !== 'none') return true;
+      // 沒鋪滿整頁的色塊也算；整頁一色的底不算，那正是白畫面的樣子
+      if (style.backgroundColor && style.backgroundColor !== 'transparent' && style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+        var box = el.getBoundingClientRect();
+        var area = box.width * box.height;
+        if (area > 0 && area < innerWidth * innerHeight * 0.9) return true;
+      }
     }
     return false;
   }
@@ -283,6 +295,11 @@ html, body { min-height: 100%; }
       var list = eventHandlers[data.event] || [];
       var wildcard = eventHandlers['*'] || [];
       var handlers = list.concat(wildcard);
+      // 每訂閱一次宿主就補送一次啟動事件，已經收過的函式不再叫
+      if (data.event === 'app.launched' && !data.backgroundRunId) {
+        handlers = handlers.filter(function(handler){ return launchedHandlers.indexOf(handler) < 0; });
+        launchedHandlers = launchedHandlers.concat(handlers);
+      }
       var jobs = handlers.map(function(handler){
         return Promise.resolve().then(function(){ return handler(data.payload, data.event); });
       });
@@ -531,14 +548,14 @@ html, body { min-height: 100%; }
   // 的 DOM（srcdoc、opaque origin），iframe 元素本身又只有 CSS 預設白底
   //（.custom-app-runner-frame background #ffffff），所以深色 App（天氣、信箱）
   // 的狀態列會被取樣成白色。由 App 自己讀自己文件頂部的顏色、報給宿主；宿主
-  // 寫到 iframe 元素的 background-color 上（並標記 data-top-color-reported），
+  // 記在 iframe 元素的 --app-top-color 上（並標記 data-top-color-reported），
   // iOS 邊緣取樣（lib/ios-status-bar-edge.ts）就會讀到它。
   // 只處理實色與漸層首色標（天氣／信箱頂部都是實色）；頂部若是圖片則回 null，
   // 宿主維持上一頁的顏色，不會拉白。
   var lastTopColor = null;
   function normalizeTopColor(value){
     var v = String(value || '').trim();
-    var hex = v.match(/^#([\da-f]{3,8})$/i);
+    var hex = v.match(/^#([\\da-f]{3,8})$/i);
     if (hex) {
       var h = hex[1];
       if (h.length === 3) h = h.split('').map(function(c){ return c + c; }).join('');
@@ -548,7 +565,7 @@ html, body { min-height: 100%; }
       }
       return null;
     }
-    var m = v.match(/^rgba?\(([^)]+)\)$/);
+    var m = v.match(/^rgba?\\(([^)]+)\\)$/);
     if (!m) return null;
     var parts = m[1].split(',').map(function(s){ return parseFloat(s); });
     if (parts.length < 3 || parts.some(function(n){ return !isFinite(n); })) return null;
@@ -572,7 +589,7 @@ html, body { min-height: 100%; }
       try { cs = getComputedStyle(el); } catch (e) { continue; }
       if (!cs || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue;
       var bg = String(cs.backgroundColor || '');
-      var m = bg.match(/rgba?\(([^)]+)\)/);
+      var m = bg.match(/rgba?\\(([^)]+)\\)/);
       if (m) {
         var parts = m[1].split(',').map(function(s){ return parseFloat(s); });
         var alpha = parts.length >= 4 ? parts[3] : 1;
@@ -580,14 +597,14 @@ html, body { min-height: 100%; }
         // 透明底：若有漸層，取首色標；若是圖片，取不到，繼續往下一層。
         var img = String(cs.backgroundImage || '');
         if (img && img.indexOf('gradient(') >= 0) {
-          var stop = img.match(/rgba?\([^)]+\)|#[\da-f]{3,8}/i);
+          var stop = img.match(/rgba?\\([^)]+\\)|#[\\da-f]{3,8}/i);
           if (stop) return normalizeTopColor(stop[0]);
         }
         continue;
       }
       var img2 = String(cs.backgroundImage || '');
       if (img2 && img2.indexOf('gradient(') >= 0) {
-        var stop2 = img2.match(/rgba?\([^)]+\)|#[\da-f]{3,8}/i);
+        var stop2 = img2.match(/rgba?\\([^)]+\\)|#[\\da-f]{3,8}/i);
         if (stop2) return normalizeTopColor(stop2[0]);
       }
     }
@@ -641,14 +658,47 @@ html, body { min-height: 100%; }
   return `${safeBridge}${base}`;
 }
 
+// 0 代表不要快取，只有沒填或填錯才用預設
+function geoMaximumAge(value: unknown, fallback: number): number {
+  const age = value === undefined || value === null || value === "" ? NaN : Number(value);
+  return Number.isFinite(age) ? Math.max(0, age) : fallback;
+}
+
+// APP 自己指了對話卻沒給角色時，不帶啟動情境的角色，免得讀成另一個人的
+function withLaunchContext(launch: object, record: Record<string, unknown>): Record<string, unknown> {
+  const base: Record<string, unknown> = { ...launch };
+  if (record.sessionId && !record.characterId) delete base.characterId;
+  return { ...base, ...record };
+}
+
 function hasPermission(app: InstalledCustomApp, permission: string): boolean {
   return app.permissions.includes(permission as never);
 }
 
-function collectionName(value: unknown): string {
-  const text = String(value ?? "").trim().replace(/[^\w.-]+/g, "_").slice(0, 80);
-  if (!text) throw new Error("collection 不能為空。");
-  return text;
+// 純英數的表名照舊。含中文等其他字的舊算法全壓成底線、不同表會混在一起，改用字碼當表名；
+// 這種表還沒寫過新表名前，照樣讀舊表名裡的資料（舊表不改不刪）。
+const CUSTOM_APP_NAMED_COLLECTIONS = "__named_collections";
+
+function collectionName(value: unknown): { name: string; legacy: string } {
+  const raw = String(value ?? "").trim();
+  if (!raw) throw new Error("collection 不能為空。");
+  const legacy = raw.replace(/[^\w.-]+/g, "_").slice(0, 80);
+  if (!/[^\x00-\x7f]/.test(raw)) return { name: legacy, legacy };
+  const name = `u~${Array.from(raw).slice(0, 80).map(char => char.codePointAt(0)!.toString(16)).join("-")}`;
+  return { name, legacy };
+}
+
+function openCollection(appId: string, value: unknown) {
+  const { name, legacy } = collectionName(value);
+  const named = name === legacy ? [] : readCustomAppCollection(appId, CUSTOM_APP_NAMED_COLLECTIONS);
+  const created = name === legacy || named.some(row => row.id === name);
+  return {
+    rows: readCustomAppCollection(appId, created ? name : legacy),
+    write(next: Array<Record<string, unknown>>) {
+      writeCustomAppCollection(appId, name, next);
+      if (!created) writeCustomAppCollection(appId, CUSTOM_APP_NAMED_COLLECTIONS, [...named, { id: name }]);
+    },
+  };
 }
 
 function recordId(value?: unknown): string {
@@ -837,12 +887,12 @@ function serializeBridgeChatMessage(message: ChatMessage): Record<string, unknow
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: String(message.content ?? "").slice(0, 4000),
+    content: contentForApps(message).content.slice(0, 4000),
     createdAt: message.createdAt,
     status: message.status,
     senderName: message.senderName,
     mediaType: message.mediaType,
-    mediaData: message.mediaData && typeof message.mediaData === "object" ? message.mediaData : undefined,
+    mediaData: message.mediaData && typeof message.mediaData === "object" ? contentForApps(message).mediaData : undefined,
     isRetracted: message.isRetracted === true,
   };
 }
@@ -1026,13 +1076,27 @@ export function CustomAppRunner({
     };
   }, [getFrameAudioChannel]);
 
+  const uninstallingRef = useRef(false);
+  const [uninstalling, setUninstalling] = useState(false);
+  const [uninstallError, setUninstallError] = useState("");
   const handleUninstall = useCallback(async (deleteData: boolean) => {
-    const removal = await removeCustomAppRegistrationsAsync(app.id, { deleteResources: deleteData });
-    const removalText = formatCustomAppRegistrationRemovalSummary(removal);
-    await uninstallCustomAppAsync(app.id, { deleteData });
-    const base = deleteData ? `已解除安裝「${app.name}」並刪除資料` : `已解除安裝「${app.name}」`;
-    onNotice?.(removalText ? `${base}，${removalText}` : base);
-    onClose();
+    if (uninstallingRef.current) return;
+    uninstallingRef.current = true;
+    setUninstalling(true);
+    setUninstallError("");
+    try {
+      const removal = await removeCustomAppRegistrationsAsync(app.id, { deleteResources: deleteData });
+      const removalText = formatCustomAppRegistrationRemovalSummary(removal);
+      await uninstallCustomAppAsync(app.id, { deleteData });
+      const base = deleteData ? `已解除安裝「${app.name}」並刪除資料` : `已解除安裝「${app.name}」`;
+      onNotice?.(removalText ? `${base}，${removalText}` : base);
+      onClose();
+    } catch (err) {
+      setUninstallError(err instanceof Error ? err.message : String(err));
+    } finally {
+      uninstallingRef.current = false;
+      setUninstalling(false);
+    }
   }, [app, onNotice, onClose]);
 
   const updateCurrentApp = useCallback(async () => {
@@ -1180,7 +1244,7 @@ export function CustomAppRunner({
         network: app.manifest.network ?? {},
         sdk: {
           app: ["getManifest", "getCapabilities", "getLaunchContext", "getAssetUrl", "close"],
-          ai: ["generate", "chat", "embed", "classify"],
+          ai: ["generate", "generateImage", "chat", "embed", "classify"],
           user: ["getProfile", "getPersona", "getPreferences"],
           network: ["fetch"],
           voice: ["readProfiles", "tts", "stt", "record", "stopRecord", "clone", "play", "stopPlayback", "pausePlayback", "resumePlayback"],
@@ -1215,7 +1279,8 @@ export function CustomAppRunner({
       }
       if (eventName === "chat.message.created") requireAnyPermission(["chat.read", "chat.read.background"]);
       subscribedEventsRef.current.add(eventName);
-      if (eventName === "app.launched") {
+      // 後臺就是為了啟動事件拉起時只走後臺那一次，不重複送
+      if (eventName === "app.launched" && backgroundEvent?.eventName !== "app.launched") {
         window.setTimeout(() => postHostEvent("app.launched", buildLaunchEventPayload(app, launchContext)), 0);
       }
       if (backgroundEvent && (eventName === backgroundEvent.eventName || eventName === "*")) {
@@ -1410,8 +1475,7 @@ export function CustomAppRunner({
     if (action.startsWith("db.")) {
       if (action === "db.list" || action === "db.get") requirePermission("app.data.read");
       else requirePermission("app.data.write");
-      const collection = collectionName(record.collection);
-      const rows = readCustomAppCollection(app.id, collection);
+      const { rows, write } = openCollection(app.id, record.collection);
       if (action === "db.create") {
         const row = {
           ...(record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {}),
@@ -1419,14 +1483,23 @@ export function CustomAppRunner({
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
-        writeCustomAppCollection(app.id, collection, [row, ...rows]);
+        // 自己指定的編號已經存在時改那一筆，不再多一筆同號的
+        const existing = String((record.data as Record<string, unknown> | undefined)?.id ?? "").trim()
+          ? rows.findIndex(item => String(item.id) === row.id)
+          : -1;
+        if (existing >= 0) {
+          const merged = { ...rows[existing], ...row, createdAt: rows[existing].createdAt ?? row.createdAt };
+          write(rows.map((item, index) => index === existing ? merged : item));
+          return merged;
+        }
+        write([row, ...rows]);
         return row;
       }
       if (action === "db.update") {
         const id = recordId(record.id);
         const patch = record.patch && typeof record.patch === "object" ? record.patch as Record<string, unknown> : {};
         let updated: Record<string, unknown> | null = null;
-        writeCustomAppCollection(app.id, collection, rows.map(row => {
+        write(rows.map(row => {
           if (String(row.id) !== id) return row;
           updated = { ...row, ...patch, id, updatedAt: new Date().toISOString() };
           return updated;
@@ -1443,7 +1516,7 @@ export function CustomAppRunner({
       }
       if (action === "db.delete") {
         const id = recordId(record.id);
-        writeCustomAppCollection(app.id, collection, rows.filter(row => String(row.id) !== id));
+        write(rows.filter(row => String(row.id) !== id));
         return true;
       }
     }
@@ -1682,7 +1755,7 @@ export function CustomAppRunner({
           {
             enableHighAccuracy: record.highAccuracy !== false,
             timeout: Math.min(30000, Math.max(1000, Number(record.timeoutMs) || 10000)),
-            maximumAge: Math.max(0, Number(record.maximumAgeMs) || 30000),
+            maximumAge: geoMaximumAge(record.maximumAgeMs, 30000),
           },
         );
       });
@@ -1701,7 +1774,7 @@ export function CustomAppRunner({
           timestamp: pos.timestamp,
         }),
         err => postHostEvent("geo.error", { message: err?.message ?? "定位失敗" }),
-        { enableHighAccuracy: record.highAccuracy !== false, maximumAge: Math.max(0, Number(record.maximumAgeMs) || 5000) },
+        { enableHighAccuracy: record.highAccuracy !== false, maximumAge: geoMaximumAge(record.maximumAgeMs, 5000) },
       );
       return { ok: true };
     }
@@ -1747,11 +1820,7 @@ export function CustomAppRunner({
 
     if (action === "chat.readHistory") {
       requireAnyPermission(["chat.read", "chat.read.background"]);
-      const mergedRecord = {
-        ...launchRecord,
-        ...record,
-      };
-      return readCustomAppChatHistory(mergedRecord);
+      return readCustomAppChatHistory(withLaunchContext(launchRecord, record));
     }
 
     if (action === "chat.sendMessage") {
@@ -1859,11 +1928,7 @@ export function CustomAppRunner({
     }
     if (action === "memory.readShortTerm") {
       requirePermission("memory.readShortTerm");
-      const mergedRecord = {
-        ...(launchContext && typeof launchContext === "object" ? launchContext : {}),
-        ...record,
-      };
-      return readCustomAppShortTermMemory(app, mergedRecord);
+      return readCustomAppShortTermMemory(app, withLaunchContext(launchRecord, record));
     }
     if (action === "memory.search") {
       requirePermission("memory.search");
@@ -1899,7 +1964,9 @@ export function CustomAppRunner({
     }
     if (action === "notifications.markRead") {
       requirePermission("notifications.write");
-      return markCustomAppNotificationsRead(app.id, String(record.id ?? ""));
+      const id = String(record.id ?? "").trim();
+      if (!id) throw new Error("notifications.markRead 需要 id；要全部標為已讀請用 markAllRead。");
+      return markCustomAppNotificationsRead(app.id, id);
     }
     if (action === "notifications.markAllRead") {
       requirePermission("notifications.write");
@@ -1915,7 +1982,8 @@ export function CustomAppRunner({
     }
     if (action === "notifications.incrementBadge") {
       requirePermission("notifications.write");
-      return incrementCustomAppBadge(app.id, Number(record.delta ?? 1) || 1);
+      const delta = Number(record.delta ?? 1);
+      return incrementCustomAppBadge(app.id, Number.isFinite(delta) ? delta : 1);
     }
 
     if (action === "tasks.schedule") {
@@ -2071,14 +2139,15 @@ export function CustomAppRunner({
       }
       if (record.type === "app.top-color") {
         // #51：沙盒 iframe 內的 App 上報自己的頂部實色（見注入腳本里的 reporter）。
-        // 寫到 iframe 元素的 background-color 上，讓 iOS 邊緣取樣（
-        // lib/ios-status-bar-edge.ts）讀到它；同時標記 data-top-color-reported，
+        // 記在 iframe 元素的 --app-top-color 上，讓 iOS 邊緣取樣（
+        // lib/ios-status-bar-edge.ts）讀到它。不能直接當 iframe 的底色：頁面沒鋪底的 App
+        // 會透出來，整頁變成頂欄的顏色。同時標記 data-top-color-reported，
         // 取樣器才會採用這個 iframe（未上報的 iframe 只有 CSS 預設白底，會被跳過）。
         const color = String(record.color ?? "");
         if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(color) || /^#[0-9a-f]{6}$/i.test(color)) {
           const frame = iframeRef.current;
           if (frame) {
-            frame.style.setProperty("background-color", color);
+            frame.style.setProperty("--app-top-color", color);
             frame.setAttribute("data-top-color-reported", "true");
           }
         }
@@ -2105,7 +2174,7 @@ export function CustomAppRunner({
     setFrameFailure(null);
     const frame = iframeRef.current;
     if (frame) {
-      frame.style.removeProperty("background-color");
+      frame.style.removeProperty("--app-top-color");
       frame.removeAttribute("data-top-color-reported");
     }
   }, [srcDoc]);
@@ -2226,11 +2295,12 @@ export function CustomAppRunner({
               <p className="app-market-delete-copy">
                 將移除桌面圖示、權限授權和執行檔案。聊天記錄裡的 APP 卡片會保留。
               </p>
+              {uninstallError ? <div className="app-market-error" role="alert">{uninstallError}</div> : null}
               <div className="app-market-sheet-actions stacked">
-                <button type="button" className="app-market-secondary" onClick={() => void handleUninstall(false)}>
+                <button type="button" className="app-market-secondary" onClick={() => void handleUninstall(false)} disabled={uninstalling}>
                   解除安裝並保留資料
                 </button>
-                <button type="button" className="app-market-danger" onClick={() => void handleUninstall(true)}>
+                <button type="button" className="app-market-danger" onClick={() => void handleUninstall(true)} disabled={uninstalling}>
                   解除安裝並刪除資料
                 </button>
                 <button type="button" className="app-market-secondary" onClick={() => setConfirmDelete(false)}>

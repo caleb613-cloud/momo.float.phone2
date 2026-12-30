@@ -206,10 +206,10 @@ export function buildLifePromptLine(characterId: string, place: LifePlace, now: 
 }
 
 /** 排日程時附上：現在做到哪、可以從哪些目標開始、每一步怎麼寫。batch：一起排好幾個人時不帶目標，避免寫進別人那裡。 */
-export function buildLifeScheduleLines(characterId: string, dates: readonly string[], options: { batch?: boolean; hideNames?: readonly string[] } = {}): string {
+export function buildLifeScheduleLines(characterId: string, dates: readonly string[], options: { batch?: boolean; hideNames?: readonly string[]; hideIf?: (text: string) => boolean } = {}): string {
   if (isAiSelfCharacter(characterId)) return "";
   const { events, wall } = loadLife(characterId);
-  const hidden = (text: string) => (options.hideNames ?? []).some(name => name && text.includes(name));
+  const hidden = (text: string) => Boolean(options.hideIf?.(text)) || (options.hideNames ?? []).some(name => name && text.includes(name));
   const ongoing = ongoingEvents(events, wall);
   const lines = ongoing.map((event, i) => {
     // 正要重排的那幾天，原本排好但還沒發生的不給看，免得照抄

@@ -1,8 +1,10 @@
 // lib/float-invites.ts — 主動約你：角色偶爾在私聊裡約你（能見面約出門，不能見面約線上的事），答應就寫進日程（見面約定）。
 // 每個角色最多每 N 天一次（可設 3/5/7、自己填 1～60、關閉），只在他那邊 09:00–21:00，每天最多擲一次骰、嘗試一次生成。
-import { toneRule } from "./tone-rule";
+import { isToolFlowMessage } from "./tool-flow-message";
+import { toneAfter } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { shortTalkAndRested } from "./rested-topics";
+import { quietFor } from "./rested-text";
 import { kvGet, kvSet } from "./kv-db";
 import { simpleLLMCall } from "./api-helpers";
 import { isCharacterGone } from "./gone";
@@ -11,11 +13,12 @@ import { loadChatSessions, loadChatMessages, createOrGetSession, pushChatMessage
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, isAiSelfCharacter } from "./real-world/prompt";
 import { getMeetMode } from "./real-world/relationship";
+import { agreedMeetingCounts, meetingInviteAllowed } from "./world-setting-priority";
 import { formatZonedPromptTimestamp, getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { getMostRecentCharacterId } from "./recent-character";
 import { localDateString } from "./future-letters";
 import { buildCalendarScheduleMarker, loadOwnerCalendarPlans, upsertCalendarScheduleItem } from "./calendar-storage";
-import { getWeekStartIso } from "./calendar-utils";
+import { formatIsoDate, getWeekStartIso } from "./calendar-utils";
 import { retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
 import { characterRestingAt } from "./proactive-timing";
@@ -64,6 +67,8 @@ export const INVITE_IN_PERSON_CHANCE_SOMETIMES = 0.2;
 function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "special"; note: string } {
   const m = getMeetMode(characterId);
   if (m.mode === "no") return { kind: "online", note: "" };
+  // 平行世界、知道自己是角色（沒選見面方式或選了特殊方式），還有遠距離（沒選「可以見面」）：跟私聊的見面卡同一套，不約出門
+  if (!meetingInviteAllowed(characterId)) return { kind: "online", note: "" };
   if (m.mode === "sometimes") return { kind: Math.random() < INVITE_IN_PERSON_CHANCE_SOMETIMES ? "inperson" : "online", note: "" };
   if (m.mode === "special" && m.note) return { kind: "special", note: m.note };
   return { kind: "inperson", note: "" };
@@ -72,7 +77,7 @@ function pickInviteKind(characterId: string): { kind: "inperson" | "online" | "s
 /** 設定頁那句說明：照你們能不能見面，約的事不一樣 */
 export function inviteWayText(characterId: string): string {
   const { mode, note } = getMeetMode(characterId);
-  if (mode === "no") return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
+  if (!meetingInviteAllowed(characterId)) return "約你一起做線上的事，像視訊、看同一部片，白天才會開口";
   if (mode === "sometimes") return "有時約見面，有時約線上的事，白天才會開口";
   if (mode === "special" && note) return "照你們能見面的方式約，白天才會開口";
   return "約你出門，白天才會開口";
@@ -180,8 +185,10 @@ export function parseInviteOutput(
   const when = typeof o.when === "string" ? o.when.trim() : "";
   if (!place || place.length > INVITE_PLACE_MAX) return null;
   if (!message || message.length > INVITE_MESSAGE_MAX) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2})[:：](\d{2}))?/.exec(when);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?!\d)(?:[ T]+(\d{1,2})[:：](\d{2})(?!\d))?/.exec(when);
   if (!m) return null;
+  // 寫了時間但寫壞了（19:599）：不拿半截來用
+  if (m[4] === undefined && /\d\s*[:：]\s*\d/.test(when.slice(m[0].length)) && !readSpokenTime(when.slice(m[0].length))) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
@@ -194,6 +201,9 @@ export function parseInviteOutput(
     const mm = Number(m[5]);
     if (hh > 23 || mm > 59) return null;
     time = `${pad(hh)}:${pad(mm)}`;
+    // 話裡明白說了另一個時間：卡片會跟他說的打架，這次就不約
+    const said = readSpokenTime(message);
+    if (said && said !== time) return null;
   } else {
     time = readSpokenTime(when.slice(m[0].length)) ?? readSpokenTime(message);
   }
@@ -216,20 +226,27 @@ function pushNote(characterId: string, content: string): void {
   }
 }
 
+function tell(text: string): void {
+  window.dispatchEvent(new CustomEvent("global-notice", { detail: text }));
+}
+
 export function acceptFloatInvite(id: string): boolean {
   const all = loadFloatInvites();
   const invite = all.find(i => i.id === id);
   if (!invite || invite.status !== "pending") return false;
+  if (invite.date < formatIsoDate(new Date())) { tell("約的那天已經過了，請他再約一次"); return false; }
   invite.status = "accepted";
-  const endMinutes = Math.min(Number(invite.time.slice(0, 2)) * 60 + Number(invite.time.slice(3)) + 120, 23 * 60 + 59);
-  const endTime = `${pad(Math.floor(endMinutes / 60))}:${pad(endMinutes % 60)}`;
+  // 行程的結束要比開始晚：23:59 的往前挪一分鐘
+  const startMinutes = Math.min(Number(invite.time.slice(0, 2)) * 60 + Number(invite.time.slice(3)), 23 * 60 + 58);
+  const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  const endTime = clock(Math.min(startMinutes + 120, 23 * 60 + 59));
   const [y, mo, d] = invite.date.split("-").map(Number);
   try {
     const itemId = `calendar_item_invite_${invite.id}`;
     upsertCalendarScheduleItem("character", invite.characterId, getWeekStartIso(new Date(y, mo - 1, d)), {
       id: itemId,
       date: invite.date,
-      startTime: invite.time,
+      startTime: clock(startMinutes),
       endTime,
       location: invite.place,
       title: invite.online ? "線上相約" : "和你出門",
@@ -238,7 +255,10 @@ export function acceptFloatInvite(id: string): boolean {
     });
     invite.calendarItemId = itemId;
   } catch (err) {
+    // 日曆沒寫進去就還沒約好：卡片留著，可以再按一次
     console.warn("[float-invites] calendar write failed", err);
+    tell("日曆沒有寫進去，還沒約好，再按一次");
+    return false;
   }
   saveFloatInvites(all);
   pushNote(invite.characterId, `約好了：${invite.date} ${invite.time} ${invite.place}`);
@@ -271,7 +291,7 @@ export async function inviteContextLines(characterId: string, now: Date, userNam
   } catch { /* 日程讀不到就不帶 */ }
   try {
     const core = await retrieveCoreMemoriesForPrompt(characterId, loadMemoryConfig());
-    const pins = core.find(entry => entry.id.startsWith("mem_pins_"))?.content?.trim();
+    const pins = quietFor(characterId)(core.find(entry => entry.id.startsWith("mem_pins_"))?.content?.trim() ?? "");
     if (pins) lines.push(`${userName}最近要記得的事（例如考試、要忙的日子，挑日子時避開，也可以約在那之後）：\n${pins}`);
   } catch { /* 記憶讀不到就不帶 */ }
   return lines;
@@ -286,11 +306,12 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
   const userName = resolveUserIdentity(characterId, "chat")?.name?.trim() || "對方";
   const session = createOrGetSession(characterId);
   const recent = loadChatMessages(session.id)
-    .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted)
+    .filter(m => (m.role === "user" || m.role === "assistant") && !m.isRetracted && !isToolFlowMessage(m))
     .slice(-10)
     .map(m => `${m.role === "user" ? userName : character.name}：${(getChatMessagePreview(m) || m.content || "").slice(0, 120)}`)
     .filter(l => l.trim().length > 0)
     .join("\n");
+  const quiet = quietFor(characterId), recentSent = quiet(recent);
 
   const today = localDateString(now);
   const pick = pickInviteKind(characterId);
@@ -298,7 +319,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
   const ask = pick.kind === "special"
     ? specialAsk
     : pick.kind === "online"
-    ? `你和${userName}沒辦法實體見面。你想主動約${userName}一起做一件線上的事（例如視訊吃飯、一起看同一部影片、同時看同一部電影、一起熬夜讀書、寫一封信）。今天是 ${today}。挑一個明天起 7 天內的日子，place 寫要一起做的事（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。不要提到見面、出門或去對方那裡。`
+    ? `${agreedMeetingCounts(characterId) ? `你和${userName}相隔兩地，這次只約線上的事` : `你和${userName}沒辦法實體見面`}。你想主動約${userName}一起做一件線上的事（例如視訊吃飯、一起看同一部影片、同時看同一部電影、一起熬夜讀書、寫一封信）。今天是 ${today}。挑一個明天起 7 天內的日子，place 寫要一起做的事（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。不要提到見面、出門或去對方那裡。`
     : `你想主動約${userName}出門走走。今天是 ${today}。挑一個明天起 7 天內的日子與一個具體地點（${INVITE_PLACE_MAX} 字內），並用你自己的口吻說一句邀約的話（${INVITE_MESSAGE_MAX} 字內，繁體中文台灣用語）。`;
   const system = [
     `你是「${character.name}」。`,
@@ -307,8 +328,7 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     exampleDialogueSection(character, userName),
     ask,
     ...(await inviteContextLines(characterId, now, userName)),
-    PLAIN_TALK_RULE,
-    toneRule(),
+    shortTalkAndRested(characterId, userName),
     '只輸出 JSON，不要說明、不要程式碼框：{"place":"地點","when":"YYYY-MM-DD HH:MM","message":"邀約的話"}',
     "when 一定要寫幾點幾分（24 小時制），和邀約的話裡說的時間一致；禁止只寫日期。",
     // 現實世界（世界觀、能不能見面、所在地、天氣）：約的地點和方式要對得上；放最後，空一行自成一段
@@ -319,12 +339,13 @@ async function generateInvite(characterId: string, now: Date): Promise<boolean> 
     apiConfig,
     [
       { role: "system", content: system },
-      { role: "user", content: recent ? `最近的對話：\n${recent}` : "（最近沒有對話）" },
+      { role: "user", content: toneAfter(recentSent ? `最近的對話：\n${recentSent}` : "（最近沒有對話）") },
     ],
     { temperature: 0.9, max_tokens: 300, label: character.name },
   );
   const parsed = result.content ? parseInviteOutput(result.content, now) : null;
-  if (!parsed || isCharacterGone(characterId)) return false;
+  // 等回答的時候她可能已經關掉邀約
+  if (!parsed || isCharacterGone(characterId) || getInviteInterval(characterId) === 0) return false;
   const online = pick.kind === "online" || (pick.kind === "special" && parsed.online === true);
 
   const invite: FloatInvite = {

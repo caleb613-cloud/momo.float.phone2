@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useMusicPlayer } from "@/lib/music-context";
-import { buildPlayQueue } from "@/lib/music-queue";
+import { buildPlayQueue, playTurnPassed, takePlayTurn } from "@/lib/music-queue";
 import type { MusicTrack } from "@/lib/music-storage";
 import {
     getArtistDetail, getArtistTopSongs, getArtistAlbums,
@@ -67,8 +67,16 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
     }, [toast]);
 
     const playSong = useCallback(async (song: NeteaseSearchResult) => {
+        const turn = takePlayTurn();
         setPendingSongId(song.id);
+        // 等的時候改點別首或停了：這首不播，轉圈留給後來那首
+        const passed = () => {
+            if (!playTurnPassed(turn)) return false;
+            setPendingSongId(current => current === song.id ? null : current);
+            return true;
+        };
         const info = await getNeteasePlayInfo(song.id);
+        if (passed()) return;
         if (!info.url) {
             setPendingSongId(null);
             setToast(info.reason || "這首歌暫時無法播放");
@@ -79,6 +87,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
             getNeteaseSongDetail(song.id).catch(() => null),
             getNeteaseLyrics(song.id).catch(() => ""),
         ]);
+        if (passed()) return;
         const toTrack = (s: NeteaseSearchResult): MusicTrack => ({
             id: `netease_${s.id}`,
             title: s.name,
@@ -99,6 +108,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
         player.setQueue(buildPlayQueue(topSongs.slice(0, 20).map(toTrack), track));
         player.playUrl(url, track);
         setPendingSongId(null);
+        if (info.trial) setToast("VIP 歌曲，目前播放 30 秒試聽");
     }, [player, topSongs]);
 
     const stats = artist
@@ -141,7 +151,7 @@ export default function MusicArtistPage({ artistId, artistName, onClose }: Props
                             <>
                                 <div className="mart-sec-head">
                                     <h4>熱門歌曲</h4>
-                                    <span>{topSongs.length} 首</span>
+                                    <span>{Math.min(topSongs.length, 20)} 首</span>
                                 </div>
                                 <div className="mart-songs">
                                     {topSongs.slice(0, 20).map((song, idx) => {

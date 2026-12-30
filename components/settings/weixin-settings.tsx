@@ -134,7 +134,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
             const result = await testWeixinCloudAssistantOnce();
             await refreshCloudHeartbeat().catch(() => null);
             setCloudAssistantNotice({
-                ok: true,
+                ok: !result.error,
                 text: result.error
                     ? `雲端函式已執行，但輪詢報錯：${result.error}`
                     : "雲端測試成功！雲端函式已正常輪詢微信訊息。定時 SQL 執行後即可 24 小時自動回覆。",
@@ -159,9 +159,14 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                 }
                 setCloudSyncConfig(loadWeixinCloudSyncConfig());
             }
-            await setWeixinCloudAssistantScheduled(enabled);
-            saveWeixinCloudScheduled(enabled);
-            setCloudScheduledOn(enabled);
+            const { scheduled } = await setWeixinCloudAssistantScheduled(enabled);
+            // 照雲端回報的記，不是照按下去的記
+            saveWeixinCloudScheduled(scheduled);
+            setCloudScheduledOn(scheduled);
+            if (scheduled !== enabled) {
+                setCloudAssistantNotice({ ok: false, text: `雲端說定時還是${scheduled ? "開著" : "關著"}，沒有切成功，等一下再按一次。` });
+                return;
+            }
             setCloudAssistantNotice({
                 ok: true,
                 text: enabled
@@ -229,27 +234,30 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
         setAddStep("scanning");
         setQrStatus("loading");
+        // 一開始就能取消：取消、離開這一頁之後，晚到的二維碼和確認結果都不算
+        qrAbort.current?.abort();
+        const ctrl = new AbortController();
+        qrAbort.current = ctrl;
 
         try {
             const qr = await getLoginQrCode();
+            if (ctrl.signal.aborted) return;
             if (!qr.qrcode || !qr.qrcode_img_content) {
                 throw new Error("取得 QR Code 失敗");
             }
             const imgUrl = await resolveQrImage(qr.qrcode_img_content);
+            if (ctrl.signal.aborted) return;
             setQrImgUrl(imgUrl);
             setQrStatus("wait");
 
             // 開始輪詢掃碼狀態
-            qrAbort.current?.abort();
-            const ctrl = new AbortController();
-            qrAbort.current = ctrl;
-
             while (!ctrl.signal.aborted) {
                 await new Promise(r => setTimeout(r, 2000));
                 if (ctrl.signal.aborted) break;
 
                 try {
                     const status = await pollQrCodeStatus(qr.qrcode);
+                    if (ctrl.signal.aborted) return;
                     setQrStatus(status.status);
 
                     if (status.status === "confirmed" && status.bot_token) {
@@ -277,6 +285,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                 }
             }
         } catch (err: unknown) {
+            if (ctrl.signal.aborted) return;
             const msg = err instanceof Error ? err.message : String(err);
             setAddError(`登入失敗: ${msg}`);
             setAddStep("select-character");
@@ -294,7 +303,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
     const statusLabel = (id: string) => {
         void statusTick;
         const bot = bots.find(item => item.id === id);
-        if (cloudSyncConfig.enabled && bot?.enabled) return "本機助手同步：小手機負責同步訊息，本機電腦負責自動回覆";
+        if (cloudSyncConfig.enabled && bot?.enabled) return weixinCloudDeployed ? "雲端助手同步：小手機負責同步訊息，雲端負責自動回覆" : "本機助手同步：小手機負責同步訊息，本機電腦負責自動回覆";
         const s = getWeixinBotStatus(id);
         if (noReplyReason) return noReplyReason;
         if (s.status === "running") return "執行中";

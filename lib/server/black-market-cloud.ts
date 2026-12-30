@@ -1,8 +1,10 @@
 import type { AppAccount } from "./account-auth";
+import { clipText } from "../clip-text";
 import { encodeSupabaseFilter, supabaseRestFetch } from "./supabase-rest";
 import type {
   BlackMarketRenderRule,
   BlackMarketTheaterRarity,
+  BlackMarketPurchasedTheater,
   BlackMarketTheaterTemplate,
   BlackMarketTransaction,
   BlackMarketTransactionType,
@@ -38,7 +40,7 @@ type PurchasedTheaterRecord = {
 };
 
 function cleanText(value: unknown, maxLength: number): string {
-  return String(value ?? "").replace(/\u0000/g, "").trim().slice(0, maxLength);
+  return clipText(String(value ?? "").replace(/\u0000/g, "").trim(), maxLength);
 }
 
 function clampCredits(value: unknown): number {
@@ -216,7 +218,7 @@ export async function checkInBlackMarketCloud(account: AppAccount): Promise<Blac
 }
 
 export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theaterId: string): Promise<{
-  wallet: BlackMarketWalletState;
+  wallet: BlackMarketWalletState | null;
   theater: unknown;
 }> {
   const result = await supabaseRestFetch<{ theater?: unknown }>("rpc/black_market_purchase_theater", {
@@ -228,16 +230,25 @@ export async function purchaseBlackMarketTheaterCloud(account: AppAccount, theat
     }),
   });
   if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
-  const wallet = await loadBlackMarketCloudWallet(account);
+  // 已經成交了：餘額讀不到不能說成購買失敗
+  const wallet = await loadBlackMarketCloudWallet(account).catch(() => null);
   return { wallet, theater: result.data?.theater ?? null };
 }
 
-export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount): Promise<BlackMarketTheaterTemplate[]> {
-  const result = await supabaseRestFetch<PurchasedTheaterRecord[]>(
-    `black_market_purchases?buyer_id=eq.${encodeSupabaseFilter(account.id)}&select=theater_id,template_snapshot,created_at&order=created_at.desc&limit=200`,
-  );
-  if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
-  return result.data
-    .map(normalizePurchasedTheater)
-    .filter((item): item is BlackMarketTheaterTemplate => Boolean(item));
+export async function loadPurchasedBlackMarketTheatersCloud(account: AppAccount): Promise<BlackMarketPurchasedTheater[]> {
+  // 一次最多 200 筆：買過更多的接著往下讀，讀到沒有為止
+  const PAGE = 200;
+  const rows: PurchasedTheaterRecord[] = [];
+  for (;;) {
+    const result = await supabaseRestFetch<PurchasedTheaterRecord[]>(
+      `black_market_purchases?buyer_id=eq.${encodeSupabaseFilter(account.id)}&select=theater_id,template_snapshot,created_at&order=created_at.desc,theater_id.asc&limit=${PAGE}${rows.length ? `&offset=${rows.length}` : ""}`,
+    );
+    if (!result.ok) throw new Error(mapBlackMarketCloudError(result.error));
+    rows.push(...result.data);
+    if (result.data.length < PAGE) break;
+  }
+  return rows.flatMap(row => {
+    const theater = normalizePurchasedTheater(row);
+    return theater ? [{ ...theater, purchasedAt: cleanText(row.created_at, 80) || undefined }] : [];
+  });
 }

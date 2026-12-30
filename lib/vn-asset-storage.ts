@@ -176,6 +176,21 @@ export async function deleteVnSprite(id: string): Promise<void> {
   await deleteThemeAsset(removed.assetId);
 }
 
+/** 刪角色：他專屬的場景和立繪。所有角色共用的、別人的不動；還有別的素材在用的圖不刪 */
+export async function deleteVnCharacterAssets(characterId: string): Promise<void> {
+  if (!characterId) return;
+  const mine = (asset: { characterId: string }) => asset.characterId === characterId;
+  const all = [...readScenes(), ...readSprites()];
+  const used = new Set(all.filter((asset) => !mine(asset)).map((asset) => asset.assetId));
+  // 圖先刪、清單後改：圖刪不掉時清單還在，再刪一次找得到
+  for (const assetId of new Set(all.filter(mine).map((asset) => asset.assetId))) {
+    if (!used.has(assetId) && !isBuiltinAssetId(assetId)) await deleteThemeAsset(assetId);
+  }
+  const scenes = readScenes(), sprites = readSprites();
+  if (scenes.some(mine)) writeScenes(scenes.filter((scene) => !mine(scene)));
+  if (sprites.some(mine)) writeSprites(sprites.filter((sprite) => !mine(sprite)));
+}
+
 // ── Layout update ──
 
 export function updateVnSceneLayout(id: string, layout: VnAssetLayout): void {
@@ -227,16 +242,19 @@ export function getVnSpriteLayout(key: string, characterId?: string): VnAssetLay
 
 // ── Prompt injection helpers ──
 
+/** 「暫無」代表清單是空的；真的只有一個叫「暫無」的素材時尾端多一個空格，免得被當成沒有 */
+function assetNameList(names: string[]): string {
+  if (names.length === 0) return "暫無";
+  const list = names.join("，");
+  return list === "暫無" ? `${list} ` : list;
+}
+
 export function getVnSceneNames(characterId: string): string {
-  const scenes = loadVnScenes(characterId);
-  if (scenes.length === 0) return "暫無";
-  return scenes.map((s) => s.name).join("，");
+  return assetNameList(loadVnScenes(characterId).map((s) => s.name));
 }
 
 export function getVnSpriteNames(characterId: string): string {
-  const sprites = loadVnSprites(characterId);
-  if (sprites.length === 0) return "暫無";
-  return sprites.map((s) => s.key).join("，");
+  return assetNameList(loadVnSprites(characterId).map((s) => s.key));
 }
 
 // ── Rendering helpers ──

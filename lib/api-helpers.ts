@@ -112,13 +112,14 @@ export async function simpleLLMCall(
     messages: { role: string; content: string }[],
     options?: { temperature?: number; max_tokens?: number; signal?: AbortSignal; label?: string },
     /** status：對方回的 HTTP 狀態（連不上就沒有） */
-): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string }> {
+    /** notSent：設定不齊或被省錢模式擋下，根本沒送出去 */
+): Promise<{ content: string | null; error?: string; finishReason?: string; wasTruncated?: boolean; status?: number; rawError?: string; notSent?: true }> {
     const baseUrl = determineBaseUrl(config);
     if (!baseUrl || !config.apiKey) {
-        return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE };
+        return { content: null, error: baseUrl ? MISSING_API_KEY_MESSAGE : MISSING_API_URL_MESSAGE, notSent: true };
     }
     const blocked = savingBlocked();
-    if (blocked) return { content: null, error: blocked };
+    if (blocked) return { content: null, error: blocked, notSent: true };
 
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;
@@ -144,11 +145,11 @@ export async function simpleLLMCall(
             const anthropicMessages = messages
                 .filter(m => m.role !== "system")
                 .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }));
-            const systemMsg = messages.find(m => m.role === "system");
+            const systemText = messages.filter(m => m.role === "system" && m.content).map(m => m.content).join("\n\n");
             anthropicBody = {
                 model: config.defaultModel,
                 messages: anthropicMessages,
-                ...(systemMsg ? { system: systemMsg.content } : {}),
+                ...(systemText ? { system: systemText } : {}),
                 temperature,
                 // Anthropic requires max_tokens. Keep this helper aligned with
                 // the main chat engine instead of silently capping output low.
@@ -269,7 +270,7 @@ export function extractUsage(data: Record<string, unknown>): { prompt_tokens?: n
     if (!data) return undefined;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const d = data as any;
-    const usage = d?.usage ?? d?.output?.usage ?? d?.candidates?.[0]?.usageMetadata;
+    const usage = d?.usage ?? d?.output?.usage ?? d?.usageMetadata ?? d?.candidates?.[0]?.usageMetadata;
     if (!usage) return undefined;
     return {
         prompt_tokens: usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokenCount,
@@ -413,10 +414,7 @@ function stripReasoningMarkup(text: string): string {
 function extractGeminiVisibleText(parts: unknown): string | null {
     if (!Array.isArray(parts)) return null;
     const visible = parts
-        .filter((part) => {
-            const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
-            return item.thought !== true && item.type !== "thinking" && item.type !== "thought";
-        })
+        .filter((part) => !isThoughtPart(part))
         .map((part) => {
             const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
             return typeof item.text === "string" ? item.text.trim() : "";
@@ -426,14 +424,20 @@ function extractGeminiVisibleText(parts: unknown): string | null {
     return visible || null;
 }
 
+/** 分段回傳裡「他在想」的那一段：各家標法不同（thought、thinking、reasoning），每條讀回覆的路都用這個判斷 */
+export function isThoughtPart(part: unknown): boolean {
+    const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
+    return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? ""));
+}
+
 /** 分段回傳的正文：照順序接起來，想的內容不算 */
-function visibleTextOf(content: unknown): string {
+export function visibleTextOf(content: unknown): string {
     if (typeof content === "string") return content.trim();
     if (!Array.isArray(content)) return "";
     return content.map(part => {
         if (typeof part === "string") return part;
         const item = part && typeof part === "object" ? part as Record<string, unknown> : {};
-        return item.thought === true || /thinking|thought|reasoning/.test(String(item.type ?? "")) || typeof item.text !== "string" ? "" : item.text;
+        return isThoughtPart(part) || typeof item.text !== "string" ? "" : item.text;
     }).join("").trim();
 }
 

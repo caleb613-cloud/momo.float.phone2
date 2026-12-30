@@ -49,7 +49,8 @@
   & .sticker-disc { background: var(--st-disc); box-shadow: none; }
   & .sticker-bin { background: var(--st-bin); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   & .sticker-tile { background: var(--st-disc); }
-  & .ui-chip { background: var(--st-glass); border-color: var(--st-rim); color: var(--st-ink); }
+  /* 選中的不蓋：留著共用的實心底色，跟深色同一種選法 */
+  & .ui-chip:not([data-selected]) { background: var(--st-glass); border-color: var(--st-rim); color: var(--st-ink); }
   /* 小字不再打淡，霧藍底上才看得清楚 */
   & .page-body :is(.opacity-40, .opacity-50, .opacity-60, .opacity-70) { opacity: 1; }
 }
@@ -57,3 +58,10 @@
 /* 圖集的新增、批次、改名、刪除彈窗：跟主頁其他彈窗同一塊玻璃（styles/chat-list.css）。後面那頁退淡；沒填好的按鈕看得出不能按 */
 .chat-list-page:has(> .modal-overlay) .chat-sticker-page > .page-body { opacity: var(--sky-behind, .25); }
 .chat-list-page:has(.chat-sticker-page) > .modal-overlay .ui-btn:disabled { opacity: .42; }
+
+/* 角色按鈕選中的字：照按鈕自己的底色挑黑或白。使用者把重點色設得很淺時，名字才不會跟底色混在一起；
+   自己配色的再描一圈，底色跟卡片相近也分得出來 */
+@supports (color: oklch(from white l c h)) {
+  .chat-list-page:has(.chat-sticker-page) :is(.chat-sticker-page, .modal-overlay) .ui-chip[data-selected] { color: oklch(from var(--c-icon-active) clamp(0.16, (0.72 - l) * 1000, 1) 0 0); }
+}
+.chat-app[data-own] .chat-list-page:has(.chat-sticker-page) :is(.chat-sticker-page, .modal-overlay) .ui-chip[data-selected] { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 55%, transparent); }

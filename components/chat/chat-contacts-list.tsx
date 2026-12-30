@@ -1,21 +1,24 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue, useSyncExternalStore } from "react";
-import { loadChatContacts, ChatContact, createOrGetSession, ChatSession, addChatContact, pushChatMessage, loadChatMessages } from "@/lib/chat-storage";
+import { loadChatContacts, ChatContact, createOrGetSession, ChatSession } from "@/lib/chat-storage";
+import { addFriend } from "@/lib/add-friend";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
+import { ErrorText } from "@/components/ui/error-text";
+import { RegenerateButton } from "@/components/ui/regenerate-button";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
 import { Character } from "@/lib/character-types";
 import { loadMomentPosts } from "@/lib/moments-storage";
 import {
+    getFailedReactions,
     getPendingFriendRequests,
-    clearRequestsForCharacter,
     updateFriendRequestStatus,
     dispatchFriendRequestUpdated,
     type FriendRequest,
 } from "@/lib/friend-request-storage";
-import { handleAcceptFriendRequest, triggerRejectReaction } from "@/lib/friend-request-engine";
+import { handleAcceptFriendRequest, isFriendReacting, retryFriendReaction, triggerRejectReaction } from "@/lib/friend-request-engine";
 import { PageShell } from "@/components/ui/page-shell";
 import { pinyin } from "pinyin-pro";
 import { kvSet } from "@/lib/kv-db";
@@ -50,11 +53,20 @@ const CONTACT_BATCH = 24;
 const initialCache = new Map<string, string>();
 const nameOrder = new Intl.Collator();
 
+/** 加好友的問候：寫過就用給他寫的那份，沒寫過就用他私聊綁的身份開頭 */
+export function greetingFor(greetings: Record<string, string>, characterId: string, fallbackName?: string): string {
+    const name = resolveUserIdentity(characterId, "chat")?.name || fallbackName;
+    return greetings[characterId] ?? (name ? `我是${name}` : "你好");
+}
+
 export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, pendingAddContactId, onPendingAddContactConsumed, onPendingAddContactBack }: ChatContactsListProps) {
     const [contacts, setContacts] = useState<(ChatContact & { char?: Character })[]>([]);
     const [contactFilter, setContactFilter] = useState("");
     const [latestPost, setLatestPost] = useState<Record<string, string>>({});
     const [pendingRequests, setPendingRequests] = useState<FriendRequest[]>([]);
+    /** 刪好友、拒絕申請之後，他的反應沒收到的 */
+    const [failedReactions, setFailedReactions] = useState<(FriendRequest & { asking: boolean })[]>([]);
+    const newFriendCount = pendingRequests.length + failedReactions.length;
     const [showRequestList, setShowRequestList] = useState(false);
     const [selectedRequest, setSelectedRequest] = useState<FriendRequest | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -62,7 +74,8 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
     const [addQuery, setAddQuery] = useState("");
     const [addResult, setAddResult] = useState<Character | undefined>(undefined);
     const [isSendingAdd, setIsSendingAdd] = useState(false);
-    const [greetingText, setGreetingText] = useState("");
+    // 每個人各寫各的，換人不會帶出寫給上一位的
+    const [greetings, setGreetings] = useState<Record<string, string>>({});
     // 新增頁是否由名片開啟：返回時應回到原聊天室而非聯絡人列表
     const addFromCardRef = useRef(false);
     const mascotSettings = useSyncExternalStore(subscribeMascotSettings, getMascotSettingsSnapshot, getMascotSettingsSnapshot);
@@ -96,6 +109,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
         setIsAddFriendOpen(true);
         setAddQuery(found.wechatID || found.id);
         setAddResult(found);
+        setGreetings({ [found.id]: "" });
         setIsSendingAdd(false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingAddContactId]);
@@ -136,6 +150,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
         setLatestPost(map);
 
         setPendingRequests(getPendingFriendRequests());
+        setFailedReactions(getFailedReactions().map(req => ({ ...req, asking: isFriendReacting(req.characterId) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -207,6 +222,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
             onSelectSession(session);
         } catch (err) {
             console.warn("[Contacts] Accept friend request failed:", err);
+            refresh(); // 申請已經失效的，從清單拿掉
         } finally {
             setIsProcessing(false);
         }
@@ -249,7 +265,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                             setAddQuery("");
                             setAddResult(undefined);
                             setIsSendingAdd(false);
-                            setGreetingText(identity?.name ? `我是${identity.name}` : "你好");
+                            setGreetings({});
                         }}
                     >
                         <UserPlus size={23} strokeWidth={1.25} />
@@ -280,8 +296,8 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                         <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center">
                             <div className="ts-16 text-[var(--c-text-title)]">新的朋友</div>
                         </div>
-                        {pendingRequests.length > 0 && (
-                            <div className="minimal-unread-count ml-auto shrink-0" aria-label={`${pendingRequests.length} 則好友申請`}>{pendingRequests.length > 99 ? "99+" : pendingRequests.length}</div>
+                        {newFriendCount > 0 && (
+                            <div className="minimal-unread-count ml-auto shrink-0" aria-label={`${newFriendCount} 則好友申請`}>{newFriendCount > 99 ? "99+" : newFriendCount}</div>
                         )}
                     </div>
 
@@ -372,12 +388,36 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                         <div className="ts-17 text-center text-[var(--c-text-title)]">
                             新的朋友
                         </div>
-                        {pendingRequests.length === 0 ? (
+                        {newFriendCount === 0 ? (
                             <div className="py-6 text-center text-[var(--c-text)] ts-14">
                                 目前沒有新的好友申請
                             </div>
                         ) : (
                             <div className="freq-list">
+                                {failedReactions.map(req => {
+                                    const char = getCharForRequest(req);
+                                    return (
+                                        <div key={req.id} className="freq-list-item freq-list-failed">
+                                            <div className="freq-avatar">
+                                                {char?.avatar ? (
+                                                    <img src={char.avatar} alt="" />
+                                                ) : (
+                                                    <div className="freq-avatar-fallback">
+                                                        {(char?.name || "?")[0]}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 overflow-hidden">
+                                                <div className="menu-label truncate">
+                                                    {char?.name || "未知角色"}
+                                                </div>
+                                                <div className="ts-12 text-[var(--c-text)] mt-[2px]" role="status">
+                                                    {req.asking ? "正在等他的反應…" : <>沒收到他的反應：<ErrorText text={req.message} comeBack /><RegenerateButton onClick={() => void retryFriendReaction(req.characterId)} /></>}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                                 {pendingRequests.map(req => {
                                     const char = getCharForRequest(req);
                                     return (
@@ -565,12 +605,12 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 <div className="menu-item !items-start">
                                     <textarea
                                         autoFocus
-                                        value={greetingText}
-                                        onChange={e => setGreetingText(e.target.value)}
+                                        value={greetingFor(greetings, addResult.id, identity?.name)}
+                                        onChange={e => setGreetings(all => ({ ...all, [addResult.id]: e.target.value }))}
                                         placeholder="寫一句打招呼的話…"
                                         className="ui-textarea ui-input-inline min-h-[60px]"
                                     />
-                                    <button onClick={() => setGreetingText("")} className="ui-bare-btn text-[var(--c-icon)]">
+                                    <button onClick={() => setGreetings(all => ({ ...all, [addResult.id]: "" }))} className="ui-bare-btn text-[var(--c-icon)]">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" /></svg>
                                     </button>
                                 </div>
@@ -578,23 +618,9 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                             <div className="flex flex-col gap-3">
                                 <button
                                     onClick={() => {
-                                        addChatContact(addResult.id);
-                                        clearRequestsForCharacter(addResult.id);
-                                        dispatchFriendRequestUpdated();
-                                        const newSession = createOrGetSession(addResult.id);
-                                        const isReAdd = loadChatMessages(newSession.id).length > 0;
-                                        const charIdentity = resolveUserIdentity(addResult.id, "chat");
-                                        const userName = charIdentity?.name || identity?.name || "你";
-                                        if (isReAdd) {
-                                            const charName = addResult.name || "使用者";
-                                            pushChatMessage({ sessionId: newSession.id, role: "system", content: `${userName}向${charName}發起了好友申請\n${charName}通過了好友申請`, status: "sent" });
-                                            kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
-                                        } else {
-                                            pushChatMessage({ sessionId: newSession.id, role: "system", content: `${userName}已添加了${addResult.name || "使用者"}，現在可以開始聊天了。`, status: "sent" });
-                                        }
-                                        if (greetingText.trim()) {
-                                            pushChatMessage({ sessionId: newSession.id, role: "user", content: greetingText.trim(), status: "sent" });
-                                        }
+                                        const { session: newSession, readded, alreadyFriend } = addFriend(addResult.id, { greeting: greetingFor(greetings, addResult.id, identity?.name), fallbackUserName: identity?.name });
+                                        // 重新加回來的：進聊天室後他會先回一句
+                                        if (readded && !alreadyFriend) kvSet(PENDING_REPLY_PREFIX + newSession.id, "1");
                                         refresh();
                                         onSelectSession(newSession);
                                         addFromCardRef.current = false;

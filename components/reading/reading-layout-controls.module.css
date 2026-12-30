@@ -1,0 +1,13 @@
+.rows { display: flex; flex-direction: column; gap: 12px; }
+.rows :global(.ui-slider-label), .direction > span { width: 4.4em; flex: none; }
+.rows :global(.ui-slider) { min-width: 0; }
+.rows :global(.ui-slider-value) { width: 38px; }
+.direction { display: flex; align-items: center; min-height: 32px; }
+/* 選中的只換顏色和底線，不加粗 */
+.direction.direction button {
+  position: relative; min-width: 64px; height: 44px; margin-block: -6px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--rd-ink); font-size: calc(14px * var(--app-text-scale, 1));
+}
+.direction button::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 28px; margin-left: -14px; border-bottom: 1.5px solid transparent; }
+.direction.direction button[aria-checked="true"] { color: var(--rd-green); }
+.direction button[aria-checked="true"]::after { border-color: var(--rd-pill); }

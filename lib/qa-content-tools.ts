@@ -76,6 +76,33 @@ type QaContentTool = {
 
 // ── 小工具 ──
 
+/** 工具沒做成：丟出 QaToolFailure，由 runQaToolCall 標成 success:false，message 原樣給模型。 */
+function fail(message: string): never {
+    const error = new Error(message);
+    error.name = "QaToolFailure";
+    throw error;
+}
+
+function isToolFailure(error: unknown): boolean {
+    return error instanceof Error && error.name === "QaToolFailure";
+}
+
+/** 超過儲存層上限時直接拒收，不讓它默默截掉尾巴。 */
+function assertMaxLength(label: string, value: string, max: number): void {
+    if (value.length > max) fail(`${label} 超過上限（${value.length.toLocaleString()} > ${max.toLocaleString()} 字元），沒有儲存。請縮短後再試。`);
+}
+
+/** 切頁位置不落在表情等雙碼元字元中間。 */
+function charBoundary(value: string, index: number): number {
+    if (index <= 0 || index >= value.length) return index;
+    const code = value.charCodeAt(index - 1);
+    return code >= 0xd800 && code <= 0xdbff ? index - 1 : index;
+}
+
+function pageSlice(value: string, page: number, pageSize: number): string {
+    return value.slice(charBoundary(value, (page - 1) * pageSize), charBoundary(value, page * pageSize));
+}
+
 function text(value: unknown, max = 4000): string {
     return typeof value === "string" ? value.slice(0, max).trim() : "";
 }
@@ -195,12 +222,12 @@ const contentGuideTool: QaContentTool = {
             : type === "game" ? GAME_CREATOR_GUIDE_MD
             : type === "theater" ? THEATER_GUIDE_MD
             : null;
-        if (!guide) return "type 需為 app / game / theater 之一。";
+        if (!guide) return fail("type 需為 app / game / theater 之一。");
         const pageSize = getQaPageChars();
         const pages = Math.max(1, Math.ceil(guide.length / pageSize));
         const page = Math.min(pages, Math.max(1, typeof args.page === "number" ? Math.floor(args.page) : 1));
-        const slice = guide.slice((page - 1) * pageSize, page * pageSize);
-        const head = `【${type} 創作指南 第 ${page}/${pages} 頁】${pages > 1 ? `（還有內容，用 page 參數翻頁）` : ""}`;
+        const slice = pageSlice(guide, page, pageSize);
+        const head = `【${type} 創作指南 第 ${page}/${pages} 頁】${page < pages ? `（還有內容，用 page 參數翻頁）` : ""}`;
         return `${head}\n${slice}`;
     },
 };
@@ -257,28 +284,29 @@ const installAppTool: QaContentTool = {
     async run(args, context) {
         const name = text(args.name, 60);
         const html = typeof args.html === "string" ? args.html : "";
-        if (!name) return "缺少 name（應用名）。";
-        if (!html.trim()) return "缺少 html（完整單檔案 HTML 內容）。";
+        if (!name) return fail("缺少 name（應用名）。");
+        if (!html.trim()) return fail("缺少 html（完整單檔案 HTML 內容）。");
         const problem = validateGeneratedHtml(html, `應用「${name}」的 HTML`);
-        if (problem) return problem;
+        if (problem) return fail(problem);
         const description = text(args.description, 200);
         // 可選自訂權限：透傳字串，讀取時 normalizeInstalledApp 會過濾無效項
         const customPerms = Array.isArray(args.permissions)
             ? ([...new Set(args.permissions.filter((v): v is string => typeof v === "string" && v.length < 60))] as CustomAppPermission[])
             : null;
-        const perms = customPerms?.length ? customPerms : SINGLE_HTML_APP_PERMISSIONS;
+        // 明列空陣列＝不給任何權限；省略才套用預設
+        const perms = customPerms ?? SINGLE_HTML_APP_PERMISSIONS;
         const now = new Date().toISOString();
 
         const apps = loadInstalledCustomApps();
         const existing = apps.find((app) => app.name.trim().toLowerCase() === name.toLowerCase());
         if (existing) {
             const denial = await denyIfOthersMarketApp(existing, "覆蓋");
-            if (denial) return `${denial}\n想建立自己的應用請換一個名稱。`;
+            if (denial) return fail(`${denial}\n想建立自己的應用請換一個名稱。`);
             const updated: InstalledCustomApp = {
                 ...existing,
                 entryHtml: html,
-                permissions: customPerms?.length ? perms : existing.permissions,
-                manifest: customPerms?.length ? { ...existing.manifest, permissions: perms } : existing.manifest,
+                permissions: customPerms ? perms : existing.permissions,
+                manifest: customPerms ? { ...existing.manifest, permissions: perms } : existing.manifest,
                 description: description || existing.description,
                 // 關聯市場版的 APP 被改動：與 UI 編輯/換包一致，標記有未發布改動
                 hasUnpublishedChanges: existing.marketItemId ? true : existing.hasUnpublishedChanges,
@@ -357,6 +385,13 @@ function stagePath(value: unknown): string {
     return String(value ?? "").replace(/\\/g, "/").replace(/^\.?\//, "").replace(/^\/+/, "").trim();
 }
 
+function assertStageLimits(path: string, size: number): void {
+    if (size > STAGE_MAX_FILE_CHARS) fail(`單檔案暫存超限（${size} > ${STAGE_MAX_FILE_CHARS} 字元）。`);
+    let total = size;
+    for (const [k, f] of appStaging()) { if (k !== path) total += (f.text ?? f.base64 ?? "").length; }
+    if (total > STAGE_MAX_TOTAL_CHARS) fail(`暫存區總量超限（${total} > ${STAGE_MAX_TOTAL_CHARS} 字元）。`);
+}
+
 function stagingSummary(): string {
     if (appStaging().size === 0) return "（暫存區為空）";
     return [...appStaging().entries()]
@@ -388,25 +423,23 @@ const stageAppFileTool: QaContentTool = {
     ],
     async run(args) {
         const path = stagePath(args.path);
-        if (!path || path.includes("..") || path.length > 100) return "path 無效（相對包內路徑，不允許 ..）。";
+        if (!path || path.includes("..") || path.length > 100) return fail("path 無效（相對包內路徑，不允許 ..）。");
         const content = typeof args.content === "string" ? args.content : "";
-        if (!content) return "缺少 content。";
-        if (appStaging().size >= STAGE_MAX_FILES && !appStaging().has(path)) return `暫存檔案數已達上限 ${STAGE_MAX_FILES}。`;
+        if (!content) return fail("缺少 content。");
+        if (appStaging().size >= STAGE_MAX_FILES && !appStaging().has(path)) return fail(`暫存檔案數已達上限 ${STAGE_MAX_FILES}。`);
         const isBase64 = args.base64 === true;
         const existing = appStaging().get(path);
         let next: StagedAppFile;
-        if (args.append === true && existing?.text != null && !isBase64) {
+        if (args.append === true && existing?.base64 != null) {
+            return fail(`${path} 是二進位制暫存，不支援追加。`);
+        } else if (args.append === true && existing?.text != null) {
+            if (isBase64) return fail(`${path} 是文字暫存，不能用 base64 追加；原內容保留。要換成二進位制請不帶 append 整檔覆蓋。`);
             next = { text: existing.text + content };
-        } else if (args.append === true && existing?.base64 != null) {
-            return `${path} 是二進位制暫存，不支援追加。`;
         } else {
             next = isBase64 ? { base64: content.replace(/\s+/g, "") } : { text: content };
         }
         const size = (next.text ?? next.base64 ?? "").length;
-        if (size > STAGE_MAX_FILE_CHARS) return `單檔案暫存超限（${size} > ${STAGE_MAX_FILE_CHARS} 字元）。`;
-        let total = size;
-        for (const [k, f] of appStaging()) { if (k !== path) total += (f.text ?? f.base64 ?? "").length; }
-        if (total > STAGE_MAX_TOTAL_CHARS) return `暫存區總量超限（${total} > ${STAGE_MAX_TOTAL_CHARS} 字元）。`;
+        assertStageLimits(path, size);
         appStaging().set(path, next);
         persistAppStaging();
         return `✓ 已暫存 ${path}（當前 ${size.toLocaleString()} 字元${args.append === true ? "，本次為追加" : ""}）。暫存區：${stagingSummary()}。繼續追加或暫存其他檔案；全部就緒後用「發布」type=app 組包安裝。`;
@@ -433,12 +466,12 @@ const installStagedAppTool: QaContentTool = {
             persistAppStaging();
             return "✓ 暫存區已清空。";
         }
-        if (appStaging().size === 0) return "暫存區為空。先用「寫入」type=app 寫入 manifest.json 與入口 HTML（單檔案應用只需 index.html）。";
-        if (!appStaging().has("manifest.json")) return `暫存區缺少 manifest.json。當前：${stagingSummary()}`;
+        if (appStaging().size === 0) return fail("暫存區為空。先用「寫入」type=app 寫入 manifest.json 與入口 HTML（單檔案應用只需 index.html）。");
+        if (!appStaging().has("manifest.json")) return fail(`暫存區缺少 manifest.json。當前：${stagingSummary()}`);
         for (const [path, staged] of appStaging()) {
             if (staged.text == null || !/\.html?$/i.test(path)) continue;
             const problem = validateGeneratedHtml(staged.text, `暫存檔案 ${path}`);
-            if (problem) return problem;
+            if (problem) return fail(problem);
         }
         try {
             const JSZip = (await import("jszip")).default;
@@ -463,7 +496,7 @@ const installStagedAppTool: QaContentTool = {
             );
             if (existing) {
                 const denial = await denyIfOthersMarketApp(existing, "覆蓋安裝");
-                if (denial) return `${denial}\n想發布自己的應用請改用不同的名稱與 manifest id 後重新組包。`;
+                if (denial) return fail(`${denial}\n想發布自己的應用請改用不同的名稱與 manifest id 後重新組包。`);
             }
             let installed: InstalledCustomApp;
             if (existing) {
@@ -495,7 +528,8 @@ const installStagedAppTool: QaContentTool = {
             const toolNote = toolCount > 0 ? `聲明瞭 ${toolCount} 個聊天工具。` : "";
             return `✓ 已${existing ? "更新" : "安裝"}應用「${installed.name}」（完整應用包）。${toolNote}${regNote}請告訴使用者：點輸入框旁的預覽按鈕可直接開啟，或到桌面找「${installed.name}」。`;
         } catch (error) {
-            return `組包安裝失敗：${error instanceof Error ? error.message : String(error)}。暫存區已保留，可修正後重試（清空用 clear=true）。`;
+            if (isToolFailure(error)) throw error;
+            return fail(`組包安裝失敗：${error instanceof Error ? error.message : String(error)}。暫存區已保留，可修正後重試（清空用 clear=true）。`);
         }
     },
 };
@@ -522,6 +556,23 @@ function normalizeRoleSlots(value: unknown): GameRoleSlot[] {
         });
     }
     return slots;
+}
+
+// 與 game-storage / black-market-storage 正規化時的截斷長度一致
+const GAME_PLAY_NOTE_LIMIT = 3000;
+const GAME_DRAFT_FIELD_LIMITS: Record<string, number> = { playNote: GAME_PLAY_NOTE_LIMIT, tagsText: 300, roleSlotsText: 12000 };
+const THEATER_FIELD_LIMITS: Record<string, number> = {
+    aiInstruction: 30000, openingHtml: 60000, outputContract: 12000,
+    renderCss: 20000, memorySummaryPrompt: 12000, storyText: 2000,
+};
+
+/** 同名（不分大小寫）的本機測試條目沿用原本的 slug，重新發布才會更新同一條，不多裝一份。 */
+function sameTitleSlug(items: Array<{ localId: string; title: string }>, title: string): string | null {
+    for (const item of items) {
+        const slug = /_qa_([0-9a-z]+)$/.exec(item.localId)?.[1];
+        if (slug && norm(item.title) === norm(title)) return slug;
+    }
+    return null;
 }
 
 const installGameTool: QaContentTool = {
@@ -564,25 +615,31 @@ const installGameTool: QaContentTool = {
     ],
     async run(args, context) {
         const title = text(args.title, 80);
-        if (!title) return "缺少 title（遊戲名）。";
+        if (!title) return fail("缺少 title（遊戲名）。");
         // fromDraft：從同標題草稿取內容（大遊戲分段存草稿後安裝，不必重新傳大欄位）
         let sourceDraft: GameTemplateDraft | null = null;
         if (args.fromDraft === true) {
             const found = loadGameDrafts().find((item) => norm(item.title) === norm(title));
-            if (!found) return `草稿箱裡沒有「${title}」。先用「寫入」type=game 寫入草稿（大遊戲可分段追加），再發布。`;
+            if (!found) return fail(`草稿箱裡沒有「${title}」。先用「寫入」type=game 寫入草稿（大遊戲可分段追加），再發布。`);
             sourceDraft = found.draft;
         }
         const gameHtml = sourceDraft ? sourceDraft.gameHtml : typeof args.gameHtml === "string" ? args.gameHtml : "";
         // fromDraft 時陳列欄位與 tags 也取自草稿（否則 fromDraft 安裝會丟掉草稿裡的標籤）
         const draftTags = sourceDraft ? sourceDraft.tagsText.split(/[\s,，]+/).filter(Boolean).slice(0, 8) : null;
-        if (!gameHtml.trim()) return "缺少 gameHtml（遊戲單檔案 HTML）。大遊戲先用「寫入」type=game field=gameHtml 分段寫進草稿，再發布。";
+        if (!gameHtml.trim()) return fail("缺少 gameHtml（遊戲單檔案 HTML）。大遊戲先用「寫入」type=game field=gameHtml 分段寫進草稿，再發布。");
         const gameHtmlProblem = validateGeneratedHtml(gameHtml, `遊戲「${title}」的 gameHtml`);
-        if (gameHtmlProblem) return gameHtmlProblem;
+        if (gameHtmlProblem) return fail(gameHtmlProblem);
         const roleSlots = sourceDraft ? parseGameRoleSlots(sourceDraft.roleSlotsText) : normalizeRoleSlots(args.roleSlots);
         const pickerHtml = sourceDraft ? sourceDraft.pickerHtml.trim() : typeof args.pickerHtml === "string" ? args.pickerHtml.trim() : "";
-        if (roleSlots.length > 0 && !pickerHtml) return "啟用 roleSlots 時必須提供 pickerHtml（角色選擇介面）。";
+        if (roleSlots.length > 0 && !pickerHtml) return fail("啟用 roleSlots 時必須提供 pickerHtml（角色選擇介面）。");
+        if (!sourceDraft && typeof args.playNote === "string") assertMaxLength("playNote", args.playNote.trim(), GAME_PLAY_NOTE_LIMIT);
 
-        const slug = stableSlug(title);
+        const slug = sameTitleSlug(
+            loadGameState().installedGames
+                .filter((g) => isLocalTestGameId(g.localId))
+                .map((g) => ({ localId: g.localId, title: g.templateSnapshot.title })),
+            title,
+        ) ?? stableSlug(title);
         const now = new Date().toISOString();
         const template: GameTemplate = {
             id: `qa_game_${slug}`,
@@ -612,7 +669,7 @@ const installGameTool: QaContentTool = {
             updatedAt: now,
         };
         const result = upsertLocalTestGame(`qa_${slug}`, template);
-        if (!result.ok) return `安裝失敗：${result.error ?? "遊戲包無效"}。檢查 gameHtml 是否為完整 HTML。`;
+        if (!result.ok) return fail(`安裝失敗：${result.error ?? "遊戲包無效"}。檢查 gameHtml 是否為完整 HTML。`);
         context?.onContentCreated?.({ type: "game", refId: result.installedGame?.localId ?? `localtest_game_qa_${slug}`, title });
         return `✓ 已安裝本機遊戲「${title}」。請告訴使用者：點輸入框旁的預覽按鈕即可直接遊玩；遊戲也在 遊戲大廳 → 創作工坊 → 本機測試；重複安裝同名遊戲會自動更新。`;
     },
@@ -654,22 +711,34 @@ const installTheaterTool: QaContentTool = {
     ],
     async run(args, context) {
         const title = text(args.title, 80);
-        if (!title) return "缺少 title（檔案名）。";
+        if (!title) return fail("缺少 title（檔案名）。");
         // fromDraft：從同標題草稿取內容（超長欄位分段存草稿後上架）
         let theaterDraft: Record<string, unknown> | null = null;
         if (args.fromDraft === true) {
             const found = loadBmDrafts().find((item) => norm(item.title) === norm(title));
-            if (!found) return `劇場草稿箱裡沒有「${title}」。先用「寫入」type=theater 寫入草稿（大欄位可分段追加），再發布。`;
+            if (!found) return fail(`劇場草稿箱裡沒有「${title}」。先用「寫入」type=theater 寫入草稿（大欄位可分段追加），再發布。`);
             theaterDraft = found.draft as unknown as Record<string, unknown>;
         }
         const pick = (key: string, arg: unknown): string =>
             typeof arg === "string" && arg.trim() ? arg.trim() : theaterDraft ? String(theaterDraft[key] ?? "").trim() : "";
         const aiInstruction = pick("aiInstruction", args.aiInstruction);
         const openingHtml = pick("openingHtml", args.openingHtml);
-        if (!aiInstruction) return "缺少 aiInstruction（演出指令）。";
-        if (!openingHtml) return "缺少 openingHtml（開場畫面）。";
+        if (!aiInstruction) return fail("缺少 aiInstruction（演出指令）。");
+        if (!openingHtml) return fail("缺少 openingHtml（開場畫面）。");
+        const outputContract = pick("outputContract", args.outputContract);
+        const renderCss = pick("renderCss", args.renderCss);
+        const memorySummaryPrompt = pick("memorySummaryPrompt", args.memorySummaryPrompt);
+        const storyText = pick("storyText", args.storyText);
+        for (const [label, value] of Object.entries({ aiInstruction, openingHtml, outputContract, renderCss, memorySummaryPrompt, storyText })) {
+            assertMaxLength(label, value, THEATER_FIELD_LIMITS[label]);
+        }
 
-        const slug = stableSlug(title);
+        const slug = sameTitleSlug(
+            loadBlackMarketState().ownedTheaters
+                .filter((t) => isLocalTestTheaterId(t.localId))
+                .map((t) => ({ localId: t.localId, title: t.templateSnapshot.title })),
+            title,
+        ) ?? stableSlug(title);
         const now = new Date().toISOString();
         const rarity = args.rarity === "rare" || args.rarity === "legend" || args.rarity === "encrypted" ? args.rarity : "common";
         const durationTurns = Math.min(30, Math.max(1, Number(args.durationTurns) || 8));
@@ -679,7 +748,7 @@ const installTheaterTool: QaContentTool = {
             codeName: `QA-${slug.toUpperCase()}`,
             subtitle: text(args.subtitle, 160) || pick("subtitle", ""),
             synopsis: text(args.synopsis, 600) || pick("synopsis", ""),
-            storyText: text(args.storyText, 2000) || pick("storyText", ""),
+            storyText,
             tags: normalizeStringArray(args.tags, 8, 24).length
                 ? normalizeStringArray(args.tags, 8, 24)
                 : theaterDraft
@@ -696,7 +765,7 @@ const installTheaterTool: QaContentTool = {
             allowExternalControl: false,
             openingHtml,
             aiInstruction,
-            outputContract: text(args.outputContract, 12000) || pick("outputContract", "").slice(0, 12000),
+            outputContract,
             renderRules: Array.isArray(args.renderRules)
                 ? (args.renderRules as BlackMarketTheaterTemplate["renderRules"])
                 : theaterDraft
@@ -704,15 +773,15 @@ const installTheaterTool: QaContentTool = {
                         try { const r = JSON.parse(String(theaterDraft.renderRulesText ?? "[]")); return Array.isArray(r) ? r : []; } catch { return []; }
                     })()
                     : [],
-            renderCss: text(args.renderCss, 20000) || pick("renderCss", "").slice(0, 20000),
-            memorySummaryPrompt: text(args.memorySummaryPrompt, 12000) || pick("memorySummaryPrompt", "").slice(0, 12000),
+            renderCss,
+            memorySummaryPrompt,
             purchaseCount: 0,
             rating: 0,
             createdAt: now,
             updatedAt: now,
         };
         const result = upsertLocalTestTheater(`qa_${slug}`, template);
-        if (!result.ok) return `上架失敗：${result.error ?? "夜間檔案無效"}。`;
+        if (!result.ok) return fail(`上架失敗：${result.error ?? "夜間檔案無效"}。`);
         context?.onContentCreated?.({ type: "theater", refId: result.ownedTheater?.localId ?? `localtest_theater_qa_${slug}`, title });
         return `✓ 已上架本機劇場「${title}」。請告訴使用者：點輸入框旁的預覽按鈕即可直接試演；劇場也在 黑市劇場 → 工作室 → 本機測試；重複上架同名劇場會自動更新。`;
     },
@@ -760,8 +829,8 @@ function paginate(doc: string, pageArg: unknown, head: string): string {
     const pageSize = getQaPageChars();
     const pages = Math.max(1, Math.ceil(doc.length / pageSize));
     const page = Math.min(pages, Math.max(1, typeof pageArg === "number" ? Math.floor(pageArg) : 1));
-    const slice = doc.slice((page - 1) * pageSize, page * pageSize);
-    return `【${head} 第 ${page}/${pages} 頁】${pages > 1 ? "（還有內容，用 page 參數翻頁）" : ""}\n${slice}`;
+    const slice = pageSlice(doc, page, pageSize);
+    return `【${head} 第 ${page}/${pages} 頁】${page < pages ? "（還有內容，用 page 參數翻頁）" : ""}\n${slice}`;
 }
 
 function section(label: string, value: string): string {
@@ -826,13 +895,16 @@ const readContentTool: QaContentTool = {
     async run(args) {
         const type = text(args.type, 20);
         const name = text(args.name, 80);
-        if (!name) return "缺少 name。先用「清單」看看本機有什麼。";
+        if (!name) return fail("缺少 name。先用「清單」看看本機有什麼。");
 
         if (type === "app") {
             const app = loadInstalledCustomApps().find((item) => norm(item.name) === norm(name));
-            if (!app) return `沒有找到名為「${name}」的自訂 APP。先用「清單」確認名稱。`;
+            if (!app) {
+                const staged = appStaging().size === 0 ? "" : `\n${getAppStagingNote()}——暫存區檔案還沒安裝，讀它們要用 path 參數（如 {"type":"app","path":"index.html"}）。`;
+                return fail(`沒有找到名為「${name}」的自訂 APP。先用「清單」確認名稱。${staged}`);
+            }
             const denial = await denyIfOthersMarketApp(app, "讀取原始碼");
-            if (denial) return denial;
+            if (denial) return fail(denial);
             const assets = Object.values(app.assets).map((a) => a.path);
             const doc = [
                 `名稱：${app.name} · v${app.version}`,
@@ -864,7 +936,7 @@ const readContentTool: QaContentTool = {
             }
             const installed = loadGameState().installedGames
                 .find((g) => isLocalTestGameId(g.localId) && norm(g.templateSnapshot.title) === norm(name));
-            if (!installed) return `草稿箱和本機測試裡都沒有找到「${name}」。先用「清單」確認名稱。`;
+            if (!installed) return fail(`草稿箱和本機測試裡都沒有找到「${name}」。先用「清單」確認名稱。`);
             const t = installed.templateSnapshot;
             const doc = [
                 `來源：本機測試（localId ${installed.localId}）`,
@@ -885,10 +957,10 @@ const readContentTool: QaContentTool = {
                 const doc = [
                     `來源：草稿箱（標題「${draft.title}」）`,
                     `發布關聯：${draft.sourceTemplateId ? `已發布（檔案 ${draft.sourceTemplateId}${draft.hasUnpublishedChanges ? "，有未發布改動" : ""}）` : "未發布"}`,
-                    `subtitle：${text(d.subtitle, 300) || "（無）"}`,
-                    `synopsis：${text(d.synopsis, 1000) || "（無）"}`,
-                    `storyText：${text(d.storyText, 3000) || "（無）"}`,
-                    `tags：${text(d.tagsText, 200) || "（無）"}`,
+                    `subtitle：${String(d.subtitle ?? "") || "（無）"}`,
+                    `synopsis：${String(d.synopsis ?? "") || "（無）"}`,
+                    `storyText：${String(d.storyText ?? "") || "（無）"}`,
+                    `tags：${String(d.tagsText ?? "") || "（無）"}`,
                     section("aiInstruction", String(d.aiInstruction ?? "")),
                     section("openingHtml", String(d.openingHtml ?? "")),
                     section("outputContract", String(d.outputContract ?? "")),
@@ -900,7 +972,7 @@ const readContentTool: QaContentTool = {
             }
             const owned = loadBlackMarketState().ownedTheaters
                 .find((t) => isLocalTestTheaterId(t.localId) && norm(t.templateSnapshot.title) === norm(name));
-            if (!owned) return `草稿箱和本機測試裡都沒有找到「${name}」。先用「清單」確認名稱。`;
+            if (!owned) return fail(`草稿箱和本機測試裡都沒有找到「${name}」。先用「清單」確認名稱。`);
             const t = owned.templateSnapshot;
             const doc = [
                 `來源：本機測試（localId ${owned.localId}）`,
@@ -917,7 +989,7 @@ const readContentTool: QaContentTool = {
             return paginate(doc, args.page, `本機測試劇場「${t.title}」`);
         }
 
-        return "type 需為 app / game / theater 之一。";
+        return fail("type 需為 app / game / theater 之一。");
     },
 };
 
@@ -934,7 +1006,7 @@ const saveGameDraftTool: QaContentTool = {
             gameHtmlAppend: { type: "string", description: "追加到草稿現有 gameHtml 末尾（大遊戲分多輪寫，繞開單次輸出上限）" },
             roleSlots: { type: "array", description: "角色槽位；傳 [] 表示無角色遊戲", items: { type: "object", properties: { id: { type: "string" }, label: { type: "string" }, description: { type: "string" }, required: { type: "boolean" }, min: { type: "number" }, max: { type: "number" } } } },
             pickerHtml: { type: "string", description: "角色選擇介面 HTML" },
-            subtitle: { type: "string" }, synopsis: { type: "string" }, playNote: { type: "string" },
+            playNote: { type: "string" },
             tags: { type: "array", items: { type: "string" } },
         },
         required: ["title"],
@@ -946,19 +1018,19 @@ const saveGameDraftTool: QaContentTool = {
         "    · title (必填) — 草稿標題（匹配現有草稿則更新，否則新建）",
         "    · gameHtml (新建時必填) — 遊戲正體單檔案 HTML（整體覆蓋）",
         "    · gameHtmlAppend (可選) — 追加到現有 gameHtml 末尾：大遊戲第一輪用 gameHtml 寫骨架，後續輪用它分段續寫",
-        "    · roleSlots / pickerHtml / subtitle / synopsis / playNote / tags (可選) — 只傳要改的欄位",
-        '  呼叫：[執行動作:儲存遊戲草稿({"title":"五子棋","synopsis":"新簡介"})]',
+        "    · roleSlots / pickerHtml / playNote / tags (可選) — 只傳要改的欄位",
+        '  呼叫：[執行動作:儲存遊戲草稿({"title":"五子棋","playNote":"新簡介"})]',
     ],
     async run(args) {
         const title = text(args.title, 80);
-        if (!title) return "缺少 title（草稿標題）。";
+        if (!title) return fail("缺少 title（草稿標題）。");
         const drafts = loadGameDrafts();
         const existing = drafts.find((item) => norm(item.title) === norm(title));
         const appendHtml = typeof args.gameHtmlAppend === "string" ? args.gameHtmlAppend : "";
         let gameHtml = typeof args.gameHtml === "string" && args.gameHtml.trim() ? args.gameHtml : existing?.draft.gameHtml ?? "";
         if (appendHtml) gameHtml = (gameHtml || "") + appendHtml;
-        if (!gameHtml.trim()) return `草稿箱裡沒有「${title}」，新建草稿必須提供 gameHtml。`;
-        if (gameHtml.length > 2_000_000) return "gameHtml 超過 2MB 上限。";
+        if (!gameHtml.trim()) return fail(`草稿箱裡沒有「${title}」，新建草稿必須提供 gameHtml。`);
+        if (gameHtml.length > 2_000_000) return fail("gameHtml 超過 2MB 上限。");
 
         const base: GameTemplateDraft = existing?.draft ?? {
             title, codeName: "QA", subtitle: "", synopsis: "", playNote: "", coverImage: "",
@@ -971,11 +1043,19 @@ const saveGameDraftTool: QaContentTool = {
             gameHtml,
             pickerHtml: typeof args.pickerHtml === "string" ? args.pickerHtml : base.pickerHtml,
             roleSlotsText: Array.isArray(args.roleSlots) ? JSON.stringify(normalizeRoleSlots(args.roleSlots)) : base.roleSlotsText,
-            subtitle: typeof args.subtitle === "string" ? text(args.subtitle, 160) : base.subtitle,
-            synopsis: typeof args.synopsis === "string" ? text(args.synopsis, 600) : base.synopsis,
-            playNote: typeof args.playNote === "string" ? text(args.playNote, 3000) : base.playNote,
+            playNote: typeof args.playNote === "string" ? args.playNote.trim() : base.playNote,
             tagsText: Array.isArray(args.tags) ? normalizeStringArray(args.tags, 8, 24).join(" ") : base.tagsText,
         };
+        // 遊戲草稿只有「玩法說明」一欄放陳列文字，subtitle / synopsis 存了也讀不回來
+        if (text(args.subtitle)) return fail("遊戲草稿沒有 subtitle 欄位，沒有儲存。陳列說明請寫在 playNote。");
+        const synopsis = typeof args.synopsis === "string" ? args.synopsis.trim() : "";
+        let synopsisNote = "";
+        if (synopsis) {
+            if (next.playNote.trim()) return fail("遊戲草稿沒有 synopsis 欄位，playNote 也已有內容，沒有儲存。請把要補的文字併進 playNote。");
+            next.playNote = synopsis;
+            synopsisNote = "遊戲草稿沒有 synopsis 欄位，簡介已改存進 playNote。";
+        }
+        assertMaxLength("playNote", next.playNote, GAME_PLAY_NOTE_LIMIT);
         const now = new Date().toISOString();
         const record: GameHallDraft = {
             id: existing?.id ?? `qa_draft_${stableSlug(title)}`,
@@ -994,7 +1074,7 @@ const saveGameDraftTool: QaContentTool = {
             ? "該草稿關聯了已發布條目，卡片會顯示「有未發布改動」，使用者在草稿編輯器點「更新發布」即可同步到共享大廳。"
             : "使用者可在草稿編輯器裡點「本機測試」試玩或「發布共享」上架。";
         const appendNote = appendHtml ? `本次追加 ${appendHtml.length.toLocaleString()} 字元，gameHtml 當前共 ${gameHtml.length.toLocaleString()} 字元。寫完後可用「安裝本機遊戲」fromDraft 上架試玩。` : "";
-        return `✓ 已${existing ? "更新" : "新建"}遊戲草稿「${title}」（遊戲大廳 → 創作工坊 → 草稿箱）。${appendNote}${linked}`;
+        return `✓ 已${existing ? "更新" : "新建"}遊戲草稿「${title}」（遊戲大廳 → 創作工坊 → 草稿箱）。${synopsisNote}${appendNote}${linked}`;
     },
 };
 
@@ -1030,7 +1110,7 @@ const saveTheaterDraftTool: QaContentTool = {
     ],
     async run(args) {
         const title = text(args.title, 80);
-        if (!title) return "缺少 title（檔案名）。";
+        if (!title) return fail("缺少 title（檔案名）。");
         const drafts = loadBmDrafts();
         const existing = drafts.find((item) => norm(item.title) === norm(title));
         const base = existing?.draft ?? {
@@ -1042,9 +1122,9 @@ const saveTheaterDraftTool: QaContentTool = {
         const openingAppend = typeof args.openingHtmlAppend === "string" ? args.openingHtmlAppend : "";
         let openingHtml = typeof args.openingHtml === "string" && args.openingHtml.trim() ? args.openingHtml : String(base.openingHtml ?? "");
         if (openingAppend) openingHtml = (openingHtml || "") + openingAppend;
-        if (openingHtml.length > 2_000_000) return "openingHtml 超過 2MB 上限。";
+        if (openingHtml.length > 2_000_000) return fail("openingHtml 超過 2MB 上限。");
         if (!aiInstruction.trim() || !openingHtml.trim()) {
-            return `草稿箱裡沒有「${title}」，新建草稿必須同時提供 aiInstruction 和 openingHtml。`;
+            return fail(`草稿箱裡沒有「${title}」，新建草稿必須同時提供 aiInstruction 和 openingHtml。`);
         }
         const next = {
             ...base,
@@ -1208,20 +1288,20 @@ const exportContentTool: QaContentTool = {
     async run(args) {
         const type = text(args.type, 20);
         const name = text(args.name, 80);
-        if (!name) return "缺少 name。先用「清單」看看本機有什麼。";
+        if (!name) return fail("缺少 name。先用「清單」看看本機有什麼。");
         try {
             if (type === "app") {
                 const app = loadInstalledCustomApps().find((item) => norm(item.name) === norm(name));
-                if (!app) return `沒找到名為「${name}」的本機 APP。用「清單」核對名稱。`;
+                if (!app) return fail(`沒找到名為「${name}」的本機 APP。用「清單」核對名稱。`);
                 const denial = await denyIfOthersMarketApp(app, "匯出安裝包");
-                if (denial) return denial;
+                if (denial) return fail(denial);
                 const file = await createCustomAppPackageFile(app);
                 await downloadFile(file, file.name);
                 return `已匯出「${app.name}」安裝包（${file.name}）。對方在 應用市場 → 發布 → 上傳安裝包 即可匯入。`;
             }
             if (type === "game") {
                 const draft = loadGameDrafts().find((item) => norm(item.title) === norm(name));
-                if (!draft) return `遊戲草稿箱裡沒有「${name}」。如果它在本機測試裡，先用「編輯」改一處（會自動轉成草稿）再匯出。`;
+                if (!draft) return fail(`遊戲草稿箱裡沒有「${name}」。如果它在本機測試裡，先用「編輯」改一處（會自動轉成草稿）再匯出。`);
                 const payload = { type: "ai-phone-game-draft", version: 1, title: draft.title, draft: draft.draft };
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
                 await downloadFile(blob, `${draft.title.trim() || "遊戲草稿"}.json`);
@@ -1229,15 +1309,16 @@ const exportContentTool: QaContentTool = {
             }
             if (type === "theater") {
                 const draft = loadBmDrafts().find((item) => norm(item.title) === norm(name));
-                if (!draft) return `劇場草稿箱裡沒有「${name}」。如果它在本機測試裡，先用「編輯」改一處（會自動轉成草稿）再匯出。`;
+                if (!draft) return fail(`劇場草稿箱裡沒有「${name}」。如果它在本機測試裡，先用「編輯」改一處（會自動轉成草稿）再匯出。`);
                 const payload = { type: "ai-phone-theater-draft", version: 1, title: draft.title, draft: draft.draft };
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
                 await downloadFile(blob, `${draft.title.trim() || "劇場草稿"}.json`);
                 return `已匯出劇場草稿「${draft.title}」。對方在 黑市 → 工作室 → 建立發布 →「匯入草稿檔案」選擇該檔案即可匯入。`;
             }
-            return "type 需為 app / game / theater 之一。";
+            return fail("type 需為 app / game / theater 之一。");
         } catch (error) {
-            return `匯出失敗：${error instanceof Error ? error.message : String(error)}`;
+            if (isToolFailure(error)) throw error;
+            return fail(`匯出失敗：${error instanceof Error ? error.message : String(error)}`);
         }
     },
 };
@@ -1291,7 +1372,34 @@ function applyReplace(baseText: string, find: string, replace: string, all: bool
     const count = baseText.split(find).length - 1;
     if (count === 0) return { error: "找不到 find 片段。先用「讀取」核對原文（空格與換行須完全一致）。" };
     if (count > 1 && !all) return { error: `find 片段匹配了 ${count} 處。加長片段使其唯一，或加 all:true 替換全部。` };
-    return { next: all ? baseText.split(find).join(replace) : baseText.replace(find, replace), count: all ? count : 1 };
+    // 用函式回傳取代字串，避免 $& 之類被當成替換樣式
+    return { next: all ? baseText.split(find).join(replace) : baseText.replace(find, () => replace), count: all ? count : 1 };
+}
+
+const JSON_ARRAY_FIELDS = new Set(["roleSlots", "renderRules"]);
+
+function parseJsonArray(value: string): unknown[] | null {
+    try {
+        const parsed = JSON.parse(value) as unknown;
+        return Array.isArray(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+/** 追加：一般欄位接在後面；陣列欄位把兩組陣列合併，避免拼成壞掉的 JSON。content 已先驗過是陣列。 */
+function appendField(key: string, prev: string, content: string): string {
+    if (!JSON_ARRAY_FIELDS.has(key)) return prev + content;
+    if (!prev.trim()) return content;
+    const before = parseJsonArray(prev);
+    if (!before) return fail(`現有的 ${key} 不是有效的 JSON 陣列，無法追加。請不帶 append 整欄覆蓋。`);
+    return before.length === 0 ? content : JSON.stringify([...before, ...(parseJsonArray(content) ?? [])]);
+}
+
+/** 編輯後的結果沿用寫入時的檢查；原本就超限的舊資料仍可往短改。 */
+function assertEditedField(key: string, before: string, after: string, max: number): void {
+    if (after.length > before.length) assertMaxLength(key, after, max);
+    if (JSON_ARRAY_FIELDS.has(key) && !parseJsonArray(after)) fail(`改完後 ${key} 不是有效的 JSON 陣列，沒有儲存。`);
 }
 
 /** 找遊戲草稿；只有本機測試時自動物化成草稿（編輯已裝內容的前置步驟） */
@@ -1376,48 +1484,52 @@ export async function workbenchWriteLocal(args: Record<string, unknown>): Promis
     const name = text(args.name, 80);
     const content = typeof args.content === "string" ? args.content : "";
     const append = args.append === true;
-    if (!name) return "寫入 game/theater 需要 name（草稿標題）。";
-    if (!content) return "缺少 content。";
+    if (!name) return fail("寫入 game/theater 需要 name（草稿標題）。");
+    if (!content) return fail("缺少 content。");
 
     if (type === "game") {
-        const key = text(args.field, 40) || "gameHtml";
-        const mapped = GAME_FIELD_MAP[key];
-        if (!mapped) return `game 沒有欄位「${key}」。可用：${Object.keys(GAME_FIELD_MAP).join("、")}。`;
-        if (key === "roleSlots") {
-            try { if (!Array.isArray(JSON.parse(content))) throw new Error(); } catch { return "roleSlots 需為 JSON 陣列文本，如 [{\"id\":\"hero\",\"label\":\"主角\"}]。"; }
-        }
+        let key = text(args.field, 40) || "gameHtml";
+        if (!GAME_FIELD_MAP[key] && key !== "subtitle" && key !== "synopsis") return fail(`game 沒有欄位「${key}」。可用：${Object.keys(GAME_FIELD_MAP).join("、")}。`);
+        if (key === "roleSlots" && !parseJsonArray(content)) return fail("roleSlots 需為 JSON 陣列文本，如 [{\"id\":\"hero\",\"label\":\"主角\"}]。");
         const drafts = loadGameDrafts();
         const existing = drafts.find((item) => norm(item.title) === norm(name));
         const base: GameTemplateDraft = existing?.draft ?? { title: name, ...EMPTY_GAME_DRAFT };
+        // 遊戲草稿沒有副標題／簡介欄位：副標題拒收；簡介只在玩法說明空白時併入
+        if (key === "subtitle") return fail("遊戲草稿沒有 subtitle 欄位，沒有儲存。陳列說明請寫在 playNote。");
+        let redirected = "";
+        if (key === "synopsis") {
+            if (!append && base.playNote.trim()) return fail("遊戲草稿沒有 synopsis 欄位，playNote 也已有內容，沒有儲存。請把要補的文字併進 playNote。");
+            key = "playNote";
+            redirected = "（遊戲草稿沒有 synopsis 欄位，已改寫入 playNote）";
+        }
+        const mapped = GAME_FIELD_MAP[key];
         const prev = String(base[mapped] ?? "");
-        const next = append ? prev + content : content;
-        if (next.length > WB_FIELD_CHAR_LIMIT) return `${key} 超過 ${WB_FIELD_CHAR_LIMIT.toLocaleString()} 字元上限。`;
+        const next = append ? appendField(key, prev, content) : content;
+        assertMaxLength(key, next, GAME_DRAFT_FIELD_LIMITS[mapped] ?? WB_FIELD_CHAR_LIMIT);
         const now = new Date().toISOString();
         const record: GameHallDraft = existing ?? { id: `qa_draft_${stableSlug(name)}`, title: name, draft: base, createdAt: now, updatedAt: now };
         saveGameDraftRecord(record, { ...base, title: name, [mapped]: next });
-        return `✓ 已寫入遊戲草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「發布」type=game 裝進本機測試。`;
+        return `✓ 已寫入遊戲草稿「${name}」的 ${key}${redirected}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「發布」type=game 裝進本機測試。`;
     }
 
     if (type === "theater") {
         const key = text(args.field, 40) || "openingHtml";
         const mapped = THEATER_FIELD_MAP[key];
-        if (!mapped) return `theater 沒有欄位「${key}」。可用：${Object.keys(THEATER_FIELD_MAP).join("、")}。`;
-        if (key === "renderRules") {
-            try { if (!Array.isArray(JSON.parse(content))) throw new Error(); } catch { return "renderRules 需為 JSON 陣列文本。"; }
-        }
+        if (!mapped) return fail(`theater 沒有欄位「${key}」。可用：${Object.keys(THEATER_FIELD_MAP).join("、")}。`);
+        if (key === "renderRules" && !parseJsonArray(content)) return fail("renderRules 需為 JSON 陣列文本。");
         const drafts = loadBmDrafts();
         const existing = drafts.find((item) => norm(item.title) === norm(name));
         const base: Record<string, unknown> = existing?.draft ?? { title: name, ...EMPTY_THEATER_DRAFT };
         const prev = String(base[mapped] ?? "");
-        const next = append ? prev + content : content;
-        if (next.length > WB_FIELD_CHAR_LIMIT) return `${key} 超過 ${WB_FIELD_CHAR_LIMIT.toLocaleString()} 字元上限。`;
+        const next = append ? appendField(key, prev, content) : content;
+        assertMaxLength(key, next, WB_FIELD_CHAR_LIMIT);
         const now = new Date().toISOString();
         const record: BmStudioDraftRecord = existing ?? { id: `qa_draft_${stableSlug(name)}`, title: name, draft: base, createdAt: now, updatedAt: now };
         saveBmDraftRecord(record, { ...base, title: name, [mapped]: next });
         return `✓ 已寫入劇場草稿「${name}」的 ${key}（當前 ${next.length.toLocaleString()} 字元${append ? "，本次為追加" : ""}）。繼續寫其他欄位或分段追加；全部寫完後用「發布」type=theater 上架本機測試。`;
     }
 
-    return "type 需為 game / theater（app 走包內 path 寫入，repo 走倉庫路徑寫入）。";
+    return fail("type 需為 game / theater（app 走包內 path 寫入，repo 走倉庫路徑寫入）。");
 }
 
 /** 統一「編輯」的本機半邊：find/replace 改草稿欄位 / 應用暫存檔案 / 已裝 APP */
@@ -1427,27 +1539,30 @@ export async function workbenchEditLocal(args: Record<string, unknown>, context?
     const find = typeof args.find === "string" ? args.find : "";
     const replace = typeof args.replace === "string" ? args.replace : "";
     const all = args.all === true;
-    if (!find) return "缺少 find（要被替換的原文片段）。";
+    if (!find) return fail("缺少 find（要被替換的原文片段）。");
+    if (typeof args.replace !== "string") return fail("缺少 replace（替換後的新片段），沒有改動。要刪除這段請明確傳空字串。");
 
     if (type === "app") {
         const path = stagePath(args.path);
         if (path && appStaging().has(path)) {
             const staged = appStaging().get(path)!;
-            if (staged.text == null) return `${path} 是二進位制暫存，不支援編輯。`;
+            if (staged.text == null) return fail(`${path} 是二進位制暫存，不支援編輯。`);
             const result = applyReplace(staged.text, find, replace, all);
-            if ("error" in result) return `暫存檔案 ${path}：${result.error}`;
+            if ("error" in result) return fail(`暫存檔案 ${path}：${result.error}`);
+            if (result.next.length > staged.text.length) assertStageLimits(path, result.next.length);
             appStaging().set(path, { text: result.next });
             persistAppStaging();
             return `✓ 已替換暫存檔案 ${path} 的 ${result.count} 處（現 ${result.next.length.toLocaleString()} 字元）。就緒後「發布」type=app 組包安裝。`;
         }
-        if (!name) return "編輯 app 需要 name（已裝應用名）或 path（暫存檔案路徑）。";
+        if (!name) return fail("編輯 app 需要 name（已裝應用名）或 path（暫存檔案路徑）。");
         const apps = loadInstalledCustomApps();
         const app = apps.find((item) => norm(item.name) === norm(name));
-        if (!app) return `沒找到已安裝應用「${name}」${path ? `，暫存區也沒有 ${path}` : ""}。先用「清單」確認。`;
+        if (!app) return fail(`沒找到已安裝應用「${name}」${path ? `，暫存區也沒有 ${path}` : ""}。先用「清單」確認。`);
         const denial = await denyIfOthersMarketApp(app, "修改");
-        if (denial) return denial;
+        if (denial) return fail(denial);
         const result = applyReplace(app.entryHtml, find, replace, all);
-        if ("error" in result) return `應用「${app.name}」：${result.error}`;
+        if ("error" in result) return fail(`應用「${app.name}」：${result.error}`);
+        if (result.next.length > app.entryHtml.length) assertMaxLength("entryHtml", result.next, WB_FIELD_CHAR_LIMIT);
         const updated: InstalledCustomApp = {
             ...app,
             entryHtml: result.next,
@@ -1460,36 +1575,38 @@ export async function workbenchEditLocal(args: Record<string, unknown>, context?
     }
 
     if (type === "game") {
-        if (!name) return "缺少 name（遊戲標題）。";
+        if (!name) return fail("缺少 name（遊戲標題）。");
         const key = text(args.field, 40) || "gameHtml";
         const mapped = GAME_FIELD_MAP[key];
-        if (!mapped) return `game 沒有欄位「${key}」。可用：${Object.keys(GAME_FIELD_MAP).join("、")}。`;
+        if (!mapped) return fail(`game 沒有欄位「${key}」。可用：${Object.keys(GAME_FIELD_MAP).join("、")}。`);
         const found = findOrMaterializeGameDraft(name);
-        if ("error" in found) return found.error;
+        if ("error" in found) return fail(found.error);
         const base = found.record.draft;
         const result = applyReplace(String(base[mapped] ?? ""), find, replace, all);
-        if ("error" in result) return `遊戲「${name}」的 ${key}：${result.error}`;
+        if ("error" in result) return fail(`遊戲「${name}」的 ${key}：${result.error}`);
+        assertEditedField(key, String(base[mapped] ?? ""), result.next, GAME_DRAFT_FIELD_LIMITS[mapped] ?? WB_FIELD_CHAR_LIMIT);
         saveGameDraftRecord(found.record, { ...base, [mapped]: result.next });
         const note = found.materialized ? "（該遊戲原本只在本機測試，已自動轉為草稿）" : "";
         return `✓ 已替換遊戲草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「發布」type=game 重新安裝生效。`;
     }
 
     if (type === "theater") {
-        if (!name) return "缺少 name（劇場檔案名）。";
+        if (!name) return fail("缺少 name（劇場檔案名）。");
         const key = text(args.field, 40) || "openingHtml";
         const mapped = THEATER_FIELD_MAP[key];
-        if (!mapped) return `theater 沒有欄位「${key}」。可用：${Object.keys(THEATER_FIELD_MAP).join("、")}。`;
+        if (!mapped) return fail(`theater 沒有欄位「${key}」。可用：${Object.keys(THEATER_FIELD_MAP).join("、")}。`);
         const found = findOrMaterializeTheaterDraft(name);
-        if ("error" in found) return found.error;
+        if ("error" in found) return fail(found.error);
         const base = found.record.draft;
         const result = applyReplace(String(base[mapped] ?? ""), find, replace, all);
-        if ("error" in result) return `劇場「${name}」的 ${key}：${result.error}`;
+        if ("error" in result) return fail(`劇場「${name}」的 ${key}：${result.error}`);
+        assertEditedField(key, String(base[mapped] ?? ""), result.next, WB_FIELD_CHAR_LIMIT);
         saveBmDraftRecord(found.record, { ...base, [mapped]: result.next });
         const note = found.materialized ? "（該劇場原本只在本機測試，已自動轉為草稿）" : "";
         return `✓ 已替換劇場草稿「${name}」${key} 的 ${result.count} 處${note}。改完用「發布」type=theater 重新上架生效。`;
     }
 
-    return "type 需為 app / game / theater（repo 編輯由倉庫路由處理）。";
+    return fail("type 需為 app / game / theater（repo 編輯由倉庫路由處理）。");
 }
 
 /** 統一「發布」的本機半邊：暫存組包 / 單檔案安裝 / 草稿安裝上架 */
@@ -1503,30 +1620,31 @@ export async function workbenchPublishLocal(args: Record<string, unknown>, conte
         if (appStaging().has("manifest.json")) return findTool("install_staged_app").run({}, context);
         // 單檔案應用：暫存裡的 index.html（或唯一的 .html）+ name 走單檔案安裝
         const htmlEntries = [...appStaging().entries()].filter(([p, f]) => p.endsWith(".html") && f.text != null);
-        const html = appStaging().get("index.html")?.text ?? (htmlEntries.length === 1 ? htmlEntries[0][1].text : undefined);
-        if (html != null) {
-            if (!name) return "單檔案應用發布需要 name（應用名）。";
+        const entry = appStaging().get("index.html")?.text != null ? "index.html" : htmlEntries.length === 1 ? htmlEntries[0][0] : null;
+        const html = entry ? appStaging().get(entry)?.text : undefined;
+        if (entry && html != null) {
+            if (!name) return fail("單檔案應用發布需要 name（應用名）。");
             const result = await findTool("install_local_app").run(
                 { name, html, description: args.description, permissions: args.permissions },
                 context,
             );
-            if (result.startsWith("✓")) {
-                appStaging().clear();
-                persistAppStaging();
-            }
-            return result;
+            // 只清掉實際裝進去的那一個檔；其餘沒裝的留在暫存區
+            appStaging().delete(entry);
+            persistAppStaging();
+            if (appStaging().size === 0) return result;
+            return `${result}\n注意：這次只安裝了 ${entry}，其他暫存檔案沒有裝進應用，仍保留在暫存區：${stagingSummary()}。要一起裝請加 manifest.json（連同 ${entry}）組成完整包再發布；不需要可用 clear=true 清掉。`;
         }
-        return `應用暫存區沒有可發布的內容（當前：${stagingSummary()}）。先用「寫入」type=app 寫 index.html（單檔案）或 manifest.json + 入口 HTML（完整包）。`;
+        return fail(`應用暫存區沒有可發布的內容（當前：${stagingSummary()}）。先用「寫入」type=app 寫 index.html（單檔案）或 manifest.json + 入口 HTML（完整包）。`);
     }
     if (type === "game") {
-        if (!name) return "缺少 name（草稿標題）。";
+        if (!name) return fail("缺少 name（草稿標題）。");
         return findTool("install_local_game").run({ title: name, fromDraft: true }, context);
     }
     if (type === "theater") {
-        if (!name) return "缺少 name（草稿標題）。";
+        if (!name) return fail("缺少 name（草稿標題）。");
         return findTool("install_local_theater").run({ title: name, fromDraft: true }, context);
     }
-    return "type 需為 app / game / theater（repo 由倉庫路由處理）。";
+    return fail("type 需為 app / game / theater（repo 由倉庫路由處理）。");
 }
 
 /** 應用暫存區狀態（統一「清單」附加顯示用） */
@@ -1537,10 +1655,10 @@ export function getAppStagingNote(): string {
 /** 讀取應用暫存區檔案（分頁）：分段寫大檔案時核實進度/續寫銜接用 */
 export function readStagedAppFile(pathArg: unknown, pageArg: unknown, startArg?: unknown, endArg?: unknown): string {
     const path = stagePath(pathArg);
-    if (!path) return "缺少 path。";
+    if (!path) return fail("缺少 path。");
     const staged = appStaging().get(path);
-    if (!staged) return `應用暫存區裡沒有 ${path}。當前：${stagingSummary()}`;
-    if (staged.base64 != null) return `${path} 是二進位制暫存（base64 ${staged.base64.length.toLocaleString()} 字元），不支援讀取內容。`;
+    if (!staged) return fail(`應用暫存區裡沒有 ${path}。當前：${stagingSummary()}`);
+    if (staged.base64 != null) return fail(`${path} 是二進位制暫存（base64 ${staged.base64.length.toLocaleString()} 字元），不支援讀取內容。`);
     const content = staged.text ?? "";
     const start = typeof startArg === "number" && Number.isFinite(startArg) ? Math.max(1, Math.floor(startArg)) : null;
     const end = typeof endArg === "number" && Number.isFinite(endArg) ? Math.floor(endArg) : null;
@@ -1548,10 +1666,13 @@ export function readStagedAppFile(pathArg: unknown, pageArg: unknown, startArg?:
         const lines = content.split("\n");
         const from = start ?? 1;
         const to = Math.min(lines.length, end ?? lines.length);
+        if ((typeof startArg === "number" && startArg < 0) || to < 1 || from > to) {
+            return `行號區間不合法（start=${startArg ?? "未填"}、end=${endArg ?? "未填"}，檔案共 ${lines.length} 行）。行號從 1 起算，end 不能小於 start。`;
+        }
         const numbered = lines.slice(from - 1, to).map((line, i) => `${from + i}\t${line}`).join("\n");
         const body = `暫存檔案 ${path}（共 ${lines.length} 行，顯示 ${from}-${to}）：\n${numbered}`;
         const limit = getQaPageChars();
-        return body.length > limit ? `${body.slice(0, limit)}\n…（已截斷，縮小行範圍繼續讀）` : body;
+        return body.length > limit ? `${body.slice(0, charBoundary(body, limit))}\n…（已截斷，縮小行範圍繼續讀）` : body;
     }
     return paginate(content, pageArg, `暫存檔案 ${path}`);
 }
@@ -1596,11 +1717,11 @@ const contribCompareTool: QaContentTool = {
     async run(args) {
         const provided = typeof args.fork === "string" ? normalizeForkRepo(args.fork) : null;
         if (typeof args.fork === "string" && String(args.fork).trim() && !provided) {
-            return "fork 地址格式不對，應是 owner/repo 或完整 GitHub 連結。";
+            return fail("fork 地址格式不對，應是 owner/repo 或完整 GitHub 連結。");
         }
         const forkRepo = provided || loadContribFork();
         if (!forkRepo) {
-            return "還不知道使用者的 fork 地址。請向使用者詢問其 GitHub fork 倉庫地址（形如 owner/ai-virtual-phone），拿到後再次呼叫本動作並帶上 fork 參數。若使用者用的是官方站（沒有自部署），請說明貢獻程式碼需要自部署版本。fork 是私有倉庫的話，需先在工坊「連線倉庫」裡連線它（token 能讀該倉庫即可）。";
+            return fail("還不知道使用者的 fork 地址。請向使用者詢問其 GitHub fork 倉庫地址（形如 owner/ai-virtual-phone），拿到後再次呼叫本動作並帶上 fork 參數。若使用者用的是官方站（沒有自部署），請說明貢獻程式碼需要自部署版本。fork 是私有倉庫的話，需先在工坊「連線倉庫」裡連線它（token 能讀該倉庫即可）。");
         }
         if (provided) saveContribFork(provided);
         const branch = typeof args.branch === "string" ? args.branch.trim() : "";
@@ -1639,10 +1760,10 @@ const contribDiffTool: QaContentTool = {
     ],
     async run(args) {
         const path = String(args.path ?? "").trim();
-        if (!path) return "缺少 path。";
-        if (!_contribCompareCache) return "請先執行「對比官方版本」。";
+        if (!path) return fail("缺少 path。");
+        if (!_contribCompareCache) return fail("請先執行「對比官方版本」。");
         const file = _contribCompareCache.files.find(item => item.path === path);
-        if (!file) return `對比結果裡沒有 ${path}，先重新「對比官方版本」確認檔案清單。`;
+        if (!file) return fail(`對比結果裡沒有 ${path}，先重新「對比官方版本」確認檔案清單。`);
         if (!file.patch) {
             return `${path} 的差異過大，GitHub 未返回逐行對比（+${file.additions}/-${file.deletions}）。可用「讀取本機內容」思路處理：把 fork 版本作為整檔案貢獻，但務必先向使用者確認該檔案不含無關私改。`;
         }
@@ -1685,22 +1806,22 @@ const contribSubmitTool: QaContentTool = {
         '  呼叫：[執行動作:提交共同建設貢獻({"title":"…","summary":"…","paths":["lib/x.ts"],"confirm":true})]',
     ],
     async run(args) {
-        if (!_contribCompareCache) return "請先執行「對比官方版本」。";
+        if (!_contribCompareCache) return fail("請先執行「對比官方版本」。");
         const title = String(args.title ?? "").trim();
         const summary = String(args.summary ?? "").trim();
-        if (title.length < 4 || !summary) return "title（≥4 字）和 summary 都是必填。";
+        if (title.length < 4 || !summary) return fail("title（≥4 字）和 summary 都是必填。");
         const paths = Array.isArray(args.paths) ? args.paths.map(String).filter(Boolean) : [];
         const provided = Array.isArray(args.files)
             ? (args.files as Array<{ path?: unknown; content?: unknown }>)
                 .map(file => ({ path: String(file?.path ?? "").trim(), content: String(file?.content ?? "") }))
                 .filter(file => file.path && file.content)
             : [];
-        if (paths.length === 0 && provided.length === 0) return "paths 和 files 至少提供一個。";
+        if (paths.length === 0 && provided.length === 0) return fail("paths 和 files 至少提供一個。");
 
         const files: Array<{ path: string; content: string }> = [...provided];
         for (const path of paths) {
             const known = _contribCompareCache.files.find(item => item.path === path && item.inAllowlist && item.status !== "removed");
-            if (!known) return `「${path}」不在可貢獻清單裡（先「對比官方版本」確認）。`;
+            if (!known) return fail(`「${path}」不在可貢獻清單裡（先「對比官方版本」確認）。`);
             files.push({ path, content: await fetchForkFileText(_contribCompareCache.forkRepo, _contribCompareCache.forkBranch, path, contribForkToken(_contribCompareCache.forkRepo)) });
         }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Film as EmptyMark } from "lucide-react";
 import {
   useEffect,
@@ -89,7 +90,8 @@ function getDouyinVideoText(video: CheckPhoneDouyinVideo): string {
 }
 
 function formatProfileHandle(handle: string): string {
-  return handle.startsWith("抖音號") ? handle : `抖音號：${handle}`;
+  // 以前存的可能自己帶著「抖音號：」
+  return `帳號：${handle.replace(/^(?:抖音號|Reels ?帳號|帳號)[：:\s]*/, "")}`;
 }
 
 function formatVideoTime(createdAt: string): string {
@@ -177,6 +179,9 @@ export function CheckPhoneDouyinPage({
   const detailLastWheelAtRef = useRef(0);
   const detailSettleTimerRef = useRef<number | null>(null);
 
+  // 重新整理拿到新內容後，進頁時讀到的舊資料晚到就不套用
+  const freshRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
@@ -196,12 +201,13 @@ export function CheckPhoneDouyinPage({
     setDetailDragOffset(0);
     setDetailDragSettling(false);
     setDetailDragDirection(null);
+    const seq = freshRef.current;
     (async () => {
       const cached = await loadPhoneSnapshot<CheckPhoneDouyinPayload>(
         character.id,
         "douyin",
       );
-      if (cancelled) return;
+      if (cancelled || seq !== freshRef.current) return;
       snapshotRef.current = cached;
       setSnapshot(cached);
       setLoaded(true);
@@ -255,6 +261,7 @@ export function CheckPhoneDouyinPage({
       };
       await savePhoneSnapshot(nextSnapshot);
       snapshotRef.current = nextSnapshot;
+      freshRef.current += 1;
       setSnapshot(nextSnapshot);
       setSelectedVideoId(null);
       setCommentsOpen(false);
@@ -335,10 +342,7 @@ export function CheckPhoneDouyinPage({
     [activeVideo],
   );
   const isOwnWorkDetail = selectedTab === "works";
-  const ownerViewCount =
-    activeVideo && hasCount(activeVideo.likeCount)
-      ? Math.round(activeVideo.likeCount * 50)
-      : undefined;
+  const ownerViewCount = activeVideo?.playCount;
   const detailMovableStyle: CSSProperties = {
     transform: `translate3d(0, ${detailDragOffset}px, 0)`,
     transition: detailDragSettling
@@ -423,6 +427,18 @@ export function CheckPhoneDouyinPage({
     setSelectedVideoId(nextVideo.id);
   }
 
+  /** 停掉還沒完成的換片，畫面回到目前這支 */
+  function cancelDetailSettle() {
+    if (detailSettleTimerRef.current !== null) {
+      window.clearTimeout(detailSettleTimerRef.current);
+      detailSettleTimerRef.current = null;
+    }
+    detailTouchStartYRef.current = null;
+    setDetailDragSettling(false);
+    setDetailDragOffset(0);
+    setDetailDragDirection(null);
+  }
+
   function handleDetailTouchStart(event: TouchEvent<HTMLDivElement>) {
     if (commentsOpen) return;
     if (detailSettleTimerRef.current !== null) {
@@ -502,8 +518,11 @@ export function CheckPhoneDouyinPage({
     if (commentsOpen || Math.abs(event.deltaY) < 26) return;
     const now = Date.now();
     if (now - detailLastWheelAtRef.current < 420) return;
+    const direction = event.deltaY > 0 ? "next" : "previous";
+    // 到頭沒換片就不算一次，反向立刻有效
+    if (!getDetailVideoByDirection(direction)) return;
     detailLastWheelAtRef.current = now;
-    switchDetailVideo(event.deltaY < 0 ? "next" : "previous");
+    switchDetailVideo(direction);
   }
 
   function renderDetailMovingLayer(
@@ -784,7 +803,12 @@ export function CheckPhoneDouyinPage({
     );
   }
 
-  const backAction = activeVideo ? () => setSelectedVideoId(null) : onBack;
+  const backAction = activeVideo
+    ? () => {
+        cancelDetailSettle();
+        setSelectedVideoId(null);
+      }
+    : onBack;
 
   return (
     <div
@@ -804,7 +828,7 @@ export function CheckPhoneDouyinPage({
               <ChevronLeft size={22} strokeWidth={2.5} />
             </button>
             <div className="cp-douyin-header-stack">
-              <div className="cp-douyin-header-title">抖音</div>
+              <div className="cp-douyin-header-title">Reels</div>
               <div className="cp-douyin-header-subtitle">作品、收藏與喜歡</div>
             </div>
             <div className="cp-appbar-actions">
@@ -819,7 +843,7 @@ export function CheckPhoneDouyinPage({
 
           {loading && (
             <div className="cp-refresh-indicator cp-refresh-indicator--floating" aria-live="polite">
-              <span className="cp-refresh-indicator-text">正在重新整理抖音</span>
+              <span className="cp-refresh-indicator-text">正在重新整理 Reels</span>
               <span className="cp-refresh-indicator-dots" aria-hidden="true">
                 <i></i><i></i><i></i>
               </span>
@@ -831,8 +855,8 @@ export function CheckPhoneDouyinPage({
             {loaded && !loading && (
               <div className="cp-douyin-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
-                <p>還沒有抖音內容</p>
-                <span className="cp-douyin-hint">點重新整理同步主頁作品收藏和喜歡</span>
+                <p>還沒有 Reels 內容</p>
+                <span className="cp-douyin-hint">{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
           </div>
@@ -1279,6 +1303,7 @@ export function CheckPhoneDouyinPage({
           onTouchStart={handleDetailTouchStart}
           onTouchMove={handleDetailTouchMove}
           onTouchEnd={handleDetailTouchEnd}
+          onTouchCancel={cancelDetailSettle}
           onWheel={handleDetailWheel}
           style={{
             position: "absolute",
@@ -1432,6 +1457,7 @@ export function CheckPhoneDouyinPage({
 
       {error ? (
         <CheckPhoneDebugErrorCard
+          onRetry={handleRefresh}
           error={error}
           debugRawOutput={debugRawOutput}
           debugSanitizedOutput={debugSanitizedOutput}
@@ -1442,8 +1468,8 @@ export function CheckPhoneDouyinPage({
 
       {confirmClearOpen && (
         <ConfirmDialog
-          title="清空抖音內容？"
-          message="確認後會清空目前抖音快取。之後重新整理時，不會再帶入舊抖音內容。"
+          title="清空 Reels 內容？"
+          message="確認後會清空目前 Reels 快取。之後重新整理時，不會再帶入舊 Reels 內容。"
           variant="danger"
           confirmLabel="確認清空"
           cancelLabel="取消"

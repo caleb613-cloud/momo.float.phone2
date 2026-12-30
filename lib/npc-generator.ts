@@ -8,14 +8,21 @@
 
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
-import { loadApiConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
+import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
+import { restedBlock } from "./rested-topics";
 import { createCharacter, loadCharacters, saveCharacters } from "./character-storage";
 import {
     addCharacterWorldRelation,
     getCharacterWorldGroupId,
+    getVisibleMomentCommentsForCharacter,
+    getVisibleMomentLikesForCharacter,
+    isUnnamedWorld,
     loadCharacterWorldGroups,
     moveCharacterToWorld,
+    uniqueCharacterRelations,
 } from "./character-world-storage";
+import { normalizeContactName } from "./contact-card";
+import { CharacterGoneError, assertCharacterHere, isCharacterGone } from "./gone";
 import { loadMomentsConfig, saveMomentsConfig, loadMomentPosts, loadMomentComments } from "./moments-storage";
 import { setAutoPostEnabledPatch } from "./moments-autopost";
 import { loadMemoryConfig } from "./memory-storage";
@@ -23,6 +30,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import type { Character } from "./character-types";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
+import { clipText } from "./clip-text";
 
 export type GeneratedSupportingCharacter = {
     name: string;
@@ -58,6 +66,11 @@ function parseOneBlock(block: string): GeneratedSupportingCharacter | null {
     };
 }
 
+/** 人設寫完了沒：有收尾，或後面已經接著別的欄位。欄位的先後不一定，只看人設後面 */
+function isPersonaFinished(block: string): boolean {
+    return new RegExp(`\\[人設\\][\\s\\S]*?\\[(?:\\/人設|${NPC_TAGS})\\]`).test(block);
+}
+
 /** 世界上下文：世界觀描述 + 同世界全部角色名（不受「未配置世界觀則為空」的門檻影響，
  *  保證 LLM 永遠知道已有哪些角色，防重名/定位撞車）+ 關係圖 + 一跳角色簡介。 */
 function buildWorldContext(character: Character): string {
@@ -68,13 +81,13 @@ function buildWorldContext(character: Character): string {
 
     const lines: string[] = [];
     if (group) {
-        lines.push(`世界觀：${group.name}`);
+        if (!isUnnamedWorld(group)) lines.push(`世界觀：${group.name}`);
         if (group.description.trim()) lines.push(`世界觀描述：${group.description.trim()}`);
         const memberNames = group.memberIds
             .map(id => nameById.get(id))
             .filter((name): name is string => Boolean(name));
         if (memberNames.length > 0) lines.push(`同世界已有角色（新配角不得與他們重名或定位重複）：${memberNames.join("、")}`);
-        for (const relation of group.relations) {
+        for (const relation of uniqueCharacterRelations(group.relations)) {
             const fromName = nameById.get(relation.fromCharacterId);
             const toName = nameById.get(relation.toCharacterId);
             if (fromName && toName) lines.push(`${fromName}是${toName}的${relation.label}。`);
@@ -115,24 +128,24 @@ function buildMomentsContext(character: Character, maxPosts = 6, maxChars = 1600
 
         const lines: string[] = [];
         for (const post of posts) {
-            const content = (post.content || "").trim().slice(0, 120);
+            const content = clipText((post.content || "").trim(), 120);
             if (content) lines.push(`動態：${content}`);
-            const likeNames = post.likes
+            const likeNames = getVisibleMomentLikesForCharacter(post, character.id, post.likes)
                 .map(like => like.authorType === "user" ? "使用者" : like.authorType === "npc" ? like.authorName : nameById.get(like.authorId))
                 .filter((name): name is string => Boolean(name));
             if (likeNames.length > 0) lines.push(`  點贊：${likeNames.join("、")}`);
-            for (const comment of loadMomentComments(post.id).slice(0, 6)) {
+            for (const comment of getVisibleMomentCommentsForCharacter(post, character.id, loadMomentComments(post.id)).slice(0, 6)) {
                 const author = comment.authorType === "user"
                     ? "使用者"
                     : comment.authorType === "npc"
                         ? (comment.authorName || "路人")
                         : (nameById.get(comment.authorId) || "路人");
-                const text = (comment.content || "").trim().slice(0, 60);
+                const text = clipText((comment.content || "").trim(), 60);
                 if (text) lines.push(`  ${author} 評論：${text}`);
             }
         }
         let context = lines.join("\n");
-        if (context.length > maxChars) context = context.slice(0, maxChars);
+        if (context.length > maxChars) context = clipText(context, maxChars);
         return context;
     } catch {
         return "";
@@ -220,10 +233,13 @@ async function runGeneration(
         ? `請為對話中提到的「${options.fixedName}」生成完整檔案。${trimmedHint}`
         : `本次請生成 ${safeCount} 位配角。${trimmedHint}`;
 
+    const userLabel = resolveUserIdentity(targetCharacterId, "chat")?.name?.trim() || "使用者";
+    // 讀記憶的時候可能被刪了：不把他的設定和記憶送出去
+    assertCharacterHere(targetCharacterId);
     const result = await simpleLLMCall(
         apiConfig,
         [
-            { role: "system", content: systemPrompt },
+            { role: "system", content: [systemPrompt, restedBlock([character], userLabel, [hint])].filter(Boolean).join("\n\n") },
             { role: "user", content: userPrompt },
         ],
         // 每位配角約 600~900 token；思考模型還會先燒隱藏思考 token，
@@ -231,6 +247,7 @@ async function runGeneration(
         { temperature: 0.85, max_tokens: Math.max(8192, safeCount * 2000) },
     );
 
+    assertCharacterHere(targetCharacterId);
     if (result.error || !result.content) {
         throw new Error(result.error || "模型返回了空內容，請重試。");
     }
@@ -238,11 +255,11 @@ async function runGeneration(
 
     // 多塊解析：[配角]…[/配角] 重複出現；相容無外層包裹的單個配角輸出
     // 漏寫收尾時到下一位為止：不會少一位，也不會把兩位併成一位
-    const blocks = [...text.matchAll(/\[配角\]([\s\S]*?)(?=\[\/配角\]|\[配角\]|$)/g)].map(m => m[1]);
-    const parsed = (blocks.length > 0 ? blocks : [text])
+    const blocks = [...text.matchAll(/\[配角\]([\s\S]*?)(?=(\[\/?配角\]|$))/g)].map(m => ({ body: m[1], closed: m[2] !== "" }));
+    const parsed = (blocks.length > 0 ? blocks : [{ body: text, closed: false }])
         // 寫到長度上限停了：人設還沒寫完的那位不要，免得建出半張角色卡
-        .filter(block => !result.wasTruncated || /\[\/人設\]|\[(?:性格|簡介|關係)\]/.test(block))
-        .map(parseOneBlock)
+        .filter(block => !result.wasTruncated || block.closed || isPersonaFinished(block.body))
+        .map(block => parseOneBlock(block.body))
         .filter((item): item is GeneratedSupportingCharacter => item !== null);
 
     if (parsed.length === 0) {
@@ -281,8 +298,23 @@ export async function generateNamedSupportingCharacter(
     return first;
 }
 
+/** 每一位有沒有撞名：跟同世界已有的人（existing）、跟同一批的另一位（batch）。只供畫面提醒，不擋建立。 */
+export function findNpcNameClashes(
+    results: readonly Pick<GeneratedSupportingCharacter, "name">[],
+    sameWorldCharacters: readonly Pick<Character, "name">[],
+): ("existing" | "batch" | null)[] {
+    const existing = new Set(sameWorldCharacters.map(c => normalizeContactName(c.name || "")));
+    const names = results.map(r => normalizeContactName(r.name));
+    return names.map((name, index) => {
+        if (!name) return null;
+        if (existing.has(name)) return "existing";
+        return names.some((other, i) => i !== index && other === name) ? "batch" : null;
+    });
+}
+
 /** 落庫：建角色卡 → 貼目標角色旁放置 → 入同世界 → 建雙向關係 → 預置發帖開關。
  *  角色 app「生成配角」與聊天名片「現場建檔」共用這一份邏輯。
+ *  主角已經不在就丟 CharacterGoneError，什麼都不寫。
  *  直接寫儲存；呼叫方若持有 React 態需自行重新載入。 */
 export function materializeSupportingCharacter(
     result: GeneratedSupportingCharacter,
@@ -291,11 +323,12 @@ export function materializeSupportingCharacter(
 ): Character {
     const characters = loadCharacters();
     const target = characters.find(c => c.id === targetCharacterId);
+    if (!target || isCharacterGone(targetCharacterId)) throw new CharacterGoneError();
     const now = new Date().toISOString();
     const index = options.placementIndex ?? 0;
 
     const newChar = createCharacter({
-        name: result.name,
+        name: result.name.trim(),
         persona: result.persona,
         personality: result.personality || undefined,
         briefPersona: result.briefPersona || undefined,
@@ -303,14 +336,14 @@ export function materializeSupportingCharacter(
         avatar: null,
         tags: ["配角"],
     });
-    const baseX = target?.canvasX ?? 120;
-    const baseY = target?.canvasY ?? 120;
+    const baseX = target.canvasX ?? 120;
+    const baseY = target.canvasY ?? 120;
     // 圍繞目標角色扇形展開，批次生成時按序號錯開不重疊
     newChar.canvasX = baseX + 150 + (index % 2) * 130 + Math.round(Math.random() * 40);
     newChar.canvasY = baseY + Math.floor(index / 2) * 150 - 50 + Math.round(Math.random() * 40);
     newChar.canvasRot = Math.round((Math.random() * 8 - 4) * 10) / 10;
     newChar.canvasZIndex = Math.max(0, ...characters.map(c => c.canvasZIndex ?? 0)) + 1 + index;
-    newChar.polaroidStyle = target?.polaroidStyle ?? 0;
+    newChar.polaroidStyle = target.polaroidStyle ?? 0;
     saveCharacters([...characters, newChar]);
 
     const groupId = getCharacterWorldGroupId(targetCharacterId);

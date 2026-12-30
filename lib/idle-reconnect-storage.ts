@@ -50,15 +50,19 @@ export function loadIdleReconnectRules(): IdleReconnectRule[] {
     }
 }
 
+/** 最多幾條；滿了由畫面先擋下來並說明 */
+export const IDLE_RECONNECT_MAX_RULES = 100;
+
 function saveRules(rules: IdleReconnectRule[]): void {
     if (typeof window === "undefined") return;
-    kvSet(IDLE_RECONNECT_RULES_KEY, JSON.stringify(rules.slice(0, 100)));
+    kvSet(IDLE_RECONNECT_RULES_KEY, JSON.stringify(rules.slice(0, IDLE_RECONNECT_MAX_RULES)));
 }
 
-/** 每角色一條：同角色再建即替換。 */
-export function upsertIdleReconnectRule(rule: IdleReconnectRule): void {
-    const rest = loadIdleReconnectRules().filter(item => item.characterId !== rule.characterId);
-    saveRules([...rest, rule]);
+/** 每角色一條：同角色再建即替換。回傳被換掉的，呼叫的人要把它們的雲端預約也撤掉 */
+export function upsertIdleReconnectRule(rule: IdleReconnectRule): IdleReconnectRule[] {
+    const all = loadIdleReconnectRules();
+    saveRules([...all.filter(item => item.characterId !== rule.characterId), rule]);
+    return all.filter(item => item.characterId === rule.characterId && item.id !== rule.id);
 }
 
 export function removeIdleReconnectRule(id: string): void {
@@ -70,7 +74,7 @@ export function markIdleReconnectFired(id: string, firedAtMs: number): void {
     const rules = loadIdleReconnectRules();
     const rule = rules.find(item => item.id === id);
     if (!rule) return;
-    if (!rule.lastFiredAt || firedAtMs > rule.lastFiredAt) {
+    if (rule.lastFiredAt == null || firedAtMs > rule.lastFiredAt) {
         rule.lastFiredAt = firedAtMs;
         rule.consecutiveCount = Math.min(IDLE_RECONNECT_MAX_CONSECUTIVE, rule.consecutiveCount + 1);
         saveRules(rules);

@@ -17,6 +17,7 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { appStyleRule, savedAppStyle } from "./app-styles";
 import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry } from "./diary-entry-utils";
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
+import { loadDiaryEntries } from "./diary-entry-storage";
 import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./diary-generating-tracker";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
@@ -41,6 +42,7 @@ async function resolveDiaryEntryGeneration(
   /** 真的要生成才算「被想起」；預覽提示詞不算 */
   countRecall = false,
 ): Promise<ResolvedDiaryEntryGeneration> {
+  const stored = new Set(loadDiaryEntries().map(entry => entry.id));
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find(entry => entry.id === characterId);
   if (!character) throw new ChatEngineError("找不到要寫日記的角色。");
@@ -78,6 +80,12 @@ async function resolveDiaryEntryGeneration(
     retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => []),
   ]);
   if (countRecall) recordAppRecall(character.id, memories);
+  // 等的時候收回的話、刪掉的日記：近況照現在的重讀一次
+  const recent = prepareShortTermContext(character.id, "diary", { history: [] });
+  // 找記憶的時候刪掉的那篇不給他看；日期寫在以後的也不當成以前的事
+  const still = new Map(loadDiaryEntries().map(entry => [entry.id, entry])), soon = Date.now() + 60 * 60 * 1000;
+  // 等的時候改過的，帶改好的那份
+  const past = entries.map(entry => still.get(entry.id) ?? entry).filter(entry => entry.characterId === character.id && (still.has(entry.id) || !stored.has(entry.id)) && !(Date.parse(entry.createdAt) > soon));
 
   const messages = assemblePromptPayload({
     character,
@@ -90,10 +98,10 @@ async function resolveDiaryEntryGeneration(
     appTags: ["diary", "entries"],
     longTermMemories: formatLongTermMemories(memories),
     coreMemories: formatCoreMemories(coreMemories),
-    worldBookActivationContext: prepared.wbActivationContext,
-    recentBlocks: prepared.recentBlocks,
-    unifiedRecentItems: prepared.unifiedRecentItems,
-    diaryEntryContext: formatDiaryEntryContext(entries.filter(entry => entry.characterId === character.id)),
+    worldBookActivationContext: recent.wbActivationContext,
+    recentBlocks: recent.recentBlocks,
+    unifiedRecentItems: recent.unifiedRecentItems,
+    diaryEntryContext: formatDiaryEntryContext(past),
     // 本週日程：日記寫「今天做了什麼」時對得上他真的排了的事（以前沒帶，日記會自己編一天）
     scheduleSummary: buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id)),
     // 現實世界段由組裝器放（本體模式的身分說明也在裡面：日記是 AI 本人寫的，不編實體生活）
@@ -121,6 +129,7 @@ export async function generateDiaryEntryForCharacter(
   beginDiaryGeneration(characterId);
   try {
     const resolved = await resolveDiaryEntryGeneration(characterId, entries, true);
+    assertCharacterHere(characterId); // 找記憶的時候他被刪了：不送
     let finish: string | undefined;
     const raw = await sendLLMRequest(
       resolved.apiConfig,

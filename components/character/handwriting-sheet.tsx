@@ -25,6 +25,9 @@ export function useMissingHandFont(id?: string): boolean {
   return missing;
 }
 
+/** 最後一次選筆跡的序號：匯入要等，期間改選了就不切回去。放在外面，面板關掉再開也算得到 */
+let latestPick = 0;
+
 /** 挑筆跡：每一套用自己的字寫名字和一句話；也在這裡匯入、移除自己的字型。 */
 export function HandwritingSheet({ name, value, onChange, onClose }: {
   name: string;
@@ -42,8 +45,10 @@ export function HandwritingSheet({ name, value, onChange, onClose }: {
   async function handleFile(file: File) {
     setBusy(true);
     setError("");
+    const pick = ++latestPick;
     try {
-      onChange((await importOwnHandFont(file)).id);
+      const { id } = await importOwnHandFont(file);
+      if (pick === latestPick) onChange(id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "這個字型存不起來，請再試一次");
     } finally {
@@ -53,7 +58,7 @@ export function HandwritingSheet({ name, value, onChange, onClose }: {
 
   async function handleRemove(hand: Handwriting) {
     setRemoving(null);
-    if (hand.id === value) onChange(undefined);
+    if (hand.id === value) { latestPick++; onChange(undefined); }
     try {
       await removeOwnHandFont(hand.id);
     } catch {
@@ -82,7 +87,7 @@ export function HandwritingSheet({ name, value, onChange, onClose }: {
           <div className="hand-sheet-list" role="radiogroup" aria-label="筆跡">
             {hands.map(hand => (
               <div className="hand-sheet-item" key={hand.id} data-checked={hand.id === value || undefined}>
-                <button type="button" role="radio" aria-checked={hand.id === value} aria-label={hand.style ? `${hand.name}，${hand.style}` : hand.name} onClick={() => { if (hand.id !== value) onChange(hand.id); }}>
+                <button type="button" role="radio" aria-checked={hand.id === value} aria-label={hand.style ? `${hand.name}，${hand.style}` : hand.name} onClick={() => { if (hand.id !== value) { latestPick++; onChange(hand.id); } }}>
                   <span className="hand-sheet-meta">
                     <span>{hand.name}</span>
                     <small>{hand.own ? <OwnLabel id={hand.id} /> : hand.style}</small>

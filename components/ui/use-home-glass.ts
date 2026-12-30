@@ -2,6 +2,7 @@
 
 import { useLayoutEffect } from "react";
 import { splitBackgroundLayers } from "@/lib/ios-status-bar-edge";
+import { cutBehindDialogs } from "@/lib/home-glass-cut";
 import { fitWallpaper, HOME_GLASS_VEIL_MAX, ownsPalette, readWallpaperTone, type WallpaperFit, type WallpaperTone } from "@/lib/home-glass";
 
 type Measured = WallpaperTone & { fit: WallpaperFit };
@@ -124,11 +125,13 @@ export function useHomeGlass(active = true) {
     };
     void apply();
     const stopLeaving = letModalsLeave(shell);
+    const stopCutting = cutBehindDialogs(shell);
     const observer = new MutationObserver(() => void apply());
     observer.observe(wallpaper, { attributes: true, attributeFilter: ["data-custom", "style"] });
     return () => {
       gone = true;
       stopLeaving();
+      stopCutting();
       observer.disconnect();
       delete shell.dataset.homeGlass;
       delete shell.dataset.wallpaperTone;

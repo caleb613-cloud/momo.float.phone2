@@ -13,22 +13,29 @@ import { localDateString } from "@/lib/future-letters";
 import {
   LEITNER_DAYS,
   VOCAB_CAP,
+  VOCAB_KEY,
   VOCAB_SESSION_SIZE,
   addWords,
   applyAnswer,
   dueWords,
+  hasVisibleText,
   loadVocab,
-  parseBulk,
+  readBulk,
   saveVocab,
   sayVocabCheer,
   type VocabWord,
 } from "@/lib/vocab";
+import { isCharacterGone } from "@/lib/gone";
+import { kvReload } from "@/lib/kv-db";
 import { isEnglishWord, pickEnglishVoice, splitPhonetic, type WordView } from "@/lib/vocab-speech";
 
 type Tab = "review" | "words" | "wrong";
 type AddMode = "one" | "bulk";
 type CharLite = { id: string; name: string; avatar: string | null };
 const LIST_PAGE = 80;
+/** 沒有提示列的畫面（答題、單字庫）用全站的提示 */
+const sayUnsaved = () => window.dispatchEvent(new CustomEvent("global-notice", { detail: UNREAD_NOTICE }));
+const UNREAD_NOTICE = "單字庫這次沒讀到，還沒存；等一下再按一次";
 const TABS = [["review", "複習"], ["words", "單字庫"], ["wrong", "錯題本"]] as const;
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const shortDate = (date: string) => date.split("-").slice(1).map(Number).join("/");
@@ -36,7 +43,7 @@ const shortDate = (date: string) => date.split("-").slice(1).map(Number).join("/
 /** 單字要占的寬度（以字高為 1）：最長的那一段放得進一行，整句太長時再縮小 */
 function wordEms(text: string): number {
   const width = (part: string) => [...part].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? 1.04 : /[mwMW]/.test(ch) ? 0.92 : 0.59), 0);
-  return Math.max(3, ...text.split(/\s+/).map(width), width(text) / 2.4);
+  return text.split(/\s+/).reduce((most, part) => Math.max(most, width(part)), Math.max(3, width(text) / 2.4));
 }
 
 function Avatar({ who }: { who: CharLite }) {
@@ -66,7 +73,7 @@ function useEnglishVoice(): SpeechSynthesisVoice | null {
 }
 
 /** 小喇叭：再按一次從頭唸；換字、翻面、離開頁面就停。只停自己開口的，不動別處的聲音 */
-function SpeakButton({ text, voice, off }: { text: string; voice: SpeechSynthesisVoice; off: boolean }) {
+function SpeakButton({ text, voice, off, onFail }: { text: string; voice: SpeechSynthesisVoice; off: boolean; /** 唸不出來 true；重新開始唸 false */ onFail?: (failed: boolean) => void }) {
   const [speaking, setSpeaking] = useState(false);
   const current = useRef<SpeechSynthesisUtterance | null>(null);
   const stop = () => {
@@ -92,11 +99,16 @@ function SpeakButton({ text, voice, off }: { text: string; voice: SpeechSynthesi
     said.voice = voice;
     said.lang = voice.lang;
     said.rate = 0.9;
-    said.onend = said.onerror = () => {
+    const finish = (failed: boolean) => {
       if (current.current !== said) return;
       current.current = null;
       setSpeaking(false);
+      if (failed) onFail?.(true);
     };
+    said.onend = () => finish(false);
+    // 被別的聲音打斷不算唸不出來
+    said.onerror = event => finish(event.error !== "canceled" && event.error !== "interrupted");
+    onFail?.(false);
     current.current = said;
     setSpeaking(true);
     window.speechSynthesis.speak(said);
@@ -193,8 +205,13 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   const [charId, setCharId] = useState("");
   // null＝還沒按第一個字：先把今天的第一張擺出來，按了才固定這一輪
   const [queue, setQueue] = useState<string[] | null>(null);
-  const [flipped, setFlipped] = useState(false);
+  /** 翻到背面的是哪一張：換了一張就一定是正面 */
+  const [flippedId, setFlippedId] = useState<string | null>(null);
+  /** 唸不出來的是哪一張 */
+  const [muteId, setMuteId] = useState<string | null>(null);
   const [stats, setStats] = useState({ done: 0, forgot: 0 });
+  // 這一輪誰陪了幾個：背到一半換人時，後來的人只算他陪的
+  const withRef = useRef<Record<string, { done: number; forgot: number }>>({});
   const [cheer, setCheer] = useState<{ who: CharLite; line: string | null } | null>(null);
   const [wordIn, setWordIn] = useState("");
   const [meaningIn, setMeaningIn] = useState("");
@@ -210,6 +227,13 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
     setChars(list);
     setCharId(pickDefaultCharacterId(list));
     setLoaded(true);
+  }, []);
+
+  // 別的分頁可能加過、刪過字：切回來時讀最新的
+  useEffect(() => {
+    const onShow = () => { if (!document.hidden) void kvReload(VOCAB_KEY).then(() => setWords(loadVocab())); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
 
   const timers = useRef(new Set<number>());
@@ -256,7 +280,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   const boxCounts = useMemo(() => LEITNER_DAYS.map((_, i) => words.filter(w => w.box === i + 1).length), [words]);
   const markedCount = useMemo(() => words.filter(w => w.mark).length, [words]);
   const listed = useMemo(() => [...words].reverse().filter(w => (box === 0 || w.box === box) && (!onlyMarked || w.mark)), [words, box, onlyMarked]);
-  const bulkRows = useMemo(() => parseBulk(bulkIn).length, [bulkIn]);
+  const bulkRows = useMemo(() => readBulk(bulkIn).filter(item => item.row).length, [bulkIn]);
   const next = useMemo(() => {
     const date = words.reduce((min, w) => (w.due > today && (!min || w.due < min) ? w.due : min), "");
     return date ? { date, count: words.filter(w => w.due === date).length } : null;
@@ -264,9 +288,12 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
 
   const tabCounts = { review: due.length, words: words.length, wrong: wrongList.length };
 
-  const commit = (list: VocabWord[]) => {
+  /** 每次都從最新的存檔改起：拿畫面上那份整個存回去，會蓋掉別處剛加的、把別處刪掉的帶回來 */
+  const commit = (change: (latest: VocabWord[]) => VocabWord[]): boolean => {
+    const list = change(loadVocab());
+    if (saveVocab(list) === false) return false;
     setWords(list);
-    saveVocab(list);
+    return true;
   };
 
   const goTab = (to: Tab) => {
@@ -290,12 +317,20 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
 
   const addOne = () => {
     if (!wordIn.trim() || !meaningIn.trim()) return;
-    const added = addWords(words, [{ word: wordIn, meaning: meaningIn, example: exampleIn }]);
-    if (added.left.length > 0) {
-      setNotice(`最多 ${VOCAB_CAP} 個，先刪掉一些再加`);
+    if (!hasVisibleText(wordIn) || !hasVisibleText(meaningIn)) {
+      setNotice(`${hasVisibleText(wordIn) ? "意思" : "單字"}裡只有看不見的字，請重打一次`);
       return;
     }
-    commit(added.words);
+    let full = false;
+    const saved = commit(latest => {
+      const added = addWords(latest, [{ word: wordIn, meaning: meaningIn, example: exampleIn }]);
+      full = added.left.length > 0;
+      return added.words;
+    });
+    if (full || !saved) {
+      setNotice(full ? `最多 ${VOCAB_CAP} 個，先刪掉一些再加` : UNREAD_NOTICE);
+      return;
+    }
     setWordIn("");
     setMeaningIn("");
     setExampleIn("");
@@ -303,22 +338,34 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   };
 
   const addBulk = () => {
-    const rows = parseBulk(bulkIn);
+    const lines = readBulk(bulkIn);
+    const rows = lines.flatMap(item => item.row ?? []);
     if (rows.length === 0) {
       setNotice("沒有看懂，每行寫「單字：意思」");
       return;
     }
-    const added = addWords(words, rows);
-    commit(added.words);
-    // 放不下的留在輸入框
-    setBulkIn(added.left.map(r => `${r.word}：${r.meaning}`).join("\n"));
-    setNotice(added.left.length > 0
-      ? `最多 ${VOCAB_CAP} 個，加了 ${rows.length - added.left.length} 個，剩 ${added.left.length} 個放不下`
-      : `加了 ${rows.length} 個`);
+    let left: typeof rows = [];
+    const saved = commit(latest => {
+      const added = addWords(latest, rows);
+      left = added.left;
+      return added.words;
+    });
+    if (!saved) {
+      setNotice(UNREAD_NOTICE);
+      return;
+    }
+    // 看不懂的、放不下的照原本貼的那一行留在輸入框，不改寫
+    const kept = lines.filter(item => !item.row || left.includes(item.row));
+    const unread = kept.length - left.length;
+    setBulkIn(kept.map(item => item.line).join("\n"));
+    setNotice((left.length > 0
+      ? `最多 ${VOCAB_CAP} 個，加了 ${rows.length - left.length} 個，剩 ${left.length} 個放不下`
+      : `加了 ${rows.length} 個`)
+      + (unread > 0 ? `，${unread} 行看不懂，還留在框裡；每行寫「單字：意思」` : ""));
   };
 
   // 沒書籤的字不留這個欄位，跟舊資料一樣
-  const toggleMark = (id: string) => commit(words.map(w => {
+  const toggleMark = (id: string) => commit(latest => latest.map(w => {
     if (w.id !== id) return w;
     const { mark, ...rest } = w;
     return mark ? rest : { ...rest, mark: true };
@@ -330,7 +377,9 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       return;
     }
     setConfirmId(null);
-    commit(words.filter(w => w.id !== id));
+    if (!commit(latest => latest.filter(w => w.id !== id))) { sayUnsaved(); return; }
+    // 刪掉的是這一輪最後還沒答的那個：照已經答過的收尾
+    if (queue !== null && stats.done > 0 && round.length === 1 && round[0] === id) sayCheer();
   };
 
   // 上一輪的那句晚到時，不要跑到新一輪的結尾
@@ -338,21 +387,46 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   const newRound = () => {
     roundRef.current += 1;
     setQueue(null);
-    setFlipped(false);
+    setFlippedId(null);
     setStats({ done: 0, forgot: 0 });
+    withRef.current = {};
     setCheer(null);
   };
 
   // 背到一半去單字庫刪掉的字，這一輪就跳過
   const round = (queue ?? due.slice(0, VOCAB_SESSION_SIZE).map(w => w.id)).filter(id => byId.has(id));
   const card = round.length > 0 ? byId.get(round[0]) : undefined;
+  const flipped = card !== undefined && flippedId === card.id;
   const roundSize = stats.done + round.length;
   const finished = queue !== null && !card && stats.done > 0;
 
   const deckRef = useRef<HTMLDivElement>(null);
   const leaveKey = useRef(0);
+  const sayCheer = () => {
+    const who = chars.find(c => c.id === charId);
+    const tally = withRef.current[charId];
+    if (!who || !tally || isCharacterGone(who.id)) return;
+    const current = roundRef.current;
+    setCheer({ who, line: null });
+    void sayVocabCheer(who.id, tally.done, tally.forgot).then(line => { if (roundRef.current === current) setCheer({ who, line }); });
+  };
   const answer = (remembered: boolean) => {
     if (!card) return;
+    // 照答題的那一刻算日子：畫面可能是昨天開的
+    const now = localDateString();
+    let stale = false;
+    if (!commit(latest => {
+      // 別的分頁剛刪掉、或今天已經答過的：這一題不算，跳過
+      stale = !latest.some(w => w.id === card.id && w.due <= now);
+      return stale ? latest : latest.map(w => (w.id === card.id ? applyAnswer(w, remembered, now) : w));
+    })) { sayUnsaved(); return; }
+    if (stale) {
+      const left = round.slice(1);
+      setFlippedId(null);
+      setQueue(left.length > 0 || stats.done > 0 ? left : null);
+      if (left.length === 0 && stats.done > 0) sayCheer();
+      return;
+    }
     if (!isCalm()) {
       const key = ++leaveKey.current;
       const gone: Leaving = { key, word: card, flipped, remembered, height: deckRef.current?.offsetHeight ?? 0 };
@@ -361,17 +435,13 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       later(() => setLeaving(list => list.filter(c => c.key !== key)), LEAVE_MS);
     }
     const rest = round.slice(1);
-    commit(words.map(w => (w.id === card.id ? applyAnswer(w, remembered, today) : w)));
     const tally = { done: stats.done + 1, forgot: stats.forgot + (remembered ? 0 : 1) };
     setStats(tally);
-    setFlipped(false);
+    const mine = withRef.current[charId] ?? { done: 0, forgot: 0 };
+    withRef.current[charId] = { done: mine.done + 1, forgot: mine.forgot + (remembered ? 0 : 1) };
+    setFlippedId(null);
     setQueue(rest);
-    const who = chars.find(c => c.id === charId);
-    if (rest.length === 0 && who) {
-      const current = roundRef.current;
-      setCheer({ who, line: null });
-      void sayVocabCheer(who.id, tally.done, tally.forgot).then(line => { if (roundRef.current === current) setCheer({ who, line }); });
-    }
+    if (rest.length === 0) sayCheer();
   };
 
   const voice = useEnglishVoice();
@@ -420,7 +490,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
         <div className="vb-line" role="progressbar" aria-label="本輪已複習" aria-valuemin={0} aria-valuemax={roundSize} aria-valuenow={stats.done}><i style={{ transform: `translateX(${roundSize ? (stats.done / roundSize) * 100 - 100 : -100}%)` }} /></div>
         <p className="vb-small" aria-live="polite">
           {card && <span className="vb-hush">還剩 {round.length} 個</span>}
-          {card && queue === null && due.length > roundSize && `今天共 ${due.length} 個，這一輪先背 ${roundSize} 個`}
+          {card && muteId === card.id ? "這次唸不出來，再按一次喇叭試試" : card && queue === null && due.length > roundSize && `今天共 ${due.length} 個，這一輪先背 ${roundSize} 個`}
         </p>
       </section>
 
@@ -429,10 +499,10 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
           <div className="vb-deck" ref={deckRef}>
             {/* 換下一個字時整張換新（key），不會先看到下一個字的意思。翻面鈕鋪在紙底下、紙本身不收點擊，喇叭才不會連帶翻面 */}
             <div key={`${card.id}-${stats.done}`} className="vb-flash" data-rise={ghosts ? "" : undefined} data-flipped={flipped ? "true" : undefined}>
-              <button type="button" className="vb-flip" onClick={() => setFlipped(f => !f)} aria-label={flipped ? `${view.word}：${view.meaning}，翻回單字` : `${view.word}，看意思`} />
+              <button type="button" className="vb-flip" onClick={() => setFlippedId(flipped ? null : card.id)} aria-label={flipped ? `${view.word}：${view.meaning}，翻回單字` : `${view.word}，看意思`} />
               <div className="vb-flash-inner" style={{ "--word-ems": wordEms(view.word) } as CSSProperties}>
                 <div className="vb-paper vb-face">
-                  <FrontFace view={view} mark={markButton(false)} speaker={speakable && voice ? <SpeakButton text={view.word} voice={voice} off={flipped} /> : undefined} />
+                  <FrontFace view={view} mark={markButton(false)} speaker={speakable && voice ? <SpeakButton text={view.word} voice={voice} off={flipped} onFail={failed => setMuteId(failed ? card.id : null)} /> : undefined} />
                 </div>
                 <div className="vb-paper vb-face is-back" aria-hidden={!flipped}><BackFace word={card} view={view} mark={markButton(true)} /></div>
               </div>
@@ -539,7 +609,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
   );
 
   const mistakes = wrongList.length === 0 ? (
-    <div className="vb-list-empty"><Paper><h2 className="vb-note-title">錯題本是空的</h2><p>沒有忘過的字，很穩</p></Paper></div>
+    <div className="vb-list-empty"><Paper><h2 className="vb-note-title">錯題本是空的</h2><p>現在沒有要再練的字</p></Paper></div>
   ) : (
     <div className="vb-page">
       <div className="vb-progress">
@@ -549,7 +619,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       <ul className="vb-paper vb-list">
         {wrongList.slice(0, shown).map(w => (
           <WordRow key={w.id} word={w} tag={`忘過 ${w.wrong} 次`}>
-            <button type="button" className="vb-row-btn" aria-label={`把 ${w.word} 移出錯題本`} onClick={() => commit(words.map(x => (x.id === w.id ? { ...x, wrong: 0, wrongAt: undefined } : x)))}>移出</button>
+            <button type="button" className="vb-row-btn" aria-label={`把 ${w.word} 移出錯題本`} onClick={() => commit(latest => latest.map(x => (x.id === w.id ? { ...x, wrong: 0, wrongAt: undefined } : x)))}>移出</button>
           </WordRow>
         ))}
       </ul>
@@ -574,7 +644,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="vb-paper vb-form">
           <label>每行一個，單字和意思中間用「：」或「-」隔開
-            <textarea rows={9} autoCapitalize="none" placeholder={"例如\napple：蘋果\nbanana - 香蕉"} value={bulkIn} onChange={e => setBulkIn(e.target.value)} />
+            <textarea rows={9} autoCapitalize="none" placeholder={"例如\napple：蘋果\nbanana - 香蕉"} value={bulkIn} onChange={e => { setBulkIn(e.target.value); setNotice(""); }} />
           </label>
         </div>
       )}
@@ -614,7 +684,7 @@ export function VocabApp({ onClose }: { onClose: () => void }) {
               {panel === "menu" ? (
                 <div className="vb-paper vb-menu" role="dialog" aria-label="更多" onClick={e => e.stopPropagation()}>
                   <button type="button" onClick={() => openAdd("bulk")}><FileStack size={18} aria-hidden="true" />一次貼很多</button>
-                  <button type="button" onClick={() => { closePanel(); setBox(0); goTab("words"); }}><Layers size={18} aria-hidden="true" />單字分布</button>
+                  <button type="button" onClick={() => { closePanel(); setBox(0); setOnlyMarked(false); goTab("words"); }}><Layers size={18} aria-hidden="true" />單字分布</button>
                   {chars.length > 0 && <button type="button" onClick={() => setPanel("companion")}><UsersRound size={18} aria-hidden="true" />誰陪你背</button>}
                 </div>
               ) : (

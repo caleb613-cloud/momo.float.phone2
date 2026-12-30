@@ -12,6 +12,7 @@ import type { ChangedMessage } from "./changed-messages";
 import { kvGet, kvSetAsync, registerDynamicPrefix } from "./kv-db";
 import { extractJson, normalizeForDedup } from "./memory-scoring";
 import { isUserMemory } from "./memory-patch";
+import { AGREED, answerOf } from "./memory-stance";
 import { isBox } from "./memory-boxes";
 
 export const REVISE_BACKUP_PREFIX = "float_memory_revise_v1_";
@@ -66,7 +67,9 @@ export function onlyFrom(entry: MemoryEntry, ids: ReadonlySet<string>): boolean 
 export function withSources(entry: MemoryEntry, ids: readonly string[]): MemoryEntry {
     if (ids.length === 0) return entry;
     const own = sourceIds(entry);
-    return { ...entry, metadata: { ...(entry.metadata ?? {}), sourceMessageIds: Array.from(new Set([...own, ...ids])).slice(-20), ...(own.length === 0 ? { sourceUnknown: true } : {}) } };
+    const all = Array.from(new Set([...own, ...ids]));
+    // 記不下的那幾則也是來源：標起來，不能當成只從剩下這幾則來的
+    return { ...entry, metadata: { ...(entry.metadata ?? {}), sourceMessageIds: all.slice(-20), ...(own.length === 0 || all.length > 20 ? { sourceUnknown: true } : {}) } };
 }
 
 /**
@@ -146,6 +149,12 @@ export function dropClauses(content: string, before: string): string {
 export type RevisionEdit = { id: string; content: string | null; changes: ChangedMessage[] };
 export type RevisionResult = { edits: RevisionEdit[]; done: ChangedMessage[]; retry: ChangedMessage[] };
 
+const charCount = (text: string) => Array.from(normalizeForDedup(text)).length;
+/** 「好」「不要」這種短答：字太短，比對不出記憶裡哪句是它 */
+const isShortAnswer = (text: string) => charCount(text) < 6 && answerOf(text) !== "";
+/** 靠她答應才成立的 */
+const leansOnAnswer = (entry: MemoryEntry) => entry.category === "promise" || AGREED.test(entry.content);
+
 /** 模型回的加上本機把關 → 每條記憶最後改成什麼（null＝拿掉）。 */
 export function resolveRevisions(plan: RevisionPlan, answers: Map<string, string>): RevisionResult {
     const result: RevisionResult = { edits: [], done: [], retry: [] };
@@ -161,6 +170,13 @@ export function resolveRevisions(plan: RevisionPlan, answers: Map<string, string
         else if (retracted.length) {
             let next = content ?? entry.content;
             for (const change of retracted) if (stillSays(next, change.before)) next = dropClauses(next, change.before);
+            const short = retracted.filter(change => isShortAnswer(change.before));
+            if (short.length && answer === "") next = "";
+            else if (short.length && next === entry.content && leansOnAnswer(entry)) {
+                // 答應已經收回，記憶卻一個字都沒改：再問一次（跟著下次整理），還是沒改就拿掉
+                if (short.some(change => (change.tries ?? 0) + 1 < MAX_TRIES)) { unanswered.add(entry.id); return; }
+                next = "";
+            }
             content = next || null;
         } else if (!content) {
             // 只是改過：沒回、或說要整條拿掉都不照做，下次再問一次
@@ -194,11 +210,15 @@ ${befores.map(text => `- 「${oneLine(text)}」`).join("\n")}
 export function scrubRetracted(text: string, befores: readonly string[], support: readonly string[]): { text: string; removed: string[] } {
     const removed: string[] = [];
     const kept: string[] = [];
-    const size = (value: string) => Array.from(normalizeForDedup(value)).length;
+    const size = charCount;
     const sources = befores.filter(before => size(before) >= 6);
+    // 短的（不到 6 個字）要一字不差地寫在裡面、那句又幾乎只講這件事才算；開頭的「我」寫進記憶會變成別的稱呼
+    const brief = befores.filter(before => size(before) < 6 && answerOf(before) === "")
+        .map(before => ({ before, words: normalizeForDedup(before).replace(/^[我你妳]/, "") })).filter(item => charCount(item.words) >= 3);
+    const saysBrief = (part: string) => brief.some(({ before, words }) => normalizeForDedup(part).includes(words) && covered(part, before) >= 0.6);
     for (const part of text.split(/(?<=[，。；！？\n])/)) {
         const hit = size(part) >= 4
-            && sources.some(before => covered(part, before) >= 0.6 || covered(before, part) >= 0.5)
+            && (sources.some(before => covered(part, before) >= 0.6 || covered(before, part) >= 0.5) || saysBrief(part))
             && !support.some(memory => covered(part, memory) >= 0.6);
         if (!hit) { kept.push(part); continue; }
         removed.push(part.replace(/^[\s\-•*]+|[，。；！？\s]+$/g, ""));
@@ -212,6 +232,13 @@ export function scrubRetracted(text: string, befores: readonly string[], support
 
 // ── 留底與復原 ──
 
+type CognitionFrom = {
+    kind: "cognition"; block: string; since?: string; seen?: number;
+    /** 整理時動到的（不是因為收回）：doubled 重複、updated 照新的記憶更新、done 約定已經結束、crowded 位置不夠 */
+    why?: "doubled" | "updated" | "done" | "crowded";
+    edited?: boolean; was?: string[];
+};
+
 export type ReviseRecord = {
     id: string;
     at: string;
@@ -224,7 +251,7 @@ export type ReviseRecord = {
     /** 改完那刻的 updatedAt：還一樣才整條換回去 */
     afterUpdatedAt: string;
     /** 從核心記憶或常駐認知拿掉的那幾句（entry.content 就是拿掉的字）；沒有就是一般記憶 */
-    from?: { kind: "core" } | { kind: "cognition"; block: string; since?: string; seen?: number } | { kind: "profile"; field: string };
+    from?: { kind: "core" } | CognitionFrom | { kind: "profile"; field: string };
 };
 
 export function buildScrubRecord(source: MemoryEntry, removed: string, from: NonNullable<ReviseRecord["from"]>, befores: readonly string[], now: string, seq: number): ReviseRecord {
@@ -239,6 +266,12 @@ export function buildScrubRecord(source: MemoryEntry, removed: string, from: Non
         afterUpdatedAt: now,
         from,
     };
+}
+
+/** 常駐認知整理時拿掉或更新的一條：entry.content 是原本那句，content 是換成什麼（null＝拿掉） */
+export function buildCognitionRecord(source: MemoryEntry, block: string, item: { text: string; since?: string; seen?: number; edited?: boolean; was?: string[] }, why: NonNullable<CognitionFrom["why"]>, content: string | null, now: string, seq: number): ReviseRecord {
+    const from: CognitionFrom = { kind: "cognition", block, why, ...(item.since ? { since: item.since } : {}), ...(item.seen ? { seen: item.seen } : {}), ...(item.edited ? { edited: true } : {}), ...(item.was?.length ? { was: item.was } : {}) };
+    return { ...buildScrubRecord(source, item.text, from, [], now, seq), content };
 }
 
 export const reviseBackupKey = (characterId: string) => `${REVISE_BACKUP_PREFIX}${characterId}`;

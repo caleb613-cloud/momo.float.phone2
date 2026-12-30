@@ -49,13 +49,14 @@ export async function previewChatSound(kind: ChatSoundKind, session?: SessionLik
 }
 
 /** 播放一次提示音（開啟且配置了來源才會響；傳會話時優先用該角色專屬配置）。 */
-export async function playChatSoundOnce(kind: ChatSoundKind, session?: SessionLike): Promise<void> {
+/** 回傳有沒有真的播出來 */
+export async function playChatSoundOnce(kind: ChatSoundKind, session?: SessionLike): Promise<boolean> {
     const config = resolveChatSoundConfig(kind, session);
-    if (!config.enabled || !config.value) return;
+    if (!config.enabled || !config.value) return false;
     const src = await resolveChatSoundSrc(kind, session);
-    if (!src) return;
+    if (!src) return false;
     const audio = new Audio(src);
-    audio.play().catch(() => { /* 自動播放被攔截時靜默 */ });
+    return audio.play().then(() => true, () => false); // 自動播放被攔截時靜默
 }
 
 // ── 迴圈鈴聲（來電等待 / 致電等待）───────────────────────────────
@@ -226,8 +227,14 @@ export function installChatSoundListener(): () => void {
             const config = resolveChatSoundConfig("newMessage", session);
             if (!config.enabled || !config.value) return;
             if (!shouldPlayNewMessageSound(msg, config.muteActiveChat === true, config.notifyOncePerBurst === true)) return;
+            // 沒播出來的不算提醒過，下一則還要響
+            const key = getBurstKey(msg), before = burstLastSoundAt.get(key);
             markBurstPlayed(msg);
-            void playChatSoundOnce("newMessage", session);
+            const mine = burstLastSoundAt.get(key);
+            void playChatSoundOnce("newMessage", session).then(played => {
+                if (played || burstLastSoundAt.get(key) !== mine) return;
+                if (before === undefined) burstLastSoundAt.delete(key); else burstLastSoundAt.set(key, before);
+            });
         }
     };
 

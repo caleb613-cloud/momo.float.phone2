@@ -1,7 +1,8 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Gamepad2 as EmptyMark } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2 } from "lucide-react";
@@ -68,8 +69,16 @@ function formatSteamDaysAgo(iso: string): string {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const valueStart = new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const diffDays = Math.max(0, Math.floor((todayStart - valueStart) / 86400000));
+  // 換夏令時間那天不是 24 小時，四捨五入才是日曆上的天數
+  const diffDays = Math.max(0, Math.round((todayStart - valueStart) / 86400000));
   return `${diffDays}天前`;
+}
+
+/** 名稱的第一個字，表情整顆取 */
+function getProfileInitial(name: string): string {
+  if (typeof Intl.Segmenter !== "function") return Array.from(name)[0] ?? "";
+  for (const part of new Intl.Segmenter().segment(name)) return part.segment;
+  return "";
 }
 
 function formatHours(value: number): string {
@@ -133,6 +142,8 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const listRef = useScrollReturn(selectedEntryId ? null : "list");
   const [loaded, setLoaded] = useState(false);
+  // 換上新內容就加一；進頁讀到的舊結果晚到時不再套用
+  const refreshSeqRef = useRef(0);
   const [loading, setLoading] = useCheckPhoneRefresh(character.id, "steam", setSnapshot, (message) => setError(message));
   const [error, setError] = useState<string | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState<string | null>(null);
@@ -155,8 +166,9 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
     setDebugParseError(null);
     setDebugNormalizeError(null);
     (async () => {
+      const seq = refreshSeqRef.current;
       const cached = await loadPhoneSnapshot<CheckPhoneSteamPayload>(character.id, "steam");
-      if (cancelled) return;
+      if (cancelled || seq !== refreshSeqRef.current) return;
       setSnapshot(cached);
       setLoaded(true);
     })();
@@ -195,6 +207,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
         summary,
         payload,
       };
+      refreshSeqRef.current += 1;
       await savePhoneSnapshot(nextSnapshot);
       setSnapshot(nextSnapshot);
       setSelectedEntryId(null);
@@ -243,10 +256,14 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
     [allEntries, selectedEntryId],
   );
   const activeEntryIndex = activeEntry ? allEntries.findIndex((item) => item.id === activeEntry.id) : -1;
-  const totalOwnedCount = payload ? payload.recentlyPlayed.length + payload.library.length : 0;
-  const totalHours = payload
-    ? [...payload.recentlyPlayed, ...payload.library].reduce((sum, item) => sum + item.totalHours, 0)
-    : 0;
+  // 最近在玩的遊戲通常也在遊戲庫裡，同名只算一款，時數取較大的
+  const ownedHours = new Map<string, number>();
+  for (const item of payload ? [...payload.recentlyPlayed, ...payload.library] : []) {
+    const name = item.title.trim();
+    ownedHours.set(name, Math.max(ownedHours.get(name) ?? 0, item.totalHours));
+  }
+  const totalOwnedCount = ownedHours.size;
+  const totalHours = [...ownedHours.values()].reduce((sum, hours) => sum + hours, 0);
   const recentHours = payload
     ? payload.recentlyPlayed.reduce((sum, item) => sum + item.recentHours, 0)
     : 0;
@@ -289,12 +306,13 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
           <div className="cp-steam-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有遊戲庫內容</p>
-            <span className="cp-steam-hint">點重新整理同步最近在玩願望單和遊戲庫</span>
+            <span className="cp-steam-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
         {error ? (
           <CheckPhoneDebugErrorCard
+            onRetry={handleRefresh}
             title="暫時無法解析遊戲庫內容。"
             error={error}
             debugParseMode={debugParseMode}
@@ -310,7 +328,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
             <section className="cp-steam-profile-card">
               <div className="cp-steam-profile-main">
                 <div className="cp-steam-avatar-shell" aria-hidden="true">
-                  <div className="cp-steam-profile-avatar">{payload.profile.name.slice(0, 1) || "S"}</div>
+                  <div className="cp-steam-profile-avatar">{getProfileInitial(payload.profile.name) || "S"}</div>
                   <span className="cp-steam-profile-status-dot" />
                 </div>
                 <div className="cp-steam-profile-copy">

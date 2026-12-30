@@ -73,6 +73,18 @@ export function groupOfBook(book: Pick<WorldBookConfig, "groupId">, groups: Worl
     return book.groupId ? groups.find(group => group.id === book.groupId) : undefined;
 }
 
+/** 把勾好的書移到一組（不給 groupId＝未分組）。只改分組，已經在那組的不動；沒有要改的就回傳原陣列。 */
+export function moveBooksToGroup(books: WorldBookConfig[], ids: ReadonlySet<string>, groupId: string | undefined, groups: WorldBookGroup[] = loadWorldBookGroups()): WorldBookConfig[] {
+    const moving = (book: WorldBookConfig) => ids.has(book.id) && groupOfBook(book, groups)?.id !== groupId;
+    if (!books.some(moving)) return books;
+    return books.map(book => {
+        if (!moving(book)) return book;
+        const { groupId: _old, ...rest } = book;
+        void _old;
+        return { ...rest, ...(groupId ? { groupId } : {}), updatedAt: Date.now() };
+    });
+}
+
 export function isWorldBookActive(book: Pick<WorldBookConfig, "enabled" | "groupId">, groups: WorldBookGroup[]): boolean {
     if (book.enabled === false) return false;
     const group = groupOfBook(book, groups);
@@ -100,6 +112,12 @@ export const hiddenEntriesKey = (books: readonly WorldBookConfig[]): string =>
 export const HIDDEN_ENTRIES_CHANGED_EVENT = "worldbook-hidden-entries-changed";
 
 /** 送給模型前一律先過這裡：拿掉整本關閉、所在分組關閉的書，和「他還不知道」的條目。沒有要拿的就回傳原陣列，不多配置。 */
+/** 每個人都綁了的那幾本 */
+export function sharedBooks<T extends { id: string }>(perPerson: readonly (readonly T[])[]): T[] {
+    const [first = [], ...rest] = perPerson;
+    return first.filter(book => rest.every(books => books.some(item => item.id === book.id)));
+}
+
 export function filterActiveWorldBooks<T extends Pick<WorldBookConfig, "enabled" | "groupId"> & { entries?: WorldBookConfig["entries"] }>(
     books: T[],
     groups: WorldBookGroup[] = loadWorldBookGroups(),

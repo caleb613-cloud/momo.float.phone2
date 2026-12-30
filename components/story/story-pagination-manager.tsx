@@ -10,11 +10,11 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { Avatar } from "@/components/ui/primitives";
-import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
 import { StoryClothCover } from "./story-cloth-cover";
 import { StoryScriptCover } from "./story-script-pages";
 import { storyEndingIndex } from "@/lib/story-file";
+import { storyChapterOf, storyChapters } from "@/lib/story-shelf";
 import { loadStoryMessages, type StoryGroup, type StorySession } from "@/lib/story-storage";
 import { fileToUserAvatarDataUrl } from "@/lib/user-avatar-image";
 
@@ -25,20 +25,16 @@ export type StoryBranchCreateInput = {
 };
 
 type StoryPaginationManagerProps = {
-  view: "all" | "cast" | "catalog";
   onClose: () => void;
   characters: Character[];
-  /** 選單只列這些人（角色顯示的順序，隱藏的不在） */
-  pickable: Character[];
   activeCharacterId: string;
   activeGroupId: string;
   groups: StoryGroup[];
   sessions: StorySession[];
   activeSessionId: string;
   userName: string;
-  onCharacterChange: (characterId: string) => void;
-  onGroupSelect: (groupId: string) => void;
-  onGroupCreate: (characterIds: string[], name: string) => void;
+  /** 換一本：回書架 */
+  onShelf: () => void;
   onGroupRename: (groupId: string, name: string) => void;
   onGroupDelete: (groupId: string) => void;
   onSessionSelect: (sessionId: string) => void;
@@ -49,30 +45,23 @@ type StoryPaginationManagerProps = {
   onExportAll: () => void;
 };
 
-function AvatarCollage({ characters, large = false, customAvatar }: { characters: Character[]; large?: boolean; customAvatar?: string }) {
-  if (customAvatar) {
-    return <span className={`story-custom-avatar${large ? " is-large" : ""}`}><img src={customAvatar} alt="劇情頭像" /></span>;
-  }
+export function StoryAvatarCollage({ characters }: { characters: Character[] }) {
   const visible = characters.slice(0, 4);
   if (visible.length <= 1) {
     const character = visible[0];
     return <Avatar src={character?.avatar || undefined} name={character?.name || "劇情"} size="lg" />;
   }
   return (
-    <div className={`story-group-avatar-grid${large ? " is-large" : ""}`} data-count={Math.min(visible.length, 4)}>
+    <div className="story-group-avatar-grid" data-count={Math.min(visible.length, 4)}>
       {visible.map((character) => (
-        <span key={character.id}><Avatar src={character.avatar || undefined} name={character.name} size={large ? "lg" : "sm"} /></span>
+        <span key={character.id}><Avatar src={character.avatar || undefined} name={character.name} size="sm" /></span>
       ))}
     </div>
   );
 }
 
 export function StoryPaginationManager(props: StoryPaginationManagerProps) {
-  const [catalogOpen, setCatalogOpen] = useState(props.view === "catalog");
-  const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [branchModalOpen, setBranchModalOpen] = useState(false);
-  const [selectedCharacterIds, setSelectedCharacterIds] = useState<string[]>([]);
-  const [groupName, setGroupName] = useState("");
   const [branchName, setBranchName] = useState("");
   const [inheritRecentMemory, setInheritRecentMemory] = useState(false);
   const [independentStory, setIndependentStory] = useState(false);
@@ -97,32 +86,13 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
     setDeleteSelection((current) => current.filter((id) => props.sessions.some((session) => session.id === id && (session.branchId || "main") !== "main")));
   }, [props.sessions]);
 
-  // 從書頁直接開的目錄，關掉就回書頁
-  const closeCatalog = () => (props.view === "catalog" ? props.onClose() : setCatalogOpen(false));
-
-  const openGroupModal = () => {
-    setSelectedCharacterIds([]);
-    setGroupName("");
-    setGroupModalOpen(true);
-  };
-
-  const createGroup = () => {
-    if (selectedCharacterIds.length < 2) return;
-    const fallbackName = selectedCharacterIds
-      .map((id) => props.characters.find((character) => character.id === id)?.name)
-      .filter(Boolean)
-      .join("、");
-    props.onGroupCreate(selectedCharacterIds, groupName.trim() || fallbackName || "多人劇情");
-    setGroupModalOpen(false);
-  };
-
   // 收進書架的：結局那一段被刪掉或重寫就不算走完，不放在這裡
-  const shelf = useMemo(() => (catalogOpen ? props.sessions : []).flatMap((session) => {
+  const shelf = useMemo(() => props.sessions.flatMap((session) => {
     if (!session.shelvedAt || !session.script) return [];
     const turns = loadStoryMessages(session.id);
     const at = storyEndingIndex(turns);
     return at < 0 ? [] : [{ session, ending: turns[at].ending!.title }];
-  }), [catalogOpen, props.sessions]);
+  }), [props.sessions]);
 
   const createBranch = () => {
     const name = branchName.trim();
@@ -145,10 +115,13 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
     setTagDraft("");
   };
 
+  const avatarPickRef = useRef(0);
   const changeStoryAvatar = async (file?: File) => {
     if (!file || !mainSession) return;
+    const pick = ++avatarPickRef.current;
     try {
       const avatar = await fileToUserAvatarDataUrl(file);
+      if (pick !== avatarPickRef.current) return; // 等的時候又換了一張、或按了恢復預設
       props.onSessionUpdate(mainSession.id, { storyAvatar: avatar });
     } catch {
       window.alert("劇情頭像處理失敗，請換一張圖片重試");
@@ -157,110 +130,46 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
 
   return (
     <>
-      {props.view === "catalog" ? null : <>
-      <section className="story-settings-card">
-        <div className="story-settings-card-head">
-          <div><h2>選擇見面對象</h2><p>點選角色後進入該角色上次停留的劇情分頁</p></div>
-        </div>
-        <div className="story-meeting-characters">
-          {props.pickable.length === 0 ? <p className="story-settings-note"><NoOneHere hidden /></p> : null}
-          {props.pickable.map((character) => (
-            <button
-              key={character.id}
-              type="button"
-              data-active={!props.activeGroupId && character.id === props.activeCharacterId ? "true" : undefined}
-              onClick={() => props.onCharacterChange(character.id)}
-            >
-              <Avatar src={character.avatar || undefined} name={character.name} size="lg" />
-              <span>{character.name}</span>
-            </button>
-          ))}
-        </div>
-      </section>
 
-      <section className="story-settings-card">
-        <button type="button" className="story-group-heading" onClick={openGroupModal}>
-          <span><strong>選擇多人見面對象</strong><small>多選角色，建立獨立的多人劇情與分頁</small></span>
-          <ChevronRightIcon width={17} />
-        </button>
-        {props.groups.length ? (
-          <div className="story-group-list">
-            {props.groups.map((group) => {
-              const members = group.characterIds
-                .map((id) => props.characters.find((character) => character.id === id))
-                .filter((item): item is Character => Boolean(item));
-              return (
-                <div key={group.id} className="story-group-card" data-active={group.id === props.activeGroupId ? "true" : undefined}>
-                  <button type="button" className="story-group-select" onClick={() => props.onGroupSelect(group.id)}>
-                    <AvatarCollage characters={members} />
-                    <span><strong>{group.name}</strong><small>{members.map((item) => item.name).join("、")}</small></span>
-                  </button>
-                  <div className="story-group-card-actions">
-                    <button type="button" onClick={() => {
-                      const next = window.prompt("修改多人組名稱", group.name)?.trim();
-                      if (next) props.onGroupRename(group.id, next);
-                    }}>改名</button>
-                    <button type="button" aria-label={`刪除${group.name}`} onClick={() => {
-                      if (window.confirm(`刪除“${group.name}”及其全部劇情分頁？此操作不可恢復。`)) props.onGroupDelete(group.id);
-                    }}><TrashIcon width={16} /></button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : null}
-      </section>
-
-      <section className="story-settings-card story-owner-avatar-card">
-        <div className="story-owner-avatar-preview">
-          <AvatarCollage characters={activeOwnerCharacters} customAvatar={mainSession?.storyAvatar} />
-        </div>
-        <button type="button" className="story-owner-avatar-pick" onClick={() => storyAvatarInputRef.current?.click()}>
-          <span><strong>為目前{activeGroup ? "多人組" : "角色"}設定單獨頭像</strong><small>從相簿選取，只用在目前的劇情</small></span>
-          <ChevronRightIcon width={17} />
-        </button>
-        {mainSession?.storyAvatar ? <button type="button" className="story-owner-avatar-reset" onClick={() => props.onSessionUpdate(mainSession.id, { storyAvatar: undefined })}>恢復預設</button> : null}
-        <input ref={storyAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => {
-          void changeStoryAvatar(event.target.files?.[0]);
-          event.target.value = "";
-        }} />
-      </section>
-      </>}
-
-      {props.view === "all" ? <section className="story-settings-card">
-        <div className="story-settings-card-head">
-          <div><h2>劇情分頁設定</h2><p>主線固定為第一章；分線擁有各自獨立的訊息進度</p></div>
-        </div>
-        <div className="story-pagination-summary">
-          <button
-            type="button"
-            data-active={(activeSession?.branchId || "main") === "main" ? "true" : undefined}
-            onClick={() => mainSession && props.onSessionSelect(mainSession.id)}
-          >
-            <span><strong>主線劇情</strong><small>預設 · 不可刪除</small></span>
-            <ChevronRightIcon width={16} />
-          </button>
-          <button type="button" onClick={() => setCatalogOpen(true)}>
-            <span><strong>分線劇情</strong><small>{Math.max(0, props.sessions.length - 1)} 條分線 · 開啟目錄管理</small></span>
-            <ChevronRightIcon width={16} />
-          </button>
-        </div>
-      </section> : null}
-
-      {catalogOpen ? (
         <div className="story-catalog-overlay">
           <header className="story-settings-header">
-            <button type="button" onClick={closeCatalog} aria-label={props.view === "catalog" ? "返回劇情" : "返回劇情設定"}><ChevronLeftIcon width={21} /></button>
+            <button type="button" onClick={props.onClose} aria-label="返回劇情"><ChevronLeftIcon width={21} /></button>
             <strong>劇情目錄</strong>
             <span />
           </header>
           <main className="story-catalog-scroll">
+            <button type="button" className="story-settings-row-button story-settings-entry story-change-book" onClick={props.onShelf}>
+              <span><strong>換一本</strong><small>回書架，換角色或開新的故事</small></span>
+              <ChevronRightIcon width={17} aria-hidden="true" />
+            </button>
             <section className="story-book-hero">
-              <div className="story-book-cover"><StoryClothCover image={mainSession?.storyAvatar} name={title} /></div>
+              <div>
+                <button type="button" className="story-book-cover" aria-label="換封面" onClick={() => storyAvatarInputRef.current?.click()}><StoryClothCover image={mainSession?.storyAvatar} name={title} /></button>
+                <button type="button" className="story-book-cover-pick" onClick={() => {
+                  if (!mainSession?.storyAvatar) { storyAvatarInputRef.current?.click(); return; }
+                  avatarPickRef.current += 1;
+                  props.onSessionUpdate(mainSession.id, { storyAvatar: undefined });
+                }}>{mainSession?.storyAvatar ? "恢復原本" : "換封面"}</button>
+                <input ref={storyAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => {
+                  void changeStoryAvatar(event.target.files?.[0]);
+                  event.target.value = "";
+                }} />
+              </div>
               <div className="story-book-meta">
                 <h1>{title}</h1>
-                <p>共 {props.sessions.length} 章</p>
+                <p>共 {storyChapters(props.sessions).length} 章</p>
                 <p>{pairText}</p>
+                {activeGroup ? (
+                  <p className="story-book-group">
+                    <button type="button" onClick={() => {
+                      const next = window.prompt("這一組的名稱", activeGroup.name)?.trim();
+                      if (next) props.onGroupRename(activeGroup.id, next);
+                    }}>改名</button>
+                    <button type="button" onClick={() => {
+                      if (window.confirm(`刪除「${activeGroup.name}」和它的全部劇情分頁？無法復原。`)) props.onGroupDelete(activeGroup.id);
+                    }}>刪除這一本</button>
+                  </p>
+                ) : null}
                 <div className="story-book-tags">
                   {tags.map((tag) => (
                     <button key={tag} type="button" onClick={() => mainSession && props.onSessionUpdate(mainSession.id, { catalogTags: tags.filter((item) => item !== tag) })}>
@@ -268,7 +177,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                     </button>
                   ))}
                   <label><input value={tagDraft} maxLength={12} placeholder="新增標籤" onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => {
-                    if (event.key === "Enter") { event.preventDefault(); addTag(); }
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); addTag(); }
                   }} /><PlusIcon width={16} role="button" aria-label="加入標籤" onClick={(event) => { if (tagDraft.trim()) { event.preventDefault(); addTag(); } }} /></label>
                 </div>
               </div>
@@ -279,7 +188,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                 <div className="story-directory-head"><h2>書架</h2></div>
                 <div>
                   {shelf.map(({ session, ending }) => (
-                    <button key={session.id} type="button" onClick={() => { props.onSessionSelect(session.id); setCatalogOpen(false); }}>
+                    <button key={session.id} type="button" onClick={() => { props.onSessionSelect(session.id); }}>
                       <StoryScriptCover bookId={session.script!.bookId} theme={mainSession?.uiPrefs?.theme || "paper"} titled />
                       <span>{ending}</span>
                     </button>
@@ -308,7 +217,8 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                 </div>
               </div>
               <div className="story-directory-list">
-                {props.sessions.map((session, index) => {
+                {props.sessions.map((session) => {
+                  const chapter = storyChapterOf(props.sessions, session.id);
                   const isMain = (session.branchId || "main") === "main";
                   const isSelected = deleteSelection.includes(session.id);
                   return (
@@ -323,15 +233,13 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                       </label>
                       <div className="story-directory-open" role="button" tabIndex={0} onClick={() => {
                         props.onSessionSelect(session.id);
-                        setCatalogOpen(false);
                       }} onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
                           props.onSessionSelect(session.id);
-                          setCatalogOpen(false);
                         }
                       }}>
-                        <span className="story-directory-number">第 {index + 1} 章</span>
+                        <span className="story-directory-number">{chapter ? `第 ${chapter} 章` : ""}</span>
                         <span>
                           {isMain ? <strong>主線劇情</strong> : (
                             <input
@@ -370,32 +278,6 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
             </section>
           </main>
         </div>
-      ) : null}
-
-      {groupModalOpen ? (
-        <div className="story-dialog-backdrop" role="presentation" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setGroupModalOpen(false);
-        }}>
-          <section className="story-dialog" role="dialog" aria-modal="true" aria-label="選擇多人見面對象">
-            <header><strong>選擇多人見面對象</strong><button type="button" onClick={() => setGroupModalOpen(false)}><XMarkIcon width={16} /></button></header>
-            <label className="story-settings-field"><span>多人組名稱</span><input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="例如：週末小隊" /></label>
-            <div className="story-group-picker">
-              {props.pickable.map((character) => {
-                const checked = selectedCharacterIds.includes(character.id);
-                return (
-                  <label key={character.id} data-selected={checked ? "true" : undefined}>
-                    <input type="checkbox" checked={checked} onChange={(event) => setSelectedCharacterIds((current) => event.target.checked ? [...current, character.id] : current.filter((id) => id !== character.id))} />
-                    <Avatar src={character.avatar || undefined} name={character.name} size="md" />
-                    <span>{character.name}</span>
-                  </label>
-                );
-              })}
-            </div>
-            <p className="story-settings-note">至少選擇兩個角色。多人組會儲存自己的主線、分線與訊息，不會和單人劇情混在一起。</p>
-            <footer><button type="button" onClick={() => setGroupModalOpen(false)}>取消</button><button type="button" className="story-settings-primary" disabled={selectedCharacterIds.length < 2} onClick={createGroup}>建立多人組</button></footer>
-          </section>
-        </div>
-      ) : null}
 
       {branchModalOpen ? (
         <div className="story-dialog-backdrop" role="presentation" onMouseDown={(event) => {

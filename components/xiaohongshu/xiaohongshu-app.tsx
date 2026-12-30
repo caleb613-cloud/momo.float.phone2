@@ -1,6 +1,7 @@
 "use client";
 
 import { halfWidthDigits } from "@/lib/number-draft";
+import { clipText } from "@/lib/clip-text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type TouchEvent, type UIEvent, type WheelEvent } from "react";
 import { noticeSaveError } from "@/lib/storage-health";
 import { ShareFat } from "@phosphor-icons/react";
@@ -28,7 +29,7 @@ import {
 } from "lucide-react";
 
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
-import { loadCharacters } from "@/lib/character-storage";
+import { CHARACTERS_UPDATED_EVENT, charactersCleared, loadCharacters } from "@/lib/character-storage";
 import { hiddenIdsIn, isHiddenIn, orderByCharacter } from "@/lib/character-view";
 import { useCharacterView, useVisibleCharacters } from "@/components/ui/use-character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
@@ -65,7 +66,9 @@ import {
   makeXiaohongshuNpcId,
   makeXiaohongshuComment,
   makeXiaohongshuNotification,
+  readXiaohongshuDraftLimits,
   saveXiaohongshuState,
+  splitXiaohongshuTags,
 } from "@/lib/xiaohongshu-storage";
 import {
   deleteXiaohongshuProjectionEventForComment,
@@ -210,6 +213,11 @@ function formatTime(value: string): string {
   if (diffMinutes < 60) return `${diffMinutes}分鐘前`;
   if (diffMinutes < 1440) return `${Math.round(diffMinutes / 60)}小時前`;
   return `${Math.round(diffMinutes / 1440)}天前`;
+}
+
+/** 照實際時間新到舊；字串比較會被不同時區寫法弄亂 */
+function newestFirst(a: { createdAt: string }, b: { createdAt: string }): number {
+  return Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }
 
 function splitColumns<T>(items: T[]): [T[], T[]] {
@@ -359,7 +367,7 @@ function getGenderClassName(value: string): string {
   if (normalized.includes("女") || normalized.includes("♀") || normalized.includes("female")) {
     return "xhs-profile-gender xhs-profile-gender--female";
   }
-  if (normalized.includes("男") || normalized.includes("♂") || normalized.includes("male")) {
+  if (normalized.includes("男") || normalized.includes("♂") || /\bmale/.test(normalized)) {
     return "xhs-profile-gender xhs-profile-gender--male";
   }
   return "xhs-profile-gender";
@@ -400,7 +408,7 @@ function createCharacterPost(character: Character, activity: ParsedXiaohongshuCh
     source: "character",
     authorId: character.id,
     authorName: displayName,
-    title: activity.post.title || activity.post.body.slice(0, 24) || "新的筆記",
+    title: activity.post.title || clipText(activity.post.body, 24) || "新的筆記",
     body: activity.post.body,
     videoDescription: activity.post.videoDescription,
     coverIcon: activity.post.coverIcon || (activity.post.type === "video" ? "▶" : "✦"),
@@ -754,6 +762,14 @@ function CommentList({
   );
 }
 
+/** 沒生成出來時要再要一次的是哪一件；已經做好的部分記著，不重做 */
+type XhsRetryPlan =
+  | { kind: "home"; feedDone: boolean }
+  | { kind: "publish"; noteId: string; npcDone: boolean; left: string[] }
+  | { kind: "comment"; noteId: string; commentId: string; mentionId?: string; characterDone: boolean; npcDone: boolean }
+  | { kind: "dm"; threadId: string }
+  | { kind: "more"; noteId: string };
+
 export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBusyChange }: XiaohongshuAppProps) {
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -768,6 +784,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   const [busy, setBusy] = useState<BusyState>("idle");
   const [error, setError] = useState("");
   const [debugErrorTitle, setDebugErrorTitle] = useState("暫時無法完成小紅書操作。");
+  const [retryPlan, setRetryPlan] = useState<XhsRetryPlan | null>(null);
   const [debugRawOutput, setDebugRawOutput] = useState("");
   const [debugParseError, setDebugParseError] = useState("");
   const [imageMap, setImageMap] = useState<Record<string, string>>({});
@@ -805,10 +822,19 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     image: {},
   });
   const [tagInput, setTagInput] = useState("");
+  const draftLimits = readXiaohongshuDraftLimits(draft.title, tagInput);
+  const cannotPublish = busy !== "idle" || (!draft.title.trim() && !draft.body.trim()) || draftLimits.over;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const profileCoverFileRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
+  // 生成要等很久：回來時看的是「現在」開著哪個對話
+  const openDmThreadRef = useRef<string | null>(null);
+  openDmThreadRef.current = selectedDmThreadId;
+  // 連按兩下時 busy 還沒換上去
+  const sendingCommentRef = useRef(false);
+  const publishingRef = useRef(false);
+  const pickedMentionRef = useRef("");
   // 各分頁共用同一個捲動容器：每一頁記自己捲到哪，換頁不會停在上一頁的位置
   const mainScrollTopsRef = useRef<Record<string, number>>({});
   const dmMessagesRef = useRef<HTMLDivElement | null>(null);
@@ -823,8 +849,16 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     return hidden.size ? state.notes.filter(note => note.source !== "character" || !hidden.has(note.authorId)) : state.notes;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.notes, characterView]);
+  // 刪掉的角色：貼文只從首頁略過，資料和別的頁照舊。清單讀不到（不是真的空）就先照列
+  const homeNotes = useMemo(() => {
+    const roster = loadCharacters();
+    if (!roster.length && !charactersCleared()) return shownNotes;
+    const ids = new Set(roster.map(character => character.id));
+    return shownNotes.filter(note => note.source !== "character" || ids.has(note.authorId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownNotes, characters]);
   const hiddenNames = new Set(characters.filter(item => isHiddenIn("xiaohongshu", item.id)).flatMap(item => [item.name, resolveCharacterXiaohongshuDisplayName(item)]));
-  const shownNotifications = hiddenNames.size ? state.notifications.filter(item => !hiddenNames.has(item.threadName?.trim() || item.actorName)) : state.notifications;
+  const shownNotifications = hiddenNames.size ? state.notifications.filter(item => item.type === "dm" || !hiddenNames.has(item.threadName?.trim() || item.actorName)) : state.notifications;
   const joining = (ids: string[]) => ids.filter(id => !isHiddenIn("xiaohongshu", id));
 
   const selectedNote = selectedNoteId ? shownNotes.find(note => note.id === selectedNoteId) ?? null : null;
@@ -847,7 +881,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     });
     return Array.from(groups.entries())
       .flatMap(([threadId, notifications]) => {
-        const sorted = [...notifications].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+        // 存檔是新的在前面：先倒過來，同一時間的才照先後
+        const sorted = [...notifications].reverse().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         const latest = sorted[sorted.length - 1];
         if (!latest) return [];
         const actorName = latest.threadName || sorted.find(item => item.direction !== "outgoing")?.actorName || latest.actorName || "小紅書使用者";
@@ -882,14 +917,16 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   const hiddenFeedNoteIds = useMemo(() => new Set(state.feedHiddenNoteIds), [state.feedHiddenNoteIds]);
   const followedAccountKeys = useMemo(() => new Set(state.socialGraph.following.map(accountKey)), [state.socialGraph.following]);
-  const discoverNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
-  const nearbyNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope === "nearby" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
-  const followedNotes = useMemo(() => shownNotes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [followedAccountKeys, hiddenFeedNoteIds, shownNotes]);
-  const videoNotes = useMemo(() => shownNotes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [hiddenFeedNoteIds, shownNotes]);
+  const discoverNotes = useMemo(() => homeNotes.filter(note => note.type === "post" && note.feedScope !== "nearby" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, homeNotes]);
+  const nearbyNotes = useMemo(() => shownNotes.filter(note => note.type === "post" && note.feedScope === "nearby" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, shownNotes]);
+  const followedNotes = useMemo(() => homeNotes.filter(note => note.source !== "user" && !hiddenFeedNoteIds.has(note.id) && followedAccountKeys.has(noteAuthorKey(note))).sort(newestFirst), [followedAccountKeys, hiddenFeedNoteIds, homeNotes]);
+  const videoNotes = useMemo(() => homeNotes.filter(note => note.type === "video" && !hiddenFeedNoteIds.has(note.id)).sort(newestFirst), [hiddenFeedNoteIds, homeNotes]);
   const activeHomeNotes = homeFeedTab === "follow" ? followedNotes : homeFeedTab === "video" ? videoNotes : discoverNotes;
-  const activeVideoNoteIndex = useMemo(() => videoNotes.findIndex(note => note.id === selectedNoteId), [selectedNoteId, videoNotes]);
+  // 從收藏點開刪掉的角色的影片，也要能滑到上下一支
+  const swipeVideos = useMemo(() => selectedNote?.type === "video" && !hiddenFeedNoteIds.has(selectedNote.id) && !videoNotes.includes(selectedNote) ? [...videoNotes, selectedNote].sort(newestFirst) : videoNotes, [hiddenFeedNoteIds, selectedNote, videoNotes]);
+  const activeVideoNoteIndex = useMemo(() => swipeVideos.findIndex(note => note.id === selectedNoteId), [selectedNoteId, swipeVideos]);
   const activeVideoCaption = selectedNote?.type === "video" ? selectedNote.body : "";
-  const myNotes = useMemo(() => state.notes.filter(note => note.source === "user").sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [state.notes]);
+  const myNotes = useMemo(() => state.notes.filter(note => note.source === "user").sort(newestFirst), [state.notes]);
   const profileNotes = useMemo(() => {
     if (profileTab === "notes") return myNotes;
     const ids = profileTab === "comments"
@@ -971,21 +1008,25 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }, [pickable, state.socialGraph.following]);
 
   function findMentionCharacterInText(text: string): Character | undefined {
+    const picked = (id: string) => Number(id === pickedMentionRef.current);
     return [...followedMentionCharacters]
-      .sort((left, right) => right.displayName.length - left.displayName.length)
-      .find(item => text.includes(`@${item.displayName}`))
+      .sort((left, right) => right.displayName.length - left.displayName.length || picked(right.character.id) - picked(left.character.id))
+      // 前面緊接英數字的是電子郵件，不是在叫人
+      .find(item => text.split(`@${item.displayName}`).slice(0, -1).some(before => !/^[A-Za-z0-9]/.test(item.displayName) || !/[A-Za-z0-9._-]$/.test(before)))
       ?.character;
   }
 
   function clearErrorState() {
     setError("");
+    setRetryPlan(null);
     setDebugErrorTitle("暫時無法完成小紅書操作。");
     setDebugRawOutput("");
     setDebugParseError("");
   }
 
-  function handleGenerationError(err: unknown, title = "暫時無法完成小紅書操作。") {
+  function handleGenerationError(err: unknown, title = "暫時無法完成小紅書操作。", plan: XhsRetryPlan | null = null) {
     const message = err instanceof Error ? err.message : String(err);
+    setRetryPlan(plan);
     setDebugErrorTitle(title);
     setError(message);
     if (err instanceof XiaohongshuGenerationError) {
@@ -1047,7 +1088,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function notificationActorLabel(notice: XiaohongshuNotification) {
     if (notice.type === "like" || notice.type === "save") {
-      const match = notice.text.match(/^(.+?)等\s*[0-9][\d.,，]*(?:\.\d+)?\s*(?:[kKwW萬千])?\s*人/);
+      const match = notice.text.match(/^(.+?)等\s*[0-9０-９][\d０-９.．,，]*\s*(?:[kKwW萬千]\s*(?:[\d０-９]+[千百]?)?)?\s*人/);
       return match?.[1]?.trim() || notice.actorName;
     }
     return notice.actorName;
@@ -1069,9 +1110,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function formatNotificationPreview(notice: XiaohongshuNotification) {
     if (notice.type !== "comment") return "";
-    return notice.text
-      .replace(new RegExp(`^${notice.actorName}\\s*(評論了你的筆記|回覆了你)[:：]?\\s*`), "")
-      .trim();
+    // 名字可能帶括號之類的符號，不能直接拼進比對式
+    const rest = notice.text.startsWith(notice.actorName) ? notice.text.slice(notice.actorName.length) : "";
+    const lead = /^\s*(評論了你的筆記|回覆了你)[:：]?\s*/.exec(rest)?.[0];
+    return (lead ? rest.slice(lead.length) : notice.text).trim();
   }
 
   function notificationMatchesMessagePanel(notice: XiaohongshuNotification, panel: XiaohongshuMessagePanel): boolean {
@@ -1083,10 +1125,11 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     mainScrollTopsRef.current[`messages:${panel}`] = 0;
     setSelectedDmThreadId(null);
     setMessagePanel(panel);
+    const shownIds = new Set(shownNotifications.map(notice => notice.id));
     setState((current) => {
       let hasUnread = false;
       const notifications = current.notifications.map((notice) => {
-        if (!notice.unread || !notificationMatchesMessagePanel(notice, panel)) return notice;
+        if (!notice.unread || !shownIds.has(notice.id) || !notificationMatchesMessagePanel(notice, panel)) return notice;
         hasUnread = true;
         return { ...notice, unread: false };
       });
@@ -1148,12 +1191,35 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     setState(current);
   }
 
-  async function handleGenerateDmReply(thread: XiaohongshuDmThread) {
+  /** 視窗裡的「重新生成」：她的留言、筆記、私信都已經在了，只再要一次還沒拿到的 */
+  function runAgain(plan: XhsRetryPlan) {
+    if (busy !== "idle") return;
+    if (plan.kind === "home") { void handleGenerateHomeContent(plan.feedDone); return; }
+    if (plan.kind === "dm") {
+      const thread = dmThreads.find(item => item.id === plan.threadId);
+      if (thread) void handleGenerateDmReply(thread, true);
+      return;
+    }
+    const note = state.notes.find(item => item.id === plan.noteId);
+    if (!note) { onNotice?.("這篇筆記已經刪掉了"); return; }
+    if (plan.kind === "more") { void handleLoadMoreComments(note); return; }
+    clearErrorState();
+    if (plan.kind === "publish") {
+      void reactToUserNote(state, note, { ...plan }).finally(() => setBusy("idle"));
+      return;
+    }
+    const comment = note.comments.find(item => item.id === plan.commentId);
+    if (!comment) { onNotice?.("這則留言已經刪掉了"); return; }
+    void replyToUserComment(state, comment, { ...plan });
+  }
+
+  /** again：上次沒回成，照已經發出去的再要一次；輸入框裡新打的字不動 */
+  async function handleGenerateDmReply(thread: XiaohongshuDmThread, again = false) {
     if (busy !== "idle") return;
     setBusy("dm-reply");
     clearErrorState();
     setDmEmojiOpen(false);
-    const pendingText = dmDraft.trim();
+    const pendingText = again ? "" : dmDraft.trim();
     const pendingMessage = pendingText ? createOutgoingDmMessage(thread, pendingText, new Date().toISOString()) : null;
     if (pendingMessage) setDmDraft("");
     const current = pendingMessage
@@ -1192,7 +1258,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             direction: "incoming" as const,
             threadId,
             threadName,
-            unread: selectedDmThreadId !== threadId,
+            unread: !visibleRef.current || openDmThreadRef.current !== threadId,
           }),
           createdAt: new Date(Date.now() + index + 1).toISOString(),
         }));
@@ -1205,7 +1271,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         onNotice?.("這次沒有回覆內容，想要的話再按一次（會再算一次）");
       }
     } catch (err) {
-      handleGenerationError(err, "暫時無法生成私信回覆。");
+      handleGenerationError(err, "暫時無法生成私信回覆。", { kind: "dm", threadId });
     } finally {
       setBusy("idle");
     }
@@ -1302,7 +1368,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   useEffect(() => {
-    setCharacters(loadCharacters());
+    const refresh = () => setCharacters(loadCharacters());
+    refresh();
+    window.addEventListener(CHARACTERS_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(CHARACTERS_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -1344,6 +1413,11 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }, [commentDraft, replyTarget]);
 
   useEffect(() => {
+    // 滑到一半就按返回：不能讓排好的換片又把影片打開
+    if (!selectedNoteId && videoSettleTimerRef.current !== null) {
+      window.clearTimeout(videoSettleTimerRef.current);
+      videoSettleTimerRef.current = null;
+    }
     const kept = selectedNoteId ? commentDraftsRef.current[selectedNoteId] : undefined;
     setCommentDraft(kept?.text ?? "");
     setReplyTarget(kept?.text ? kept.reply : null);
@@ -1479,7 +1553,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     for (const character of participants) {
       let activity: ParsedXiaohongshuCharacterActivity | null = null;
       try {
-        activity = await generateXiaohongshuCharacterActivity(character.id, current.notes.slice(0, 30), activeSettings);
+        // 隱藏角色的、清空掉的不拿給角色看
+        const cleared = new Set(loadXiaohongshuState().feedHiddenNoteIds);
+        const readable = current.notes.filter(note => !cleared.has(note.id) && !(note.source === "character" && isHiddenIn("xiaohongshu", note.authorId)));
+        activity = await generateXiaohongshuCharacterActivity(character.id, readable.slice(0, 30), activeSettings);
       } catch (err) {
         firstError ??= err;
         console.warn("[Xiaohongshu] Character activity failed:", character.name, err);
@@ -1489,8 +1566,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       successCount += 1;
 
       const collectedNotifications: XiaohongshuState["notifications"] = [];
+      const now = loadXiaohongshuState();
+      const stillThere = new Set(now.notes.map(note => note.id).filter(id => !now.feedHiddenNoteIds.includes(id)));
       const updatedNotes = current.notes.map((note) => {
-        const related = activity.comments.filter(comment => comment.noteId === note.id);
+        const related = stillThere.has(note.id) ? activity.comments.filter(comment => comment.noteId === note.id) : [];
         if (related.length === 0) return note;
         let nextNote = note;
         for (const parsed of related) {
@@ -1543,13 +1622,18 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     return current;
   }
 
-  async function handleGenerateHomeContent() {
+  /** feedDone：上次筆記已經生好、只差角色那段，就不再要一批筆記 */
+  async function handleGenerateHomeContent(feedDone = false) {
     if (busy !== "idle") return;
     clearErrorState();
     try {
       const activeSettings = state.settings;
-      setBusy("npc-feed");
-      const { state: withNpc } = await generateNpcFeedState(state, activeSettings);
+      let withNpc = state;
+      if (!feedDone) {
+        setBusy("npc-feed");
+        withNpc = (await generateNpcFeedState(state, activeSettings)).state;
+        feedDone = true;
+      }
 
       if (joining(activeSettings.participantCharacterIds).length > 0) {
         setBusy("character-activity");
@@ -1557,7 +1641,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       }
       onNotice?.("小紅書內容已生成");
     } catch (err) {
-      handleGenerationError(err, "暫時無法重新整理小紅書內容。");
+      handleGenerationError(err, "暫時無法重新整理小紅書內容。", { kind: "home", feedDone });
     } finally {
       setBusy("idle");
     }
@@ -1714,13 +1798,14 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   async function handlePublish() {
-    if (busy !== "idle" || (!draft.title.trim() && !draft.body.trim())) return;
+    if (cannotPublish || publishingRef.current) return;
+    publishingRef.current = true;
     setBusy("publish");
     clearErrorState();
     let published = false;
     try {
-      const userNote = createUserXiaohongshuNote({ ...draft, tags: tagInput.split(/[,，、#\s]+/).filter(Boolean) }, state.profile);
-      let current = saveXiaohongshuState({
+      const userNote = createUserXiaohongshuNote({ ...draft, tags: splitXiaohongshuTags(tagInput) }, state.profile);
+      const current = saveXiaohongshuState({
         ...state,
         notes: [userNote, ...state.notes],
       });
@@ -1729,27 +1814,49 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       setComposeOpen(false);
       setDraft({ title: "", body: "", tags: [], image: {} });
       setTagInput("");
+      await reactToUserNote(current, userNote, {
+        kind: "publish", noteId: userNote.id, npcDone: false,
+        left: joining(current.settings.participantCharacterIds).filter(() => Math.random() * 100 < current.settings.sendToCharacterProbability),
+      });
+    } catch (err) {
+      handleGenerationError(err, published ? "筆記已經發布，只是留言沒生成出來。" : "暫時無法發布小紅書筆記。");
+    } finally {
+      publishingRef.current = false;
+      setBusy("idle");
+    }
+  }
 
-      setBusy("npc-reaction");
-      const npcReaction = await generateXiaohongshuNpcReactionForUserPost(userNote, current.settings);
-      const npcApplied = applyNpcReaction(userNote, npcReaction);
-      const npcFollowerAccounts = npcReaction.followerNames.map(makeNpcAccount);
-      let nextAfterNpc: XiaohongshuState = {
-        ...current,
-        notes: current.notes.map(note => note.id === userNote.id ? npcApplied.note : note),
-        notifications: [...npcApplied.notifications, ...current.notifications],
-      };
-      nextAfterNpc = addFollowersToState(nextAfterNpc, npcFollowerAccounts, userNote).next;
-      current = commitGenerated(current, nextAfterNpc);
+  /** 她的筆記發出去之後的留言：plan 記著哪些已經拿到，重新生成只補還沒的 */
+  async function reactToUserNote(current: XiaohongshuState, userNote: XiaohongshuNote, plan: Extract<XhsRetryPlan, { kind: "publish" }>) {
+    // 等的時候筆記刪掉了：後面的都不做、不記
+    const deleted = () => !loadXiaohongshuState().notes.some(note => note.id === userNote.id);
+    try {
+      if (!plan.npcDone) {
+        setBusy("npc-reaction");
+        const npcReaction = await generateXiaohongshuNpcReactionForUserPost(userNote, current.settings);
+        if (deleted()) return;
+        const npcApplied = applyNpcReaction(userNote, npcReaction);
+        const npcFollowerAccounts = npcReaction.followerNames.map(makeNpcAccount);
+        let nextAfterNpc: XiaohongshuState = {
+          ...current,
+          notes: current.notes.map(note => note.id === userNote.id ? npcApplied.note : note),
+          notifications: [...npcApplied.notifications, ...current.notifications],
+        };
+        nextAfterNpc = addFollowersToState(nextAfterNpc, npcFollowerAccounts, userNote).next;
+        current = commitGenerated(current, nextAfterNpc);
+        plan.npcDone = true;
+      }
 
       setBusy("character-reaction");
-      for (const characterId of joining(current.settings.participantCharacterIds)) {
-        if (Math.random() * 100 > current.settings.sendToCharacterProbability) continue;
+      for (const characterId of joining(plan.left)) {
         const character = characters.find(item => item.id === characterId);
         if (!character) continue;
+        if (deleted()) return;
         const latestNote = current.notes.find(note => note.id === userNote.id) ?? userNote;
         const reaction = await generateXiaohongshuCharacterReactionToUserPost(characterId, latestNote, current.settings);
-        if (!reaction?.comment.trim()) continue;
+        plan.left = plan.left.filter(id => id !== characterId);
+        if (deleted()) return;
+        if (!reaction || !(reaction.comment.trim() || reaction.liked || reaction.saved || reaction.followedAuthor)) continue;
         const applied = applyCharacterReaction(latestNote, character, reaction);
         const addedComment = findAddedCharacterComment(latestNote, applied.note, character);
         let nextAfterCharacter: XiaohongshuState = {
@@ -1785,9 +1892,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       }
       onNotice?.("小紅書筆記已發布");
     } catch (err) {
-      handleGenerationError(err, published ? "筆記已經發布，只是留言沒生成出來。" : "暫時無法發布小紅書筆記。");
-    } finally {
-      setBusy("idle");
+      handleGenerationError(err, "筆記已經發布，只是留言沒生成出來。", { ...plan });
     }
   }
 
@@ -1899,7 +2004,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   async function submitUserComment(options: { mentionCharacter?: Character; textOverride?: string } = {}) {
     const text = (options.textOverride ?? commentDraft).trim();
-    if (busy !== "idle" || !selectedNote || !text) return;
+    if (busy !== "idle" || sendingCommentRef.current || !selectedNote || !text) return;
     const target = replyTarget && selectedNote.comments.some(comment => comment.id === replyTarget.id)
       ? replyTarget
       : undefined;
@@ -1913,7 +2018,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       replyTo: target?.authorName,
       replyToCommentId: target?.id,
     });
-    let current = saveXiaohongshuState({
+    const current = saveXiaohongshuState({
       ...state,
       notes: state.notes.map(note => note.id === selectedNote.id
         ? {
@@ -1934,13 +2039,29 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     setCommentEmojiOpen(false);
     setCommentMentionOpen(false);
     setReplyTarget(null);
-    setBusy(mentionCharacter ? "mention-reply" : "comment-reply");
     clearErrorState();
+    sendingCommentRef.current = true;
     try {
-      let latestNote = current.notes.find(note => note.id === selectedNote.id);
+      await replyToUserComment(current, userComment, { kind: "comment", noteId: selectedNote.id, commentId: userComment.id, mentionId: mentionCharacter?.id, characterDone: false, npcDone: false });
+    } finally {
+      sendingCommentRef.current = false;
+    }
+  }
+
+  /** 她那則留言的回覆：plan 記著哪些已經拿到，重新生成只補還沒的，不會多一則她的留言 */
+  async function replyToUserComment(current: XiaohongshuState, userComment: XiaohongshuComment, plan: Extract<XhsRetryPlan, { kind: "comment" }>) {
+    const mentionCharacter = plan.mentionId ? characters.find(item => item.id === plan.mentionId) : undefined;
+    if (plan.mentionId && !mentionCharacter) { onNotice?.("找不到這個角色，可能已經刪掉了"); return; }
+    setBusy(mentionCharacter ? "mention-reply" : "comment-reply");
+    // 等的時候那則留言（或整篇）刪掉了：回覆不寫、不記，也不再交給別人
+    const deleted = () => !loadXiaohongshuState().notes.some(note => note.id === plan.noteId && note.comments.some(comment => comment.id === userComment.id));
+    try {
+      let latestNote = current.notes.find(note => note.id === plan.noteId);
+      const target = latestNote?.comments.find(comment => comment.id === userComment.replyToCommentId);
       if (!latestNote) return;
       if (mentionCharacter) {
         const reaction = await generateXiaohongshuCharacterMentionReply(mentionCharacter.id, latestNote, userComment, target, current.settings);
+        if (deleted()) return;
         if (!reaction) {
           onNotice?.("該角色暫時沒有可用的小紅書回覆設定");
           return;
@@ -1965,7 +2086,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             notifications: [...applied.notifications, ...current.notifications],
           });
         } else {
-          onNotice?.("這次沒有回覆內容，想要的話再留言一次（會再算一次）");
+          handleGenerationError(new Error("這次沒有回覆內容。"), "暫時無法生成@回覆。", plan);
         }
         return;
       }
@@ -1974,10 +2095,13 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         : latestNote.source === "character"
           ? latestNote.authorId
           : "";
-      const character = roleCharacterId ? characters.find(item => item.id === roleCharacterId) : undefined;
-      if (character) {
+      const character = roleCharacterId && !isHiddenIn("xiaohongshu", roleCharacterId) ? characters.find(item => item.id === roleCharacterId) : undefined;
+      let characterError: unknown = null;
+      if (character && !plan.characterDone) {
         try {
           const reaction = await generateXiaohongshuCharacterReplyToUserComment(character.id, latestNote, userComment, target, current.settings);
+          plan.characterDone = true;
+          if (deleted()) return;
           if (reaction?.comment.trim()) {
             const applied = applyCharacterCommentReply(latestNote, character, reaction, userComment.id);
             const addedComment = findAddedCharacterComment(latestNote, applied.note, character);
@@ -2000,19 +2124,24 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             latestNote = current.notes.find(note => note.id === applied.note.id) ?? applied.note;
           }
         } catch (err) {
-          handleGenerationError(err, "暫時無法生成評論回覆。");
+          characterError = err;
+          handleGenerationError(err, "暫時無法生成評論回覆。", plan);
         }
       }
+      if (plan.npcDone) return;
       const npcReply = await generateXiaohongshuNpcReplyToUserComment(latestNote, userComment, current.settings, target);
+      if (deleted()) return;
       const npcApplied = applyNpcCommentReply(latestNote, npcReply, userComment.id);
-      if (!npcReply.comments.length && !character) onNotice?.("這次沒有人回你，想要的話再留言一次（會再算一次）");
+      if (!npcReply.comments.length && !character) handleGenerationError(new Error("這次沒有人回你。"), "暫時無法生成評論回覆。", plan);
+      plan = { ...plan, npcDone: true };
+      if (characterError) setRetryPlan(plan);
       commitGenerated(current, {
         ...current,
         notes: current.notes.map(note => note.id === latestNote?.id ? npcApplied.note : note),
         notifications: [...npcApplied.notifications, ...current.notifications],
       });
     } catch (err) {
-      handleGenerationError(err, mentionCharacter ? "暫時無法生成@回覆。" : "暫時無法生成評論回覆。");
+      handleGenerationError(err, mentionCharacter ? "暫時無法生成@回覆。" : "暫時無法生成評論回覆。", plan);
     } finally {
       setBusy("idle");
     }
@@ -2039,7 +2168,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       });
       onNotice?.(`已載入 ${addedCount} 則新留言`);
     } catch (err) {
-      handleGenerationError(err, "暫時無法載入更多評論。");
+      handleGenerationError(err, "暫時無法載入更多評論。", { kind: "more", noteId: note.id });
     } finally {
       setBusy("idle");
     }
@@ -2067,9 +2196,10 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     const deletedCommentIdsForEvents = sourceNote ? collectCommentThreadIds(sourceNote.comments, comment.id) : new Set([comment.id]);
     deletedCommentIdsForEvents.forEach(id => deleteXiaohongshuProjectionEventForComment(id));
     setState((current) => {
+      let deletedCommentIds = new Set([comment.id]);
       const notes = current.notes.map((note) => {
         if (note.id !== comment.noteId) return note;
-        const deletedCommentIds = collectCommentThreadIds(note.comments, comment.id);
+        deletedCommentIds = collectCommentThreadIds(note.comments, comment.id);
         const comments = note.comments.filter(item => !deletedCommentIds.has(item.id));
         return {
           ...note,
@@ -2082,9 +2212,12 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       return saveXiaohongshuState({
         ...current,
         notes,
+        // 舊通知沒有留言編號，不猜，留著
+        notifications: current.notifications.filter(notice => notice.type !== "comment" || notice.noteId !== comment.noteId
+          || !notice.commentId || !deletedCommentIds.has(notice.commentId)),
         userInteractions: {
           ...current.userInteractions,
-          commentedNoteIds: targetNote && (comment.authorType !== "user" || noteHasUserComment(targetNote))
+          commentedNoteIds: targetNote && noteHasUserComment(targetNote)
             ? current.userInteractions.commentedNoteIds
             : removeId(current.userInteractions.commentedNoteIds, comment.noteId),
         },
@@ -2099,7 +2232,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       ...current,
       notes: current.notes.filter(note => note.id !== noteId),
       feedHiddenNoteIds: removeId(current.feedHiddenNoteIds, noteId),
-      notifications: current.notifications.filter(notice => notice.noteId !== noteId),
+      // 私信是一段對話，只刪一半會看不懂，整段留著
+      notifications: current.notifications.filter(notice => notice.type === "dm" || notice.noteId !== noteId),
       userInteractions: {
         likedNoteIds: removeId(current.userInteractions.likedNoteIds, noteId),
         savedNoteIds: removeId(current.userInteractions.savedNoteIds, noteId),
@@ -2120,7 +2254,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   }
 
   function handleClearAllContent() {
-    const visibleFeedIds = new Set([...discoverNotes, ...nearbyNotes, ...videoNotes].map(note => note.id));
+    const visibleFeedIds = new Set(shownNotes.filter(note => !hiddenFeedNoteIds.has(note.id)).map(note => note.id));
     visibleFeedIds.forEach(noteId => deleteXiaohongshuProjectionEventsForNote(noteId));
     setState((current) => saveXiaohongshuState({
       ...current,
@@ -2165,7 +2299,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     setCommentComposerFocused(true);
   }
 
-  function handleMentionCharacter(displayName: string) {
+  function handleMentionCharacter(displayName: string, characterId = "") {
+    pickedMentionRef.current = characterId;
     const mention = `@${displayName}`;
     setCommentDraft((current) => {
       const base = current.replace(/\s+$/g, "");
@@ -2187,7 +2322,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                 key={`${account.type}:${account.id}`}
                 type="button"
                 onMouseDown={event => event.preventDefault()}
-                onClick={() => handleMentionCharacter(displayName)}
+                onClick={() => handleMentionCharacter(displayName, account.id)}
                 disabled={busy !== "idle"}
               >
                 <span>{avatar ? <img src={avatar} alt="" /> : displayName.slice(0, 1)}</span>
@@ -2300,7 +2435,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   function getSiblingVideo(direction: "previous" | "next") {
     if (activeVideoNoteIndex < 0) return undefined;
     const nextIndex = direction === "previous" ? activeVideoNoteIndex - 1 : activeVideoNoteIndex + 1;
-    return videoNotes[nextIndex];
+    return swipeVideos[nextIndex];
   }
 
   function settleVideoDrag(nextNoteId?: string) {
@@ -2371,6 +2506,15 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
     setVideoDragSettling(false);
     setVideoDragDirection(direction);
     setVideoDragOffset(deltaY);
+  }
+
+  /** 系統把手勢收走（來電、下拉通知）：彈回原位，不換片 */
+  function handleVideoTouchCancel() {
+    if (videoCommentsOpen) return;
+    videoSwipeStartRef.current = null;
+    setVideoDragSettling(true);
+    setVideoDragOffset(0);
+    settleVideoDrag();
   }
 
   function handleVideoTouchEnd(event: TouchEvent<HTMLDivElement>) {
@@ -2512,7 +2656,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             <button
               type="button"
               className="xhs-empty-generate-btn"
-              onClick={handleGenerateHomeContent}
+              onClick={() => void handleGenerateHomeContent()}
               disabled={busy !== "idle"}
             >
               {busy === "npc-feed" || busy === "character-activity" ? "正在生成" : "生成小紅書內容"}
@@ -2621,6 +2765,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
           error={error}
           debugParseError={debugParseError}
           debugRawOutput={debugRawOutput}
+          onRetry={retryPlan ? () => runAgain(retryPlan) : undefined}
         />
       ) : null}
 
@@ -2724,7 +2869,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             onTouchStart={handleVideoTouchStart}
             onTouchMove={handleVideoTouchMove}
             onTouchEnd={handleVideoTouchEnd}
-            onTouchCancel={handleVideoTouchEnd}
+            onTouchCancel={handleVideoTouchCancel}
           >
             <header className="cp-xhs-video-detail-topbar">
               <button type="button" onClick={() => setSelectedNoteId(null)} aria-label="返回">
@@ -3253,6 +3398,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                   value={draft.title}
                   onChange={event => setDraft(prev => ({ ...prev, title: event.target.value }))}
                 />
+                {draftLimits.title ? <p className="menu-desc" role="status">{draftLimits.title}</p> : null}
                 <textarea
                   className="xhs-publish-body-input"
                   placeholder="新增正文，和大家分享你的見聞..."
@@ -3267,8 +3413,9 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     placeholder="新增標籤，用空格或逗號分隔"
                   />
                 </div>
+                {draftLimits.tags ? <p className="menu-desc" role="status">{draftLimits.tags}</p> : null}
                 <div className="xhs-publish-actions">
-                  <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={busy !== "idle" || (!draft.title.trim() && !draft.body.trim())}>
+                  <button type="button" className="xhs-publish-submit-btn" onClick={handlePublish} disabled={cannotPublish}>
                     {busy === "publish" ? <Loader2 className="cp-spin" size={18} /> : <Send size={18} />}
                     發布筆記
                   </button>
@@ -3466,7 +3613,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
                     </button>
                     <button
                       type="button"
-                      className={/男|♂|male/i.test(profileDraft.gender ?? "") ? "is-active" : ""}
+                      className={/男|♂|\bmale/i.test(profileDraft.gender ?? "") ? "is-active" : ""}
                       onClick={() => setProfileDraft(prev => ({ ...prev, gender: "♂" }))}
                       aria-label="男"
                     >

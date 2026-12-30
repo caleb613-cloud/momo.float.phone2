@@ -31,10 +31,11 @@ import { BlackMarketApp } from "@/components/shopping/black-market-app";
 import { buildShoppingArtIndex, findShoppingArt, shoppingArtCrop, type ShoppingArt } from "@/components/shopping/shopping-art";
 import { ConfirmDialog } from "@/components/ui";
 import { PageShell } from "@/components/ui/page-shell";
-import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal } from "@/lib/shopping-price-display";
+import { displayShoppingAmount, displayShoppingPrice, shoppingQuantityOf, shoppingTotal, unpayableItemNote } from "@/lib/shopping-price-display";
 import { SHOPPING_CURRENCY_PATTERN } from "@/lib/shopping-currency";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { loadCharacters } from "@/lib/character-storage";
+import { isCharacterGone } from "@/lib/gone";
 import { visibleCharacters } from "@/lib/character-view";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import type { Character } from "@/lib/character-types";
@@ -58,6 +59,8 @@ import type { ShoppingCartItem, ShoppingCategory, ShoppingOrder, ShoppingProduct
 import {
   getWalletBalance,
   loadWalletState,
+  PAY_SHORT_HELP,
+  payErrorHelp,
   payWithWalletAccount,
   WALLET_BALANCE_ACCOUNT_ID,
   WALLET_UPDATED_EVENT,
@@ -90,8 +93,9 @@ type ShoppingSettingsTab = "prompts" | "shipping";
 type ShoppingPromptDrafts = {
   refreshPrompt: string;
   searchPrompt: string;
-  deliveryMinMinutes: number;
-  deliveryMaxMinutes: number;
+  /** 正在清空重打時是空的 */
+  deliveryMinMinutes: number | "";
+  deliveryMaxMinutes: number | "";
 };
 
 type ShoppingCartFeedback = {
@@ -201,7 +205,8 @@ function orderMatchesSearch(order: ShoppingOrder, normalizedQuery: string, nowMs
     order.note,
     order.paymentCardLabel,
     order.paidAt,
-    ...shipping.timeline.flatMap(event => [event.label, event.timeLabel]),
+    // 還沒走到的那幾步不算：搜「已到貨」不該找到還在路上的
+    ...shipping.timeline.flatMap(event => [new Date(event.timestamp).getTime() <= nowMs ? event.label : "", event.timeLabel]),
     ...order.items.flatMap(item => [
       item.title,
       item.merchantLabel,
@@ -338,6 +343,11 @@ function productAsCartItem(product: ShoppingProductDetail | ShoppingProduct, qua
   };
 }
 
+/** 買了幾件：同一款買三件算三件 */
+function pieceCount(items: readonly { quantityLabel?: string }[]): number {
+  return items.reduce((sum, item) => sum + shoppingQuantityOf(item.quantityLabel), 0);
+}
+
 function buildOrderFromCart(
   cartItems: ShoppingCartItem[],
   totalLabel: string,
@@ -365,7 +375,7 @@ function buildOrderFromCart(
     totalLabel,
     merchantLabel,
     summary,
-    note: options.note ?? `已結算購物車中的 ${cartItems.length} 件商品。`,
+    note: options.note ?? `已結算購物車中的 ${pieceCount(cartItems)} 件商品。`,
     shippingTimeline: options.skipShipping ? [] : buildShippingTimeline(id, now, settings),
     paymentStatus: options.paymentStatus,
     paymentRequestId: options.paymentRequestId,
@@ -550,6 +560,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   const shoppingScrollRef = useRef<HTMLDivElement | null>(null);
   const scrollRestoreFrameRef = useRef<number | null>(null);
   const wasVisibleRef = useRef(visible);
+  /** 清空過幾次：等的時候清空了，晚到的商品就不寫回來 */
+  const clearedRef = useRef(0);
 
   useEffect(() => {
     const loadedState = loadShoppingState();
@@ -665,9 +677,15 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     : state.catalog.recommendations.length > 0
       ? [{ id: "featured", title: "精選推薦", subtitle: "為你推薦", items: state.catalog.recommendations }]
       : [];
-  const visibleCatalogCategories = selectedCategoryId === "all"
+  const normalizedHomeSearchQuery = normalizeShoppingSearchValue(searchInput);
+  const pickedCategories = selectedCategoryId === "all"
     ? catalogCategories
     : catalogCategories.filter(category => category.id === selectedCategoryId || category.title === selectedCategoryId);
+  // 搜尋框裡有字：每一類都照那幾個字篩
+  const visibleCatalogCategories = normalizedHomeSearchQuery
+    ? pickedCategories.map(category => ({ ...category, items: category.items.filter(item => productMatchesSearch(item, normalizedHomeSearchQuery)) }))
+    : pickedCategories;
+  const nothingMatchesHere = Boolean(normalizedHomeSearchQuery) && pickedCategories.some(category => category.items.length > 0);
   const searchResultProducts = state.searchResult?.items ?? [];
   const allCatalogProducts = mergeShoppingProducts(searchResultProducts, interleaveCategories(catalogCategories));
   const artIndex = useMemo(
@@ -677,7 +695,6 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     [state.catalog, state.searchResult],
   );
   const artOf = (product: Parameters<typeof findShoppingArt>[1]) => findShoppingArt(artIndex, product);
-  const normalizedHomeSearchQuery = normalizeShoppingSearchValue(searchInput);
   const filteredAllCatalogProducts = normalizedHomeSearchQuery
     ? allCatalogProducts.filter(item => productMatchesSearch(item, normalizedHomeSearchQuery))
     : allCatalogProducts;
@@ -698,14 +715,18 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       : "還沒有商品"
     : selectedCategoryId === "search"
       ? `沒有「${state.searchResult?.query ?? searchInput.trim()}」相關商品`
-      : `還沒有${selectedCategoryLabel}商品`;
+      : nothingMatchesHere
+        ? `${selectedCategoryLabel}裡沒有「${searchInput.trim()}」相關的商品`
+        : `還沒有${selectedCategoryLabel}商品`;
   const emptyHomeHint = selectedCategoryId === "search"
     ? "可換個關鍵詞搜尋，或點重新整理生成分類推薦"
     : selectedCategoryId === "all"
       ? normalizedHomeSearchQuery
         ? "可點選搜尋新物品生成相關商品，或換個關鍵詞"
         : "可搜尋商品，或點重新整理生成分類推薦"
-      : "可切回全部，或點重新整理生成分類推薦";
+      : nothingMatchesHere
+        ? "可切回全部，或換個關鍵詞"
+        : "可切回全部，或點重新整理生成分類推薦";
   const activeOrderShipping = activeOrder ? resolveOrderShipping(activeOrder, nowTick) : null;
   const normalizedCartSearchQuery = normalizeShoppingSearchValue(sectionSearchInputs.cart);
   const normalizedOrderSearchQuery = normalizeShoppingSearchValue(sectionSearchInputs.orders);
@@ -755,21 +776,32 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setSelectedTab(tabId);
   }
 
+  const viewRef = useRef("");
+  viewRef.current = [selectedTab, selectedCategoryId, selectedOrderId, selectedProduct?.id].join("|");
+
   async function handleRefresh() {
     if (loading) return;
     setLoadingTask("refresh");
     setError(null);
     setDebugRawOutput(null);
+    const cleared = clearedRef.current, view = viewRef.current;
     const result = await generateShoppingCatalog(state.settings.refreshPrompt);
+    if (cleared !== clearedRef.current) {
+      setLoadingTask(null);
+      return;
+    }
     if (result.catalog) {
       persist(current => ({
         ...current,
         catalog: result.catalog!,
         generatedAt: new Date().toISOString(),
       }));
-      setSelectedProduct(null);
-      setSelectedOrderId(null);
-      setTranslationPreview(null);
+      // 等的時候她去看訂單、商品：不關掉她正在看的
+      if (viewRef.current === view) {
+        setSelectedProduct(null);
+        setSelectedOrderId(null);
+        setTranslationPreview(null);
+      }
     }
     setError(result.error ?? null);
     setDebugRawOutput(result.rawOutput ?? null);
@@ -808,16 +840,23 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setLoadingTask("search");
     setError(null);
     setDebugRawOutput(null);
+    const cleared = clearedRef.current, view = viewRef.current;
     const result = await generateShoppingSearchResults(query, state.settings.searchPrompt);
+    if (cleared !== clearedRef.current) {
+      setLoadingTask(null);
+      return;
+    }
     if (result.result) {
       persist(current => ({
         ...current,
         searchResult: result.result!,
       }));
-      setSelectedCategoryId("search");
-      setSelectedProduct(null);
-      setSelectedOrderId(null);
-      setTranslationPreview(null);
+      if (viewRef.current === view) {
+        setSelectedCategoryId("search");
+        setSelectedProduct(null);
+        setSelectedOrderId(null);
+        setTranslationPreview(null);
+      }
     }
     setError(result.error ?? null);
     setDebugRawOutput(result.rawOutput ?? null);
@@ -826,7 +865,12 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   }
 
   function handleSavePrompt() {
-    const deliverySettings = normalizeDeliverySettings(promptDrafts);
+    // 空著就存的，照原本的
+    const { deliveryMinMinutes, deliveryMaxMinutes } = promptDrafts;
+    const deliverySettings = normalizeDeliverySettings({
+      deliveryMinMinutes: deliveryMinMinutes === "" ? state.settings.deliveryMinMinutes : deliveryMinMinutes,
+      deliveryMaxMinutes: deliveryMaxMinutes === "" ? state.settings.deliveryMaxMinutes : deliveryMaxMinutes,
+    });
     persist(current => ({
       ...current,
       settings: {
@@ -840,6 +884,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
   }
 
   function clearAllShoppingTraces() {
+    clearedRef.current += 1;
     // 保留設定（提示詞/配送時間），其餘全部重置：商城目錄、搜尋結果、收藏與喜歡、購物車、訂單
     persist(current => ({ ...createDefaultShoppingState(), settings: current.settings }));
     setSelectedProduct(null);
@@ -847,6 +892,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     setSelectedTab("home");
     setSelectedCategoryId("all");
     setSectionSearchInputs({ orders: "", cart: "", account: "" });
+    setSearchInput("");
     setClearConfirmOpen(false);
   }
 
@@ -886,7 +932,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     const amount = Number(value);
     setPromptDrafts(current => ({
       ...current,
-      [key]: normalizeDeliveryMinutes(amount, key === "deliveryMinMinutes" ? DEFAULT_DELIVERY_MIN_MINUTES : DEFAULT_DELIVERY_MAX_MINUTES),
+      [key]: value.trim() === "" ? "" : normalizeDeliveryMinutes(amount, key === "deliveryMinMinutes" ? DEFAULT_DELIVERY_MIN_MINUTES : DEFAULT_DELIVERY_MAX_MINUTES),
     }));
   }
 
@@ -994,6 +1040,16 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
       setPaymentRequestError("請選擇代付物件。");
       return;
     }
+    // 選單開著的時候角色被刪了：不重新開他的私聊
+    if (isCharacterGone(target.id) || !loadCharacters().some(item => item.id === target.id)) {
+      setPaymentRequestError("這個角色已經刪掉了，請選別人。");
+      return;
+    }
+    const unpayable = unpayableItemNote(state.cartItems);
+    if (unpayable) {
+      setPaymentRequestError(unpayable);
+      return;
+    }
     const paymentRequestedAt = new Date().toISOString();
     const paymentRequestId = createShoppingPaymentRequestId();
     const order = buildOrderFromCart(
@@ -1051,6 +1107,11 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
   function handleCheckout() {
     if (state.cartItems.length === 0) return;
+    const unpayable = unpayableItemNote(state.cartItems);
+    if (unpayable) {
+      setPaymentError(unpayable);
+      return;
+    }
     const order = buildOrderFromCart(state.cartItems, formatShoppingAmount(cartTotals.totalPayment), state.settings);
     const paymentSource = selectedPaymentSource;
     if (!paymentSource) {
@@ -1067,12 +1128,13 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
     });
     if (!paymentResult.ok || !paymentResult.transaction) {
       setWalletState(paymentResult.state);
-      setPaymentError(paymentResult.error ?? "付款失敗。");
+      setPaymentError(payErrorHelp(paymentResult.error) ?? "付款失敗。");
       return;
     }
     setWalletState(paymentResult.state);
     const paidOrder: ShoppingOrder = {
       ...order,
+      paymentStatus: "paid_by_user",
       paymentCardId: paymentSource.id,
       paymentCardLabel: paymentSource.id === WALLET_BALANCE_ACCOUNT_ID ? "餘額支付" : `${paymentSource.title}（${paymentSource.description.replace(" · 銀行卡", "")}）`,
       paymentTransactionId: paymentResult.transaction.id,
@@ -1509,7 +1571,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         <em>{shipping.statusLabel}</em>
                       </span>
                       <span className="shop-sub">{order.merchantLabel}</span>
-                      <span className="shop-sub">{order.timeLabel} · {order.items.length} 件</span>
+                      <span className="shop-sub">{order.timeLabel} · {pieceCount(order.items)} 件</span>
                       <span className="shop-price">{priceInItemsCurrency(displayShoppingPrice(order.totalLabel), order.items)}</span>
                     </span>
                     {shipping.timeline.length > 0 && (
@@ -1556,7 +1618,9 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     ? `等待${activeOrder.payerCharacterName || "TA"}代付`
                     : activeOrder.paymentStatus === "payment_declined"
                       ? `${activeOrder.payerCharacterName || "TA"}已拒絕代付`
-                      : activeOrder.paymentCardLabel ?? "未記錄付款方式"}
+                      : activeOrder.paymentStatus === "payment_canceled"
+                        ? "已收回代付請求"
+                        : activeOrder.paymentCardLabel ?? "未記錄付款方式"}
                 </span>
               </div>
             </section>
@@ -1606,8 +1670,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
             </section>
 
             <section className="shop-block">
-              <div className="shop-line"><span>商品總數</span><span>{activeOrder.items.length}</span></div>
-              <div className="shop-total"><span>實付金額</span><strong>{priceInItemsCurrency(displayShoppingPrice(activeOrder.totalLabel), activeOrder.items)}</strong></div>
+              <div className="shop-line"><span>商品總數</span><span>{pieceCount(activeOrder.items)}</span></div>
+              <div className="shop-total"><span>{activeOrder.paymentStatus === "payment_requested" ? "待付金額" : activeOrder.paymentStatus === "payment_declined" || activeOrder.paymentStatus === "payment_canceled" ? "未付金額" : "實付金額"}</span><strong>{priceInItemsCurrency(displayShoppingPrice(activeOrder.totalLabel), activeOrder.items)}</strong></div>
             </section>
           </div>
         </PageShell>
@@ -1865,7 +1929,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
           {paymentError || (selectedPaymentSource && !selectedPaymentSourceCanPay) ? (
             <p className="shop-error">
               <AlertCircle size={15} strokeWidth={1.3} />
-              <span>{paymentError ?? "該付款方式餘額不足，無法完成付款。"}</span>
+              <span>{paymentError ?? PAY_SHORT_HELP[selectedPaymentSource?.id === WALLET_BALANCE_ACCOUNT_ID ? "balance" : "card"]}</span>
             </p>
           ) : null}
 

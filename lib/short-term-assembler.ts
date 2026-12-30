@@ -3,6 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { compareTime } from "./time-order";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
@@ -14,8 +15,9 @@ import { presenceIn, wasEverIn } from "./group-membership";
 import { loadCharacters } from "./character-storage";
 import { resolveUserIdentity } from "./settings-storage";
 import { getLastSummarizedTimestamp, loadMemoryConfig } from "./memory-storage";
-import { isShortTermSourceAllowed, type MemoryConfig } from "./memory-types";
+import { DEFAULT_SUMMARIZED_RAW_TAIL, isShortTermSourceAllowed, type MemoryConfig } from "./memory-types";
 import { loadCrossAppItems, loadListenTogetherRecords, type CrossAppSource } from "./cross-app-timeline";
+import { loadReadingTogether, readingTogetherRule, readingTogetherText, READING_ENTRY_PREFIX } from "./reading-together";
 import { estimateTokens } from "./token-counter";
 import { rememberActivationItems } from "./worldbook-scenes";
 import { loadStoryProjectionEntries } from "./story-storage";
@@ -35,6 +37,8 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { renderUserNameMacro } from "./user-macro";
 import { limitLiveByHistoryCount, resolveContextHistoryLimit } from "./context-range";
 import { loadChatOfflineProjectionEntries } from "./chat-offline-storage";
+import { clipAtSentence, withoutPrivateSummaries } from "./round-summary";
+import { quietEvents, quietFor, quietList } from "./rested-text";
 import { loadCheckPhoneProjectionEntries } from "./checkphone-storage";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { loadCustomAppTimelineEntries } from "./custom-app-storage";
@@ -69,6 +73,9 @@ export type NativeTimelineEntry = {
     groupName?: string;      // for group chat: display name of the group
     timestamp: string; // ISO date
     content: string;   // formatted content for display / summarization
+    /** 群聊線下：content 裡有只有部分人知道的事時，大家都知道的那份和他自己知道的那幾件 */
+    sharedContent?: string;
+    ownFacts?: string[];
     momentsMeta?: NativeMomentMeta;
     customAppId?: string;
     customAppName?: string;
@@ -152,7 +159,8 @@ export function directMessageBody(msg: ChatMessage): string {
             const appName = msg.mediaData?.appName || "APP";
             const title = msg.mediaData?.appCardTitle || msg.mediaData?.label || "應用卡片";
             const body = msg.mediaData?.appCardBody || msg.mediaData?.appCardSummary || msg.content;
-            content = body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`;
+            // 卡片有指定給角色看的文字：跟聊天紀錄送的同一份
+            content = msg.mediaData?.appHistoryText?.trim() || (body ? `[${appName}卡片:${title}]${body}` : `[${appName}卡片:${title}]`);
         }
         else if (msg.mediaType === "voice_call" || msg.mediaType === "video_call") content = `[我發起了${msg.mediaType === "voice_call" ? "語音" : "影片"}通話]`;
         else if (msg.mediaType === "location") content = `[位置:${msg.mediaData?.label || ""}]`;
@@ -287,7 +295,7 @@ function resolveDirectChatBudgetStop(
         if (isPromptHiddenChatMessage(msg, { includeNativeToolHistory })) continue;
         if (notAfter === undefined || at > notAfter) notAfter = at;
     }
-    const rawTail = Math.max(1, Math.round(memConfig.summarizedRawTail ?? SUMMARIZED_RAW_TAIL));
+    const rawTail = Math.max(1, Math.round(memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL));
     if (!Number.isFinite(rawTail)) return undefined;
     const countAfter = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
     if (tokens === Infinity && countAfter === null) return undefined;
@@ -375,7 +383,7 @@ export function loadNativeTimeline(
             if (!present(msg.createdAt) && !(msg.mediaType === "group_admin_notice" && msg.mediaData?.adminTargetName === charName)) continue;
             if (msg.isRetracted) continue;
             if (isPromptHiddenChatMessage(msg)) continue;
-            if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) continue;
+            if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) continue;
 
             let sender: string;
             if (msg.role === "user") sender = groupUserName;
@@ -471,7 +479,7 @@ export function loadNativeTimeline(
         const visitDirectMessage = (msg: ChatMessage): void => {
             if (msg.isRetracted) return;
             if (isPromptHiddenChatMessage(msg)) return;
-            if (options?.afterTimestamp && msg.createdAt <= options.afterTimestamp && !lateIds.has(msg.id)) return;
+            if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) return;
 
             // 陪讀時說的話寫明在聊哪本書，不跟平常的私聊混在一起
             const msgLabel = formatPromptEventLabel(isReadingDiscussMessage(msg) ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
@@ -544,7 +552,11 @@ export function loadNativeTimeline(
             let nonSystem = 0;
             let foundUser = false;
             let countedTokens = 0;
+            // 整理過的那段裡，補進來得晚、還沒整理的幾則（見 late-messages）：走到整理水位之後只挑這幾則
+            const unread = budgetStop && budgetStop.countAfter !== null ? lateMessageIds(characterId) : new Set<string>();
+            let onlyUnread = false;
             for (let i = messages.length - 1; i >= 0; i -= 1) {
+                if (onlyUnread && !unread.has(messages[i].id)) continue;
                 const total = entries.length - start;
                 if (directTail !== undefined) {
                     if (total >= directTail && nonSystem >= directTail && (!needsLastUser || foundUser)) break;
@@ -554,7 +566,11 @@ export function loadNativeTimeline(
                     const next = messages[i].createdAt;
                     const oldestKept = entries[entries.length - 1].timestamp;
                     if (next < oldestKept) {
-                        if (budgetStop.countAfter !== null && next <= budgetStop.countAfter) break;
+                        if (budgetStop.countAfter !== null && compareTime(next, budgetStop.countAfter) <= 0) {
+                            if (unread.size === 0) break;
+                            onlyUnread = true;
+                            if (!unread.has(messages[i].id)) continue;
+                        }
                         if (countedTokens > budgetStop.tokens && (budgetStop.notAfter === undefined || next <= budgetStop.notAfter)) break;
                     }
                 }
@@ -729,6 +745,12 @@ export function loadNativeTimeline(
         excludeSessionId: options?.excludeOfflineSessionId,
     });
     for (const offlineEntry of offlineEntries) {
+        const formatOffline = (text: string) => formatStoredPromptEventContent(text, {
+            label: "事件",
+            timestamp: offlineEntry.timestamp,
+            timeAware,
+            timestampOptions,
+        });
         entries.push({
             id: offlineEntry.id,
             sourceApp: "chat",
@@ -736,12 +758,8 @@ export function loadNativeTimeline(
             sessionId: offlineEntry.sessionId,
             groupSessionId: offlineEntry.groupSessionId,
             timestamp: offlineEntry.timestamp,
-            content: formatStoredPromptEventContent(offlineEntry.content, {
-                label: "事件",
-                timestamp: offlineEntry.timestamp,
-                timeAware,
-                timestampOptions,
-            }),
+            content: formatOffline(offlineEntry.content),
+            ...(offlineEntry.ownFacts ? { sharedContent: formatOffline(offlineEntry.sharedContent ?? ""), ownFacts: offlineEntry.ownFacts } : {}),
         });
     }
 
@@ -1005,8 +1023,8 @@ export function loadNativeTimeline(
         }
     }
 
-    // Sort by timestamp ascending
-    entries.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    // Sort by timestamp ascending（照實際時刻，整理的先後和進度才對得上）
+    entries.sort((a, b) => compareTime(a.timestamp, b.timestamp));
     return entries;
 }
 
@@ -1076,7 +1094,23 @@ export const MEMBER_PRIVATE_ENTRY_CHARS = 240;
 /** 每位成員私聊素材的 token 上限；實際上限還會依短期記憶預算按人數再壓低。 */
 export const MEMBER_PRIVATE_TOKEN_CAP = 800;
 
-export type MemberPrivateContext = { lastAt: number | null; entries: string[]; /** 這份群聊紀錄裡有他不在場時說的話 */ missed?: boolean };
+/** 每件「只有部分人知道」的事大約留幾個字（停在句尾） */
+const MEMBER_FACT_CHARS = 400;
+
+export type MemberPrivateContext = { lastAt: number | null; entries: string[]; /** 這份群聊紀錄裡有他不在場時說的話 */ missed?: boolean; /** 群聊線下只有部分成員知道、而他知道的事 */ facts?: string[] };
+
+/** 他知道、別的成員不一定知道的線下事：從最新往回取到 token 上限，最新一件一定留；回傳舊到新 */
+function pickMemberFacts(timeline: NativeTimelineEntry[], tokenCap: number, dateOf: (entry: NativeTimelineEntry) => string): string[] {
+    const facts = timeline.flatMap(entry => (entry.ownFacts ?? []).map(fact => `${dateOf(entry)} ${clipAtSentence(fact, MEMBER_FACT_CHARS)}`));
+    const picked: string[] = [];
+    let tokens = 0;
+    for (const fact of facts.reverse()) {
+        tokens += estimateTokens(fact) + 4;
+        if (picked.length && tokens > tokenCap) break;
+        picked.push(fact);
+    }
+    return picked.reverse();
+}
 
 /** 每位成員私聊素材的 token 上限：預設上限，和「短期預算的一半平分給每位成員」取小的（預算 0＝不限）。 */
 export function memberPrivateTokenCap(budget: number, memberCount: number): number {
@@ -1264,6 +1298,29 @@ export function filterTimelineByAllowedSources(
  * For history-style appIds, the current feature's block has empty content because
  * the actual content is the history turns (wrapped by the assembler).
  */
+/** 私聊短期帶最近幾筆共讀紀錄 */
+const SHORT_TERM_READING_LIMIT = 3;
+
+/**
+ * 共讀紀錄（她選他陪讀時看了哪本書）。不放進 loadNativeTimeline：那裡的筆數會推動自動整理、也給群聊用；
+ * 只有私聊短期和長期整理各自來拿，都照「聊天」來源的開關。
+ */
+export function loadReadingTogetherEntries(characterId: string, options: {
+    limit: number; afterTimestamp?: string; untilTimestamp?: string; userName?: string; timeAware?: boolean; promptTimestampOptions?: PromptTimestampOptions; withRule?: boolean;
+}): NativeTimelineEntry[] {
+    const names = {
+        user: options.userName ?? resolveUserIdentity(characterId, "chat")?.name ?? "使用者",
+        character: loadCharacters().find(c => c.id === characterId)?.name ?? "角色",
+    };
+    return loadReadingTogether(characterId, options.afterTimestamp, options.untilTimestamp).slice(-options.limit).map((record, i, list) => ({
+        id: `${READING_ENTRY_PREFIX}${record.id}`,
+        sourceApp: "chat",
+        sourceDetail: "system",
+        timestamp: record.at,
+        content: `${formatPromptEventLabel("共讀紀錄", record.at, resolvePromptTimeAware(options.timeAware), options.promptTimestampOptions)} ${readingTogetherText(record, names)}${options.withRule && i === list.length - 1 ? `\n${readingTogetherRule(names)}` : ""}`,
+    }));
+}
+
 /** 世界書觸發用：時間線裡最近 `count` 筆「其他 App」事件（目前對話本身由歷史訊息負責）。 */
 export function buildWbCrossAppContext(timeline: NativeTimelineEntry[], appId: string, count = 2): string {
     // 私聊：略過私聊本身（歷史訊息已涵蓋）；群聊：略過群聊本身
@@ -1278,9 +1335,6 @@ export function buildWbCrossAppContext(timeline: NativeTimelineEntry[], appId: s
         .join("\n");
 }
 
-/** 整理過的原文保留最近幾則，讓對話接得上。 */
-export const SUMMARIZED_RAW_TAIL = 30;
-
 /**
  * 幾個角色都整理到的時間點（取最早的）。群聊時同一則訊息要每個成員都整理過才能不送；
  * 有任何一個成員還沒整理過就回傳 null（全部照送）。
@@ -1290,7 +1344,7 @@ export function summarizedMark(characterIds: string[]): string | null {
     for (const id of new Set(characterIds)) {
         const own = getLastSummarizedTimestamp(id);
         if (!own) return null;
-        if (mark === null || own < mark) mark = own;
+        if (mark === null || compareTime(own, mark) < 0) mark = own;
     }
     return mark;
 }
@@ -1298,7 +1352,7 @@ export function summarizedMark(characterIds: string[]): string | null {
 /**
  * 依時間排好的短期素材中，哪些不用再送（已整理進長期記憶）。
  * 只跳過「總結真的讀得到」的素材（isSummarizable）：來源被關掉、跨 App 動態、不在時間線裡的對話都照送。
- * 保留最近 SUMMARIZED_RAW_TAIL 則對話（沒有對話時保留最近幾筆可整理素材）銜接。
+ * 保留最近 DEFAULT_SUMMARIZED_RAW_TAIL 則對話（沒有對話時保留最近幾筆可整理素材）銜接。
  */
 export function summarizedRawSkip<T extends { timestamp: string; kind?: string }>(
     pool: T[],
@@ -1313,10 +1367,10 @@ export function summarizedRawSkip<T extends { timestamp: string; kind?: string }
     const eligible = pool.map((item, i) => ({ item, i })).filter(({ item }) => isSummarizable(item));
     const conversation = eligible.filter(({ item }) => item.kind === "history");
     const tailFrom = conversation.length > 0 ? conversation : eligible;
-    const tail = Math.max(1, Math.round(memConfig.summarizedRawTail ?? SUMMARIZED_RAW_TAIL));
+    const tail = Math.max(1, Math.round(memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL));
     const keep = new Set(tailFrom.slice(-tail).map(({ i }) => i));
     for (const { item, i } of eligible) {
-        if (item.timestamp <= mark && !keep.has(i)) skip.add(i);
+        if (compareTime(item.timestamp, mark) <= 0 && !keep.has(i)) skip.add(i);
     }
     return skip;
 }
@@ -1335,6 +1389,10 @@ export function prepareShortTermContext(
         activationOnly?: boolean;
         /** 其他 App 的近況最多帶最新幾筆，把預算留給目前這份對話（共創）。不給就照預算全帶。 */
         maxOtherEvents?: number;
+        /** 這幾筆（事件 id）不帶：共創刪掉的章留下的總結 */
+        excludeEvents?: ReadonlySet<string>;
+        /** 私聊：帶上共讀紀錄 */
+        includeReading?: boolean;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
         afterTimestamp?: string;
         timeAware?: boolean;
@@ -1380,6 +1438,7 @@ export function prepareShortTermContext(
     });
 
     timeline = filterTimelineByAllowedSources(timeline, memConfig.shortTermAllowedSources);
+    if (options?.excludeEvents?.size) timeline = timeline.filter(e => !options.excludeEvents!.has(e.id));
 
     // Activation context: full timeline for keyword matching (not truncated)
     const wbActivationContext = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content).join("\n");
@@ -1629,7 +1688,25 @@ export function prepareShortTermContext(
         });
     }
 
-    return { recentBlocks, truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems, recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
+    // 共讀紀錄另外加，不佔聊天的額度；整理過的不再送
+    if (options?.includeReading) {
+        const reading = filterTimelineByAllowedSources(loadReadingTogetherEntries(characterId, {
+            limit: SHORT_TERM_READING_LIMIT, withRule: true, userName: options.userName, timeAware, promptTimestampOptions: options.promptTimestampOptions,
+            afterTimestamp: memConfig.skipSummarizedRaw === false ? undefined : summarizedMark([characterId]) ?? undefined,
+        }), sourceRules);
+        for (const entry of reading) {
+            const at = unifiedRecentItems.findIndex(item => compareTime(item.timestamp, entry.timestamp) > 0);
+            unifiedRecentItems.splice(at < 0 ? unifiedRecentItems.length : at, 0, { kind: "event", timestamp: entry.timestamp, sourceApp: entry.sourceApp, sourceTag: "recent_cross_app", text: entry.content });
+        }
+        if (reading.length) recentBlocks.unshift({ tag: "recent_cross_app", content: reading.map(entry => entry.content).join("\n\n") });
+    }
+
+    // 只在講「她叫我別提那件事」的句子不送出去；查記憶、觸發世界書用的那幾份照原樣
+    const quiet = quietFor(characterId);
+    return { recentBlocks: recentBlocks.flatMap(block => {
+        const content = quiet(block.content);
+        return content || !block.content ? [content === block.content ? block : { ...block, content }] : [];
+    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
 }
 
 function buildNativeTimelineKey(entry: NativeTimelineEntry): string {
@@ -1728,8 +1805,18 @@ export function prepareGroupShortTermContext(
     });
     const notEveryone = (entry: NativeTimelineEntry): boolean => entry.sourceApp !== "moments" && (knownBy.get(buildNativeTimelineKey(entry))?.size ?? 0) < uniqueCharacterIds.length;
 
+    // 目前這個群：某個時間是不是每位成員都在場
+    const presence = currentGroup ? new Map(uniqueCharacterIds.map(id => [id, presenceIn(currentGroup, loadChatMessages(currentGroup.id), id, loadCharacters().find(char => char.id === id)?.name ?? "")])) : null;
+    const presentMembers = [...(presence ?? [])].filter(([id]) => currentGroup?.participantIds?.includes(id)).map(([, present]) => present);
+    const everyoneThere = (at: string): boolean => presentMembers.every(present => present(at));
+
     for (const { characterId, lastAt, timeline: own } of timelines) {
         let timeline = own;
+        // 線下只有他知道的事：大家共用的部分不帶，放在他自己的區塊（別的群只留大家都在的，跟下面同一個條件）
+        const facts = pickMemberFacts(own.filter(entry => entry.ownFacts && sharedGroups.has(entry.groupSessionId ?? "")), privateTokenCap,
+            entry => formatPromptEventLabel("事件", entry.timestamp, timeAware, options?.promptTimestampOptions));
+        privateTokens += facts.reduce((sum, text) => sum + estimateTokens(text) + 4, 0);
+        if (facts.length) memberPrivate[characterId] = { lastAt, entries: [], facts };
         // 私聊與兩人 App 紀錄只給這位成員自己：截短、有上限，放進他的區塊；共用上下文不帶任何人的
         if (includeMemberPrivate) {
             // 目前這個群的內容本來就在下面的對話裡；別的群有人不在，照舊不帶進這個群
@@ -1738,11 +1825,9 @@ export function prepareGroupShortTermContext(
             const entries = pickMemberPrivateEntries([...timeline, ...extraComments], MEMBER_PRIVATE_ENTRY_LIMIT, privateTokenCap,
                 entry => extraComments.includes(entry as NativeTimelineEntry) || ownOnly(entry as NativeTimelineEntry));
             privateTokens += entries.reduce((sum, text) => sum + estimateTokens(text) + 4, 0);
-            const missed = Boolean(currentGroup) && (() => {
-                const present = presenceIn(currentGroup!, loadChatMessages(currentGroup!.id), characterId, loadCharacters().find(char => char.id === characterId)?.name ?? "");
-                return history.some(msg => (msg.role === "user" || msg.role === "assistant") && msg.mediaType !== "group_admin_notice" && !present(msg.createdAt));
-            })();
-            memberPrivate[characterId] = { lastAt, entries, ...(missed ? { missed: true } : {}) };
+            const present = presence?.get(characterId);
+            const missed = Boolean(present) && history.some(msg => (msg.role === "user" || msg.role === "assistant") && msg.mediaType !== "group_admin_notice" && !present!(msg.createdAt));
+            memberPrivate[characterId] = { lastAt, entries, ...(missed ? { missed: true } : {}), ...(facts.length ? { facts } : {}) };
         }
         timeline = excludePrivateChatEntries(timeline);
         for (const entry of timeline) {
@@ -1753,18 +1838,20 @@ export function prepareGroupShortTermContext(
             // 目前這個群自己的紀錄照留（有人不在場的那段，寫在他自己的區塊）
             if (notEveryone(entry) && !(currentGroup && entry.groupSessionId === currentGroup.id)) continue;
             if (entry.sourceApp === "moments" && !momentVisibleToAll(entry.id)) continue;
-            timelineByKey.set(buildNativeTimelineKey(entry), entry);
+            timelineByKey.set(buildNativeTimelineKey(entry), entry.ownFacts ? { ...entry, content: entry.sharedContent ?? "" } : entry);
         }
     }
 
     const timeline = [...timelineByKey.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    // 世界書是大家共用的：觸發文字只用每位成員都知道的
+    const known = timeline.filter(entry => !notEveryone(entry));
     const activationPool = [
-        ...timeline.map(entry => ({ timestamp: entry.timestamp, content: entry.content })),
-        ...history.filter(msg => msg.mediaType !== "tool_notice").map(msg => ({ timestamp: msg.createdAt, content: msg.content })),
+        ...known.map(entry => ({ timestamp: entry.timestamp, content: entry.content })),
+        ...history.filter(msg => msg.mediaType !== "tool_notice" && everyoneThere(msg.createdAt)).map(msg => ({ timestamp: msg.createdAt, content: msg.content.includes("_private") ? withoutPrivateSummaries(msg.content) : msg.content })),
     ].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     const wbActivationContext = activationPool.slice(-10).map(item => item.content).join("\n");
     rememberActivationItems(wbActivationContext, activationPool.slice(-10).map(item => item.content));
-    const wbCrossAppContext = buildWbCrossAppContext(timeline, "group_chat");
+    const wbCrossAppContext = buildWbCrossAppContext(known, "group_chat");
 
     // 成員私聊區段也算在短期預算裡：共用的部分扣掉它們再截
     const budget = memConfig.shortTermTokenBudget > 0
@@ -1960,7 +2047,12 @@ export function prepareGroupShortTermContext(
         });
     }
 
-    return { truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems, memberPrivate };
+    // 只在講「她叫我別提那件事」的句子不送出去：各人的照各人的清單
+    for (const id of Object.keys(memberPrivate)) {
+        const own = memberPrivate[id], quiet = quietFor(id);
+        memberPrivate[id] = { ...own, entries: quietList(own.entries, quiet), ...(own.facts ? { facts: quietList(own.facts, quiet) } : {}) };
+    }
+    return { truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quietFor(uniqueCharacterIds)), memberPrivate };
 }
 
 /**

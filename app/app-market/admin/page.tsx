@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, RefreshCw, Store, X } from "lucide-react";
 
 import {
@@ -40,20 +40,26 @@ export default function AppMarketAdminPage() {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  // 只認最後一次發出的讀取；切換分頁後，先前較慢的回應一律丟掉
+  const requestRef = useRef(0);
+  const viewRef = useRef<CustomAppMarketAdminView>("pending");
 
   const refresh = useCallback(async (adminKey: string, nextView: CustomAppMarketAdminView) => {
+    const request = ++requestRef.current;
     setLoading(true);
     setError("");
     try {
       const apps = await fetchCustomAppMarketAdminItems({ adminKey, view: nextView });
+      if (request !== requestRef.current) return;
       setItems(apps);
       setUnlocked(true);
       try { window.localStorage.setItem(ADMIN_KEY_STORAGE, adminKey); } catch { /* ignore */ }
     } catch (err) {
+      if (request !== requestRef.current) return;
       setError(err instanceof Error ? err.message : "載入失敗");
       if (!unlocked) setUnlocked(false);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }, [unlocked]);
 
@@ -73,6 +79,8 @@ export default function AppMarketAdminPage() {
 
   async function switchView(nextView: CustomAppMarketAdminView) {
     setView(nextView);
+    viewRef.current = nextView;
+    setItems([]);
     if (unlocked && key.trim()) await refresh(key.trim(), nextView);
   }
 
@@ -86,7 +94,7 @@ export default function AppMarketAdminPage() {
     setError("");
     try {
       await reviewCustomAppMarketItem({ adminKey: key.trim(), id: item.id, action });
-      await refresh(key.trim(), view);
+      await refresh(key.trim(), viewRef.current);
     } catch (err) {
       setError(err instanceof Error ? err.message : "操作失敗");
     } finally {
@@ -148,7 +156,7 @@ export default function AppMarketAdminPage() {
             {error ? <div className="ama-error">{error}</div> : null}
 
             <div className="ama-list">
-              {items.length === 0 && !loading ? (
+              {items.length === 0 && !loading && !error ? (
                 <div className="ama-empty">{view === "pending" ? "暫無待稽核 APP。" : "暫無記錄。"}</div>
               ) : null}
               {items.map(item => (
@@ -177,11 +185,11 @@ export default function AppMarketAdminPage() {
 
                   {item.reviewStatus === "pending" ? (
                     <div className="ama-actions">
-                      <button type="button" className="ama-approve" disabled={busyId === item.id} onClick={() => void decide(item, "approve")}>
+                      <button type="button" className="ama-approve" disabled={Boolean(busyId)} onClick={() => void decide(item, "approve")}>
                         <Check size={17} />
                         <span>{busyId === item.id ? "處理中" : "通過"}</span>
                       </button>
-                      <button type="button" className="ama-reject" disabled={busyId === item.id} onClick={() => void decide(item, "reject")}>
+                      <button type="button" className="ama-reject" disabled={Boolean(busyId)} onClick={() => void decide(item, "reject")}>
                         <X size={17} />
                         <span>拒絕</span>
                       </button>

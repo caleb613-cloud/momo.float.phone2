@@ -42,7 +42,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "應用尚未通過稽核。" }, { status: 403 });
     }
 
-    // 限頻 + 留痕：防批次爬取；作者取自己的包不佔額度不記賬。
+    // 極早期的行可能沒存 package_path，從公開直鏈裡兜底推導
+    let path = String(app.package_path ?? "").trim();
+    if (!path) {
+      const match = String(app.package_url ?? "").match(/\/object\/public\/[^/]+\/(.+)$/);
+      path = match ? decodeURIComponent(match[1]) : "";
+    }
+    if (!path) return NextResponse.json({ ok: false, error: "應用包路徑缺失，請聯絡作者重新發布。" }, { status: 500 });
+
+    // 限頻 + 留痕（拿到下載網址才記一筆）：防批次爬取；作者取自己的包不佔額度不記賬。
     // 下載日誌表缺失（存量庫未跑新版 SQL）時放行不攔，僅失去限頻能力。
     if (app.author_id !== account.id) {
       const cutoff = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -56,6 +64,11 @@ export async function POST(request: Request) {
           { status: 429 },
         );
       }
+    }
+
+    // 只有真的發出下載網址才算一次
+    const recordDownload = async () => {
+      if (app.author_id === account.id) return;
       await supabaseRestFetch("custom_app_package_downloads", {
         method: "POST",
         body: JSON.stringify([{
@@ -64,15 +77,7 @@ export async function POST(request: Request) {
           account_id: account.id,
         }]),
       }).catch(() => undefined);
-    }
-
-    // 極早期的行可能沒存 package_path，從公開直鏈裡兜底推導
-    let path = String(app.package_path ?? "").trim();
-    if (!path) {
-      const match = String(app.package_url ?? "").match(/\/object\/public\/[^/]+\/(.+)$/);
-      path = match ? decodeURIComponent(match[1]) : "";
-    }
-    if (!path) return NextResponse.json({ ok: false, error: "應用包路徑缺失，請聯絡作者重新發布。" }, { status: 500 });
+    };
 
     const sign = await fetch(`${config.url}/storage/v1/object/sign/${CUSTOM_APP_PACKAGE_BUCKET}/${path}`, {
       method: "POST",
@@ -86,9 +91,13 @@ export async function POST(request: Request) {
     const signData = await sign.json().catch(() => ({})) as { signedURL?: string };
     if (!sign.ok || !signData.signedURL) {
       // 簽名失敗（如物件缺失/儲存異常）：桶還是公開狀態的老部署回落直鏈，保證不斷檔
-      if (app.package_url) return NextResponse.json({ ok: true, url: app.package_url, fallback: true });
+      if (app.package_url) {
+        await recordDownload();
+        return NextResponse.json({ ok: true, url: app.package_url, fallback: true });
+      }
       return NextResponse.json({ ok: false, error: "生成下載連結失敗，請稍後再試。" }, { status: 500 });
     }
+    await recordDownload();
     return NextResponse.json({ ok: true, url: `${config.url}/storage/v1${signData.signedURL}`, expiresIn: SIGN_TTL_SECONDS });
   } catch (err) {
     return NextResponse.json({ ok: false, error: formatSupabaseRestError(err) }, { status: 500 });

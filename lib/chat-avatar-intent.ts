@@ -26,6 +26,7 @@ function isAvatarChangeIntent(text: string): boolean {
 
 function isUserImage(message: ChatMessage): boolean {
     return message.role === "user"
+        && !message.isRetracted
         && Boolean(message.mediaUrl)
         && (message.mediaType === "image"
             || (message.mediaType === "media_file" && message.mediaData?.fileType === "image"));
@@ -84,19 +85,21 @@ export function findUserAvatarChangeIntent(
         const message = sessionMessages[index];
         if (message.role === "assistant") break;
         currentTurnStart = index;
-        if (message.role === "user") currentTurn.unshift(message);
+        // 收回的不算她說過、傳過
+        if (message.role === "user" && !message.isRetracted) currentTurn.unshift(message);
     }
     if (currentTurn.length === 0) return null;
 
     const intentText = currentTurn
+        .filter(message => !message.isRetracted)
         .flatMap(message => [message.content, message.mediaData?.label])
         .filter((value): value is string => Boolean(value?.trim()))
         .join("\n");
     if (!isAvatarChangeIntent(intentText)) return null;
 
-    let image = [...currentTurn].reverse().find(message => unresolvedImageForCharacter(message, characterId));
+    const reference = currentTurn[currentTurn.length - 1];
+    let image = [...currentTurn].reverse().find(message => unresolvedImageForCharacter(message, characterId) && isRecentEnough(message, reference));
     if (!image) {
-        const reference = currentTurn[currentTurn.length - 1];
         const lookbackStart = Math.max(0, currentTurnStart - AVATAR_INTENT_LOOKBACK_MESSAGES);
         for (let index = currentTurnStart - 1; index >= lookbackStart; index -= 1) {
             const candidate = sessionMessages[index];

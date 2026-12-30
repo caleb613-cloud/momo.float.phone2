@@ -75,18 +75,25 @@ export async function startCallRecording(): Promise<ActiveCallRecording> {
     // 優先 opus：體積小、轉寫介面普遍支援
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
         .find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } });
-    const recorder = mime
-        ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32_000 })
-        : new MediaRecorder(stream);
+    const releaseMic = () => {
+        try { stream.getTracks().forEach(track => track.stop()); } catch { /* ignore */ }
+    };
+    let recorder: MediaRecorder;
+    try {
+        recorder = mime
+            ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32_000 })
+            : new MediaRecorder(stream);
+    } catch (error) {
+        releaseMic();
+        throw error;
+    }
 
     const chunks: Blob[] = [];
     let finished = false;
     let cancelled = false;
+    /** 錄好的：錄到上限自己停的，等她放手再交出去 */
+    let recorded: Blob | null = null;
     let resolveStop: ((blob: Blob | null) => void) | null = null;
-
-    const releaseMic = () => {
-        try { stream.getTracks().forEach(track => track.stop()); } catch { /* ignore */ }
-    };
 
     recorder.ondataavailable = event => {
         if (event.data && event.data.size) chunks.push(event.data);
@@ -98,7 +105,8 @@ export async function startCallRecording(): Promise<ActiveCallRecording> {
         releaseMic();
         if (cancelled) { resolveStop?.(null); return; }
         const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-        resolveStop?.(blob.size > 0 ? blob : null);
+        recorded = blob.size > 0 ? blob : null;
+        resolveStop?.(recorded);
     };
     recorder.onerror = () => {
         if (finished) return;
@@ -112,12 +120,19 @@ export async function startCallRecording(): Promise<ActiveCallRecording> {
         try { recorder.stop(); } catch { /* ignore */ }
     }, MAX_RECORDING_MS);
 
-    recorder.start();
+    try {
+        recorder.start();
+    } catch (error) {
+        finished = true;
+        window.clearTimeout(maxTimer);
+        releaseMic();
+        throw error;
+    }
 
     return {
         stop: () => new Promise<Blob | null>(resolve => {
             resolveStop = resolve;
-            if (finished) { resolve(null); return; }
+            if (finished) { resolve(recorded); return; }
             try { recorder.stop(); } catch { recorder.onstop?.(new Event("stop") as never); }
         }),
         cancel: () => {

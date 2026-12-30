@@ -2,6 +2,7 @@
 // 整理那一次順便標（不另外呼叫），程式再照出處核一次。以前的記憶沒有標，照原本的樣子，不補猜。
 // 送給模型時，親身經歷和她說的不加字；其他的加短短一句，免得猜的被當成真的。
 import type { MemoryEntry } from "./memory-types";
+import { DREAM } from "./memory-same-thing";
 import { correctionNames, pastMarkOf, pastNote, saysJoking } from "./her-corrections";
 
 /** label：給她看的；note：送給模型時接在後面的 */
@@ -18,7 +19,7 @@ export const isHowKnown = (value: unknown): value is HowKnown => HOW_KNOWN.some(
 export const howKnownOf = (entry: Pick<MemoryEntry, "metadata">): HowKnown | undefined => isHowKnown(entry.metadata?.howKnown) ? entry.metadata.howKnown : undefined;
 export const howKnownLabel = (value: unknown): string => HOW_KNOWN.find(item => item.id === value)?.label ?? "";
 
-const TOLD_AS_STORY = /故事|劇情|夢|小劇場|漫卷|扮演/;
+const TOLD_AS_STORY = new RegExp(`故事|劇情|${DREAM}|小劇場|漫卷|扮演`);
 export function howKnownNote(entry: MemoryEntry): string {
     const known = howKnownOf(entry);
     if (known === "story" && TOLD_AS_STORY.test(entry.content)) return "";
@@ -50,6 +51,8 @@ export function settleHowKnown(input: { said?: string; content: string; story: b
     const aboutHer = input.names.some(name => name && input.content.includes(name));
     if (GUESS.test(input.content) && aboutHer && !input.proof.length) return "guess";
     if (said === "user" && !input.proof.length && from.length && !from.some(line => line.byUser)) return from.some(line => line.sourceDetail === "group") ? "other" : "self";
+    // 說是她親口說的，卻對不上任何一則：不標
+    if (said === "user" && !input.proof.length && !from.length) return undefined;
     return said ?? (input.proof.length ? "user" : undefined);
 }
 function followedByJoke(ids: readonly string[], events: readonly Line[]): boolean {

@@ -1,13 +1,15 @@
 // components/real-world/self-profile-cards.tsx — 現實世界角色頁：本體的自我檔案、語氣範本。
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { simpleLLMCall } from "@/lib/api-helpers";
+import { toneAfter } from "@/lib/tone-rule";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "@/lib/settings-storage";
-import { AI_SELF_PROFILE_MAX, getAiSelfProfile, saveAiSelfProfile } from "@/lib/real-world/self-profile";
+import { AI_SELF_PROFILE_MAX, clipAiSelfProfile, getAiSelfProfile, saveAiSelfProfile } from "@/lib/real-world/self-profile";
+import { buildRelationshipLine } from "@/lib/real-world/relationship";
 import { getToneSamples, removeToneSample } from "@/lib/real-world/tone-samples";
 import { buildAiSelfIdentityLines, resolveAiSelfModelName } from "@/lib/real-world/prompt";
 
@@ -15,14 +17,31 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
   const [text, setText] = useState(() => getAiSelfProfile(characterId)?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  /** 他寫好時你已經改過檔案：新寫的先放這裡，問過才換 */
+  const [offer, setOffer] = useState<string | null>(null);
+  const draft = useRef(text);
+  /** 這個畫面上次讀到或存下的內容；沒動過就不回存，免得舊畫面蓋掉別處寫的新稿 */
+  const base = useRef(text);
+  const stored = () => getAiSelfProfile(characterId)?.text ?? "";
+  const edit = (value: string) => { draft.current = value; setText(value); };
 
   const commit = (value: string) => {
-    saveAiSelfProfile(characterId, value, resolveAiSelfModelName(characterId) || undefined);
+    const ok = saveAiSelfProfile(characterId, value, resolveAiSelfModelName(characterId) || undefined);
+    if (ok) base.current = value;
+    return ok;
+  };
+
+  const adopt = (written: string) => {
+    const next = clipAiSelfProfile(written);
+    edit(next);
+    const done = next === written ? "已更新" : `已更新，寫太長只留前 ${AI_SELF_PROFILE_MAX} 字`;
+    setMsg(commit(next) ? done : "寫好了但沒存成功，請再試一次");
   };
 
   const generate = async () => {
     setBusy(true);
     setMsg("");
+    const before = { stored: stored(), draft: draft.current };
     try {
       const slot = resolveBinding(loadBindingConfig(), characterId, "chat");
       const config = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
@@ -37,6 +56,7 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         `角色卡名字：${ch?.name ?? ""}`,
         ch?.persona ? `人設：${ch.persona}` : "",
         ch?.personality ? `個性：${ch.personality}` : "",
+        buildRelationshipLine(characterId, "對方"),
       ].filter(Boolean).join("\n");
       const task = [
         "請用第一人稱，替你自己寫（或更新）一份自我檔案，像寫給未來的自己的備忘：",
@@ -46,10 +66,11 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
       ].join("\n");
       const r = await simpleLLMCall(config, [
         { role: "system", content: system },
-        { role: "user", content: task },
+        { role: "user", content: toneAfter(task) },
       ], { temperature: 0.7, label: "本體自我檔案" });
       const out = r.content?.trim();
-      if (!out) {
+      // 只有看不見的字元等於沒回應；回了錯誤的內容也不算完整
+      if (r.error || !out?.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "")) {
         setMsg(r.error ? `沒寫成功：${r.error}` : "他這次沒有回應，請稍後再試");
         return;
       }
@@ -57,10 +78,12 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         setMsg("這次沒收完整，原本的檔案沒有動，可以再試一次");
         return;
       }
-      const next = out.slice(0, AI_SELF_PROFILE_MAX);
-      setText(next);
-      commit(next);
-      setMsg("已更新");
+      if (stored() !== before.stored || draft.current !== before.draft) {
+        setOffer(out);
+        setMsg("你剛改過檔案，先保留你的版本");
+        return;
+      }
+      adopt(out);
     } catch {
       setMsg("沒寫成功，請稍後再試");
     } finally {
@@ -76,8 +99,8 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         className="rw-input"
         value={text}
         maxLength={AI_SELF_PROFILE_MAX}
-        onChange={e => setText(e.target.value)}
-        onBlur={() => commit(text)}
+        onChange={e => edit(e.target.value)}
+        onBlur={() => { if (text !== base.current && !commit(text)) setMsg("沒存成功，請再試一次"); }}
       />
       <div className="rw-row">
         <button type="button" className="rw-btn" disabled={busy} onClick={() => void generate()}>
@@ -85,13 +108,25 @@ export function SelfProfileCard({ characterId }: { characterId: string }) {
         </button>
         <span className="rw-hint">{msg || `${text.length}/${AI_SELF_PROFILE_MAX}`}</span>
       </div>
+      {offer !== null && (
+        <ConfirmDialog
+          title="要換成他剛寫的版本嗎？"
+          message={clipAiSelfProfile(offer)}
+          icon={AlertCircle}
+          variant="danger"
+          confirmLabel="換成新寫的"
+          onConfirm={() => { adopt(offer); setOffer(null); }}
+          onCancel={() => { setOffer(null); setMsg("保留你的版本"); }}
+        />
+      )}
     </div>
   );
 }
 
 export function ToneSamplesCard({ characterId }: { characterId: string }) {
   const [list, setList] = useState(() => getToneSamples(characterId));
-  const [deleting, setDeleting] = useState<number | null>(null);
+  // 記要刪的那句話，不記第幾則：確認前清單可能多了新的
+  const [deleting, setDeleting] = useState<string | null>(null);
   return (
     <div className="rw-card">
       <h3 className="rw-title">語氣範本</h3>
@@ -100,18 +135,19 @@ export function ToneSamplesCard({ characterId }: { characterId: string }) {
       {list.map((t, i) => (
         <div key={`${i}-${t.slice(0, 12)}`} className="rw-tone-item">
           <span>{t}</span>
-          <button type="button" className="rw-tone-x" aria-label="刪除" onClick={() => setDeleting(i)}>×</button>
+          <button type="button" className="rw-tone-x" aria-label="刪除" onClick={() => setDeleting(t)}>×</button>
         </div>
       ))}
       {deleting !== null && (
         <ConfirmDialog
           title="刪除這條語氣範本？"
-          message={`「${list[deleting] ?? ""}」刪掉後無法復原，聊天裡的原訊息不受影響。`}
+          message={`「${deleting}」刪掉後無法復原，聊天裡的原訊息不受影響。`}
           icon={AlertCircle}
           variant="danger"
           confirmLabel="刪除"
           onConfirm={() => {
-            removeToneSample(characterId, deleting);
+            const at = getToneSamples(characterId).indexOf(deleting);
+            if (at >= 0) removeToneSample(characterId, at);
             setList(getToneSamples(characterId));
             setDeleting(null);
           }}

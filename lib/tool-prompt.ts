@@ -25,6 +25,27 @@ export const WEB_BROWSING_RULES = [
     "- 影片連結（抖音/IG Reels/Threads/小紅書影片）工具會附封面圖，小紅書影片還附關鍵幀。結合文案與圖片畫面理解內容與笑點；圖片沒拍到、文案沒寫的不要編造，影片台詞/聲音聽不到就不要假裝聽過。",
 ].join("\n");
 
+const [, WEB_ASKED_RULE, WEB_NO_FAKE_RULE, WEB_ONLY_NAME_RULE, WEB_LINK_RULE, WEB_VIDEO_RULE] = WEB_BROWSING_RULES.split("\n");
+
+/** 照開著的工具寫：只開其中一個時，不叫他用沒開的那個 */
+export function webBrowsingRules(tools: EnabledTool[]): string {
+    const search = tools.some(t => t.name === "網頁搜尋"), view = tools.some(t => t.name === "檢視網頁");
+    if (search === view) return search ? WEB_BROWSING_RULES : "";
+    const how = "必須先用「網頁搜尋」依平台+ID+暱稱搜尋，再用「檢視網頁」打開相關連結讀取，讀完才回覆。";
+    return ["查網頁規則（重要）：", ...(view ? [
+        WEB_ASKED_RULE.replace(how, "必須先用「檢視網頁」打開使用者給的連結讀取，讀完才回覆；沒有連結就請使用者貼連結或截圖。"),
+        WEB_NO_FAKE_RULE,
+        "- 截圖裡只有 ID/暱稱、沒有連結時，請使用者貼主頁連結，禁止瞎掰。",
+        WEB_LINK_RULE.replace("，不必先搜尋；", "；"),
+        WEB_VIDEO_RULE,
+    ] : [
+        WEB_ASKED_RULE.replace(how, "必須先用「網頁搜尋」依平台+ID+暱稱搜尋，看過搜尋結果才回覆，只說結果裡有寫的。"),
+        WEB_NO_FAKE_RULE,
+        WEB_ONLY_NAME_RULE,
+        "- 你打不開連結。使用者給了連結時，只能說搜尋結果裡查到的；影片畫面、台詞、聲音沒看到、沒聽到，禁止假裝看過、聽過。",
+    ])].join("\n");
+}
+
 export function hasWebTools(tools: EnabledTool[]): boolean {
     return tools.some(t => t.name === "網頁搜尋" || t.name === "檢視網頁");
 }
@@ -43,7 +64,7 @@ export function formatToolsForPrompt(tools: EnabledTool[]): string {
         "使用步驟：",
         "1. 需要系統處理某個動作類別時，先用 [獲取指令:動作類別名] 獲取可執行動作格式。",
         "2. 獲取指令後，用 [執行動作:動作名(參數JSON)] 輸出動作指令；不要編造動作，不需要動作時正常聊天即可。*如果上下文中已經獲取過某個指令，則不要重複獲取，需要時，直接執行前面獲取過的指令即可*",
-        ...(hasWebTools(tools) ? ["", WEB_BROWSING_RULES] : []),
+        ...(hasWebTools(tools) ? ["", webBrowsingRules(tools)] : []),
         "",
         "</available_actions>",
     ].join("\n");
@@ -66,7 +87,7 @@ export function formatGroupToolsForPrompt(tools: EnabledTool[]): string {
         "使用步驟：",
         '1. 需要系統處理某個動作類別時，先用 ["角色名"獲取指令:動作類別名] 獲取可執行動作格式。',
         '2. 獲取指令後，用 ["角色名"執行動作:動作名(參數JSON)] 輸出動作指令；必須用引號標註是哪個角色在執行動作，同一次回覆中只能有一個角色執行動作。不要編造動作，不需要動作時正常聊天即可。*如果上下文中已經獲取過某個指令，則不要重複獲取，需要時，直接執行前面獲取過的指令即可*',
-        ...(hasWebTools(tools) ? ["", WEB_BROWSING_RULES] : []),
+        ...(hasWebTools(tools) ? ["", webBrowsingRules(tools)] : []),
         "",
         "</available_actions>",
     ].join("\n");

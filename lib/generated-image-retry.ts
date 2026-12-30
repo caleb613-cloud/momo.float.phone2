@@ -2,7 +2,8 @@ import { saveChatImageToIndexedDB } from "./chat-asset-storage";
 import { loadChatSessions, syncChatGeneratedImagePromptText, updateChatMessage, type ChatMessage } from "./chat-storage";
 import { describeEmptyImageResult, generatedImageFilename, generateImageFromConfiguredApi } from "./image-generation-service";
 import { getCharacterBinding, loadBindingConfig } from "./settings-storage";
-import { updateMomentPost } from "./moments-storage";
+import { beginMomentPhotoRun } from "./moment-photo-runs";
+import { loadMomentPosts, updateMomentPost } from "./moments-storage";
 import type { MomentPost } from "./moments-types";
 
 function errorToMessage(error: unknown): string {
@@ -47,6 +48,10 @@ export function isPendingChatGeneratedImageMessage(message: Pick<ChatMessage, "m
     return message.mediaType === "image" && message.mediaData?.imageGenerationStatus === "pending";
 }
 
+/** 這次打開 App 正在重新生圖的訊息 */
+const regenerating = new Set<string>();
+export const isChatImageRegenerating = (messageId: string): boolean => regenerating.has(messageId);
+
 export async function generateAndApplyChatGeneratedImage(
     message: ChatMessage,
     characterId?: string,
@@ -67,6 +72,7 @@ export async function generateAndApplyChatGeneratedImage(
         syncChatGeneratedImagePromptText(message.id, previousDescription, description, options?.useReferenceImage);
     }
 
+    regenerating.add(message.id);
     // 重試路徑：先落庫為 pending 並廣播，氣泡立刻切到"生成中"態（首次生圖本來就是 pending，無需重寫）。
     // 之後無論成功/失敗都會再寫一次狀態，不會卡在 pending。
     if (message.mediaData?.imageGenerationStatus !== "pending") {
@@ -107,6 +113,7 @@ export async function generateAndApplyChatGeneratedImage(
             imageGenerationStatus: "generated",
             imageGenerationError: undefined,
         };
+        regenerating.delete(message.id);
         const updated = updateChatMessage(message.id, {
             content: fileName,
             mediaType: "media_file",
@@ -117,6 +124,7 @@ export async function generateAndApplyChatGeneratedImage(
         dispatchChatMessagesUpdated(updated.sessionId, updated);
         return updated;
     } catch (error) {
+        regenerating.delete(message.id);
         const failed = updateChatMessage(message.id, {
             mediaData: {
                 ...message.mediaData,
@@ -155,6 +163,7 @@ export async function retryMomentGeneratedPhoto(
         ? useReferenceImage
         : (post.photoUseReferenceImage === true);
 
+    const stillMine = beginMomentPhotoRun(post.id);
     // 同聊天：重試先置 pending 並廣播，卡片立刻顯示"圖片生成中…"；成功/失敗都會再寫狀態。
     updateMomentPost(post.id, {
         photoDescription: description,
@@ -175,6 +184,7 @@ export async function retryMomentGeneratedPhoto(
         if (!generated) throw new Error(describeEmptyImageResult(characterId, "moments"));
 
         const assetId = await saveChatImageToIndexedDB(generated.blob);
+        if (!stillMine()) return loadMomentPosts().find(item => item.id === post.id) ?? post; // 又重畫了一次：用後面那張
         const updated = updateMomentPost(post.id, {
             photoUrl: `asset://${assetId}`,
             photoDescription: description,
@@ -187,6 +197,7 @@ export async function retryMomentGeneratedPhoto(
         dispatchMomentsUpdated();
         return updated;
     } catch (error) {
+        if (!stillMine()) throw error;
         updateMomentPost(post.id, {
             photoDescription: description,
             photoUseReferenceImage: effectiveUseReference,

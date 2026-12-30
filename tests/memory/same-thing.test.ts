@@ -3,7 +3,7 @@ import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { findDuplicate } from "../../lib/memory-scoring";
-import { readNumber } from "../../lib/memory-same-thing";
+import { readNumber, saysDifferentThing } from "../../lib/memory-same-thing";
 
 const embedding = [1, 0];
 const merges = (next: string, old: string) => findDuplicate({ content: next, embedding }, [{ content: old, embedding }], ["小美"]) === 0;
@@ -68,4 +68,10 @@ test("長時間：40 件事各用不同說法講 12 次，每件都還在、條�
     assert.deepEqual(things.filter(([, key]) => !kept.some(entry => entry.content.replace(/星期/g, "週").includes(key))), [], "有事情不見了");
     assert.ok(kept.length <= things.length * 1.25, `40 件事講了 480 次，存了 ${kept.length} 條`);
     if (process.env.KIT_LOG) console.log(`存了 ${kept.length} 條\n${kept.map(entry => entry.content).join("\n")}`);
+});
+
+test("MX14、MX15 中午 12:30 和半夜 00:30、−300 和 300 是兩件事；換個寫法的同一件照舊合併", () => {
+    const apart = (a: string, b: string) => [saysDifferentThing(a, b), saysDifferentThing(b, a)];
+    assert.deepEqual(apart("我在 12:30 出門", "我在 00:30 出門"), [true, true]); assert.deepEqual(apart("帳戶餘額 −300 元", "帳戶餘額 300 元"), [true, true]);
+    for (const [a, b] of [["我在 12:30 出門", "我中午12:30出門"], ["我在 12:30 出門", "我在12點半出門"], ["凌晨12:30睡著", "00:30睡著"], ["晚上12:30睡著", "12:30睡著"], ["帳戶餘額 −300 元", "帳戶餘額 -300 元"]]) assert.deepEqual(apart(a, b), [false, false], a);
 });

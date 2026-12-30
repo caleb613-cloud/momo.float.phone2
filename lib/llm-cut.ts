@@ -16,6 +16,21 @@ export function llmCutReason(finishReason: string | undefined): LlmCut | undefin
   return undefined;
 }
 
+/** 各家說「正常寫完」的說法 */
+const ENDED_WELL = new Set(["stop", "end_turn", "stop_sequence", "eos", "eos_token", "end", "complete", "completed", "finished", "finish", "done", "success", "finish_reason_stop"]);
+/**
+ * 沒說為什麼結束、或說了一個不認得的原因時，也看得出沒寫完（給有「接著寫」的長文用）：
+ * 不認得的原因當作停在半路；什麼都沒說的，結尾不是一句完整的話才算。
+ */
+export function llmStoppedShort(finishReason: string | undefined, text: string): LlmCut | undefined {
+  const known = llmCutReason(finishReason);
+  if (known) return known;
+  const reason = String(finishReason ?? "").trim().toLowerCase();
+  if (ENDED_WELL.has(reason)) return undefined;
+  if (reason && reason !== "null" && reason !== "unspecified" && reason !== "finish_reason_unspecified") return "other";
+  return /[。！？!?…～~—」』”"）)】*.]$/.test(text.trim()) ? undefined : "other";
+}
+
 export const LLM_CUT_MESSAGES: Record<LlmCut, string> = {
   length: "模型寫到長度上限，在這裡停了",
   safety: "模型的安全過濾在這裡停了",

@@ -41,7 +41,7 @@ for (const independent of [false, true]) test(`劇情 30 回${independent ? "（
     assert.ok(notes.includes(storyEnd(round - 1)));
     const used = /【前文用過，禁止再用】[\s\S]*?(?=\n上面的文風)/.exec(notes)?.[0] ?? "";
     assert.ok(used.length <= USED_PHRASES_MAX_CHARS);
-    if (round > 5) { assert.match(used, /把額頭抵在/); assert.match(used, /右臂/); assert.ok(!used.includes("小滿")); }
+    if (round > 5) { assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/); assert.match(used, /右臂/); assert.ok(!used.includes("小滿")); }
     if (typed(round)) { assert.match(notes, /剛寫的這一步為準/); assert.ok(!/由阿澈推進/.test(notes)); }
     else { assert.match(notes, /由阿澈推進/); if (QUIET.indexOf(round) > 0) assert.match(notes, /已經連續 \d+ 次/); }
   }

@@ -2,6 +2,8 @@
 // 從上一段的結尾接、只按繼續時自己往前推進、列出前文用過的描述不再寫。全部是純函式，不打 API。
 // 夢自己管前文長度；劇情、線下、漫卷照她在記憶設定裡的短期範圍，這裡只把塞不下的換成摘要、不多送。
 import { estimateTokens } from "./token-counter";
+import { repeatedShortWords } from "./short-repeats";
+import { isStoryAside } from "./story-file";
 
 /** 前文最多帶多少（估算 token）：約九萬個中文字，一般的夢、劇情到不了；常見模型的上限都裝得下 */
 export const STORY_HISTORY_TOKEN_BUDGET = 60_000;
@@ -12,7 +14,7 @@ export const STORY_TAIL_CHARS = 200;
 export function storyTail(text: string, max = STORY_TAIL_CHARS): string {
   const full = text.trim();
   if (full.length <= max) return full;
-  const cut = full.slice(-max);
+  const cut = full.slice(-max).replace(/^[\uDC00-\uDFFF]/, ""); // 開頭不留半個字
   const start = /[。！？\n]+[」』）]*\s*/.exec(cut);
   const from = start && start.index + start[0].length < max * 0.6 ? start.index + start[0].length : 0;
   return `…${cut.slice(from).trimStart()}`;
@@ -48,7 +50,7 @@ export function storyJoinNote(previous: string, who = "兩人"): string {
   return [
     "【從這裡接】上一段的結尾是：",
     tail,
-    `${who}此刻的位置、姿勢、手上的東西、正在做的事都從這個狀態往下走。禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。`,
+    `${who}此刻的位置、朝向、姿勢、手上的東西、正在做的事都從這個狀態往下走。禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。`,
   ].join("\n");
 }
 
@@ -161,7 +163,7 @@ const PATTERNS: Array<{ label: string; used: (text: string) => boolean }> = [
   { label: "先停頓或沉默才開口", used: text => /頓了|停頓|沉默了|沒有(?:立刻|馬上|急著)?(?:說話|回答|開口|出聲)/.test(text) },
   { label: "壓低聲音或嗓音沙啞地說話", used: text => /低聲|啞聲|沙啞|聲音(?:很|更|壓得?很?|放得?很?)?(?:低|啞|輕)/.test(text) },
   { label: "用破折號拖出停頓", used: text => /——|—/.test(text) },
-  { label: "用單獨一句短話當段落收尾", used: text => { const end = text.trim().split(/\n+/).pop() ?? ""; return text.includes("\n") && end.length > 0 && end.length <= 14; } },
+  { label: "用單獨一句短話當段落收尾", /** 停在一句對白是照規則寫的，不算 */ used: text => { const end = text.trim().split(/\n+/).pop() ?? ""; return text.includes("\n") && end.length > 0 && end.length <= 14 && !/[「『“"]/.test(end); } },
   { label: "大半段落都用人名或他／她開頭", used: text => { const ps = text.split(/\n+/).map(p => p.trim()).filter(p => p && !/^[「『]/.test(p)); return ps.length >= 3 && ps.filter(p => /^(?:他|她|\u0001)/.test(p)).length / ps.length > 0.6; } },
 ];
 const PATTERN_WINDOW = 6;
@@ -189,7 +191,9 @@ export type UsedPhraseInput = {
   userTexts?: readonly string[];
 };
 
-export type UsedPhrases = { phrases: string[]; similes: string[]; patterns: string[]; traits: string[] };
+type UsedKind = "phrases" | "patterns" | "similes" | "traits";
+type UsedItem = { kind: UsedKind; /** 各留一個名額的分類：短詞和整句描述分開算 */ group: string; text: string; n: number };
+export type UsedPhrases = Record<UsedKind, string[]> & { /** 全部照重複次數排，最多的在前 */ ranked: UsedItem[] };
 
 const FIXED_CUE = /逐字|一字不[差漏改]|照[念唸著]|固定(?:說|回|用|叫)|每次都?(?:說|回|喊|叫)|暗號|口號|口頭禪|稱呼|台詞|叫(?:我|他|她|你|妳)/;
 /**
@@ -199,9 +203,9 @@ const FIXED_CUE = /逐字|一字不[差漏改]|照[念唸著]|固定(?:說|回|�
 export function fixedLines(sources: readonly string[]): string[] {
   const found = new Set<string>();
   for (const source of sources) {
-    for (const line of source.split(/[\n。！？!?]+(?![」』”])/)) {
+    for (const line of source.split(/[\n。！？!?]+(?![」』”"])/)) {
       if (!FIXED_CUE.test(line)) continue;
-      const quoted = [...line.matchAll(/[「『“]([^「」『』“”]{2,60})[」』”]/g)].map(m => m[1]);
+      const quoted = [...line.matchAll(/[「『“"]([^「」『』“”"]{2,60})[」』”"]/g)].map(m => m[1]);
       const after = /[：:]\s*([^：:「『“]{2,60})$/.exec(line)?.[1];
       for (const text of quoted.length ? quoted : after ? [after] : []) found.add(text.trim());
     }
@@ -232,7 +236,8 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   const fixedText = fixed.map(line => line.replace(nameRx, "\u0001"));
   const allowed = (text: string) => !latest.includes(text) && !fixedText.some(line => line.includes(text));
 
-  const metaphor = pick(similes(plain).filter(hit => allowed(hit.text)), 6);
+  const likes = similes(plain).filter(hit => !hit.text.includes("\u0001") && allowed(hit.text));
+  const metaphor = pick(likes, 6);
   const using = plain.slice(-2);
   const held = (text: string) => using.some(last => inUse(text, last));
   const personaRuns = runsOf(clean(persona).replace(nameRx, "\u0001"));
@@ -240,11 +245,17 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   const isJob = (run: string) => !bodily(run) && JOB.test(run);
   const jobWords = new Set(personaRuns.filter(isJob).flatMap(run => Array.from({ length: run.length - 1 }, (_, i) => run.slice(i, i + 2))).filter(word => contentChars(word) === 2 && !COMMON.has(word)));
   const jobThing = (text: string) => text.length <= 6 && !bodily(text) && !/[在了著]/.test(text) && Array.from({ length: text.length - 1 }, (_, i) => text.slice(i, i + 2)).some(word => jobWords.has(word));
-  const phrases = pick(repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text))), 14);
+  // 兩、三個字的詞只看最近幾段：隔一陣子就能再用。佔用同一份清單的名額，不另外加長
+  const heard = userTexts.slice(-6).join("\n");
+  const words = repeatedShortWords(plain, word => !allowed(word) || heard.includes(word) || held(word) || bodily(word) || jobThing(word) || persona.includes(word));
+  const gramHits = repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1));
+  const grams = pick(gramHits, 14 - words.length);
+  const phrases = [...words, ...grams];
 
   // 照規定說的那句不算句型：先拿掉再看
   const recent = plain.slice(-PATTERN_WINDOW).map(text => fixedText.reduce((out, line) => out.split(line).join(""), text).replace(/[「『“][，。！？!?…、\s]*[」』”]/g, "").trim());
-  const patterns = PATTERNS.filter(({ used }) => recent.filter(used).length >= 2).map(({ label }) => label);
+  const patternHits = PATTERNS.map(({ label, used }) => ({ text: label, n: recent.filter(used).length })).filter(hit => hit.n >= 2);
+  const patterns = patternHits.map(hit => hit.text);
 
   const traitHits = new Map<string, Hit>();
   for (const run of personaRuns) {
@@ -265,33 +276,45 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   for (const hit of [...traitHits.values()].sort((a, b) => b.text.length - a.text.length || b.n - a.n)) {
     if (allowed(hit.text) && !traits.some(t => overlaps(t.text, hit.text))) traits.push(hit);
   }
-  return { phrases, similes: metaphor, patterns, traits: pick(traits, 5) };
+  const wordHits = words.map(text => ({ text, n: plain.slice(-6).filter(turn => turn.includes(text)).length }));
+  // 動作、神態排在景物前面，跟上面挑描述時一樣
+  const rank = (kind: UsedKind, group: string, hits: ReadonlyArray<{ text: string; n: number }>, score = (hit: { text: string; n: number }) => hit.n): UsedItem[] =>
+    hits.map(hit => ({ kind, group, text: hit.text, n: score(hit) }));
+  const ranked = [...rank("phrases", "short", wordHits), ...rank("phrases", "long", gramHits, hit => weight(hit as Hit)), ...rank("patterns", "patterns", patternHits), ...rank("similes", "similes", likes), ...rank("traits", "traits", traits)].sort((a, b) => b.n - a.n);
+  return { phrases, similes: metaphor, patterns, traits: pick(traits, 5), ranked };
 }
 
-/** 整份清單最多這麼長，不蓋過劇情 */
-export const USED_PHRASES_MAX_CHARS = 520;
+/** 整份清單（含標題）最多這麼長，不蓋過劇情；裝不下的整個不列，不切在一半 */
+export const USED_PHRASES_MAX_CHARS = 150;
+const USED_TITLE = "【前文用過，禁止再用】換幾個字、意思一樣也算；人名、地名、正在用的東西，和規定照唸的台詞、暗號、稱呼除外。";
+const USED_LABELS: ReadonlyArray<readonly [UsedKind, string]> = [["phrases", "描述與動作"], ["similes", "比喻"], ["patterns", "句型"], ["traits", "特徵"]];
+/** 只列重複最多的幾個。先每種各留一個，免得全是同一種；有空位再照次數補 */
+const USED_ITEMS = 5;
 
 /** 每輪附上的「禁止再用」；前文還沒有重複就回空字串 */
 export function usedPhrasesNote(input: UsedPhraseInput): string {
-  const { phrases, similes: metaphor, patterns, traits } = collectUsedPhrases(input);
-  if (!phrases.length && !metaphor.length && !patterns.length && !traits.length) return "";
-  const lines = [
-    "【前文用過，禁止再用】只換幾個字、意思一樣也算；人名、地名和正在用的東西照常寫；規定要照唸的台詞、暗號、固定稱呼照說，不算重複。",
-    ...(phrases.length ? [`- 描述與動作：${phrases.join("、")}`] : []),
-    ...(metaphor.length ? [`- 比喻：${metaphor.join("、")}`] : []),
-    ...(patterns.length ? [`- 句型：${patterns.join("、")}`] : []),
-    ...(traits.length ? [`- ${input.names.char}的特徵已經交代過，禁止這一段再提：${traits.join("、")}`] : []),
-  ];
-  const text = lines.join("\n");
-  return text.length > USED_PHRASES_MAX_CHARS ? `${text.slice(0, USED_PHRASES_MAX_CHARS).replace(/、[^、\n]*$/, "")}` : text;
+  const { ranked } = collectUsedPhrases(input);
+  const chosen: UsedItem[] = [];
+  const write = (items: readonly UsedItem[]) => [USED_TITLE, ...USED_LABELS.flatMap(([kind, label]) => {
+    const texts = items.filter(item => item.kind === kind).map(item => item.text);
+    return texts.length ? [`- ${label}：${texts.join("、")}`] : [];
+  })].join("\n");
+  const add = (item: UsedItem) => {
+    if (chosen.length < USED_ITEMS && !chosen.includes(item) && write([...chosen, item]).length <= USED_PHRASES_MAX_CHARS) chosen.push(item);
+  };
+  for (const item of ranked) if (item.n > 1 && !chosen.some(other => other.group === item.group)) add(item);
+  ranked.forEach(add);
+  return chosen.length ? write(chosen) : "";
 }
 
 // ── 劇情、線下：每輪貼在最後的接續提醒 ──
 
 /** 模型回的原文裡只留正文：去掉思考、摘要、狀態列、小劇場、選項和標籤，段落保留 */
 export function storyProseOf(raw: string): string {
-  const inner = /<content>([\s\S]*?)(?:<\/content>|$)/i.exec(raw);
-  return (inner ? inner[1] : raw)
+  // 思考先拿掉（沒收尾的收到正文為止）：裡面舉例寫的 <content> 不是正文
+  const said = raw.replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\n").replace(/<think(?:ing)?\b[^>]*>[\s\S]*?(?=<content\b|$)/gi, "\n");
+  const inner = /<content>([\s\S]*?)(?:<\/content>|$)/i.exec(said);
+  return (inner ? inner[1] : said)
     .replace(/<(think|thinking|summary|story_status|story_theater|status|theater|options|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "\n")
     .replace(/<[^>]+>/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
@@ -356,12 +379,23 @@ const FOLD_QUOTE_SHARE = 0.4;
 
 /** 改口、作廢、約定、交代以後怎麼做：摘要漏了這種，之後就會照舊的走 */
 const LASTING = /更正|作廢|取消|不算數|改成|改為|改到|改在|改約|換成|不要再|別再|以後|從現在起|記住|記好|約好|說好|答應|一言為定|不准|禁止|暗號|密碼/;
+/** 太長時留頭尾，中間改口、作廢、約定的那一句也留著 */
+function keepLasting(text: string): string {
+  if (text.length <= 160) return text;
+  const cut = (from: number, to: number) => text.slice(from, to).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+  const at = text.search(LASTING);
+  if (at < 80 || at >= text.length - 78) return `${cut(0, 80)}…${cut(text.length - 78, text.length)}`;
+  const from = Math.max(50, at - 20), to = Math.min(text.length - 48, at + 38);
+  return `${cut(0, 50)}…${cut(from, to)}…${cut(text.length - 48, text.length)}`;
+}
 /** 前文塞不下時要留原話的那幾句。all：她說的每一句都留（漫卷：選了哪個選項） */
 export function keptWords(message: { role?: string; content: string }, userName: string, all = false): string | undefined {
   if (message.role !== "user") return undefined;
   const text = message.content.replace(/\s+/g, " ").trim();
   if (!text || isStoryContinueOnly(text) || (!all && !LASTING.test(text))) return undefined;
-  return `${userName}說：「${text.length > 160 ? `${text.slice(0, 80)}…${text.slice(-78)}` : text}」`;
+  const words = keepLasting(text);
+  // 整句寫在括號裡的是給模型的場外指示，不是她在故事裡說的話
+  return isStoryAside(message.content.trim()) ? `${userName}的場外指示：${words}` : `${userName}說：「${words}」`;
 }
 
 /**

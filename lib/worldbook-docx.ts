@@ -105,14 +105,15 @@ export function parseDocxDocument(xml: string, styles: Map<string, StyleInfo> = 
         let text = "";
         let visible = 0;
         let boldVisible = 0;
-        const runRe = /<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g;
+        const runRe = /<w:r(?:\s[^>]*)?\/>|<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g;
         let r: RegExpExecArray | null;
         while ((r = runRe.exec(inner))) {
-            const run = r[1];
+            const run = r[1] ?? "";
             const rpr = run.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/)?.[1] || "";
             const bTag = rpr.match(/<w:b\b[^>]*\/?>/)?.[0];
             const bold = bTag ? isOn(bTag) : !!style?.bold;
-            const partRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>|<w:cr\b[^>]*\/>/g;
+            // 空的 <w:t/> 要先認，不然會一路吃到下一段文字，把中間的標記當成內容
+            const partRe = /<w:t(?:\s[^>]*)?\/>|<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>|<w:cr\b[^>]*\/>/g;
             let p: RegExpExecArray | null;
             while ((p = partRe.exec(run))) {
                 if (p[1] !== undefined) {
@@ -122,7 +123,7 @@ export function parseDocxDocument(xml: string, styles: Map<string, StyleInfo> = 
                     visible += n;
                     if (bold) boldVisible += n;
                 } else if (p[0].startsWith("<w:tab")) text += "\t";
-                else text += "\n";
+                else if (!p[0].startsWith("<w:t")) text += "\n";
             }
         }
         text = text.replace(/\u00a0/g, " ").replace(/[ \t]+$/gm, "").trim();
@@ -154,7 +155,7 @@ function pseudoHeading(p: DocxParagraph): boolean {
     if (/^#{1,6}\s*\S/.test(t)) return true;
     if (/^[【\[［〖「『].{1,30}[】\]］〗」』]$/.test(t)) return true;
     if (/[。！？!?；;，,]$/.test(t)) return false;
-    if (/^(第[一二三四五六七八九十百零\d]+[章節节部篇卷回])/.test(t)) return true;
+    if (/^(第[一二三四五六七八九十百零\d０-９]+[章節节部篇卷回])/.test(t)) return true;
     if (/^[一二三四五六七八九十]+[、.．]\S/.test(t) && t.length <= 24) return true;
     if (p.bold && !/[：:]\s*\S/.test(t)) return true;
     return false;
@@ -163,7 +164,7 @@ function pseudoHeading(p: DocxParagraph): boolean {
 export function cleanTitle(t: string): string {
     return t
         .replace(/^#{1,6}\s*/, "")
-        .replace(/^第[一二三四五六七八九十百零\d]+[章節节部篇卷回][\s:：、.．]*/, "")
+        .replace(/^第[一二三四五六七八九十百零\d０-９]+[章節节部篇卷回][\s:：、.．]*/, "")
         .replace(/^[一二三四五六七八九十\d]+[、.．)）]\s*/, "")
         .replace(/^[（(]\s*[一二三四五六七八九十\d]+\s*[）)]\s*/, "")
         .replace(/^[【\[［〖「『]\s*/, "")
@@ -256,7 +257,8 @@ export function splitDocxIntoEntries(paragraphs: DocxParagraph[], fallbackName: 
     flush();
 
     // 完全沒有標題也沒有分隔線：照空行分段太碎，整份當一條，讓使用者在預覽裡自己拆。
-    if (entries.length === 0 && !hasSeparators && splitLevel === undefined) {
+    // 每一段都是標題、底下沒有內文：也整份當一條，不然字都不見了
+    if (entries.length === 0 && (!hasSeparators && splitLevel === undefined || paragraphs.filter(p => p.text.trim() && !SEPARATOR_RE.test(p.text)).length > 1)) {
         const all = paragraphs.map(p => p.text);
         if (all.some(t => t.trim())) entries.push(makeDraft("", all));
     }
