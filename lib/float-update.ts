@@ -103,7 +103,7 @@ export const SAY: Record<UpdateProblem, string> = {
     unsure: "等不到 GitHub 的回覆，不確定更新了沒。再按一次就會知道，不會重複更新。",
     conflict: "你改過的地方跟新版撞在一起，這次沒有更新，你的版本原封不動。",
     key: "鑰匙過期或失效了，換一把就好。你的版本沒有動。",
-    scope: "這把鑰匙的權限不夠。看看倉庫有沒有選對、Contents 是不是 Read and write。你的版本沒有動。",
+    scope: "這把鑰匙的權限不夠，看看倉庫有沒有選對，Contents 要開 Read and write。你的版本沒有動。",
     workflow: "這次新版改到自動流程，到 GitHub 幫鑰匙加開 Workflows 再按一次。你的版本沒有動。",
     busy: "GitHub 說太頻繁了，過一小時再試。你的版本沒有動。",
     notFork: "這個倉庫不是從 Float 的來源 fork 出來的，沒辦法從這裡更新。",

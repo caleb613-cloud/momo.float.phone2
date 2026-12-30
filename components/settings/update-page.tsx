@@ -72,12 +72,12 @@ export function UpdatePage({ onOpenBackup }: { onOpenBackup: () => void }) {
                         <p className="menu-label">新版 {entry.version}</p>
                         <ul>{entry.lines.map(text => <li key={text}>{text}</li>)}</ul>
                     </div>
-                )) : <p className="menu-desc float-update-say">有新版，這次沒有另外寫說明。</p>)}
-                <div role="status">{line && <p className="menu-desc float-update-say">{line}</p>}</div>
+                )) : <Say>有新版，這次沒有另外寫說明。</Say>)}
+                <div role="status">{line && <Say>{line}</Say>}</div>
                 {problem && (
                     <div role="alert">
-                        <p className="mem-api-note float-update-say">{SAY[problem]}</p>
-                        {problem === "conflict" && <p className="menu-desc float-update-say">GitHub 上的 Discard commits 會丟掉你的改動，先別按。</p>}
+                        <Say bad>{SAY[problem]}</Say>
+                        {problem === "conflict" && <Say>先別按 GitHub 上的 Discard commits，你的改動會不見。</Say>}
                     </div>
                 )}
             </section>
@@ -85,7 +85,7 @@ export function UpdatePage({ onOpenBackup }: { onOpenBackup: () => void }) {
             {asking && (
                 <ConfirmDialog
                     title="先備份再更新"
-                    message="聊天和設定都存在這支手機裡，更新前留一份比較安心。"
+                    message="聊天都在這支手機裡，先留一份。"
                     confirmLabel="開始更新"
                     extraAction={{ label: "去備份", onClick: () => { setAsking(false); onOpenBackup(); } }}
                     onConfirm={() => { setAsking(false); follow(runUpdate()); }}
@@ -94,6 +94,11 @@ export function UpdatePage({ onOpenBackup }: { onOpenBackup: () => void }) {
             )}
         </div>
     );
+}
+
+/** 一句說明：只在標點後面換行，不把詞拆成兩半 */
+function Say({ bad, children }: { bad?: boolean; children: string }) {
+    return <p className={`${bad ? "mem-api-note" : "menu-desc"} float-update-say`}>{children.split(/(?<=[，。])/).map((part, index) => <span key={index}>{part}</span>)}</p>;
 }
 
 /** 一格輸入加右邊的小按鈕；secret 的會遮住 */
@@ -115,7 +120,7 @@ function OneField({ label, placeholder, action, secret, save, onDone }: { label:
                 <input className="ui-input" type={secret ? "password" : "text"} aria-label={label} placeholder={placeholder} value={value} onChange={event => setValue(event.target.value)} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 <button type="button" className="settings-pill api-mini" disabled={busy || !value.trim()} onClick={() => void submit()}>{busy ? "確認中" : action}</button>
             </div>
-            {error && <p role="alert" className="mem-api-note float-update-say">{error}</p>}
+            {error && <div role="alert"><Say bad>{error}</Say></div>}
         </div>
     );
 }
@@ -124,7 +129,7 @@ function RepoForm({ onDone }: { onDone: () => void }) {
     return (
         <section className="settings-section">
             <h3 className="settings-menu-section-title">你的倉庫</h3>
-            <p className="menu-desc float-update-say">你在 GitHub 上 fork 出來的那一份。</p>
+            <Say>你在 GitHub 上 fork 出來的那一份。</Say>
             <OneField label="你的倉庫" placeholder="帳號/倉庫名稱" action="確認" save={saveUpdateRepo} onDone={onDone} />
         </section>
     );
@@ -132,16 +137,27 @@ function RepoForm({ onDone }: { onDone: () => void }) {
 
 function KeySection({ hasKey, repo, busy, onChange }: { hasKey: boolean; repo: string; busy: boolean; onChange: () => void }) {
     const [changing, setChanging] = useState(false);
+    const [removing, setRemoving] = useState(false);
     if (hasKey && !changing) return (
         <section className="settings-section">
             <div className="float-update-head">
                 <h3 className="settings-menu-section-title">GitHub 鑰匙</h3>
                 <span className="float-update-actions">
                     <button type="button" className="settings-pill api-mini" disabled={busy} onClick={() => setChanging(true)}>換一把</button>
-                    <button type="button" className="settings-pill api-mini is-danger" disabled={busy} onClick={() => { clearUpdateKey(); onChange(); }}>刪掉</button>
+                    <button type="button" className="settings-pill api-mini is-danger" disabled={busy} onClick={() => setRemoving(true)}>刪掉</button>
                 </span>
             </div>
-            <p className="menu-desc float-update-say">已經存好，只留在這支手機。</p>
+            <Say>已經存好，只留在這支手機。</Say>
+            {removing && (
+                <ConfirmDialog
+                    title="刪掉這把鑰匙？"
+                    message="下次更新前要重新建一把。GitHub 上那把不會跟著刪。"
+                    variant="danger"
+                    confirmLabel="刪掉"
+                    onConfirm={() => { setRemoving(false); clearUpdateKey(); onChange(); }}
+                    onCancel={() => setRemoving(false)}
+                />
+            )}
         </section>
     );
     return (
@@ -160,7 +176,7 @@ function KeySection({ hasKey, repo, busy, onChange }: { hasKey: boolean; repo: s
                 <li><span>按 <b>Generate token</b>，把那一整串複製貼到下面</span></li>
             </ol>
             <OneField secret label="GitHub 鑰匙" placeholder="github_pat_ 開頭" action="存起來" save={saveUpdateKey} onDone={() => { setChanging(false); onChange(); }} />
-            <p className="menu-desc float-update-say">鑰匙只存在這支手機，不進備份，也不會給角色看。</p>
+            <Say>鑰匙只存在這支手機，不進備份，也不會給角色看。</Say>
         </section>
     );
 }

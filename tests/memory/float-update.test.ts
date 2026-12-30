@@ -231,7 +231,7 @@ test("只有設定頁和這頁讀得到：組角色提示詞、角色工具的�
 });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const text = (node: any): string => node == null || typeof node === "boolean" ? "" : typeof node !== "object" ? String(node) : Array.isArray(node) ? node.map(text).join("") : text(node.props?.children);
+const text = (node: any): string => node == null || typeof node === "boolean" ? "" : typeof node !== "object" ? String(node) : Array.isArray(node) ? node.map(text).join("") : node.type?.name === "Say" ? node.props.children : text(node.props?.children);
 test("畫面：先問備份，確定了才更新；去備份不會更新；衝突時說原封不動", async () => {
     await update.checkForUpdate();
     kvSet(update.UPDATE_KEY_KEY, FAKE);
