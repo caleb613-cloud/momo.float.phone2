@@ -229,7 +229,7 @@ export const LEGACY_OFFLINE_EXAMPLE_CONTENT =
 export const OFFLINE_EXAMPLE_CONTENT_NOVEL = [
   "<content>{{char}}把手機扣在桌面上，螢幕的光跟著暗下去，房裡只剩檯燈那一圈暖黃。",
   "",
-  "窗外的雨打在遮雨棚上，一陣密一陣疏。他沒急著開口，指腹沿著杯緣繞了一圈，茶早就涼了。",
+  "窗外的雨打在遮雨棚上，一陣密一陣疏。他的指腹沿著杯緣繞了一圈，茶早就涼了。",
   "",
   "「剛才那件事，」他抬眼看向{{user}}，「我想好好講清楚。」",
   "",

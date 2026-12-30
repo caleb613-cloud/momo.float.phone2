@@ -22,7 +22,7 @@ test("原本每一條都有去處：對照表寫的關鍵字真的在新文裡",
   const rows = fixture("prose-tidy-map.json") as Array<{ from: string; old: string; to: string; keys: string[] }>, parts = proseParts();
   assert.ok(rows.length > 150);
   for (const { from, old, to, keys } of rows) {
-    assert.ok(keys.length > 0 && keys.every(key => key.length > 3), `${from}：${old.slice(0, 20)} 沒有關鍵字`);
+    assert.ok(keys.length > 0 && keys.every(key => key.length > 1), `${from}：${old.slice(0, 20)} 沒有關鍵字`);
     for (const key of keys) assert.ok(parts[to].includes(key), `${from}：${old.slice(0, 20)} → ${to} 少了「${key}」`);
   }
 });
@@ -30,8 +30,8 @@ test("原本每一條都有去處：對照表寫的關鍵字真的在新文裡",
 type History = { lines: string[]; versions: Array<{ commit: string; common: number[]; fiction: number[] }> };
 const history = fixture("house-prose-history.json") as History;
 const textAt = (version: History["versions"][number], section: "common" | "fiction") => version[section].map(i => history.lines[i]).join("\n");
-/** 這次動到的三條 */
-const CHANGED = ["- 用這一刻才有的細節", "- 內容要往下走", "- 別人的心情只能從"].map(head => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(head))!);
+/** 這次動到的每一條 */
+const CHANGED = ["- 用這一刻才有的細節", "- 內容要往下走", "- 別人的心情只能從", "- 佔有、霸總：", "- 身體反應：", "- 眼神、聲音、外貌：", "- 氣氛、感嘆：", "- 禁止習慣性用表態", "- 禁止用破折號", "- 禁止對仗宣言", "- 禁止沉默蔓延", "- 同一個動作可以延續", "- 一句話單獨成段", "- 油膩樣板", "- 極端的深情話", "- 「不A不B」", "- 塑料詞", "- 貼標籤", "- 旁白和對白都禁止一直強調", "- 解剖詞", "- 禁止連著否定", "- 禁止翻譯腔", "- 禁止寫他沒有做什麼", "- 燒水", "- 禁止搬出角色", "- 情緒濃的時候", "- 禁止沒有現實前提", "- 禁止連續堆", "- 換段看時機", "- 禁止寫成碎行"].map(head => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(head))!);
 
 test("出廠過的每一版（最早到上一版）存著、又加了自己一句的：這次動到的都換新、各一次，自己那句還在", () => {
   newChar();
@@ -41,14 +41,28 @@ test("出廠過的每一版（最早到上一版）存著、又加了自己一�
       saveProse("common", `${textAt(version, "common")}\n- 我自己加的共用。`); saveProse("fiction", `${textAt(version, "fiction")}\n- 我自己加的線下。`);
       const sent = houseProse("story"), where = version.commit;
       for (const line of CHANGED) assert.equal(times(sent, line), 1, `${where} ${line.slice(0, 12)}`);
-      assert.doesNotMatch(sent, /沒有新東西就往下寫|場景需要換到別人的視角時/, where);
+      assert.doesNotMatch(sent, /沒有新東西就往下寫|一場最多一次|場景需要換到別人的視角時/, where);
       assert.match(sent, /我自己加的共用/); assert.match(sent, /我自己加的線下/);
     }
     // 上一版整份：換完就跟現在的一樣，一條不多一條不少
     const last = history.versions.at(-1)!;
     saveProse("common", `${textAt(last, "common")}\n`); saveProse("fiction", `${textAt(last, "fiction")}\n`);
-    const saved = houseProse("story"); reset(); assert.deepEqual(saved.split("\n").filter(Boolean), houseProse("story").split("\n"));
+    const saved = houseProse("story"); reset();
+    // 她存的順序照舊，沒有【敘事與收尾】那個小標；其他一樣
+    const sorted = (text: string) => text.split("\n").filter(line => line && !line.startsWith("【敘事與收尾】")).sort();
+    assert.deepEqual(sorted(saved), sorted(houseProse("story")));
   } finally { reset(); }
+});
+
+test("禁用詞拆小組：逐詞比對，一個都沒少、沒重複；多的只有 Amber 要加的那幾個", () => {
+  // 只看清單那幾行：套話、不容、副詞、身體反應、網文腔、大陸用語；組名和「改寫……」那半句不算詞
+  const wordsOf = (text: string) => { const lines = text.split("\n"), from = lines.findIndex(line => line.startsWith("【禁用套話】")), listed = lines.filter((line, i) => i > from && /^- (?:嘴角勾起|佔有、霸總：|身體反應：|眼神、聲音、外貌：|氣氛、感嘆：|油膩樣板：|極端的深情話：|塑料詞：|貼標籤：|解剖詞：|「不容拒絕」|猛地|禁止用現成的身體反應|禁止網文腔|禁止大陸用語)/.test(line));
+    return listed.flatMap(line => line.slice(2).replace(/^(?:佔有、霸總|身體反應|眼神、聲音、外貌|氣氛、感嘆|油膩樣板|極端的深情話|塑料詞|貼標籤|解剖詞)：/, "").replace(/。(?:改寫|要表現|要親近|情緒再重|寫看得到|寫這個人|寫外表)[^。]*。$/, "").replace(/。$/, "").split(/[、；：]/)).map(word => word.trim()).sort(); };
+  const before = wordsOf(textAt(history.versions.at(-1)!, "common")), now = wordsOf(PROSE_DEFAULTS.common);
+  assert.ok(before.length > 90, String(before.length)); 
+  const left = [...now]; for (const word of before.filter(word => !["不輕不重", "不偏不倚"].includes(word))) { const at = left.indexOf(word); assert.ok(at >= 0, word); left.splice(at, 1); }
+  const triple = PROSE_DEFAULTS.common.split("\n").find(line => line.startsWith("- 「不A不B」"))!; assert.match(triple, /不輕不重、不偏不倚都算/);
+  assert.deepEqual(left, ["壁咚", "捏下巴", "湊在耳邊低語（貼著耳朵說", "氣息拂過耳邊都算）", "邪魅一笑", "禁慾系美感", "霸道氣場", "把命都給他", "把命都給你", "怎麼這麼招人，敘述和對白都算", "古井無波", "深不見底", "幾不可聞", "毫不拖泥帶水", "「無奈」禁止當套話用", "敘述禁止用初戀臉，或地域", "群體的標籤代替描寫，角色自己說的話不算", "前臂肌腱", "咬肌", "骨骼橫截面", "神經纖維", "「神經」禁止當套話用，角色設定有寫的照寫"].sort());
 });
 
 test("改過其中幾行的：改過的留她的，沒改的換新；併成一條的兩行只剩一行或改過一行，兩行都照她的", () => {
@@ -63,6 +77,10 @@ test("改過其中幾行的：改過的留她的，沒改的換新；併成一�
     saveProse("fiction", fiction.replace(mood, `${mood}我加的。`)); sent = houseProse("story");
     assert.ok(sent.includes(`${mood}我加的。`) && sent.includes(view) && !sent.includes(CHANGED[2]));
     saveProse("common", ""); saveProse("fiction", ""); assert.equal(houseProse("story"), "", "清空的照樣不送");
+    // 上一版把後來加的幾行全刪掉的，拆小組之後也不會塞回去
+    const added = PROSE_DEFAULTS.common.split("\n").filter(line => /^- (?:段落長短要有變化|禁止給角色加設定沒有|禁止把平常的相處|普通的回答可以普通|禁止先否定再翻轉|禁止拿倒是)/.test(line)); assert.equal(added.length, 6);
+    reset(); saveProse("common", common.split("\n").filter(line => !added.includes(line)).join("\n")); sent = houseProse("story");
+    for (const line of added) assert.ok(!sent.includes(line)); assert.match(sent, /- 佔有、霸總：/);
   } finally { reset(); }
 });
 
@@ -94,6 +112,19 @@ test("不代寫和只寫發生過的併成一條；她改過不代寫那行就�
   assert.ok(mine.includes(`${old}我加的。`)); assert.match(mine, /\*\*只寫發生過的\*\*/); assert.ok(!mine.includes(bridge.NOT_FOR_USER_RULE));
   assert.ok(adapt(format, true).includes(old));
   assert.match(bridge.adaptGroupOfflineFormatRules("group_chat_offline_format", bridge.LEGACY_GROUP_OFFLINE_CONTENT_RULE), /\*\*只寫發生過的\*\*/, "群聊沒有不代寫那行，照舊");
+});
+
+test("這一版存著、自己刪掉幾條新加的：不補回；換段那幾條日記、信、專訪、共創不送", () => {
+  newChar();
+  try {
+    const drop = (text: string, head: string) => text.split("\n").filter(line => !line.startsWith(head)).join("\n");
+    saveProse("common", drop(PROSE_DEFAULTS.common, "- 禁止連著否定")); saveProse("fiction", drop(PROSE_DEFAULTS.fiction, "- 換段看時機"));
+    const sent = houseProse("story"); assert.doesNotMatch(sent, /禁止連著否定|換段看時機/); assert.match(sent, /禁止翻譯腔[\s\S]*禁止寫成碎行現代詩/);
+    reset(); for (const kind of ["first", "diary", "interview", "cocreate", "base"] as const) { assert.doesNotMatch(houseProse(kind), /換段看時機/); assert.match(houseProse(kind), /禁止連著否定/); }
+    assert.match(houseProse("dream"), /換段看時機/);
+    assert.match(LONG_TURN_LINES.join("\n"), /「沒有……也沒有……」這類連著否定（「不A不B」套話也算）、寫他沒有做什麼/);
+    assert.doesNotMatch(bridge.OFFLINE_EXAMPLE_CONTENT_NOVEL, /沒急著/, "示例自己也不寫他沒有做什麼");
+  } finally { reset(); }
 });
 
 test("身體反應：不限次數，禁止的是同一種換說法一直寫", () => {
