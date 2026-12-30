@@ -1260,7 +1260,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                     </select>
                                                                 </div>
                                                                 <div className="flex flex-col gap-1">
-                                                                    <label className="menu-desc">只看最近幾則訊息（1～100）</label>
+                                                                    <label className="menu-desc">只看最近幾則<span className="whitespace-nowrap">（1～100）</span></label>
                                                                     <input
                                                                         type="number"
                                                                         min="1"

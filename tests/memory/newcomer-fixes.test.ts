@@ -135,3 +135,12 @@ test("同名視窗三個選項各有一句，角色和世界書各說各的；�
     }
     assert.match(readFileSync("components/phone-character-app.tsx", "utf8"), /世界觀和能不能見面不在版本裡/);
 });
+
+test("條目：展開後第一格是條目名稱，只有一格；世界書、正則、預設展開時都有刪除，走原本的確認", () => {
+    const read = (name: string) => readFileSync(`components/settings/${name}-manager.tsx`, "utf8");
+    const books = read("worldbook"), opened = books.slice(books.indexOf("{/* Expanded Edit */}"));
+    assert.ok(opened.indexOf("條目名稱") < opened.indexOf("觸發關鍵字")); assert.doesNotMatch(books, />備註</);
+    assert.equal(books.match(/comment: e\.target\.value/g)?.length, 1);
+    for (const [name, open, text] of [["worldbook", "setConfirmDeleteTarget", "刪除條目"], ["regex", "setConfirmDeleteTarget", "刪除規則"], ["preset", "setConfirmDeleteEntry", "刪除條目"]] as const)
+        assert.match(read(name), new RegExp(`settings-pill is-danger self-start" onClick=\\{\\(\\) => ${open}\\([\\s\\S]{0,260}${text}`), name);
+});
