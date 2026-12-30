@@ -31,7 +31,7 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 /* ── 整頁：天空固定，內容從標題列下面開始捲 ── */
 .chat-info-root .chat-info-sky .page-shell { position: absolute; inset: 0; }
 .chat-info-root .chat-info-sky .page-shell > .page-header { background: var(--info-bar, transparent) !important; border: 0; box-shadow: none; }
-.chat-info-root .chat-info-sky .page-header .page-title.page-title { font-family: var(--float-art-serif); font-weight: 400; letter-spacing: .06em; }
+.chat-info-root .chat-info-sky .page-header .page-title.page-title { font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .06em; }
 .chat-info-root .chat-info-sky .page-shell > .page-body {
   position: static;
   margin-top: calc(var(--sky-head) - 10px);
@@ -54,7 +54,8 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .chat-info-menu { padding-inline: 14px; }
 .chat-info-root .chat-info-sky .chat-info-menu .menu-item { padding: 15px 18px; }
 .chat-info-root .chat-info-sky .chat-info-menu .menu-item:not(:last-child)::after { left: 18px; right: 18px; background: var(--sky-line); }
-.chat-info-root .chat-info-sky .chat-info-menu .menu-label-group > .menu-label { font-weight: var(--float-weight, 400); font-size: calc(15.5px * var(--app-text-scale, 1)); letter-spacing: .02em; }
+.chat-info-root .chat-info-sky .chat-info-menu .menu-label-group > .menu-label { font-weight: var(--float-weight, 400); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); letter-spacing: .02em; }
+.chat-info-root .chat-info-sky .chat-info-menu :is(.menu-desc, .menu-group-desc, .menu-group-title, .menu-item .ui-btn, .menu-right > .ts-12, .chat-sound-mode button) { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .chat-info-root .chat-info-sky .chat-info-icon { border: .6px solid rgb(255 255 255 / 30%); background: rgb(255 255 255 / 10%) !important; color: var(--sky-paper) !important; }
 .chat-info-root .chat-info-sky .chat-info-icon svg { color: var(--icon-paint, var(--sky-paper)) !important; stroke-width: 1.35; }
 .chat-info-root .chat-info-sky .chat-info-icon[style*="--c-danger"] { --icon-paint: var(--c-danger); }
