@@ -132,7 +132,7 @@ import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
 import { loadRealWorldSettings } from "./real-world/types";
 import { buildAiSelfGroupBlock, buildRealWorldGroupBlock, isAiSelfCharacter } from "./real-world/prompt";
-import { buildRelationshipGroupBlock } from "./real-world/relationship";
+import { buildRelationshipGroupBlock, meetsOffline } from "./real-world/relationship";
 import { GROUP_SHARED_PAST_RULE, buildMemberFactsSection, buildMemberPrivateSection } from "./group-private-gap";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
@@ -852,7 +852,7 @@ async function buildGroupChatPromptMessages(
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) }) });
+        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) }) });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {

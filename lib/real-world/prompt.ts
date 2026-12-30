@@ -7,7 +7,7 @@ import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
 import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
-import { buildRelationshipLine, describeMeetMode, meetNoteTail, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
+import { buildRelationshipLine, describeMeetMode, meetNoteTail, meetsOffline, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
 import { describeTomorrow, describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
@@ -47,6 +47,8 @@ export type RealWorldPromptInput = {
   now?: number;
   /** 想像類 App（劇情、漫卷、共創、攻略本、夢境、查手機）：本體角色不套本體規則，改用一句「一起想像」 */
   imaginative?: boolean;
+  /** 線下：設定了見面方式的，這時候就是見到面 */
+  offline?: boolean;
 };
 
 /** 她明確選了見面方式才有的那句（私聊、群聊同一套）；世界觀本身說得清楚時回空。 */
@@ -75,7 +77,7 @@ function viewLine(view: WorldView, meet: MeetMode): string {
 /** 平行、架空：兩邊的地名一起送時寫明不在同一個世界，不然會當成同一張地圖算距離。她寫了怎麼過來的照她寫的 */
 function apartNote(ch: RealWorldCharacter | undefined, who: string): string {
   if (ch?.worldView !== "parallel" && ch?.worldView !== "aware_fiction") return "";
-  return `和${who}不在同一個世界，禁止算兩地的距離、路程、車程${ch.worldNote?.trim() ? "；怎麼過去照世界觀補充" : ch.meetMode === "special" && ch.meetNote?.trim() ? "；怎麼過去照寫好的見面方式" : ""}`;
+  return `和${who}不在同一個世界，禁止算兩地的距離、路程、車程${ch.meetMode === "special" && ch.meetNote?.trim() ? "；怎麼過去照見面方式" : ch.worldNote?.trim() ? "；怎麼過去照世界觀補充" : ""}`;
 }
 const inBrackets = (...notes: string[]): string => { const text = notes.filter(Boolean).join("；"); return text ? `（${text}）` : ""; };
 
@@ -192,16 +194,17 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
   }
+  const met = input.offline === true && meetsOffline(input.characterId, ch);
   const vl = viewLine(view, ch?.meetMode ?? "");
-  if (vl) lines.push(vl);
-  const note = worldNoteLine(input.characterId, input.characterName, userName);
+  if (vl) lines.push(met ? vl.replace("平常和對方靠手機相通", "線上聊天時和對方靠手機相通") : vl);
+  const note = worldNoteLine(input.characterId, input.characterName, userName, met);
   if (note) lines.push(note);
 
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
   const meetDesc = chosenMeetDesc(ch);
-  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}${meetNoteTail(ch)}`);
+  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}${met ? "" : meetNoteTail(ch)}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
@@ -318,9 +321,9 @@ function groupViewText(view: WorldView, userName: string, meet: MeetMode): strin
 }
 
 /** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上 */
-export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter): string {
+export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter, met = false): string {
   const note = worldNoteText(member.id, member.name, userName, cfg);
-  return note ? `世界觀補充（${userName}寫的，只用在${member.name}身上；跟其他規則寫的不同時，包含能不能見面、怎樣算見面，都照這段）：${note}` : "";
+  return note ? `世界觀補充（${userName}寫的，只用在${member.name}身上；跟其他規則寫的不同時，${met ? "都照這段，只有見面照見面方式；裡面說的平常怎麼聯絡，是線上聊天的時候" : "包含能不能見面、怎樣算見面，都照這段"}）：${note}` : "";
 }
 
 export type GroupRealWorldDeps = {
@@ -358,14 +361,15 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
       if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
     }
     const viewText = groupViewText(view, who, ch.meetMode);
-    if (viewText) parts.push(`世界觀 ${viewText}`);
+    const met = deps.offline === true && meetsOffline(m.id, ch);
+    if (viewText) parts.push(`世界觀 ${met ? viewText.replace("平常靠手機", "線上聊天時靠手機") : viewText}`);
     // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
     const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
     const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
-    if (meetDesc) parts.push(`能不能見面 ${meetDesc}${meetNoteTail(ch)}`);
+    if (meetDesc) parts.push(`能不能見面 ${meetDesc}${met ? "" : meetNoteTail(ch)}`);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     // 她寫的補充放這位成員的最後：可能有好幾行，前面幾項才不會被隔開
-    const note = memberWorldNote(m, who, ch);
+    const note = memberWorldNote(m, who, ch, met);
     if (note) parts.push(note);
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
   }

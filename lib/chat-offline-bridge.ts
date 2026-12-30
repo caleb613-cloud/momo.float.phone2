@@ -12,8 +12,8 @@ import { loadChatSessions, type ChatMessage } from "./chat-storage";
 import { kvGet } from "./kv-db";
 import { loadChatOfflineTurns, type ChatOfflineTurn } from "./chat-offline-storage";
 import { loadRecentStorySceneForBridge } from "./story-storage";
-import { buildOfflineRelationLines, buildRelationshipLine, getMeetMode, hasOwnMeetRule, specialMeetNote } from "./real-world/relationship";
-import { GROUP_OFFLINE_OWN_MEET_LINE, GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_OWN_MEET_LINE, OFFLINE_WORLD_SETTING_LINE } from "./world-setting-priority";
+import { buildOfflineRelationLines, buildRelationshipLine, getMeetMode, hasOwnMeetRule, meetsOffline, specialMeetNote } from "./real-world/relationship";
+import { GROUP_OFFLINE_MET_LINE, OFFLINE_MET_LINE, GROUP_OFFLINE_OWN_MEET_LINE, GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_OWN_MEET_LINE, OFFLINE_WORLD_SETTING_LINE } from "./world-setting-priority";
 
 // ── Part 2：線下寫作規則 ──────────────────────────────────────────────
 export const LEGACY_OFFLINE_CONTENT_RULE =
@@ -124,7 +124,7 @@ export function resolveSessionOfflineStyle(session: { id: string; offlineStyle?:
 /** 組裝群聊線下格式條目時呼叫：字數行仍是出廠原文才換成小說筆法；改過就整段不動。 */
 export function adaptGroupOfflineFormatRules(identifier: string, content: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE, memberIds: readonly string[] = []): string {
   if (identifier !== "group_chat_offline_format" || !content) return content;
-  return withGroupWorldSetting(adaptGroupOfflineWriting(content, style), memberIds.some(hasOwnMeetRule) ? GROUP_OFFLINE_OWN_MEET_LINE : GROUP_OFFLINE_WORLD_SETTING_LINE);
+  return withGroupWorldSetting(adaptGroupOfflineWriting(content, style), memberIds.length > 0 && memberIds.every(id => meetsOffline(id)) ? GROUP_OFFLINE_MET_LINE : memberIds.some(hasOwnMeetRule) ? GROUP_OFFLINE_OWN_MEET_LINE : GROUP_OFFLINE_WORLD_SETTING_LINE);
 }
 
 function adaptGroupOfflineWriting(raw: string, style: OfflineStyle): string {
@@ -294,6 +294,8 @@ export type OfflineTurnReminderInput = {
   userAbsent?: boolean;
   /** 不能見面：不給「兩人之間的距離」這類站在一起的切入點（特殊方式見得到，照給） */
   noMeeting?: boolean;
+  /** 線下就是見到面的角色：私聊是他自己，群聊是哪幾位的名字；沒有就不帶 */
+  met?: string;
   rand?: () => number;
   /** 輪到哪一個切入點（offlineFocusTurn）；沒給就隨機 */
   focus?: OfflineFocusTurn;
@@ -313,6 +315,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
       ? `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；對白照成員平常怎麼稱呼彼此。`
       : `- 第三人稱敘事：${who}用名字或他／她，不寫成「我」；${userName}用名字${third ? `或「${third}」` : ""}，敘述裡不用「你」「妳」；對白裡當面叫${userName}時一律寫「${second}」。`,
   ];
+  if (input.met && !absent) lines.push(`- 現在是線下，就是${group ? `${input.met}和${userName}` : ""}設定的見面方式裡見到面的時候：照那個方式開場、帶場景；平常靠手機，說的是線上聊天。${userName}自己寫了場景，或前一段還沒結束，就照那個接著寫。`);
   /** 設定裡填的字數；她這一輪講的（下一行）還是最優先 */
   const ownLength = lengthLimitRule("offline", "這一輪 <content> 裡的正文");
   // 她這一輪講了長短就照她的；沒講的時候跟以前一樣
@@ -380,7 +383,7 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
     try {
       const extra = buildOfflineRelationLines(characterId, "{{user}}");
       // 設定優先：寫法只決定怎麼寫，跨世界、不能見面時不能把兩人寫成真的見了面（本體另有規則）
-      if (!aiSelf) extra.push(hasOwnMeetRule(characterId) ? OFFLINE_OWN_MEET_LINE : OFFLINE_WORLD_SETTING_LINE);
+      if (!aiSelf) extra.push(meetsOffline(characterId) ? OFFLINE_MET_LINE : hasOwnMeetRule(characterId) ? OFFLINE_OWN_MEET_LINE : OFFLINE_WORLD_SETTING_LINE);
       if (extra.length) {
         const block = extra.join("\n");
         const close = "</chat_offline_format>";
