@@ -6350,6 +6350,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 展開後的說明：整行，左邊對齊上面那一列的名稱（列內距 20＋圖示 20＋間隔 12，扣掉面板內距 16） */
+.compose-panel-note {
+  grid-column: 1 / -1;
+  max-width: none;
+  padding-inline-start: 36px;
+  white-space: normal;
+}
+/* 一行放不下時從逗號後面換，不把「聯絡人」拆開 */
+.compose-panel-note > span {
+  display: inline-block;
+}
 .compose-nav-chevron {
   color: var(--c-icon);
 }

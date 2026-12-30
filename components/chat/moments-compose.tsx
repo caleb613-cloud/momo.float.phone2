@@ -335,7 +335,7 @@ export function MomentsCompose({ onClose, onPublished }: Props) {
                     {showMention && (
                         <div data-panel="mention" className="compose-panel-inline" style={{ padding: "12px 16px" }}>
                             <div className="chat-contact-list">
-                                {enrichedContacts.length === 0 && <span className="menu-desc" style={{ gridColumn: "1 / -1" }}>還沒有好友，到「聯絡人」加了才選得到。</span>}
+                                {enrichedContacts.length === 0 && <span className="compose-nav-value compose-panel-note"><span>還沒有好友，</span><span>到「聯絡人」加了才選得到。</span></span>}
                                 {enrichedContacts.map(c => (
                                     <div
                                         key={c.characterId}

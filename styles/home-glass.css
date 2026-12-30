@@ -284,6 +284,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
   [data-wb-group] > .flex.items-center.mx-1 > button[style] { opacity: 1 !important; }
   /* 世界書的分組名稱 */
   section > .flex.items-center.mx-1 { margin-inline: 0; padding-inline: 12px; border-radius: 14px; background: var(--hg-paper); }
+  [data-wb-group] > span.menu-desc { width: fit-content; padding: 4px 8px; margin-inline: 4px; border-radius: 13px; background: var(--hg-paper); }
 }
 .phone-shell[data-home-glass="sky"] .page-header-right .settings-pill { text-shadow: none; }
 
@@ -346,13 +347,19 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]):not(.settings-section *) { background: linear-gradient(var(--hg-pick), var(--hg-pick)) var(--hg-paper); }
   :is(.settings-inner, .page-header) :is(.settings-pill, .ui-btn, .mem-select-btn, button[data-hg-chip]):not(.is-primary, .ui-btn-primary, .ui-btn-action, .ui-btn-success, .pick-one, [data-hg-chip="on"]) { background-color: var(--hg-bare); }
 
-  .settings-inner :is(.card-section-label, .binding-priority-note, .ui-empty-compact, h2.ts-20, .settings-note, div.menu-desc.text-center, button.menu-desc), .settings-inner > .menu-group-desc {
+  .settings-inner :is(.card-section-label, .binding-priority-note, .ui-empty-compact, h2.ts-20, .settings-note, div.menu-desc.text-center, button.menu-desc, p.menu-group-desc.mx-2, .wb-list-head + p.menu-desc, [data-wb-group] > span.menu-desc), .settings-inner > .menu-group-desc {
     position: relative;
     z-index: 0;
     width: fit-content;
     &::before { content: ""; display: block; position: absolute; inset: -4px -8px; z-index: -1; border-radius: 13px; background: var(--hg-bare); pointer-events: none; }
   }
   .settings-inner div.menu-desc.text-center { margin-inline: auto; }
+  /* 世界書的分組：一整列墊同一塊霧面；關掉的書和分組，玻璃不跟著變淡，只把字收淡一點（跟自己換桌布時一樣） */
+  .settings-inner section > .flex.items-center.mx-1 { margin-inline: 0; padding-inline: 12px 0; border-radius: 22px; background: var(--hg-bare); > * { --hg-bare: transparent; } }
+  .settings-inner [data-wb-group] > .flex.items-center.mx-1 > button[style] { opacity: 1 !important; > svg { opacity: .8; } }
+  .settings-inner [data-wb-group] > span.menu-desc { margin-inline-start: 12px; }
+  .settings-inner p.menu-group-desc.mx-2 { margin-inline: 8px; }
+  .settings-inner [data-wb-book][data-off] { opacity: 1 !important; > * { opacity: .9; } }
   .settings-inner button.menu-desc::before { inset: 5px -8px; }
   .settings-inner .items-center > h2.ts-20::before { inset-inline-end: -2px; }
   .settings-inner .ui-empty-compact { margin-inline: auto; }
