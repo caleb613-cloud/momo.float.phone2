@@ -186,3 +186,28 @@ test("建立前移除的不存；連關係失敗整批退回；主角或選好�
     await assert.rejects(ok.actions().confirm(now, last, [], false), /刪掉/);
     assert.equal(everything(), gone); void main; void he;
 });
+
+test("新匯入的先不主動寫信、不定時寫日記；原本全部參加的一位都不少；選已有的不動；打開後照她的", async () => {
+    const letters = await import("../../lib/his-letters"), diary = await import("../../lib/diary-entry-storage"), plan = await import("../../lib/diary-entry-timer-plan");
+    const ids = () => store.loadCharacters().map(c => c.id), writing = () => plan.resolveDiaryTimerIds(diary.loadDiaryEntryTimerSettings(), ids());
+    const { main, he, far } = start();
+    diary.saveDiaryEntryTimerSettings({ enabled: true, intervalHours: 24, characterIds: [], lastRunAtByCharacter: {} });
+    const page = app(), picked = await page.actions().pickCards([json("周遠")], main);
+    await page.actions().confirm(main, picked, [], false);
+    const zhou = byName("周遠").id;
+    assert.equal(letters.isHisLettersOn(zhou), false); assert.ok(letters.isHisLettersOn(main)); assert.deepEqual(writing().sort(), [main, he, far].sort());
+    // 之後新增的一般角色照舊算在全部裡
+    const later = store.createCharacter({ name: "許和", persona: "", avatar: null }); store.saveCharacters([...store.loadCharacters(), later]); assert.ok(writing().includes(later.id));
+    // 已有的角色當配角：兩樣都不動
+    await page.actions().confirm(main, { plan: null, notes: [], members: [{ ...byName("小禾"), fresh: false }] }, [], false);
+    assert.ok(letters.isHisLettersOn(he)); assert.ok(writing().includes(he));
+    // 她在主動功能打開
+    const list = (await import("../../lib/auto-api")).listAutoApiFeatures() as Rec[];
+    list.find(item => item.id === "diary")!.setPerson(zhou, 1); list.find(item => item.id === "letter")!.setPerson(zhou, 7);
+    assert.ok(letters.isHisLettersOn(zhou)); assert.deepEqual(writing().sort(), [main, he, far, later.id, zhou].sort());
+    // 失敗整批退回
+    const before = [kv.kvGet(letters.HIS_LETTERS_KEY), JSON.stringify(diary.loadDiaryEntryTimerSettings())], bad = app("copy", { failLink: true });
+    await assert.rejects(bad.actions().confirm(main, await bad.actions().pickCards([json("林澄")], main), [], true), /壞了/);
+    assert.deepEqual([kv.kvGet(letters.HIS_LETTERS_KEY), JSON.stringify(diary.loadDiaryEntryTimerSettings())], before);
+    diary.saveDiaryEntryTimerSettings({ enabled: false, intervalHours: 24, characterIds: [], lastRunAtByCharacter: {} });
+});

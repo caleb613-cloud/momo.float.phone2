@@ -3,6 +3,9 @@
 import { simpleLLMCall } from "./api-helpers";
 import { getCharacterWorldGroup, linkCharactersInWorld, loadCharacterWorldGroups, saveCharacterWorldGroups } from "./character-world-storage";
 import { clipText } from "./clip-text";
+import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
+import { HIS_LETTERS_KEY, setHisLettersOn } from "./his-letters";
+import { kvGet, kvRemove, kvSet } from "./kv-db";
 import { CharacterGoneError, assertCharacterHere, isCharacterGone } from "./gone";
 import { noticeLlmCut } from "./llm-cut";
 import { GENERATED_NPC_TAG, setAutoPostEnabledPatch } from "./moments-autopost";
@@ -128,13 +131,16 @@ export function keepAutoPostRule(): void {
     saveMomentsConfig(loadMomentsConfig());
 }
 
-/** 記下現在的世界、關係和自動發文；連到一半失敗時照這份還原（角色要先還原） */
+/** 記下現在的世界、關係、自動發文、主動寫信和定時日記；連到一半失敗時照這份還原（角色要先還原） */
 export function castUndo(): () => void {
-    const groups = loadCharacterWorldGroups(), config = loadMomentsConfig();
-    return () => { saveCharacterWorldGroups(groups); saveMomentsConfig(config); };
+    const groups = loadCharacterWorldGroups(), config = loadMomentsConfig(), letters = kvGet(HIS_LETTERS_KEY), diary = loadDiaryEntryTimerSettings();
+    return () => {
+        saveCharacterWorldGroups(groups); saveMomentsConfig(config); saveDiaryEntryTimerSettings(diary);
+        if (letters === null) kvRemove(HIS_LETTERS_KEY); else kvSet(HIS_LETTERS_KEY, letters);
+    };
 }
 
-/** 角色存好以後：放進主角的世界、連關係、新來的不自動發朋友圈（除非勾了）。 */
+/** 角色存好以後：放進主角的世界、連關係、新來的先不自動發朋友圈（除非勾了）、不主動寫信、不定時寫日記。只設這一次，之後照「設定 › 主動功能」。 */
 export function linkSupportingCast(mainId: string, members: readonly CastMember[], relations: readonly CastRelation[], allowAutoPost: boolean): void {
     const world = getCharacterWorldGroup(mainId);
     if (!world) throw new CharacterGoneError();
@@ -143,5 +149,8 @@ export function linkSupportingCast(mainId: string, members: readonly CastMember[
     if (fresh.length > 0) {
         const config = loadMomentsConfig();
         saveMomentsConfig(fresh.reduce((now, m) => ({ ...now, ...setAutoPostEnabledPatch(now, m.id, allowAutoPost) }), config));
+        for (const m of fresh) setHisLettersOn(m.id, false);
+        const diary = loadDiaryEntryTimerSettings();
+        saveDiaryEntryTimerSettings({ ...diary, skipIds: [...new Set([...(diary.skipIds ?? []), ...fresh.map(m => m.id)])] });
     }
 }

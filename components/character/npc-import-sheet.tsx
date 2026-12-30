@@ -137,7 +137,8 @@ export function NpcImportSheet({ source, characters, otherWorlds, targetId, acti
               <p className="wt-paper-hint" style={{ marginTop: 0, overflowWrap: "anywhere" }}>
                 {done.members.map(m => `「${nameOf(m)}」`).join("")}現在是「{mainName}」的配角{done.relations > 0 ? `，連了 ${done.relations} 條關係` : ""}。
               </p>
-              {done.hidden.length > 0 && <p className="wt-paper-hint" style={{ textWrap: "balance" }}>{done.hidden.length === done.members.length ? "" : hiddenNames}不會出現在攻略本，可以到「設定 › 角色顯示」改。</p>}
+              {done.hidden.length > 0 && <p className="wt-paper-hint">{done.hidden.length === done.members.length ? "" : hiddenNames}<span className="inline-block">不會出現在攻略本，</span><span className="inline-block">可以到「設定 › 角色顯示」改。</span></p>}
+              {done.members.some(m => m.fresh) && <p className="wt-paper-hint"><span className="inline-block">主動寫信和定時日記先關著，</span><span className="inline-block">可以到「設定 › 主動功能」開。</span></p>}
               {reasons.map((row, i) => (
                 <p key={i} className="wt-paper-hint" style={{ overflowWrap: "anywhere" }}>
                   {BATCH_OUTCOME_LABEL[row.outcome]}　{row.name || row.file}{row.reason ? `：${row.reason}` : ""}
@@ -200,7 +201,7 @@ export function NpcImportSheet({ source, characters, otherWorlds, targetId, acti
                     <span className="wt-paper-kicker" style={{ marginBottom: 0, minWidth: 0, overflowWrap: "anywhere" }}>{nameOf(member)}</span>
                     <span className="wt-paper-spacer" />
                     {members.length > 1 && (
-                      <button type="button" className="wt-btn wt-btn-danger wt-btn-small" disabled={busy !== ""} onClick={() => setPicked({ ...picked, members: members.filter(m => m.id !== member.id), dropped: [...(picked.dropped ?? []), member.id] })}>移除</button>
+                      <button type="button" className="wt-btn wt-btn-danger wt-btn-small" style={{ borderColor: "color-mix(in srgb, var(--c-danger) 60%, transparent)" }} disabled={busy !== ""} onClick={() => setPicked({ ...picked, members: members.filter(m => m.id !== member.id), dropped: [...(picked.dropped ?? []), member.id] })}>移除</button>
                     )}
                   </div>
                   <div className="flex gap-2">

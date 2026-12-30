@@ -8,7 +8,7 @@ export type DiaryTimerPatch = Partial<Pick<DiaryEntryTimerSettings, "enabled" | 
 
 /** 會寫日記的角色；沒選角色的舊設定代表全部 */
 export function resolveDiaryTimerIds(settings: DiaryEntryTimerSettings, allIds: string[]): string[] {
-  if (settings.characterIds.length === 0) return allIds;
+  if (settings.characterIds.length === 0) return settings.skipIds?.length ? allIds.filter(id => !settings.skipIds!.includes(id)) : allIds;
   return Array.from(new Set(settings.characterIds)).filter(id => allIds.includes(id));
 }
 

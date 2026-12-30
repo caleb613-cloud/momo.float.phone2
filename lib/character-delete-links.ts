@@ -17,8 +17,9 @@ export function clearDeletedCharacterRules(characterId: string): void {
   for (const rule of loadIdleReconnectRules()) if (rule.characterId === characterId) removeIdleReconnectRule(rule.id);
 
   const timer = loadDiaryEntryTimerSettings();
-  if (timer.characterIds.includes(characterId) || characterId in timer.lastRunAtByCharacter) {
+  if (timer.characterIds.includes(characterId) || timer.skipIds?.includes(characterId) || characterId in timer.lastRunAtByCharacter) {
     const characterIds = timer.characterIds.filter(id => id !== characterId);
+    timer.skipIds = timer.skipIds?.filter(id => id !== characterId);
     const { [characterId]: _gone, ...lastRunAtByCharacter } = timer.lastRunAtByCharacter;
     // 空名單會被當成全部角色：最後一位被刪時停掉排程、名單照舊，不替其他人開始寫
     if (timer.characterIds.length && !characterIds.length) saveDiaryEntryTimerSettings({ ...timer, enabled: false, lastRunAtByCharacter });
