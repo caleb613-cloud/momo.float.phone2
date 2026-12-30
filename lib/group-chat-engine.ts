@@ -104,7 +104,8 @@ import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-t
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
 import { simulatesTyping } from "./typing-speed";
-import { buildReplyCountRule } from "./reply-count";
+import { buildPaceHint } from "./chat-rhythm";
+import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
@@ -804,6 +805,12 @@ async function buildGroupChatPromptMessages(
     // 越聊越衝的那個成員才提醒
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
         if (sharpStreak(history, character.id)) llmMessages.push({ role: "system", content: sharpLine(character.name) });
+    }
+    // 每輪都一樣幾則、每則都是工整長句的成員：各看各的，有犯才點
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
+        const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session), fixedCount = count.limited && count.min === count.max;
+        const pace = members.map(({ character }) => buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })).filter(Boolean);
+        if (pace.length) llmMessages.push({ role: "system", content: pace.join("\n") });
     }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。

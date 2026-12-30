@@ -133,10 +133,10 @@ import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keep
 import { stripFeelingMark } from "./feeling-mark";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
-import { buildReplyCountRule } from "./reply-count";
+import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
-import { buildOpenerHint, buildRhythmHint } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, buildRhythmHint } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { meetsOffline, specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -2514,7 +2514,10 @@ export function renderPrivateChatTailSection(
         case "opener": {
             // 他最近幾輪都用同一句起頭時，點出來請他換一個（沒重複就不帶）
             const opener = buildOpenerHint(historyForPrompt);
-            return opener ? [opener] : [];
+            // 每輪都一樣幾則、每則都是工整長句：他會照自己前面的樣子接，有犯才點（通話另外有句數規則）
+            const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session);
+            const pace = ctx.isCall ? "" : buildPaceHint(withoutUnseenRetractions(historyForPrompt), { fixedCount: count.limited && count.min === count.max });
+            return [opener, pace].filter(Boolean);
         }
         case "followUp": {
             // 接續上次：隔了一段時間她才回來，空白前她說過要去做的事，可以問後來怎麼樣（便利貼已記著的不重複）
