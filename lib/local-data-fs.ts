@@ -1,6 +1,7 @@
 import { DATA_MODULES } from "./data-management/modules";
 import { HAND_FONTS_KEY } from "./hand-fonts";
 import { openExistingIndexedDb } from "./idb-open";
+import { isSecretField, maskSecretText, SECRET_MASK, settingName } from "./local-data-secrets";
 import type { DataModuleDefinition, IndexedDbSource, KvSource, LocalStorageSource } from "./data-management/types";
 
 export type LocalDataListInput = {
@@ -245,31 +246,30 @@ function tryParseJson(value: string): unknown {
     try { return JSON.parse(value); } catch { return value; }
 }
 
-function isSensitiveKey(key: string): boolean {
-    // 包裹的物流金鑰存成 ship24、track17 兩格，名字裡沒有 key
-    return /api[_-]?key|token|authorization|password|secret|cookie|bearer|^(?:ship24|track17)$/i.test(key);
-}
-
-function sanitizeValue(value: unknown, keyHint = "", depth = 0): unknown {
-    if (depth > 8) return "[max depth omitted]";
+/** trail：這個值是從哪個檔、哪些欄位走到的，用來判斷要不要遮（lib/local-data-secrets.ts） */
+function sanitizeValue(value: unknown, trail: readonly string[] = [], depth = 0, maxDepth = 8): unknown {
+    if (depth > maxDepth) return "[max depth omitted]";
     if (value instanceof Blob) {
         return { type: "Blob", mimeType: value.type || "application/octet-stream", size: value.size };
     }
     if (typeof value === "string") {
-        if (isSensitiveKey(keyHint) && value.trim()) return "***";
+        if (value.trim() && isSecretField(trail)) return SECRET_MASK;
         if (/^data:(image|audio|video|application|font)\//i.test(value)) {
             const mime = value.slice(5, value.indexOf(";") > 0 ? value.indexOf(";") : Math.min(value.length, 80));
             return `[data URL omitted: ${mime || "unknown"}, ${value.length} chars]`;
         }
-        if (value.length > MAX_STRING_LENGTH) return `${value.slice(0, MAX_STRING_LENGTH)}\n...(${value.length - MAX_STRING_LENGTH} chars truncated)`;
-        return value;
+        // 先遮再截：多看一段，剛好切在截斷處的金鑰才認得出來
+        const text = maskSecretText(value.slice(0, MAX_STRING_LENGTH + 2000));
+        if (value.length > MAX_STRING_LENGTH) return `${text.slice(0, MAX_STRING_LENGTH)}\n...(${value.length - MAX_STRING_LENGTH} chars truncated)`;
+        return text;
     }
     if (typeof value !== "object" || value === null) return value;
-    if (Array.isArray(value)) return value.map(item => sanitizeValue(item, keyHint, depth + 1));
+    if (Array.isArray(value)) return value.map(item => sanitizeValue(item, trail, depth + 1, maxDepth));
 
     const output: Record<string, unknown> = {};
+    const named = settingName(value as Record<string, unknown>);
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        output[key] = sanitizeValue(child, key, depth + 1);
+        output[key] = sanitizeValue(child, [...trail, key === "value" && named ? named : key], depth + 1, maxDepth);
     }
     return output;
 }
@@ -328,13 +328,15 @@ function setProjectedValue(target: Record<string, unknown>, fieldPath: string, v
     current[parts[parts.length - 1]] = value;
 }
 
-function projectValue(value: unknown, fields: string[]): unknown {
-    if (fields.length === 0) return sanitizeValue(value);
-    if (Array.isArray(value)) return value.map(item => projectValue(item, fields));
+function projectValue(value: unknown, fields: string[], trail: readonly string[] = []): unknown {
+    if (fields.length === 0) return sanitizeValue(value, trail);
+    if (Array.isArray(value)) return value.map(item => projectValue(item, fields, trail));
     const target: Record<string, unknown> = {};
+    // 整筆先遮好再挑欄位：只挑某一格也看不到原文
+    const safe = sanitizeValue(value, trail, 0, 24);
     for (const field of fields) {
-        const selected = getFieldValue(value, field);
-        if (selected !== undefined) setProjectedValue(target, field, sanitizeValue(selected, field));
+        const selected = getFieldValue(safe, field);
+        if (selected !== undefined) setProjectedValue(target, field, selected);
     }
     return target;
 }
@@ -384,16 +386,18 @@ function fieldValueType(value: unknown): string {
     return typeof value;
 }
 
+/** safe：同一份遮過的，預覽用它；型別照原本的 */
 function collectFieldStats(
     value: unknown,
+    safe: unknown,
     stats: Map<string, { types: Set<string>; count: number; preview?: string }>,
     prefix = "",
     depth = 0,
 ): void {
     if (depth > 4 || value === null || value === undefined) return;
     if (Array.isArray(value)) {
-        for (const item of value.slice(0, 3)) {
-            collectFieldStats(item, stats, prefix, depth + 1);
+        for (const [index, item] of value.slice(0, 3).entries()) {
+            collectFieldStats(item, Array.isArray(safe) ? safe[index] : undefined, stats, prefix, depth + 1);
         }
         return;
     }
@@ -401,14 +405,14 @@ function collectFieldStats(
 
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
         const path = prefix ? `${prefix}.${key}` : key;
-        const sanitized = sanitizeValue(child, key);
+        const sanitized = safe && typeof safe === "object" ? (safe as Record<string, unknown>)[key] : SECRET_MASK;
         const existing = stats.get(path) || { types: new Set<string>(), count: 0, preview: undefined };
         existing.types.add(fieldValueType(child));
         existing.count += 1;
         if (existing.preview === undefined) existing.preview = preview(sanitized);
         stats.set(path, existing);
         if (typeof child === "object" && child !== null && !Array.isArray(child) && !(child instanceof Blob)) {
-            collectFieldStats(child, stats, path, depth + 1);
+            collectFieldStats(child, sanitized, stats, path, depth + 1);
         }
     }
 }
@@ -517,10 +521,10 @@ async function readIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbSt
     }
 }
 
-function paginateArray(items: unknown[], limit: number, offset: number, fields: string[]): { value: unknown[]; nextOffset: number | null; total: number } {
+function paginateArray(items: unknown[], limit: number, offset: number, fields: string[], trail: readonly string[]): { value: unknown[]; nextOffset: number | null; total: number } {
     const sliced = items.slice(offset, offset + limit);
     return {
-        value: sliced.map(item => projectValue(item, fields)),
+        value: sliced.map(item => projectValue(item, fields, trail)),
         nextOffset: offset + sliced.length < items.length ? offset + sliced.length : null,
         total: items.length,
     };
@@ -533,7 +537,7 @@ async function readKeyValueFile(kind: "kv" | "localStorage", key: string, raw: s
     const offset = normalizeOffset(input.offset);
     const fields = normalizeFields(input);
     if (Array.isArray(parsed)) {
-        const paged = paginateArray(parsed, limit, offset, fields);
+        const paged = paginateArray(parsed, limit, offset, fields, [key]);
         return {
             path: normalizePath(input.path),
             type: kind,
@@ -551,7 +555,7 @@ async function readKeyValueFile(kind: "kv" | "localStorage", key: string, raw: s
         type: kind,
         key,
         fields: fields.length > 0 ? fields : undefined,
-        value: projectValue(parsed, fields),
+        value: projectValue(parsed, fields, [key]),
     };
 }
 
@@ -623,9 +627,9 @@ function searchKeyValueRecord(
     const results: Array<{ source: string; path: string; key: string; index?: number; preview: string; value: unknown }> = [];
     if (Array.isArray(parsed)) {
         for (let index = 0; index < parsed.length && results.length < limit; index += 1) {
-            const sanitized = sanitizeValue(parsed[index]);
+            const sanitized = sanitizeValue(parsed[index], [key]);
             if (!valueMatchesQuery(sanitized, query)) continue;
-            const value = projectValue(parsed[index], fields);
+            const value = projectValue(parsed[index], fields, [key]);
             results.push({
                 source: sourceLabel,
                 path: `${basePath}/${jsonFileName(key)}`,
@@ -638,16 +642,15 @@ function searchKeyValueRecord(
         return results;
     }
 
-    const sanitized = sanitizeValue(parsed, key);
+    const sanitized = sanitizeValue(parsed, [key]);
     if (valueMatchesQuery(sanitized, query)) {
-        // 沒指定欄位時照原本的檔名判斷要不要遮
-        const value = fields.length > 0 ? projectValue(parsed, fields) : sanitized;
+        const value = fields.length > 0 ? projectValue(parsed, fields, [key]) : sanitized;
         results.push({
             source: sourceLabel,
             path: `${basePath}/${jsonFileName(key)}`,
             key,
             preview: preview(value),
-            value: projectValue(parsed, fields),
+            value,
         });
     }
     return results;
@@ -729,7 +732,7 @@ async function listDirectory(input: LocalDataListInput = {}): Promise<unknown> {
                     name: `${record.key}.json`,
                     path: `/${path.module.id}/kv/${jsonFileName(record.key)}`,
                     kind: "file" as const,
-                    preview: preview(sanitizeValue(tryParseJson(record.value), record.key)),
+                    preview: preview(sanitizeValue(tryParseJson(record.value), [record.key])),
                 })),
             };
         }
@@ -742,7 +745,7 @@ async function listDirectory(input: LocalDataListInput = {}): Promise<unknown> {
                 name: `${record.key}.json`,
                 path: `/${path.module.id}/localStorage/${jsonFileName(record.key)}`,
                 kind: "file" as const,
-                preview: preview(sanitizeValue(tryParseJson(record.value), record.key)),
+                preview: preview(sanitizeValue(tryParseJson(record.value), [record.key])),
             })),
         };
     }
@@ -865,7 +868,7 @@ export async function inspectLocalDataFields(input: LocalDataFieldsInput): Promi
         throw new Error("檢視資料欄位需要指定 KV/localStorage JSON 檔案或 IndexedDB store 路徑。");
     }
 
-    for (const value of sampleValues) collectFieldStats(value, stats);
+    for (const value of sampleValues) collectFieldStats(value, sanitizeValue(value, path.kind === "indexeddbStore" ? [] : [path.key]), stats);
     return formatFieldStats(input.path, sampleValues.length, stats);
 }
 
