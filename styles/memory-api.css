@@ -4,26 +4,34 @@
 .phone-shell .mem-api-slot > .menu-item { width: 100%; padding-inline: 0; border: 0; text-align: left; &::after { display: none; } }
 .mem-api-chevron { transition: transform .18s ease; }
 .mem-api-slot[data-open] .mem-api-chevron { transform: rotate(180deg); }
-.mem-api-form { display: grid; gap: 10px; padding: 0 0 16px; & > label { display: grid; gap: 4px; } }
-.mem-api-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; & > .ui-btn { min-height: 44px; } }
+.mem-api-form { display: grid; gap: 8px; padding: 0 0 14px; & > label { display: grid; gap: 4px; } }
+.mem-api-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* 小按鈕：跟角色頁的小按鈕（.cs-mini）一樣 30px 高，按得到的範圍用看不見的邊補到 44px */
+.phone-shell .settings-pill.settings-pill.api-mini { min-height: 30px; padding: 2px 12px; font-size: calc(12.5px * var(--app-text-scale, 1)); &::after { inset: -7px 0; } }
+.mem-api-form > .api-mini { justify-self: start; }
 .mem-api-note { margin: 0; color: var(--mist-danger); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; &[data-tone="ok"] { color: var(--mist-good); } }
 :root[data-float-theme="dark"] .mem-api-note { color: var(--c-danger); &[data-tone="ok"] { color: color-mix(in srgb, var(--c-success) 60%, var(--c-text-title)); } }
 @media (prefers-reduced-motion: reduce) { .mem-api-chevron { transition: none; } }
 /* API 設定頁裡同一張表單放在卡片裡，左邊跟標題對齊 */
-.ui-config-card > .mem-api-form { padding-bottom: 4px; }
-.mem-api-providers { display: flex; flex-wrap: wrap; gap: 10px 8px; }
+.ui-config-card > .mem-api-form { padding: 6px 0 2px; }
+.mem-api-providers { display: flex; flex-wrap: wrap; gap: 12px 5px; }
+.phone-shell .mem-api-providers > .settings-pill.settings-pill.api-mini { padding-inline: 8px; font-size: calc(12px * var(--app-text-scale, 1)); letter-spacing: 0; &::after { inset: -6px -2px; } }
 .mem-api-filled .menu-desc > span { display: inline-block; max-width: 100%; }
 .mem-api-filled { display: flex; align-items: center; justify-content: space-between; gap: 10px; & > .menu-desc { min-width: 0; overflow-wrap: anywhere; } & > button { flex: none; } }
 .mem-api-key { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; & > :last-child { grid-column: 1 / -1; } }
 .mem-api-note details { margin-top: 4px; }
 .mem-api-note summary { width: fit-content; padding-block: 6px; cursor: pointer; }
-.mem-api-fill { display: flex; align-items: center; justify-content: space-between; gap: 10px; & > .menu-desc { min-width: 0; } & > .ui-btn { flex: none; min-height: 44px; } }
+.mem-api-fill { display: flex; align-items: center; justify-content: space-between; gap: 10px; & > .menu-desc { min-width: 0; } & > button { flex: none; } }
 .mem-api-slot > .mem-api-fill { padding-bottom: 14px; }
 /* 向量、重排序那幾組：一組一列 */
-.api-other-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 9px; border-top: 1px solid var(--ui-hairline); }
+.api-other-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 6px; border-top: 1px solid var(--ui-hairline); }
 /* 直接跳到這一區時，標題不要被上面那排蓋住 */
-.api-zone { scroll-margin-top: calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 54px) + 12px); }
+.ui-config-card.api-zone { gap: 4px; scroll-margin-top: calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 54px) + 12px); }
 .api-zone-title { color: var(--c-text-title); font-size: calc(14.4px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.25; }
 .api-zone-state { color: var(--c-text-title); font-size: calc(13.5px * var(--app-text-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
 .binding-option-note { display: block; font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; opacity: .85; }
+/* 右邊的小字按鈕：字不變，按得到的範圍大一點 */
+:is(.api-zone-head, .mem-api-filled, .mem-api-key) > .ui-link-btn { position: relative; flex: none; &::after { content: ""; position: absolute; inset: -8px; } }
+.api-zone-head > .ui-link-btn::after { inset: -14px -10px; }
 .api-zone-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.api-zone .api-other-row:first-child { margin-top: 4px; }

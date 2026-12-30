@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/form";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
 import { explainApiFailure } from "@/lib/api-failure";
 import { chatApiConfigs, nonChatApiKind, nonChatNote, withNonChatNote } from "@/lib/chat-api-configs";
-import { apiConfigDisplayName, EMBEDDING_UNSET_EXPLAINER } from "@/lib/embedding-setup";
+import { apiConfigDisplayName } from "@/lib/embedding-setup";
 import { generateEmbedding, resolveEmbeddingModel } from "@/lib/memory-embedding";
 import { embeddingCooldownUntilForConfig } from "@/lib/embedding-cooldown";
 import { memoryApiKeyFor, missingInMemoryApiForm, planMemoryApiSave, type MemoryApiForm, type MemoryApiSlot } from "@/lib/memory-api-slots";
@@ -20,9 +20,13 @@ import type { ApiConfig, BindingConfig } from "@/lib/settings-types";
 import { VECTOR_PROVIDERS, checkMemoryApiForm, vectorProviderOf, type ApiUrlProblem, type VectorProvider } from "@/lib/vector-providers";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
+/** 每一種是做什麼的，各一句；API 設定和記憶設定寫一樣的 */
+const SUMMARY_USE = "幫他記下聊過的事，用便宜的模型就好";
+const VECTOR_USE = "幫他想起舊事，不能聊天";
+
 const SLOTS: { slot: MemoryApiSlot; label: string; use: string; empty: string; example: string; icon: LucideIcon; color: string }[] = [
-    { slot: "memorySummaryApiConfigId", label: "整理 API", use: "把聊天整理成長期和核心記憶", empty: "跟著全域預設", example: "gpt-4o-mini", icon: Brain, color: BINDING_ACCENTS.memory },
-    { slot: "embeddingApiConfigId", label: "向量 API", use: EMBEDDING_UNSET_EXPLAINER, empty: "不使用", example: "text-embedding-3-small", icon: Box, color: BINDING_ACCENTS.embedding },
+    { slot: "memorySummaryApiConfigId", label: "整理 API", use: SUMMARY_USE, empty: "跟著全域預設", example: "gpt-4o-mini", icon: Brain, color: BINDING_ACCENTS.memory },
+    { slot: "embeddingApiConfigId", label: "向量 API", use: VECTOR_USE, empty: "不使用", example: "text-embedding-3-small", icon: Box, color: BINDING_ACCENTS.embedding },
     { slot: "rerankApiConfigId", label: "重排序 API", use: "選用：想起記憶時重新排序，沒設就不用", empty: "不使用", example: "rerank-v3.5", icon: ArrowDownUp, color: BINDING_ACCENTS.embedding },
 ];
 
@@ -62,8 +66,8 @@ function slotState(slot: MemoryApiSlot, data: SlotData): string | null {
 }
 
 const ZONES = {
-    memorySummaryApiConfigId: { title: "整理記憶", desc: "把聊天整理成記憶。沒選就跟著全域預設。", none: "還沒有可用的聊天 API", add: "另外選一組" },
-    embeddingApiConfigId: { title: "向量記憶", desc: "讓他照意思想起舊事，不能拿來聊天", none: "還沒設定", add: "設定向量" },
+    memorySummaryApiConfigId: { title: "整理記憶", desc: SUMMARY_USE, none: "還沒有可用的聊天 API", add: "另外選一組" },
+    embeddingApiConfigId: { title: "向量記憶", desc: VECTOR_USE, none: "還沒設定", add: "設定向量" },
 } as const;
 
 /** API 設定頁的「整理記憶」「向量記憶」：跟記憶設定同一張表單、同一份資料。focus 換新的數字＝打開表單並捲到這裡。 */
@@ -88,17 +92,15 @@ export function MemoryApiZone({ slot, data, onSaved, focus = 0, children }: {
     // 向量那組在下面自己有一列，正常用著就不重複寫
     const listed = slot === "embeddingApiConfigId" && chosen && nonChatApiKind(chosen, data.binding) && state.startsWith("使用中");
     return (
-        <section ref={box} className="ui-config-card api-zone flex flex-col gap-2" style={{ padding: "12px" }}>
+        <section ref={box} className="ui-config-card api-zone" style={{ padding: "12px" }}>
             <div className="api-zone-head">
                 <span className="api-zone-title" role="heading" aria-level={3}>{zone.title}</span>
-                {open ? <button type="button" className="ui-link-btn ts-13" aria-expanded onClick={() => setOpen(false)}>收起</button> : null}
+                <button type="button" className="ui-link-btn ts-13" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "收起" : chosen ? "更改" : zone.add}</button>
             </div>
             <span className="menu-desc">{zone.desc}</span>
             {listed ? null : <span className="api-zone-state">{state}</span>}
             {children}
-            {open ? <SlotForm item={item} data={data} current={chosen} onSaved={onSaved} /> : (
-                <button type="button" className="ui-btn ui-btn-outline self-start" aria-expanded={false} onClick={() => setOpen(true)}>{chosen ? "更改" : zone.add}</button>
-            )}
+            {open ? <SlotForm item={item} data={data} current={chosen} onSaved={onSaved} /> : null}
             {slot === "embeddingApiConfigId" ? <VectorBackfill /> : null}
         </section>
     );
@@ -145,14 +147,19 @@ function SlotRow({ item, data, open, onToggle, onSaved }: {
 }) {
     const { slot, label, icon: Icon } = item;
     const chosen = data.configs.find(config => config.id === data.binding[slot]) ?? null;
-    const state = slotState(slot, data) ?? item.use;
+    const state = slotState(slot, data);
     return (
         <div className="mem-api-slot" data-open={open || undefined}>
             <button type="button" className="menu-item" aria-expanded={open} onClick={onToggle}>
                 <span className="card-icon" style={{ "--icon-color": item.color } as CSSProperties}><Icon size={22} strokeWidth={1.75} /></span>
                 <span className="menu-label-group">
                     <span className="menu-label">{label}</span>
-                    <span className="menu-desc">{state}</span>
+                    {slot === "rerankApiConfigId" ? <span className="menu-desc">{state ?? item.use}</span> : (
+                        <>
+                            <span className="menu-desc">{item.use}</span>
+                            {state ? <span className="menu-desc">{state}</span> : null}
+                        </>
+                    )}
                 </span>
                 <span className="menu-right"><ChevronDown className="mem-api-chevron" size={16} /></span>
             </button>
@@ -232,13 +239,14 @@ function SlotForm({ item, data, current, onSaved }: {
     const modelField = <label><span className="menu-desc">模型</span><Input autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={testing} value={form.model} placeholder={example(item.example)} onChange={event => set({ model: event.target.value })} /></label>;
     return (
         <div className="mem-api-form">
+            {slot === "memorySummaryApiConfigId" ? <span className="menu-desc">不用跟聊天同一個，便宜、快的就好，例如 Flash</span> : null}
             {vector ? (
                 <div className="mem-api-providers" role="group" aria-label="先選一家">
                     {[...VECTOR_PROVIDERS, null].map(item => (
                         <button
                             key={item?.id ?? "other"}
                             type="button"
-                            className={`settings-pill${item?.id === provider?.id ? " is-primary" : ""}`}
+                            className={`settings-pill api-mini${item?.id === provider?.id ? " is-primary" : ""}`}
                             aria-pressed={item?.id === provider?.id}
                             disabled={testing}
                             onClick={() => chooseProvider(item)}
@@ -271,14 +279,14 @@ function SlotForm({ item, data, current, onSaved }: {
                     {note.detail ? <details><summary>看詳細</summary>{note.detail}</details> : null}
                 </div>
             ) : null}
-            {note?.fix ? <button type="button" className="ui-btn ui-btn-outline" onClick={() => {
+            {note?.fix ? <button type="button" className="settings-pill api-mini" onClick={() => {
                 const fixed = { ...form, ...note.fix };
                 set(note.fix!);
                 if (vector) { setProvider(vectorProviderOf(fixed.baseUrl)); setEditing(false); }
             }}>改成正確的</button> : null}
             <div className="mem-api-actions">
-                <button type="button" className="ui-btn ui-btn-outline" disabled={testing} onClick={() => setPicking(true)}>從已存的選</button>
-                <button type="button" className="ui-btn ui-btn-primary" disabled={testing} onClick={() => void run()}>{testing ? "測試中…" : "測試並套用"}</button>
+                <button type="button" className="settings-pill api-mini" disabled={testing} onClick={() => setPicking(true)}>從已存的選</button>
+                <button type="button" className="settings-pill api-mini is-primary" disabled={testing} onClick={() => void run()}>{testing ? "測試中…" : "測試並套用"}</button>
             </div>
             {picking ? (
                 <AuxApiPickerDialog
