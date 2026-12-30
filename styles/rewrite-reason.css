@@ -3,7 +3,7 @@
 .modal-dialog.rewrite-dialog { max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .modal-dialog.rewrite-dialog > * { flex-shrink: 0; }
 .rewrite-reason { width: 100%; margin-top: 4px; padding: 0 2px; text-align: left; }
-.rewrite-reason-label { display: block; margin-bottom: 6px; font-size: calc(13px * var(--app-text-scale, 1)); color: var(--c-text); }
+.rewrite-reason-label { display: block; margin-bottom: 6px; font-size: calc(12.6px * var(--app-text-scale, 1)); color: var(--c-text); }
 .rewrite-reason-input { display: block; width: 100%; min-height: 0; resize: none; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.5; }
 .rewrite-reason-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .rewrite-reason-picks .ui-chip[data-selected] { background: color-mix(in srgb, var(--c-text) 32%, transparent); color: var(--c-text-title); }
