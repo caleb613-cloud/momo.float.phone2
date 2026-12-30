@@ -139,11 +139,11 @@ test("兩區寫現在用哪一組：沒選跟著全域預設；誤選到向量�
     const page = mountFile(PANEL, "MemoryApiZone", await realLibs(PANEL, parts));
     const show = (slot: string) => words(page.render({ slot, data: { configs: loadApiConfigs(), binding: loadBindingConfig() }, onSaved() {} })[0]);
     start([api("聊天", "chat-a"), api("向量組", "bge-m3")], { globalDefaults: { apiConfigId: "聊天" } });
-    assert.match(show("memorySummaryApiConfigId"), /^整理記憶.*跟著全域預設：聊天另外選一組$/);
-    assert.match(show("embeddingApiConfigId"), /^向量記憶讓他照意思想起舊事，不能拿來聊天還沒設定設定向量$/);
+    assert.match(show("memorySummaryApiConfigId"), /^整理記憶另外選一組幫他記下聊過的事，用便宜的模型就好跟著全域預設：聊天$/);
+    assert.match(show("embeddingApiConfigId"), /^向量記憶設定向量幫他想起舊事，不能聊天還沒設定$/);
     start(loadApiConfigs(), { globalDefaults: { apiConfigId: "聊天" }, memorySummaryApiConfigId: "向量組", embeddingApiConfigId: "向量組" });
     assert.match(show("memorySummaryApiConfigId"), /使用中：向量組（這是向量模型，不能聊天）/);
-    assert.match(show("embeddingApiConfigId"), /^向量記憶讓他照意思想起舊事，不能拿來聊天更改$/);
+    assert.match(show("embeddingApiConfigId"), /^向量記憶更改幫他想起舊事，不能聊天$/);
 });
 
 test("API 設定頁：聊天模型只列能聊天的，向量那幾組在向量記憶裡，一樣能編輯和刪除；別處改了選擇會跟著變", async () => {
@@ -151,11 +151,12 @@ test("API 設定頁：聊天模型只列能聊天的，向量那幾組在向量�
     start([api("聊天", "chat-a"), api("向量組", "bge-m3")], { globalDefaults: { apiConfigId: "聊天" } });
     const page = mountFile(file, "ApiSettings", await realLibs(file, { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/components/memory/memory-api-panel": { MemoryApiZone: "Zone" } }));
     page.render();
-    const cards = () => page.render().filter(node => node.props.role === "button").map(node => node.props["aria-label"]);
+    const rowsIn = (nodes: any[]) => nodes.filter(node => node.props.role === "button").map(node => node.props["aria-label"]);
+    const inZone = () => rowsIn([page.render().find(node => node.type === "Zone" && node.props.slot === "embeddingApiConfigId")!.props.children?.props.children].flat(9).filter(Boolean));
+    const cards = () => { const all = rowsIn(page.render()); return all.slice(0, all.length - inZone().length); };
     const zone = (slot: string) => page.render().find(node => node.type === "Zone" && node.props.slot === slot)!;
     assert.deepEqual(cards(), ["編輯 聊天"]);
-    const rows = page.render().filter(node => node.props.className === "api-other-row");
-    assert.deepEqual(rows.map(row => words(row)), ["向量組bge-m3"]);
+    assert.deepEqual(inZone(), ["編輯 向量組"]);
     assert.ok(page.render().some(node => node.props["aria-label"] === "刪除 向量組"));
     saveBindingConfig({ ...loadBindingConfig(), memorySummaryApiConfigId: "聊天" });
     assert.equal(zone("memorySummaryApiConfigId").props.data.binding.memorySummaryApiConfigId, "聊天");

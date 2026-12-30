@@ -390,14 +390,41 @@ export function ApiSettings() {
         </div>
     );
 
+    /** 一組一列，點哪裡都能打開編輯 */
+    const apiRow = (config: ApiConfig, desc: string) => (
+        <div
+            key={config.id}
+            className="api-other-row cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-label={`編輯 ${config.name || config.provider}`}
+            onClick={() => openEditor(config)}
+            onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openEditor(config);
+                }
+            }}
+        >
+            <span className="flex min-w-0 flex-col">
+                <span className="menu-label truncate">{config.name || config.provider}</span>
+                <span className="menu-desc truncate">{desc}</span>
+            </span>
+            {cardActions(config)}
+        </div>
+    );
+
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
                 <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
             </div>
 
-            <section className="ui-config-card flex flex-col gap-3" style={{ padding: "12px" }}>
+            <div className="flex flex-col gap-3">
+            <section className="ui-config-card api-zone" style={{ padding: "12px" }}>
             <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
+            <span className="menu-desc">他跟你聊天用的</span>
             {chatList.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
@@ -412,32 +439,7 @@ export function ApiSettings() {
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-2 gap-3">
-                    {chatList.map(config => (
-                        <div
-                            key={config.id}
-                            className="ui-config-card min-w-0 cursor-pointer"
-                            style={{ aspectRatio: "3 / 2", padding: "12px", justifyContent: "space-between" }}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`編輯 ${config.name || config.provider}`}
-                            onClick={() => openEditor(config)}
-                            onKeyDown={(event) => {
-                                if (event.target !== event.currentTarget) return;
-                                if (event.key === "Enter" || event.key === " ") {
-                                    event.preventDefault();
-                                    openEditor(config);
-                                }
-                            }}
-                        >
-                            <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
-                                <span className="menu-desc truncate">{summaryOf(config)}</span>
-                            </div>
-                            {cardActions(config)}
-                        </div>
-                    ))}
-                </div>
+                <div className="flex flex-col">{chatList.map(config => apiRow(config, summaryOf(config)))}</div>
             )}
             </section>
 
@@ -446,18 +448,13 @@ export function ApiSettings() {
             <MemoryApiZone slot="embeddingApiConfigId" data={{ configs, binding }} onSaved={reload} focus={vectorFocus}>
                 {otherList.length > 0 ? (
                     <div className="flex flex-col">
-                        {otherList.map(config => (
-                            <div key={config.id} className="api-other-row">
-                                <span className="flex min-w-0 flex-col">
-                                    <span className="menu-label truncate">{config.name || config.provider}</span>
-                                    <span className="menu-desc truncate">{nonChatApiKind(config, binding) === "rerank" ? `重排序用，${config.defaultModel}` : `${config.id === binding.embeddingApiConfigId ? "使用中，" : ""}${config.defaultModel || "還沒選模型"}`}</span>
-                                </span>
-                                {cardActions(config)}
-                            </div>
-                        ))}
+                        {otherList.map(config => apiRow(config, nonChatApiKind(config, binding) === "rerank"
+                            ? `重排序用，${config.defaultModel}`
+                            : `${config.id === binding.embeddingApiConfigId ? "使用中，" : ""}${config.defaultModel || "還沒選模型"}`))}
                     </div>
                 ) : null}
             </MemoryApiZone>
+            </div>
 
             <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
                 <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
