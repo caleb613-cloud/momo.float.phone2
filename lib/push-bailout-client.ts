@@ -37,6 +37,7 @@ import {
     type IdleReconnectRule,
 } from "./idle-reconnect-storage";
 import { loadCharacters } from "./character-storage";
+import { isCharCallOn } from "./char-calls";
 import { nextAwakeAt } from "./proactive-timing";
 import { buildIdleChainMeta } from "./push-idle-chain";
 import type { RegexConfig } from "./settings-types";
@@ -69,6 +70,7 @@ function readCallInviteArmedMap(): Record<string, number> {
 
 /** 嘗試為該角色的生成快照追加"可以打電話"的能力說明；頻控視窗內返回 false 不追加。 */
 function maybeAppendCallInvite(llmMessages: LLMMessage[], characterId: string): boolean {
+    if (!isCharCallOn(characterId)) return false; // 設定 › 主動功能「主動打電話」
     try {
         const map = readCallInviteArmedMap();
         const last = map[characterId] ?? 0;

@@ -343,7 +343,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "imageGeneration":
                 return <ImageGenerationSettings />;
             case "autoApi":
-                return <AutoApiPage opened={autoApiOpen.current} onOpened={id => { autoApiOpen.current = id; }} onOpenPush={() => openPage("push")} />;
+                return <AutoApiPage opened={autoApiOpen.current} onOpened={id => { autoApiOpen.current = id; }} onOpenPush={() => openPage("push")} onOpenVoice={() => openPage(loadVoiceConfigs().length ? "binding" : "voice")} />;
             case "presets":
                 return <PresetManager isActive />;
             case "worldbook":

@@ -912,7 +912,7 @@ async function handleIncomingMessage(
     window.dispatchEvent(new CustomEvent("weixin-generating", { detail: { sessionId: session.id, generating: true } }));
 
     try {
-        rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, userMsg], { appTags: ["chat", "text"], voiceBooks: true }, {
+        rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, userMsg], { appTags: ["chat", "text"], voiceBooks: true, noCalls: true }, {
             onToolNotice: (notice) => {
                 pushChatMessage({ sessionId: session.id, role: "system", content: notice, mediaType: "tool_notice" });
                 notifyUI(session.id);
@@ -970,10 +970,10 @@ async function handleIncomingMessage(
     const visibleParts: ParsedMessagePart[] = [];
     const weixinOutbox: WeixinOutgoing[] = [];
     for (const p of parts) {
+        if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue; // 微信撥不了：也不傳「向你發起了通話」過去
         const outgoing = await partToWeixinOutgoing(p, charName, bot.characterId);
         if (outgoing) weixinOutbox.push(outgoing);
 
-        if (p.mediaType === "voice_call" || p.mediaType === "video_call") continue;
         if (p.mediaType === "accept_red_packet" || p.mediaType === "decline_red_packet"
             || p.mediaType === "accept_transfer" || p.mediaType === "decline_transfer"
             || p.mediaType === "accept_payment_request" || p.mediaType === "decline_payment_request") continue;

@@ -1936,11 +1936,11 @@ export function StoryApp({ onClose }: StoryAppProps) {
       const replySources: { id: string; content: string; text: string }[] = [];
       const addReplyLine = (saved: ChatMessage, line: string) => { replyLines.push(line); replySources.push({ id: saved.id, content: saved.content ?? "", text: line }); };
       if (activeGroup) {
-        const results = await generateGroupChatCompletion(chatSession, history, undefined, { appTags: ["group_chat", "text"] });
+        const results = await generateGroupChatCompletion(chatSession, history, undefined, { appTags: ["group_chat", "text"], noCalls: true });
         if (!results.length) throw new Error("群聊沒有返回可顯示的聊天內容");
         results.forEach((result) => {
           const parsed = parseAIResponse(result.responseText, []);
-          const parts = parsed.parts.length ? parsed.parts : [{ content: onlyInner(parsed) ? "" : result.responseText }];
+          const parts = parsed.parts.length ? parsed.parts.filter((part) => part.mediaType !== "voice_call" && part.mediaType !== "video_call") : [{ content: onlyInner(parsed) ? "" : result.responseText }];
           parts.forEach((part, index) => {
             const saved = pushChatMessage({
               sessionId: chatSession.id, role: "assistant", content: part.content,
@@ -1957,12 +1957,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
           });
         });
       } else {
-        const completion = await generateChatCompletion(chatSession, history, { appTags: ["chat", "text"], appId: "chat" });
+        const completion = await generateChatCompletion(chatSession, history, { appTags: ["chat", "text"], appId: "chat", noCalls: true });
         const rawReply = flattenCompletionResult(completion).trim();
         if (!rawReply) throw new Error("角色沒有返回可顯示的聊天內容");
         const previousState = [...history].reverse().find((item) => item.stateValues?.length)?.stateValues || [];
         const parsed = parseAIResponse(rawReply, previousState);
-        const parts = parsed.parts.length ? parsed.parts : [{ content: onlyInner(parsed) ? "" : rawReply }];
+        const parts = parsed.parts.length ? parsed.parts.filter((part) => part.mediaType !== "voice_call" && part.mediaType !== "video_call") : [{ content: onlyInner(parsed) ? "" : rawReply }];
         parts.forEach((part, index) => {
           const saved = pushChatMessage({
             sessionId: chatSession.id, role: "assistant", content: part.content,

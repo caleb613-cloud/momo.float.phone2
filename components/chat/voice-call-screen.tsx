@@ -9,6 +9,7 @@ import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
+import { answerCall } from "@/lib/char-calls";
 import { generateChatCompletion, flattenCompletionResult, ChatEngineError } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
@@ -180,6 +181,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 if (!alreadyEnded) {
                     endMarkerWrittenRef.current = true;
                     if (stateAtExit === "CONNECTING") {
+                        answerCall(session.id);
                         pushChatMessage({
                             sessionId: session.id,
                             role: "user",
@@ -407,7 +409,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── Full conversation turn ──────────────────────
 
-    const runConversationTurn = useCallback(async (userText?: string) => {
+    /** opening：他撥來、她接起來時他先說的那句，跟撥電話同一次回覆寫好的，不再打 API */
+    const runConversationTurn = useCallback(async (userText?: string, opening?: string) => {
         // 1. Save user message (skip for initial greeting)
         if (userText) {
             const userMsg = pushChatMessage({
@@ -427,7 +430,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
         try {
             // 3. Generate AI response
-            const aiResponseText = flattenCompletionResult(await generateChatCompletion(session, messagesRef.current, {
+            const aiResponseText = opening ?? flattenCompletionResult(await generateChatCompletion(session, messagesRef.current, {
                 appTags: ["chat", "voice"],
             }));
 
@@ -436,12 +439,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
 
             // 4. Process response
             const { cleanParts } = processAIResponse(aiResponseText);
-            settleChatMemory(session.contactId);
+            if (!opening) settleChatMemory(session.contactId);
             const displayText = cleanParts.join("\n");
             const speechText = stripBilingualForSpeech(displayText);
 
             if (!displayText) {
-                setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
+                if (!opening) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
                 setCallState("IDLE");
                 return;
             }
@@ -647,6 +650,13 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             setInputMode("voice");
         }
     }, [androidTextInputOnly, inputMode]);
+
+    /** 接起來：他有寫第一句就由他先開口；沒寫照舊等她說 */
+    const handleAnswer = useCallback(() => {
+        const opening = answerCall(session.id);
+        if (opening) void runConversationTurn(undefined, opening);
+        else setCallState("IDLE");
+    }, [session.id, runConversationTurn]);
 
     const handleTextSubmit = useCallback(() => {
         const text = typedText.trim();
@@ -1048,6 +1058,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                             <button
                                 onClick={() => {
                                     endMarkerWrittenRef.current = true;
+                                    answerCall(session.id); // 沒接：他準備好的那句丟掉
                                     pushChatMessage({
                                         sessionId: session.id,
                                         role: "user",
@@ -1063,7 +1074,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                                 </svg>
                             </button>
                             <button
-                                onClick={() => setCallState("IDLE")}
+                                onClick={handleAnswer}
                                 className="ui-call-btn ui-call-btn-success"
                             >
                                 {/* Phone pick-up icon */}

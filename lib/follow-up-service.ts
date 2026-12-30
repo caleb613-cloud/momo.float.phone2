@@ -77,6 +77,8 @@ import { buildSaidWakePrompt } from "./said-wake-prompt";
 import { markRandomVisitCame, randomVisitReady, syncRandomVisits } from "./random-visits";
 import { buildRandomVisitPrompt } from "./random-visits-prompt";
 import { isRandomVisitOn } from "./random-visits-store";
+import { rawWithoutCall } from "./call-marker";
+import { holdCallOpening, mayRing } from "./char-calls";
 import { CALENDAR_UPDATED_EVENT } from "./calendar-storage";
 import {
     getMenstrualPeriodCareEvent,
@@ -1209,7 +1211,7 @@ export async function parseAndSaveResponse(
     },
 ): Promise<{ hasVisible: boolean; newCount: number; stateValues: StateValue[] }> {
     const responseBatchId = options?.responseBatchId || createResponseBatchId();
-    const rawResponseText = options?.rawResponseText ?? rawText;
+    let rawResponseText = options?.rawResponseText ?? rawText;
     const reasoningText = options?.reasoningText;
     // 等回覆的時候聊天室被刪了：整則不要了（不存、不跳來電、不去生圖），底稿也收掉，下次打開不會又補回來
     if (isChatSessionGone(sessionId)) {
@@ -1255,10 +1257,16 @@ export async function parseAndSaveResponse(
         return parts.length;
     };
 
+    // 開關關著、她也沒叫他打：不響，那行也不留下來
+    const callerId = options?.senderCharacterId ?? sess?.contactId ?? "";
+    const rings = Boolean(sess) && parts.some(p => p.mediaType === "voice_call" || p.mediaType === "video_call")
+        && mayRing(sess!, callerId, loadCharacters().filter(c => sess!.isGroup ? sess!.participantIds?.includes(c.id) : c.id === callerId), loadChatMessages(sessionId, 60), Boolean(followUpIndex || options?.proactiveId));
+    rawResponseText = rawWithoutCall(rawResponseText, rings);
+    if (rings) holdCallOpening(sessionId, parsedFollowUp.callOpening ?? "");
+
     const filteredParts: ParsedMessagePart[] = [];
     for (const p of parts) {
-        if (p.mediaType === "voice_call") { triggerCall = "voice"; continue; }
-        if (p.mediaType === "video_call") { triggerCall = "video"; continue; }
+        if (p.mediaType === "voice_call" || p.mediaType === "video_call") { if (rings) triggerCall = p.mediaType === "voice_call" ? "voice" : "video"; continue; }
         // 「丟棄角色輸出的無效表情包」開關（主動訊息路徑）
         if (p.mediaType === "sticker" && sess?.discardInvalidStickers === true) {
             const senderIds = sess.isGroup ? (sess.participantIds ?? []) : [sess.contactId];

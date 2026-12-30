@@ -94,6 +94,7 @@ import type { WeixinBotConfig } from "./weixin-storage";
 import { loadWeixinBots } from "./weixin-storage";
 import { HIDDEN_ENTRIES_CHANGED_EVENT, filterActiveWorldBooks } from "./worldbook-groups";
 import { parseAIResponse } from "./rich-message-parser";
+import { callLines, dropCallFormats } from "./char-calls";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "./chat-status-region";
 
 const WEIXIN_CLOUD_CONFIG_KEY = "weixin_cloud_sync_config_v1";
@@ -817,6 +818,7 @@ export function buildWeixinCloudPromptMessages(
     // 現實世界段由私聊後段自己放（同小手機私聊），組裝器不另放本體段
     ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true } : {}),
   });
+  dropCallFormats(messages); // 微信那邊撥不了電話
   appendWeixinCloudPrivateChatTail(messages, context, options?.tailMode ?? "inline");
   if (!options?.skipEmptyGenerateGuard) {
     appendEmptyGenerateGuardMessage(messages, snapshot.apiConfig, history);
@@ -1516,6 +1518,7 @@ export async function buildWeixinCloudPromptContext(params: {
         nowRealityLines: [],
         statusRegionMode: getStatusRegionConfig(params.session.id).mode,
         proactiveTurn: false,
+        calls: callLines({ people: [params.character], history: [], userName: params.userIdentity?.name?.trim() || "對方", place: "none" }),
       },
       { realWorld: { ...realWorldInput, realityOnly: true }, hasNowBlock, currentSchedule },
     );

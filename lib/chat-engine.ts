@@ -107,6 +107,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
+import { callLines, dropCallFormats } from "./char-calls";
 import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
 import { buildRealWorldPromptParts, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
@@ -482,6 +483,8 @@ type ChatPromptBuildOptions = {
     voiceBooks?: boolean;
     /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
     mayWriteLetter?: boolean;
+    /** 這次的回覆撥不出電話（轉到 LINE、微信，剛拒接…），別叫他撥 */
+    noCalls?: boolean;
 };
 
 function matchesPromptProfileRef(prompt: { identifier: string; name?: string }, refs: Set<string>): boolean {
@@ -2289,6 +2292,8 @@ export type PrivateChatTailContext = {
     lookup?: string;
     /** 他最近兩輪都在頂回去（見 sharp-turns）；沒有就空字串 */
     sharp?: string;
+    /** 打電話：能不能撥、怎麼撥、禁止用打字演（見 char-calls） */
+    calls?: string;
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
@@ -2365,7 +2370,7 @@ export function renderPrivateChatTailSection(
     const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
         case "corrections":
-            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : []), ...(ctx.sharp ? [ctx.sharp] : [])];
+            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : []), ...(ctx.calls ? [ctx.calls] : []), ...(ctx.sharp ? [ctx.sharp] : [])];
         case "restedTopics": {
             const rested = restedFor(ctx);
             const cooling = coolingFor(ctx);
@@ -2938,6 +2943,13 @@ export async function buildChatPromptMessages(
         offlineStyle: isOfflineMode ? resolveSessionOfflineStyle(session) : undefined,
         nativeToolHistory: usesNativeActions,
     });
+    // 只有線上打字聊天才講打電話；線下、劇情、通話中、自訂 App 都照舊
+    const talksCalls = !session.isGroup && !promptProfile && resolvedAppId === "chat" && (!options?.appTags || options.appTags.includes("text"));
+    const callPlace = futureNow || options?.snapshotForLater || options?.noLiveLocation ? "cloud"
+        : options?.noCalls || session.isBlacklisted || options?.groupAftertalk || effectiveAppTags?.includes("random_visit") ? "none" : "ring";
+    const calls = talksCalls ? callLines({ people: [character], history, userName: userIdentity?.name?.trim() || "對方", place: callPlace, proactive: proactiveTurn }) : "";
+    // 這一輪撥不出去：預設裡教他撥的那兩段不送
+    if (talksCalls && !calls.includes("[我向")) dropCallFormats(llmMessages);
     const avatarChangeIntent = !session.isGroup
         ? findUserAvatarChangeIntent(historyForPrompt, session.id, character.id)
         : null;
@@ -2962,6 +2974,7 @@ export async function buildChatPromptMessages(
         corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
         lookup: session.isGroup || isOfflineMode || proactiveTurn || options?.snapshotForLater || promptProfile || !toolsEnabled ? "" : lookupLine(history, enabledTools),
         sharp: !session.isGroup && !isOfflineMode && !promptProfile && !options?.snapshotForLater && sharpStreak(history) ? sharpLine() : "",
+        calls,
         groupAftertalk: Boolean(options?.groupAftertalk),
         saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
