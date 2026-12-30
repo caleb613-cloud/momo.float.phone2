@@ -1,5 +1,6 @@
 "use client";
 
+import { chatApiConfigs, withNonChatNote } from "@/lib/chat-api-configs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronDown, Code2, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { CHAT_APP_SETTINGS_UPDATED_EVENT, loadChatAppSettings } from "@/lib/chat-storage";
@@ -489,13 +490,19 @@ export function QuickActionFloat() {
 
     const characterDisabled = scope === "character" && characters.length === 0;
     const globalApiId = config.globalDefaults.apiConfigId;
+    /** 誤選到向量的那組照樣顯示，後面寫明不能聊天 */
+    const apiLabel = (id?: string) => {
+        const name = apiName(apiConfigs, id);
+        return name && withNonChatNote(name, apiConfigs.find(api => api.id === id), config);
+    };
+    const pickableApis = chatApiConfigs(apiConfigs, config, currentSlot.apiConfigId);
     const inheritApiLabel = scope === "global"
         ? "未設定"
         : globalApiId
-            ? `繼承全域：${apiName(apiConfigs, globalApiId) || "API 已刪，請重選"}`
+            ? `繼承全域：${apiLabel(globalApiId) || "API 已刪，請重選"}`
             : "繼承全域";
     const currentApiLabel = currentSlot.apiConfigId
-        ? apiName(apiConfigs, currentSlot.apiConfigId) || "原本選的 API 已經刪了，請重選"
+        ? apiLabel(currentSlot.apiConfigId) || "原本選的 API 已經刪了，請重選"
         : inheritApiLabel;
     const bookCountLabel = effectiveBookCount > 0 ? `已掛 ${effectiveBookCount} 本` : "沒有掛世界書";
     const extraBookCount = addsToGlobal && !inheritsBooks ? effectiveBookCount - ownBookCount : 0;
@@ -671,9 +678,9 @@ export function QuickActionFloat() {
                                         <span>{inheritApiLabel}</span>
                                         {!currentSlot.apiConfigId ? <Check size={15} /> : null}
                                     </button>
-                                    {apiConfigs.length === 0 ? (
+                                    {pickableApis.length === 0 ? (
                                         <div className="quick-action-empty">暫無 API 設定</div>
-                                    ) : apiConfigs.map(api => (
+                                    ) : pickableApis.map(api => (
                                         <button
                                             type="button"
                                             key={api.id}
@@ -682,7 +689,7 @@ export function QuickActionFloat() {
                                             disabled={characterDisabled}
                                             onClick={() => pickApi(api.id)}
                                         >
-                                            <span>{apiName(apiConfigs, api.id)}</span>
+                                            <span>{apiLabel(api.id)}</span>
                                             {currentSlot.apiConfigId === api.id ? <Check size={15} /> : null}
                                         </button>
                                     ))}

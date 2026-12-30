@@ -80,7 +80,7 @@ type SubPage =
     | "about";
 
 const SETTINGS_MENU = [
-    { id: "api", icon: HardDrive, label: "API 設定", desc: "聊天用的模型" },
+    { id: "api", icon: HardDrive, label: "API 設定", desc: "聊天、整理記憶、向量記憶" },
     { id: "voice", icon: Mic, label: "語音 API", desc: "語音合成" },
     { id: "imageGeneration", icon: Image, label: "影像生成 API", desc: "模型、參考圖與提示詞" },
     { id: "presets", icon: Fingerprint, label: "預設", desc: "提示詞組合" },

@@ -8,6 +8,7 @@ import type { MemoryEntry, MemorySearchResult } from "./memory-types";
 import { determineBaseUrl, buildRequestHeaders } from "./api-helpers";
 import { embeddingCache, embeddingCacheKey, embeddingInflight, getOrRequestEmbedding, raceTimeout, trackEmbeddingRequest } from "./embedding-cache";
 import { countsTowardCooldown, embeddingCooldownKey, embeddingCooldownUntil, noteEmbeddingFailure, noteEmbeddingSuccess } from "./embedding-cooldown";
+import { embeddingDimensionOf, rememberEmbeddingDimension } from "./embedding-dimension";
 
 // ── Provider → Embedding Model Mapping ──
 
@@ -104,6 +105,12 @@ function resolveEmbeddingTarget(apiConfig: ApiConfig): EmbeddingTarget | string 
     return { model: jinaModelName(model, baseUrl), baseUrl, url, cooldownKey: embeddingCooldownKey(apiConfig.id, url, model) };
 }
 
+/** 這組配置算出來的向量有多長；還沒算過就不知道。不會送請求。 */
+export function knownEmbeddingDimension(apiConfig: ApiConfig): number | null {
+    const target = resolveEmbeddingTarget(apiConfig);
+    return typeof target === "string" ? null : embeddingDimensionOf(target.cooldownKey);
+}
+
 /** 每一格都是數字才算向量 */
 const isVector = (value: unknown): value is number[] => Array.isArray(value) && value.length > 0 && value.every(item => Number.isFinite(item));
 
@@ -141,6 +148,7 @@ async function requestOneEmbedding(
             return fail("介面未返回向量資料");
         }
         noteEmbeddingSuccess(target.cooldownKey);
+        rememberEmbeddingDimension(target.cooldownKey, embedding.length);
         return embedding;
     } catch (err) {
         if (options.throwOnError) throw err;
@@ -185,6 +193,7 @@ async function requestManyEmbeddings(
         if (indexes.length > 0 && new Set(indexes).size !== rows.length) { arrayInputUnsupported.add(apiConfig.id); return null; }
         if (!vectors.every(isVector)) return null;
         noteEmbeddingSuccess(target.cooldownKey);
+        rememberEmbeddingDimension(target.cooldownKey, (vectors[0] as number[]).length);
         return vectors as number[][];
     } catch {
         return null;

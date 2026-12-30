@@ -1,6 +1,7 @@
 // 設定首頁、拖動排序、懸浮球、主動功能、字數、用量、API 測試：顯示的跟實際一致，晚到的結果不蓋現在的
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
+import * as chatApis from "../../lib/chat-api-configs";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import { localFn } from "./helpers/local-fn";
@@ -107,7 +108,7 @@ test("官方網址留空或自己填一樣，送出去的參數相同；別家�
 
 function apiPage(over: { reply?: Promise<any>; list?: Promise<any> }) {
     store.saveApiConfigs([{ id: "甲", name: "甲", provider: "OpenAI", apiKey: "fixture-value", defaultModel: "m", baseUrl: "https://a.invalid/v1" } as any]);
-    const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: () => over.reply ?? Promise.resolve({ content: "好" }) }, "@/lib/thinking-level": thinking, "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false } }, { localStorage: { getItem: () => null, setItem() {} }, fetch: async () => ({ ok: true, json: () => over.list ?? Promise.resolve({ data: [] }) }) });
+    const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: () => over.reply ?? Promise.resolve({ content: "好" }) }, "@/lib/thinking-level": thinking, "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false } }, { localStorage: { getItem: () => null, setItem() {} }, fetch: async () => ({ ok: true, json: () => over.list ?? Promise.resolve({ data: [] }) }) });
     const draw = (): Node[] => page.render(); draw(); draw(); const by = (label: string) => draw().find(node => node.props["aria-label"] === label)!.props; by("編輯 甲").onClick(); draw();
     return { draw, by, change: (from: string, to: string) => { draw().find(node => node.props.value === from && node.props.onChange && node.type !== "select")!.props.onChange(typed(to)); draw(); }, press: (label: string) => draw().find(node => node.type === "button" && text(node).includes(label))!.props.onClick(), all: () => draw().map(text).join("\n") };
 }

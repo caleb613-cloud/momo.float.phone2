@@ -1,6 +1,7 @@
 // 套用規則、身份、Word 世界書、刪書復原：畫面跟實際用的一致，等的時候改過的不被蓋回去
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
+import * as chatApis from "../../lib/chat-api-configs";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import { kvSet } from "../../lib/kv-db";
@@ -20,7 +21,7 @@ const settle = () => new Promise<void>(done => setTimeout(done, 5));
 async function rules(config: any, over: { api?: any[]; character?: string; place?: { characterId?: string; appId?: string } } = {}) {
     store.saveApiConfigs(over.api ?? [api("a"), api("b")]); store.saveBindingConfig(config); let back: any;
     const page = mountFile("components/settings/binding-manager.tsx", "BindingManager", {
-        "@/lib/settings-storage": { ...store, ensureSettingsStorageHydrated: async () => undefined, loadWorldBooks: () => ["甲", "乙"].map(id => ({ id, name: id })), loadPresets: () => [], loadRegexes: () => [], loadVoiceConfigs: () => [], loadUserIdentities: () => [] }, "@/lib/settings-types": types, "../phone-settings-app": { SettingsContext: { val: { setOverrideBack: (fn: any) => { back = fn?.() ?? null; }, setSubpageTitle() {}, setSubpageRightAction() {} } } },
+        "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": { ...store, ensureSettingsStorageHydrated: async () => undefined, loadWorldBooks: () => ["甲", "乙"].map(id => ({ id, name: id })), loadPresets: () => [], loadRegexes: () => [], loadVoiceConfigs: () => [], loadUserIdentities: () => [] }, "@/lib/settings-types": types, "../phone-settings-app": { SettingsContext: { val: { setOverrideBack: (fn: any) => { back = fn?.() ?? null; }, setSubpageTitle() {}, setSubpageRightAction() {} } } },
         "@/lib/character-storage": { loadCharacters: () => [{ id: "c", name: "😀小晴", tags: [] }], hydrateCharacterStorage: async () => undefined }, "@/lib/character-view": { orderCharacters: (list: unknown) => list },
         "@/lib/custom-app-storage": { loadInstalledCustomApps: () => [] }, "@/lib/kv-db": { hydrateKvDb: async () => undefined },
         "@/lib/ui-accent-colors": { BINDING_ACCENTS: {}, CONTENT_APP_ACCENTS: {} }, "@/lib/image-generation-binding": images, "@/lib/desktop-config": { ICONS: { chat: 1 } }, "@/lib/character-deeplink": { consumeCharacterDeepLink: () => over.character, consumeBindingPlaceLink: () => over.place ?? null },
@@ -71,7 +72,7 @@ function identities(list: any[]) {
     class FileReader { onload?: () => void; onerror?: (e: unknown) => void; result = ""; readAsDataURL() { readers.push(this); } }
     class Image { onload?: () => void; width = 1; height = 1; set src(_: string) { queueMicrotask(() => this.onload?.()); } }
     const window = Object.assign(new EventTarget(), {}); window.addEventListener("global-notice", event => notices.push((event as CustomEvent).detail));
-    const page = mountFile("components/settings/user-identity.tsx", "UserIdentitySettings", { "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/canvas-encode": { canvasToSmallDataUrl: () => "舊圖" }, "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction: (_: string, node: any) => { add = node; } } } } },
+    const page = mountFile("components/settings/user-identity.tsx", "UserIdentitySettings", { "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/canvas-encode": { canvasToSmallDataUrl: () => "舊圖" }, "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction: (_: string, node: any) => { add = node; } } } } },
         { window, FileReader, Image, document: { createElement: (tag: string) => tag === "input" ? inputs[inputs.push({ click() {} }) - 1] : { getContext: () => ({ drawImage() {} }) } } });
     const draw = (): Node[] => page.render(); draw(); draw();
     const press = (label: string) => { draw().find(node => node.props["aria-label"] === label)!.props.onClick(); draw(); };

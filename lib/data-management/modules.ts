@@ -47,6 +47,7 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  "float_embedding_dimension_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
   "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
@@ -181,6 +182,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_length_limits_v1",
           "float_character_view_v1",
           "float_onboarding_dismissed_v1",
+          "float_onboarding_vector_skipped_v1",
           "float_star_hint_done_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
