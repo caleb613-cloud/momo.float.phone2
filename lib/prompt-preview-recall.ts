@@ -23,6 +23,6 @@ export const recallForPreview: RecallMemories = async (characterId, context, con
 export function recallPreviewNote(): string {
     const vector = loadMemoryConfig().vectorRecallEnabled && Boolean(resolveAuxiliaryApiConfig("embeddingApiConfigId"));
     const rerank = isRerankReady(resolveRerankApiConfig());
-    if (!vector && !rerank) return "";
-    return `想起的記憶可能跟實際送出的略有不同${rerank ? "；有開重排序，要連線才知道是哪幾條，這裡先不放" : ""}`;
+    // 重排序要連線才知道是哪幾條，那一段整個沒放，要講明
+    return rerank ? "想起的記憶這裡先不放，會跟實際送出的略有不同" : vector ? "想起的記憶可能跟實際送出的略有不同" : "";
 }

@@ -65,8 +65,7 @@ export function partNames(marker?: string): string[] {
 }
 
 /** 插在哪裡：從最後一則往前數 */
-export function placeText(depth?: number, order?: number): string {
+export function placeText(depth?: number): string {
     if (depth === undefined) return "";
-    const place = depth === 0 ? "放在最後面" : `放在倒數第 ${depth} 則前面`;
-    return order !== undefined && Math.abs(order) < 100_000 ? `${place}，順序 ${order}` : place;
+    return depth === 0 ? "放在最後面" : `放在倒數第 ${depth} 則前面`;
 }

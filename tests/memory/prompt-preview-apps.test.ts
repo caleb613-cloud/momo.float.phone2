@@ -127,7 +127,7 @@ test("獨家特調：說一句、不說話就是繼續；機括會改內容的�
     await same(() => mix.previewMixPrompt(two), () => mix.continueMix(two), ["請接著上文繼續推進劇情"]);
     cellar.saveMixMaterial({ id: "k", kind: "mechanism", name: "骰子", script: "function onBeforeSend(ctx){}", createdAt: 1 } as Any);
     const three = open({ mechanism: [{ materialId: "k" }] });
-    assert.throws(() => mix.previewMixPrompt(three, "擲"), /機括會在送出前改內容/);
+    assert.throws(() => mix.previewMixPrompt(three, "擲"), /送出前會自己改內容/);
 });
 
 test("開了向量和重排序：看的時候一次都不打，也不順便補記憶的連結", async () => {

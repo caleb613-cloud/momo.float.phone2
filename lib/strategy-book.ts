@@ -1255,7 +1255,7 @@ export async function previewStrategyPrompt(characterId: string, kind: StrategyP
     if (kind === "quiz") return show(await quizDraftAsk(characterId, recallForPreview));
     if (kind !== "next") {
         const { game, brief, user } = openingAsk({ characterId, mode: kind, totalRounds: 8 });
-        return show(sceneAsk(brief, game, user), "相遇的地點和起因每次重新抽，這裡當成 8 段、預設寫法");
+        return show(sceneAsk(brief, game, user), "每次開局都不一樣，這只是其中一種");
     }
     const game = loadStrategyGames().find(item => item.characterId === characterId && item.mode !== "quiz" && item.status === "playing");
     if (!game) throw new Error("他還沒有玩到一半的小說或遊戲世界");

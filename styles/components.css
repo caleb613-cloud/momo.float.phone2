@@ -2651,12 +2651,15 @@ button.quick-action-select-shell > span {
   position: absolute;
   left: 8px;
   right: 8px;
-  top: max(64px, calc(var(--safe-area-top, 48px) + 6px));
-  bottom: 40px;
+  --pv-top: max(64px, calc(var(--safe-area-top, 48px) + 6px));
+  top: var(--pv-top);
+  /* 內容少就只有那麼高 */
+  max-height: calc(100% - var(--pv-top) - 40px);
   z-index: 99999;
   pointer-events: auto;
   /* 整片都是字：底透得比快捷操作少一點，後面的圖示才不會疊在字上 */
-  background: color-mix(in srgb, var(--c-panel) 97%, transparent);
+  /* 下面疊著 Dock 的那一段完全不透，圖示和字才不會露出來 */
+  background: linear-gradient(color-mix(in srgb, var(--c-panel) 97%, transparent) 68%, var(--c-panel) 82%);
 }
 /* 檢視器開著時，快捷操作的球不蓋在字上 */
 .phone-shell:has(.pv-panel) .quick-action-layer { display: none; }
@@ -2664,18 +2667,45 @@ button.quick-action-select-shell > span {
 .pv-body {
   position: relative;
   flex: 1 1 auto;
+  gap: 0;
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
 .pv-body > * { flex: 0 0 auto; }
 .pv-body input::placeholder { color: var(--qa-soft); opacity: .75; }
+.pv-panel .quick-action-title { flex: 1 1 auto; }
+.pv-panel .quick-action-title > div { min-width: 0; }
+.pv-panel .quick-action-title p { max-width: none; }
 
-.pv-go {
-  min-height: 44px;
-  justify-content: center;
-  font-size: calc(13px*var(--app-text-scale,1));
+/* 選項收成一行：標籤在左、目前的值在右；多出來的 4px 疊在上下，按得到的範圍還是 44 */
+.pv-body .quick-action-section { gap: 0; }
+.pv-body .quick-action-select-wrap {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  border-bottom: 1px solid var(--qa-line);
 }
-.pv-go:disabled { opacity: .5; }
+.pv-body .quick-action-select-wrap > span { flex: 0 0 92px; color: var(--qa-soft); font-size: calc(13px*var(--app-text-scale,1)); }
+.pv-body .quick-action-select-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-block: -2px;
+  padding: 0 2px;
+  border-bottom: 0;
+}
+.pv-body .quick-action-select-shell :is(select, input) { min-height: 44px; }
+
+/* 小按鈕跟「清空」同一個高度，按得到的範圍用看不見的邊補到 44 */
+.pv-body .quick-action-chip {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: calc(11px*var(--app-text-scale,1));
+}
+.pv-body .quick-action-chip::after { inset: -8px -1px; }
+.pv-bar { min-height: 44px; }
+.pv-bar > span { flex: 0 0 auto; gap: 8px; }
+.pv-bar .quick-action-chip:disabled { opacity: .5; }
 
 .pv-note {
   margin: 0;
