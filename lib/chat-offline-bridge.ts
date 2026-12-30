@@ -330,7 +330,8 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
   }
   lines.push(absent
     ? `- ${userName}不在場：禁止寫${userName}出現、說話或被誰察覺；鏡頭跟著在場的成員，寫他們彼此之間的事。`
-    : `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`);
+    : `- ${userName}的言行只照${userName}實際寫的，禁止編${userName}沒說、沒做、沒遇到的事；打電話、傳訊息過去，寫到等${userName}接或回就停；${noReplay(userName)}。`);
+  if (!absent) lines.push(`- ${userName}撒嬌、只是喊人，先好好回應，禁止當成心虛、有求於人或挑釁。一段最多帶一件舊事，跟眼前有關才提；${userName}正在問以前的事時不限。`);
   // 最常犯的毛病和前文糾偏：不管有沒有開內建文風、有沒有改過都帶
   lines.push(...LONG_TURN_LINES, `- ${whoseFactRule(group ? "一個角色" : charName, group ? `別的角色或${userName}` : userName)}`);
   if (novel) lines.push(`${FOCUS_LEAD}${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true, input.focus)}`);
