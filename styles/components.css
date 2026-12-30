@@ -2653,7 +2653,7 @@ button.quick-action-select-shell > span {
   z-index: 99999;
   pointer-events: auto;
   /* 整片都是字：底透得比快捷操作少一點，後面的圖示才不會疊在字上 */
-  background: color-mix(in srgb, var(--c-panel) 90%, transparent);
+  background: color-mix(in srgb, var(--c-panel) 97%, transparent);
 }
 /* 檢視器開著時，快捷操作的球不蓋在字上 */
 .phone-shell:has(.pv-panel) .quick-action-layer { display: none; }
