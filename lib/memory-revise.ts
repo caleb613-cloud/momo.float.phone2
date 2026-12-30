@@ -297,6 +297,12 @@ export async function removeReviseRecord(characterId: string, id: string, write 
     await write(reviseBackupKey(characterId), JSON.stringify(loadReviseRecords(characterId).filter(record => record.id !== id)));
 }
 
+/** 糾正、重試時換掉的整條：原本那條完整留著，記憶庫可以改回去 */
+export function buildCorrectedRecord(entry: MemoryEntry, content: string, now: string, seq: number): ReviseRecord {
+    const { embedding: _embedding, ...rest } = entry;
+    return { id: `revise_${Date.parse(now)}_corrected_${seq}_${Math.random().toString(36).slice(2, 7)}`, at: now, reasons: [], entry: rest, content, afterUpdatedAt: now };
+}
+
 export function buildReviseRecord(entry: MemoryEntry, edit: RevisionEdit, now: string, seq: number): ReviseRecord {
     const { embedding: _embedding, ...rest } = entry;
     return {
