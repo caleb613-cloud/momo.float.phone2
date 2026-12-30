@@ -34,7 +34,7 @@ export const OFFLINE_WRITING_RULES = [
 export const OFFLINE_NOVEL_MARKER = "**小說筆法**";
 /** 篇幅：1000 字是起點不是上限。提示詞裡有這幾個字，才表示篇幅照出廠的（使用者改過就沒有） */
 export const OFFLINE_LENGTH_MARKER = "1000 字左右是起點，不是上限";
-const OFFLINE_LENGTH_TEXT = `${OFFLINE_LENGTH_MARKER}：場面有東西寫就盡量往下寫，寫多長都可以，不用提早收尾；寫到需要{{user}}回應的地方就停，禁止為了拉長替{{user}}說話、行動或決定。`;
+export const OFFLINE_LENGTH_TEXT = `${OFFLINE_LENGTH_MARKER}：場面有東西寫就盡量往下寫，寫多長都可以，不用提早收尾；寫到需要{{user}}回應的地方就停，禁止為了拉長替{{user}}說話、行動或決定。`;
 /** 對白數量：線下跟著篇幅走；一段固定約 1000 字的（寫一場夢）用每輪幾句 */
 const DIALOGUE_BY_LENGTH = "每一千字約 4–7 句";
 const DIALOGUE_PER_TURN = "每輪約 4–7 句";
@@ -89,7 +89,7 @@ export const GROUP_OFFLINE_PERSON_RULES = [
 /** {{user}}寫的內容：引號內才是說出口的話，引號外是她寫的動作、神情、場景（線下、群聊線下、劇情、寫一場夢共用） */
 export const USER_SPEECH_RULE = "- **分清{{user}}說的和寫的**：{{user}}寫的內容裡，「」或引號內的才是{{user}}說出口的話；引號外是{{user}}寫的劇情，可能是動作、神情或場景描寫，整段沒有引號就全當描寫。角色只回應說出口的話；對動作和場景可以用看到、聽到、感覺到的自然反應，但不當成{{user}}說過的話來引用或回答，也不知道{{user}}沒說出口的心裡想法。{{user}}寫的動作照原樣，不改寫、不替{{user}}補台詞。";
 
-const HAPPENED_RULE = "- **只寫發生過的**：{{user}}的言行只照{{user}}實際寫的，不替{{user}}編台詞、動作、處境或沒發生過的事。";
+export const HAPPENED_RULE = "- **只寫發生過的**：{{user}}的言行只照{{user}}實際寫的，不替{{user}}編台詞、動作、處境或沒發生過的事。";
 /** 出廠的「不代寫」和「只寫發生過的」併成一條；以前那條寫「只寫{{char}}自己的」，跟配角可以說話、行動打架 */
 export const NOT_FOR_USER_RULE = "- **不代寫{{user}}**：只寫發生過的，{{user}}的言行和內心只採用{{user}}明寫的；禁止替{{user}}寫台詞、動作、表情、想法或決定，禁止編{{user}}的處境或沒發生過的事。只寫{{char}}和場上配角的話、行動和內心；場景停在{{user}}可以接話或行動的地方。";
 /** 「不代寫」那行仍是出廠原文才併；她改過就兩條照舊 */
@@ -163,7 +163,7 @@ function withGroupWorldSetting(content: string, line: string): string {
 /** 寫法佔位：組裝時換成目前的「內心／動作」那一行（只在兩個線下格式條目裡換） */
 export const OFFLINE_STYLE_TOKEN = "{{offlineStyleRule}}";
 export const OFFLINE_OPTIN_HEADING = "## 小說筆法（按「加進去」加的，不要可以整段刪掉）";
-const OFFLINE_OPTIN_LENGTH = `- **篇幅**：<content> 分成幾個段落。${OFFLINE_LENGTH_TEXT}不重複前文、不硬湊字數。`;
+export const OFFLINE_OPTIN_LENGTH = `- **篇幅**：<content> 分成幾個段落。${OFFLINE_LENGTH_TEXT}不重複前文、不硬湊字數。`;
 /** 以前按「加進去」存下的那一行：組裝時換成現在的，存檔不改；自己改過的對不上就不動 */
 export const PREVIOUS_OFFLINE_OPTIN_LENGTH = "- **篇幅**：<content> 每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。";
 function upgradeOptin(content: string): string {

@@ -105,7 +105,8 @@ test("劇情：稱呼只講一次（在最後的寫法提醒），不和設定�
     assert.ok(text.includes("正文禁止少於 800 字，最多 1500 字"));
     assert.equal(count(text, "篇幅："), 1, "字數只講一次");
     assert.ok(text.length - text.indexOf("- 篇幅：") < 700, "放在最後，後面只剩口氣規則");
-    assert.match(text, /先照規定的字數寫足這一段，寫到.+說完或停下就收/);
+    assert.equal(count(text, "先把這一段寫足"), 1, "寫足再停只在字數那條講一次");
+    assert.match(text, /到了真的需要使用者回應的時刻，寫到那裡停下來等/, "寫到要她決定就停，內建文風講了");
     assert.match(text, /長短先看小美這一輪有沒有交代|長短先看.+這一輪有沒有交代/);
 });
 

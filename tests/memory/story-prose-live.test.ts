@@ -1,4 +1,5 @@
 // 劇情、線下送出去的文風維持線上 c2df1102 的原樣（Amber 比過三段劇情選定的）：整理夢境不能動到，一字都不能變。
+// 整包只鎖文風的段落（五段內建文風、每輪那段 LONG_TURN_LINES、劇情選的文風方案）；其他重複的規則可以整理，見 lib/prompt-once.ts 和 docs/qa/prompt-tidy/story-offline.md。
 // fixtures/story-prose-live.json 是在 c2df1102 上跑出來的。真的要改劇情或線下的文風，先問過她，再用 UPDATE_STORY_PROSE=1 重寫。
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
@@ -14,6 +15,8 @@ import { LONG_TURN_LINES } from "../../lib/writing-habits";
 
 const FILE = new URL("./fixtures/story-prose-live.json", import.meta.url);
 const textOf = (messages: ReadonlyArray<{ role?: unknown; content: unknown }>) => messages.map(m => `${String(m.role)}\n${String(m.content)}`).join("\n\n");
+/** 從真正送出的整包挑出文風的段落；多一次、少一次都會對不上 */
+const proseOf = (text: string) => [...text.matchAll(/【內建文風】[\s\S]*?(?=\n\n)|- 先在心裡對一次角色設定[\s\S]*?深情的樣板。|正文文風方案【[^\n]*/g)].map(hit => hit[0]).join("\n\n");
 const reset = () => { const { houseProse: _off, houseProseText: _text, ...rest } = chat.loadChatAppSettings(); chat.saveChatAppSettings(rest); };
 
 test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一字不差", async t => {
@@ -38,11 +41,11 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
       for (const style of ["inner", "action"] as const) {
         put(`${state}・線下寫法・${style}`, mergeTurnProse(bridge.offlineStyleTokenText(style))); put(`${state}・群聊線下寫法・${style}`, mergeTurnProse(bridge.offlineStyleTokenText(style, true)));
         const own = { ...session, offlineStyle: style }; chat.saveChatSessions(chat.loadChatSessions().map(item => (item.id === sid ? own : item)));
-        put(`${state}・線下整包・${style}`, textOf((await buildChatPromptMessages(own as never, talk as never, { appTags: ["chat", "offline"], noLiveLocation: true } as never)).llmMessages));
+        put(`${state}・線下整包的文風・${style}`, proseOf(textOf((await buildChatPromptMessages(own as never, talk as never, { appTags: ["chat", "offline"], noLiveLocation: true } as never)).llmMessages)));
       }
       put(`${state}・線下每輪`, bridge.buildOfflineTurnReminder({ ...names, novel: true })); put(`${state}・群聊線下每輪`, bridge.buildOfflineTurnReminder({ ...names, novel: true, group: true }));
       put(`${state}・劇情每輪`, bridge.buildStoryTurnReminder({ ...names, allowInner: true, length: { minChars: 800, maxChars: 1500 } }));
-      put(`${state}・劇情整包`, textOf((await previewStoryPromptPayload(id, talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never)).messages));
+      put(`${state}・劇情整包的文風`, proseOf(textOf((await previewStoryPromptPayload(id, talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never)).messages)));
     }
   } finally { reset(); }
   if (process.env.UPDATE_STORY_PROSE) writeFileSync(FILE, `${JSON.stringify(out, null, 1)}\n`);

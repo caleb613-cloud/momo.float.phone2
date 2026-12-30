@@ -32,6 +32,7 @@ import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
 import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
 import { mergeTurnProse } from "./house-prose";
+import { tidyStoryMessages } from "./prompt-once";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
@@ -527,6 +528,7 @@ async function buildStoryPromptMessages(
       length: storyLength(settings),
     })),
   });
+  tidyStoryMessages(messages, { char: character.name, user: names.user }, { multi: participantCharacters.length > 1 });
   return messages;
 }
 

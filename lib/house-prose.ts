@@ -151,6 +151,7 @@ const COMMON = [
 export const PROSE_NOT_FOR_USER = "- 禁止代寫使用者的想法、決定和沒說過的話。";
 export const PROSE_STOP = "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。";
 
+const PROSE_WANTS = "- 他此刻想要什麼、在意什麼，就照自己的個性去做、去說、去要，不是等使用者安排。";
 const FICTION = [
   "【貼著人寫】一段只跟著一個人的感受走，人稱照當下指定的。",
   FICTION_LINES.knows,
@@ -161,7 +162,7 @@ const FICTION = [
   FICTION_LINES.others,
   "- 預設只寫現在。禁止由氣味、觸感或物品固定帶出回憶，劇情需要或使用者提起時才寫。",
   "【角色帶著劇情走】",
-  "- 他此刻想要什麼、在意什麼，就照自己的個性去做、去說、去要，不是等使用者安排。",
+  PROSE_WANTS,
   FICTION_LINES.pose,
 ].join("\n");
 
@@ -176,10 +177,11 @@ const RHYTHM = [
 const PEOPLE_FIGHT = "- 吵架照他的個性吵，禁止突然講道理、像諮商師分析雙方、草草道歉或一秒變溫柔，也禁止每次都是同一套。誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。";
 const PEOPLE_BUSY_ONLY = "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。";
 const PEOPLE_BUSY = `${PEOPLE_BUSY_ONLY}在同一個地方原地打轉時，讓工作、朋友、外面的事自然進來；禁止固定隔幾輪來一次，禁止打斷重要的場面。怎麼發展不限。`;
+const PEOPLE_SLOW = "- 情緒要有過程：生氣不會因為一句話就好，心結不會因為一次道歉就解開。態度要變，得先發生讓他改變的事。";
 const PEOPLE = [
   "【像真的人】",
   "- 他可以吃醋、嘴硬、不甘心、說反話、想岔、逃避，也可以一時想不通。照他的個性來，禁止每次都成熟體面、說得剛剛好。",
-  "- 情緒要有過程：生氣不會因為一句話就好，心結不會因為一次道歉就解開。態度要變，得先發生讓他改變的事。",
+  PEOPLE_SLOW,
   "- 個性不能突然翻轉：高傲的人放下自尊、克制的人變直接，都要有鋪陳。",
   PEOPLE_BUSY,
   "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來，禁止說教。",
@@ -207,6 +209,13 @@ const SENSE_DREAM = [
   "【合常理】",
   "- 場景、地點、身分、東西的用途和身體的感覺，照這一場寫明的規矩變；沒寫明的照平常的道理。人說的話、給的理由和反應一律要說得通，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
+
+/** 別處也會講到的那幾條：劇情、線下送出前看這一包有沒有這幾行，有就只留這邊的（lib/prompt-once.ts） */
+export const PROSE_LINES = {
+  opening: COMMON_LINES.opening, weight: COMMON_LINES.weight, notForUser: PROSE_NOT_FOR_USER, knows: FICTION_LINES.knows, breaks: ADDED_BREAKS[1], slow: PEOPLE_SLOW, wants: PROSE_WANTS,
+  // 下面才定義，用到才讀
+  get wait() { return WAIT; }, get once() { return ONCE; },
+};
 
 /** 每一種長文都帶 */
 export const CLOTHES_RULE = "- 角色穿什麼，照他的個性、職業、年代，和當下的場合、天氣來，場合換了就跟著換。設定或前文寫明穿著的照那個。除此之外，禁止預設白襯衫配西裝褲。吃的、喝的、禮物、隨身物品也照他的習慣、季節和場合選，禁止幾輪都用同一種。";

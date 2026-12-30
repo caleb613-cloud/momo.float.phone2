@@ -246,7 +246,7 @@ test("送出去的有劇本、檔案和規矩；「實際」只給模型、線�
   const real = globalThis.fetch;
   globalThis.fetch = (async (_url: string, init: { body: string }) => { sent = JSON.parse(init.body).messages.map((m: { content: string }) => m.content).join("\n"); return new Response(JSON.stringify({ choices: [{ message: { content: reply("<story_file>\n以為｜她不想回信｜信沒有寄到\n</story_file>") }, finish_reason: "stop" }] })); }) as never;
   try { await s.send("（下雨）\n我站在巷口。"); await s.send("我看著他。"); } finally { globalThis.fetch = real; }
-  for (const part of ["# 劇本《破鏡重圓》", "只有", "我回來是為了找他", "她不想回信（實際：信沒有寄到。", "禁止一次道歉就全部沒事", "禁止替", "惡毒女配", "<story_slip>"]) assert.ok(sent.includes(part), part);
+  for (const part of ["# 劇本《破鏡重圓》", "只有", "我回來是為了找他", "她不想回信（實際：信沒有寄到。", "心結不會因為一次道歉就解開", "改觀的事才會變。", "禁止替", "惡毒女配", "<story_slip>"]) assert.ok(sent.includes(part), part);
   for (const file of ["lib/dream-engine.ts", "lib/chat-engine.ts", "lib/group-chat-engine.ts", "lib/cocreate-engine.ts"]) if (existsSync(file)) assert.ok(!/story-file|story-scripts/.test(readFileSync(file, "utf8")), file);
   // 畫面不顯示「實際」
   assert.ok(!/\.truth/.test(readFileSync("components/story/story-script-pages.tsx", "utf8")));
