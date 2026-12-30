@@ -2103,7 +2103,8 @@ function VideoBubble({ msg }: { msg: ChatMessage }) {
                 seconds={d?.fileDuration ?? 0}
                 live={d?.videoLive}
                 coverOnly={d?.videoCoverOnly}
-                loadVideo={d?.videoCoverOnly ? undefined : async () => (isMediaStoreRef(film) ? loadMediaObjectUrl(film) : film || null)}
+                cleaned={!film && !d?.videoCoverOnly}
+                loadVideo={d?.videoCoverOnly || !film ? undefined : async () => (isMediaStoreRef(film) ? loadMediaObjectUrl(film) : film || null)}
             />
             {msg.content.trim() && <div className="chat-video-note">{msg.content}</div>}
         </>

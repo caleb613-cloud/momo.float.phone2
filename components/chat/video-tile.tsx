@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { formatClipTime } from "@/lib/video-clip";
 
 /** 聊天泡泡和送出前的預覽共用：先只放封面，按下去才讀影片，滑過去不會佔記憶體。 */
-export function VideoTile({ cover, seconds, loadVideo, live, coverOnly }: {
+export function VideoTile({ cover, seconds, loadVideo, live, coverOnly, cleaned }: {
     cover: string;
     seconds: number;
     /** 拿影片網址；拿不到回 null。沒給就是只有封面 */
     loadVideo?: () => Promise<string | null>;
     live?: boolean;
     coverOnly?: boolean;
+    /** 清空間時清掉了影片，封面留著 */
+    cleaned?: boolean;
 }) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const [src, setSrc] = useState("");
@@ -53,7 +55,7 @@ export function VideoTile({ cover, seconds, loadVideo, live, coverOnly }: {
                 </button>
             )}
             {live && <span className="chat-video-tag" data-at="top">Live Photo</span>}
-            <span className="chat-video-tag">{missing ? "影片讀不到，只剩封面" : coverOnly ? "只留封面" : formatClipTime(playing || at ? at : seconds)}</span>
+            <span className="chat-video-tag">{missing ? "影片讀不到，只剩封面" : cleaned ? "影片已清掉" : coverOnly ? "只留封面" : formatClipTime(playing || at ? at : seconds)}</span>
             {(playing || at > 0) && !missing && <span className="chat-video-line" aria-hidden="true"><span style={{ width: `${Math.min(100, (at / seconds) * 100)}%` }} /></span>}
         </div>
     );

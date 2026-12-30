@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Select, Toggle } from "@/components/ui";
 import { DEFAULT_VIDEO_FRAMES, VIDEO_FRAME_CHOICES, checkVideoSend, readVideoClip, type VideoClip } from "@/lib/video-clip";
 import { RoomSheet } from "./room-sheet";
@@ -78,7 +78,7 @@ export function VideoInputModal({ canSee, limit, onSend, onSendPhoto, onClose }:
                                 {pages.map((frames, p) => (
                                     <div key={p} className="video-sheet-page">
                                         {frames.map((frame, i) => (
-                                            <span key={i} className="video-sheet-frame"><img src={frame} alt={`第 ${p * PAGE + i + 1} 張`} draggable={false} /><b>{p * PAGE + i + 1}</b></span>
+                                            <span key={i} className="video-sheet-frame" data-tall={clip.height > clip.width ? "" : undefined} style={{ "--shape": `${clip.width} / ${clip.height}` } as CSSProperties}><span><img src={frame} alt={`第 ${p * PAGE + i + 1} 張`} draggable={false} /><b>{p * PAGE + i + 1}</b></span></span>
                                         ))}
                                     </div>
                                 ))}
