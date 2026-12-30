@@ -564,6 +564,8 @@ function settleEdits(
 /** 「我是怎樣的人」「我會的事」：沒有新記憶當根據的句子不收，原本那句留著；一句都沒根據時，被它換掉的也留著 */
 function keepSelf(lines: string[], plain: CognitionItem[], grounded: (text: string) => boolean, people: People): string[] {
     const mine = plain.filter(item => !item.manual), key = normalizeForDedup;
+    // 還沒有別的句子，不會是換句話說
+    if (mine.length === 0) return lines;
     let refused = 0;
     const out = lines.flatMap(text => {
         if (plain.some(item => key(item.text) === key(text)) || grounded(text)) return [text];
