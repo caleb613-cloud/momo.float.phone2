@@ -97,8 +97,8 @@ test("352 職業和正在用的東西不列禁用；長相、身體特徵照樣�
   assert.deepEqual(used("隨身帶著銅懷錶，話少。", ["銅懷錶停了。", "他拿起銅懷錶看了一眼。"]).traits, []);
   // 反向：外貌一講再講，照樣列；沒在用的隨身物也照樣列
   const scar = usedPhrasesNote({ texts: ["他左眉的舊疤皺了一下。", "雨水順著左眉的舊疤滑下來。", "他摸了摸左眉。"], names, persona: "錄音員，左眉有舊疤。" });
-  assert.match(scar, /特徵已經交代過，禁止這一段再提：.*左眉/);
-  assert.match(usedPhrasesNote({ texts: ["銅懷錶停了。", "銅懷錶又響了。", "他走進雨裡。", "他推開門。"], names, persona: "隨身帶著銅懷錶，話少。" }), /禁止這一段再提：.*懷錶/);
+  assert.match(scar, /- 特徵：.*左眉/);
+  assert.match(usedPhrasesNote({ texts: ["銅懷錶停了。", "銅懷錶又響了。", "他走進雨裡。", "他推開門。"], names, persona: "隨身帶著銅懷錶，話少。" }), /- 特徵：.*懷錶/);
   // 描述清單：正在用的物件可以再寫，動作和神態照樣列
   const phrases = used("", ["他拿起活動扳手，把額頭抵在她肩上。", "他握著活動扳手，把額頭抵在她肩上。"]).phrases.join("、");
   assert.doesNotMatch(phrases, /活動扳手/);

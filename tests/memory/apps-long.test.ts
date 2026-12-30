@@ -39,7 +39,7 @@ test("漫卷 30 回：跨章前文塞不下時用章節總結補上；清單不�
     assert.ok(round === 1 || log.sent.some(m => m.content.includes("黃銅鑰匙")), `第 ${round} 回`);
     if (round > 5) {
       const used = log.sent.find(m => m.content.startsWith("【前文用過"))!.content;
-      assert.match(used, /把額頭抵在/); assert.match(used, /右臂/);
+      assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/); assert.match(used, /右臂/);
       assert.doesNotMatch(used, /大半段落都用人名|阿澈\|/);
     }
     assert.ok(!log.sent.some(m => m.content.includes("【這一輪由")), "推進照節拍與選項");
@@ -74,7 +74,7 @@ test("共創 30 回：回覆結尾不被切；正文創作附用過的描述、�
     if (round === 4) assert.ok(all.includes("鑰匙留到第三章再用。"), "下一輪也看得到那則回覆的結尾");
     if (round > 5) {
       const used = log.sent.find(m => m.content.startsWith("【前文用過"))!.content;
-      assert.match(used, /把額頭抵在/);
+      assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/);
       assert.match(used, /禁止因此去改已經寫好的段落/);
       assert.ok(!used.includes("阿澈"));
     }
@@ -120,7 +120,7 @@ test("冒險 30 回：旁白用過的描述不再寫；玩家的話、擲骰不�
     if (round > 1) { assert.ok(sent.includes("黃銅鑰匙")); assert.ok(sent.includes(storyEnd(round - 1))); }
     if (round > 5) {
       const used = sent.slice(sent.indexOf("# 旁白用詞"));
-      assert.match(used, /把額頭抵在/);
+      assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/);
       assert.doesNotMatch(used, /燈舉高|D100|老周/);
       assert.ok(used.length < 700);
     }

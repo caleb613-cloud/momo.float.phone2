@@ -234,14 +234,17 @@ test("按過「加進去」的、存著出廠小說筆法的：送出時換成�
   assert.equal(upgradeStoryProsePrompt(`${old}多寫雨。`), `${old}多寫雨。`);
 });
 
-test("補進來的禁止：長文每種 App 各一次；線上只有「我在」、要命、乖乖的；每輪那段沒變長；舊出廠原文換新，改過的不動", () => {
-  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "拿「乖乖的」形容使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "同一個實詞在一段回覆裡禁止重複用", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止標「他感覺到」", "禁止接著反省或講道理"];
+test("補進來的禁止：長文每種 App 各一次；線上只有「我在」、要命；每輪那段沒變長；舊出廠原文換新，改過的不動", () => {
+  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止接著反省或講道理"];
   for (const tags of LONG) { const text = one(tags), story = !/diary|interview|cocreate/.test(tags[0]); for (const word of words) assert.equal(times(text, word), 1, `${tags.join("/")} ${word}`); for (const word of fiction) assert.equal(times(text, word), story ? 1 : 0, `${tags.join("/")} ${word}`); }
-  for (const word of ["單獨一句「我在」", "要命", "拿「乖乖的」形容對方"]) assert.equal(times(CHAT_TALK_RULES, word), 1, word);
+  for (const word of ["單獨一句「我在」", "要命"]) assert.equal(times(CHAT_TALK_RULES, word), 1, word);
   assert.doesNotMatch(CHAT_TALK_RULES, /囚籠|女人|五感/); assert.match(SHORT_TALK_RULE, /霸總套話/); assert.doesNotMatch([...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /囚籠|實詞|乖乖/);
-  const old = "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。";
+  const now = "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。", old = `${now}同一個實詞在一段回覆裡禁止重複用，也禁止沿用前幾輪的；名字、代稱、虛詞、劇情一直在用的東西不算，禁止為了避開就硬換詞。`;
   try {
-    saveProse("common", `【比喻與重複】\n${old}\n- 我自己的一條。`); let sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 1); assert.match(sent, /我自己的一條/);
-    saveProse("common", `【比喻與重複】\n${old}我加的。`); sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 0); assert.ok(sent.includes(`${old}我加的。`));
-  } finally { saveProse("common", null); }
+    saveProse("common", `【比喻與重複】\n${old}\n- 我自己的一條。`); let sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 0); assert.equal(times(sent, now), 1); assert.match(sent, /我自己的一條/);
+    saveProse("common", `【比喻與重複】\n${old}我加的。`); sent = houseProse("base"); assert.ok(sent.includes(`${old}我加的。`));
+    const pose = "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。", knows = "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。";
+    saveProse("fiction", `${pose}禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。\n${knows}直接寫那樣東西，禁止標「他感覺到」「她聽見」，少用「他看見」開頭。\n- 我自己的一條。`);
+    sent = houseProse("story"); assert.doesNotMatch(sent, /換新動作|他感覺到/); assert.ok(sent.includes(pose) && sent.includes(knows) && sent.includes("- 我自己的一條。"));
+  } finally { saveProse("common", null); saveProse("fiction", null); }
 });
