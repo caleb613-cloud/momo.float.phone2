@@ -47,6 +47,7 @@
 
   .modal-title { font: var(--float-weight, 400) calc(17px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); letter-spacing: .04em; color: var(--sd-title); overflow-wrap: anywhere; }
   .modal-body :is(p, small, .batch-choices, .batch-apply-all, .batch-results), .modal-body { font-family: var(--float-art-sans-light); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; color: var(--sd-text); }
+  .modal-body:not(.batch-body) p { text-wrap: pretty; }
   .batch-choices li > span:first-child { color: var(--sd-title); }
 
   .modal-footer .ui-btn {
