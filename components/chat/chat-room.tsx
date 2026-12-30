@@ -44,6 +44,8 @@ import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
 import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { currencyIconFontRatio, resolveSessionCurrency } from "@/lib/currency";
+import { VideoInputModal } from "./video-input-modal";
+import { videoFrameLimit } from "@/lib/video-clip";
 import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
 import { StickerSearchSuggest } from "./sticker-search-suggest";
@@ -103,7 +105,7 @@ import { ROOM_SPOTS, RoomStyleTags, useRoomBack, useRoomStyles } from "./room-ow
 import { RoomSheet } from "./room-sheet";
 import { describeChatDelete, retryNeedsConfirm, type ChatDeleteKind } from "@/lib/chat-delete-confirm";
 import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinBotRuntimesToCloud } from "@/lib/weixin-cloud-sync";
-import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
+import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
@@ -117,7 +119,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Film, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -628,7 +630,7 @@ type PendingMessageJump = {
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
 const LOOKUP_ROW_ID = `${TRANSIENT_MESSAGE_PREFIX}lookup`;
-type RichModalKind = "photo" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction" | "watch_together";
+type RichModalKind = "photo" | "video" | "text_photo" | "red_packet" | "transfer" | "location" | "transfer_target" | "voice_msg" | "gift" | "system_instruction" | "watch_together";
 type ChatTextInputHandle = {
     appendText: (text: string, options?: { focus?: boolean }) => void;
     clear: () => void;
@@ -929,6 +931,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     const plusMenuCurrencySymbol = resolveSessionCurrency({ isGroup, contactId: characterId }).symbol;
     const plusMenuItems = [
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片牆", onClick: () => onOpenRichModal("photo") },
+        { icon: <Film size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "影片", onClick: () => onOpenRichModal("video") },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "文字圖片", onClick: () => onOpenRichModal("text_photo") },
         { icon: <AlertCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "系統指令", onClick: () => onOpenRichModal("system_instruction") },
         { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令", active: theaterMode, onClick: onToggleTheaterMode },
@@ -2019,6 +2022,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             .map(id => allRegexes.find(regex => regex.id === id))
             .filter((regex): regex is RegexConfig => Boolean(regex));
     }, [regexRevision, session.contactId, session.isGroup]);
+
+    const videoApi = useMemo(() => {
+        if (richModal !== "video") return null;
+        const slot = resolveBinding(loadBindingConfig(), session.isGroup ? undefined : session.contactId, session.isGroup ? "group_chat" : "chat");
+        return loadApiConfigs().find(item => item.id === slot.apiConfigId) ?? null;
+    }, [richModal, session.contactId, session.isGroup]);
 
     // 流式預覽的標籤淨化配置：與引擎同源（當前會話繫結的預設）。預設開啟標籤式思維鏈時，
     // 生成過程中的預覽也要按同一套標籤剝掉思考過程/摘要，否則最終訊息裡被引擎剝掉的內容
@@ -7538,6 +7547,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             {richModal === "photo" && (
                 <PhotoInputModal
                     onSend={(desc, imageDataUrl) => { setRichModal(null); sendRichMessage("image", { label: desc }, "", imageDataUrl); }}
+                    onClose={() => setRichModal(null)}
+                />
+            )}
+            {richModal === "video" && (
+                <VideoInputModal
+                    canSee={videoApi?.enableImageRecognition === true}
+                    limit={videoFrameLimit(videoApi)}
+                    // 這一版只有畫面：還沒接存檔和送出（docs/qa/send-video）
+                    onSend={() => showChatToast("傳影片還沒接好，先看畫面")}
+                    onSendPhoto={() => showChatToast("傳影片還沒接好，先看畫面")}
                     onClose={() => setRichModal(null)}
                 />
             )}

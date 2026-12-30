@@ -31,6 +31,7 @@ import { isChatImageRegenerating, retryChatGeneratedImage } from "@/lib/generate
 import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { RoomSheetPortal } from "./room-sheet";
+import { VideoTile } from "./video-tile";
 import { ScanPayCard } from "@/components/chat/scan-pay-card";
 import { findChatSessionById } from "@/lib/chat-storage";
 import { resolveSessionCurrency } from "@/lib/currency";
@@ -130,6 +131,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "music_share":
             return <MusicShareBubble msg={msg} onPlay={onMusicPlay} />;
         case "media_file":
+            if (msg.mediaData?.videoCover) return <VideoBubble msg={msg} />;
             return <MediaFileBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "xiaohongshu_note_share":
             return <XiaohongshuShareBubble msg={msg} />;
@@ -2068,6 +2070,44 @@ function ensureExtension(name: string, fileType: string): string {
     if (!name) return `file${DEFAULT_EXT[fileType] || ""}`;
     if (/\.\w{2,5}$/.test(name)) return name;
     return `${name}${DEFAULT_EXT[fileType] || ""}`;
+}
+
+/** 使用者傳的影片；影片檔不見了還有封面就留封面，封面也讀不到就只剩一行字 */
+function VideoBubble({ msg }: { msg: ChatMessage }) {
+    const d = msg.mediaData;
+    const coverRef = d?.videoCover || "";
+    const [cover, setCover] = useState(isMediaStoreRef(coverRef) ? "" : coverRef);
+    const [lost, setLost] = useState(false);
+    useEffect(() => {
+        if (!isMediaStoreRef(coverRef)) return;
+        let url = "";
+        let left = false;
+        loadMediaObjectUrl(coverRef).then(next => {
+            if (left) { if (next) URL.revokeObjectURL(next); return; }
+            if (next) { url = next; setCover(next); } else setLost(true);
+        }).catch(() => { if (!left) setLost(true); });
+        return () => { left = true; if (url) URL.revokeObjectURL(url); };
+    }, [coverRef]);
+    const film = msg.mediaUrl || "";
+    if (!cover) {
+        return (
+            <div className="chat-media-file-card chat-media-file-generic">
+                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{lost ? "影片讀不到了" : "載入中..."}</span>
+            </div>
+        );
+    }
+    return (
+        <>
+            <VideoTile
+                cover={cover}
+                seconds={d?.fileDuration ?? 0}
+                live={d?.videoLive}
+                coverOnly={d?.videoCoverOnly}
+                loadVideo={d?.videoCoverOnly ? undefined : async () => (isMediaStoreRef(film) ? loadMediaObjectUrl(film) : film || null)}
+            />
+            {msg.content.trim() && <div className="chat-video-note">{msg.content}</div>}
+        </>
+    );
 }
 
 function MediaFileBubble({
