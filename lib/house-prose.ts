@@ -2,6 +2,7 @@
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「文風校正」世界書時，書裡一字不差寫過的那幾條不再送一次，其他照送：書的內容會改，不假設書裡一定有哪一條。
 import { swapWholeLines } from "./whole-line";
+import { MORE_MAINLAND_WORDS, WORN_WORDS } from "./worn-words";
 import type { WorldBookEntry, WorldBookScene } from "./settings-types";
 import { entryInScenes } from "./worldbook-scenes";
 import { withoutToneLines } from "./tone-rule-text";
@@ -29,7 +30,8 @@ const COMMON_LINES = {
   abstract: "- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。禁止替他解說心事的旁白：只有他自己知道、他甚至……、無時無刻不在提醒他……、這份溫柔底下藏著……。禁止提醒讀者：他沒注意到、他不知道的是。",
   image: "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。禁止拿網、火焰、潮水、電流當通用比喻。",
   repeat: "- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。同一個實詞在一段回覆裡禁止重複用，也禁止沿用前幾輪的；名字、代稱、虛詞、劇情一直在用的東西不算，禁止為了避開就硬換詞。",
-  mainland: "- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒。",
+  mainland: `- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒、${MORE_MAINLAND_WORDS}。`,
+  worn: `- 禁止這些用到爛的詞，敘述、內心、對白都一樣：${WORN_WORDS}。前面寫過也停用。`,
   detail: "- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。動作只留帶著情緒或看得出個性的那一筆，拿掉也不影響的景物不寫。禁止用說明書口吻交代力道和分寸，寫動作的結果。",
   forward: "- 內容要往下走，禁止把上一段換句話再說一次，也禁止為了拉長把同一層意思換句話講好幾遍。沒有新東西就往下寫。",
   dark: "- 禁止為了文學感或顯得複雜，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。",
@@ -91,6 +93,7 @@ const COMMON = [
   "- 例外：角色固定的稱呼、口頭禪，和使用者要求照唸的話，可以重複。",
   "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。",
   COMMON_LINES.mainland,
+  COMMON_LINES.worn,
   "- 禁止網文腔：驚濤駭浪、萬劫不復、悶哼出聲、渾身一顫、欺身而上、一把撈進懷裡、小傢伙、寵溺地、腦子裡轟的一聲。",
   "- 一個準確的動詞勝過三個形容詞。",
 ].join("\n");
@@ -215,7 +218,8 @@ const LINE_UPGRADES: Partial<Record<ProseSection, ReadonlyArray<readonly [string
     ["- 禁止沉默蔓延、情緒翻湧這類讓抽象的東西自己動起來的句子。", COMMON_LINES.abstract],
     ["- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取。", COMMON_LINES.image],
     ["- 同一個比喻、意象、句型，同一篇和前幾輪只用一次。", COMMON_LINES.repeat],
-    ["- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞。", COMMON_LINES.mainland],
+    ["- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞。", COMMON_LINES.mainland + "\n" + COMMON_LINES.worn],
+    ["- 禁止大陸用語：質量（指品質）、視頻、軟件、立馬、咋、啥、賊、整（指做）、搞、倍兒。", COMMON_LINES.mainland + "\n" + COMMON_LINES.worn],
     ["- 用這一刻才有的細節，取代「氣氛很曖昧」「心情很複雜」這種結論。", COMMON_LINES.detail],
     ["- 內容要往下走，禁止把上一段換句話再說一次。", COMMON_LINES.forward],
     ["- 禁止為了文學感，替角色添加設定裡沒有的陰暗面、執念或創傷。普通的時刻就讓它普通。", COMMON_LINES.dark],
