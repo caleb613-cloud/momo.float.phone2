@@ -191,3 +191,4 @@
 .cp-douyin-detail-layer:has(.cp-douyin-caption[data-expanded]) .cp-douyin-visual > * { opacity: .16; }
 /* 帳號很長時不碰到右邊的按鈕（右邊兩顆比左邊寬，標題照樣置中） */
 .cp-douyin-module .cp-instagram-header-stack { max-width: min(168px, calc(100% - 196px)); }
+.cp-douyin-none { color: var(--cph-text); font-size: calc(14px * var(--app-text-scale, 1)); }

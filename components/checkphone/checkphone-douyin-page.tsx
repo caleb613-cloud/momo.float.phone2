@@ -671,7 +671,7 @@ export function CheckPhoneDouyinPage({
                     ))}
                   </div>
                 ) : (
-                  <div className="cp-instagram-status">{activeTab.empty}</div>
+                  <div className="cp-instagram-status cp-douyin-none">{activeTab.empty}</div>
                 )}
               </>
             )}
