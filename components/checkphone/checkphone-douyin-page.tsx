@@ -90,7 +90,8 @@ function getDouyinVideoText(video: CheckPhoneDouyinVideo): string {
 }
 
 function formatProfileHandle(handle: string): string {
-  return handle.startsWith("抖音號") ? handle : `抖音號：${handle}`;
+  // 以前存的可能自己帶著「抖音號：」
+  return `帳號：${handle.replace(/^(?:抖音號|Reels ?帳號|帳號)[：:\s]*/, "")}`;
 }
 
 function formatVideoTime(createdAt: string): string {
@@ -827,7 +828,7 @@ export function CheckPhoneDouyinPage({
               <ChevronLeft size={22} strokeWidth={2.5} />
             </button>
             <div className="cp-douyin-header-stack">
-              <div className="cp-douyin-header-title">抖音</div>
+              <div className="cp-douyin-header-title">Reels</div>
               <div className="cp-douyin-header-subtitle">作品、收藏與喜歡</div>
             </div>
             <div className="cp-appbar-actions">
@@ -842,7 +843,7 @@ export function CheckPhoneDouyinPage({
 
           {loading && (
             <div className="cp-refresh-indicator cp-refresh-indicator--floating" aria-live="polite">
-              <span className="cp-refresh-indicator-text">正在重新整理抖音</span>
+              <span className="cp-refresh-indicator-text">正在重新整理 Reels</span>
               <span className="cp-refresh-indicator-dots" aria-hidden="true">
                 <i></i><i></i><i></i>
               </span>
@@ -854,7 +855,7 @@ export function CheckPhoneDouyinPage({
             {loaded && !loading && (
               <div className="cp-douyin-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
-                <p>還沒有抖音內容</p>
+                <p>還沒有 Reels 內容</p>
                 <span className="cp-douyin-hint">{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
@@ -1467,8 +1468,8 @@ export function CheckPhoneDouyinPage({
 
       {confirmClearOpen && (
         <ConfirmDialog
-          title="清空抖音內容？"
-          message="確認後會清空目前抖音快取。之後重新整理時，不會再帶入舊抖音內容。"
+          title="清空 Reels 內容？"
+          message="確認後會清空目前 Reels 快取。之後重新整理時，不會再帶入舊 Reels 內容。"
           variant="danger"
           confirmLabel="確認清空"
           cancelLabel="取消"

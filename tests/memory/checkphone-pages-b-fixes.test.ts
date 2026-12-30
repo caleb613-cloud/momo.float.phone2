@@ -248,7 +248,7 @@ test("Instagram 與微博：只附部分留言時不說成全部，有留言數�
         page.cls("cp-instagram-tile")!.onClick();
         assert.ok(page.view().some(n => n.type === "button" && n.props.children === expected), expected);
     }
-    for (const [commentCount, expected] of [[12, "這次沒有附上評論內容。"], [0, "這條微博暫時還沒有評論。"]] as const) {
+    for (const [commentCount, expected] of [[12, "這次沒有附上評論內容。"], [0, "這則串文暫時還沒有評論。"]] as const) {
         const page = open("weibo", { cached: { ...payloads.weibo, homePosts: [{ ...payloads.weibo.homePosts[0], commentCount }] } });
         await page.ready();
         page.view().find(n => n.props.post)!.props.onOpen();

@@ -4,6 +4,7 @@
 import { createBuiltinPreset } from "./builtin-preset";
 import { adaptChatOutputRules, adaptFactoryTone } from "./chat-alive";
 import { adaptCheckPhoneFactoryText, collectCheckPhoneFactoryLines } from "./checkphone-factory-compat";
+import { BRAND_LINES } from "./preset-brand-lines";
 import { adaptPresetFactoryText } from "./preset-factory-compat";
 import { OLD_FACTORY_LINES } from "./preset-old-lines";
 import { swapWholeLines } from "./whole-line";
@@ -33,6 +34,7 @@ export function currentPresetText(identifier: string, content: string): string {
     text = adaptCheckPhoneFactoryText(text, checkPhoneLines);
   }
   text = adaptChatOutputRules(identifier, adaptPresetFactoryText(adaptFactoryTone(text)), false);
+  for (const [old, fresh] of BRAND_LINES[identifier] ?? []) text = swapWholeLines(text, old, fresh);
   if (done.size >= KEEP) done.delete(done.keys().next().value as string);
   done.set(key, text);
   return text;

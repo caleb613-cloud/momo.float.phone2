@@ -56,7 +56,7 @@ type CheckPhoneWeiboPageProps = {
 type WeiboTabId = "home" | "trending" | "messages" | "profile";
 
 const WEIBO_TABS: Array<{ id: WeiboTabId; label: string; icon: any }> = [
-  { id: "home", label: "微博", icon: House },
+  { id: "home", label: "Threads", icon: House },
   { id: "trending", label: "發現", icon: Search },
   { id: "messages", label: "訊息", icon: MessageSquare },
   { id: "profile", label: "我", icon: UserRound },
@@ -273,7 +273,7 @@ function WeiboPostCard({
                   </span>
                 )}
               </div>
-              <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>來自 {post.tone === "graphite" ? "iPhone客戶端" : "微博"}</div>
+              <div style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--cph-text, #999)" }}>來自 {post.tone === "graphite" ? "iPhone客戶端" : "Threads"}</div>
             </div>
           </div>
           <ChevronDown size={16} color="#ccc" />
@@ -673,10 +673,10 @@ export function CheckPhoneWeiboPage({
                 }}
               >
                 {activePost
-                  ? "微博正文"
+                  ? "串文"
                   : activeThread
                     ? activeThread.name
-                    : "微博"}
+                    : "Threads"}
               </div>
             </div>
             <div
@@ -850,7 +850,7 @@ export function CheckPhoneWeiboPage({
           className="cp-refresh-indicator cp-refresh-indicator--floating"
           aria-live="polite"
         >
-          <span className="cp-refresh-indicator-text">正在重新整理微博</span>
+          <span className="cp-refresh-indicator-text">正在重新整理 Threads</span>
           <span className="cp-refresh-indicator-dots" aria-hidden="true">
             <i></i>
             <i></i>
@@ -865,7 +865,7 @@ export function CheckPhoneWeiboPage({
         {loaded && !payload && !loading && (
           <div className="cp-weibo-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
-            <p>還沒有微博內容</p>
+            <p>還沒有 Threads 內容</p>
             <span className="cp-weibo-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
@@ -873,7 +873,7 @@ export function CheckPhoneWeiboPage({
         {error ? (
           <CheckPhoneDebugErrorCard
             onRetry={handleRefresh}
-            title="暫時無法解析微博內容。"
+            title="暫時無法解析 Threads 內容。"
             error={error}
             debugParseMode={debugParseMode}
             debugParseError={debugParseError}
@@ -1388,7 +1388,7 @@ export function CheckPhoneWeiboPage({
                       }}
                     >
                       {[
-                        ["微博", formatCount(payload.myPosts.length)],
+                        ["串文", formatCount(payload.myPosts.length)],
                         ["影片", "0"],
                         ["關注", formatCount(payload.profile.followingCount)],
                         ["粉絲", formatCount(payload.profile.followerCount)],
@@ -1440,7 +1440,7 @@ export function CheckPhoneWeiboPage({
                       }}
                     >
                       <Search size={14} strokeWidth={2} />
-                      <span>搜尋我的微博</span>
+                      <span>搜尋我的串文</span>
                     </div>
                   </div>
                   <div data-cp-list=""
@@ -1465,7 +1465,7 @@ export function CheckPhoneWeiboPage({
 
             <nav
               className="cp-weibo-tabbar"
-              aria-label="微博導航"
+              aria-label="Threads 導覽"
               style={{
                 display: "flex",
                 justifyContent: "space-around",
@@ -1627,7 +1627,7 @@ export function CheckPhoneWeiboPage({
                             fontSize: "calc(11px*var(--app-text-scale,1))",
                           }}
                         >
-                          <span>來自微博</span>
+                          <span>來自 Threads</span>
                           <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                             <WeiboRepostIcon size={16} />
                           </span>
@@ -1653,7 +1653,7 @@ export function CheckPhoneWeiboPage({
                       color: "var(--cph-text, #999)",
                     }}
                   >
-                    {activePost.commentCount > 0 ? "這次沒有附上評論內容。" : "這條微博暫時還沒有評論。"}
+                    {activePost.commentCount > 0 ? "這次沒有附上評論內容。" : "這則串文暫時還沒有評論。"}
                   </div>
                 )}
               </div>
@@ -1908,8 +1908,8 @@ export function CheckPhoneWeiboPage({
 
       {confirmClearOpen && (
         <ConfirmDialog
-          title="清空微博內容？"
-          message="確認後會清空目前微博快取。之後重新整理時，不會再帶入舊微博內容。"
+          title="清空 Threads 內容？"
+          message="確認後會清空目前 Threads 快取。之後重新整理時，不會再帶入舊 Threads 內容。"
           variant="danger"
           confirmLabel="確認清空"
           cancelLabel="取消"

@@ -34,6 +34,7 @@ test("留言數：不會少於看得到的留言；寫得比較多的照舊", as
         ["instagram", `${PROFILE}#貼文\n##貼文1\n[正文]散步`, "留言量", "posts"],
         ["douyin", `${PROFILE}#作品\n##貼文1\n[貼文標題]散步`, "留言量", "works"],
         ["weibo", "#首頁微博1\n[作者]小景\n[正文]小雨", "留言數", "homePosts"],
+        ["weibo", "#首頁Threads1\n[作者]小景\n[正文]小雨", "留言數", "homePosts"],
         ["xiaohongshu", "#首頁筆記1\n[作者]小景\n[標題]帶傘\n[正文]小雨\n[點讚]800\n[收藏]300", "留言數", "homeNotes"],
     ];
     for (const [appId, raw, label, list] of cases) {

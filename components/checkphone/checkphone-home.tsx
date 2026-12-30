@@ -295,7 +295,7 @@ export function CheckPhoneHome({ devices, allHidden, index, onIndex, onEnter, on
                 <span className="cph-pick-text">
                   <strong>{item.character.name || "沒有名字"}</strong>
                   <DeviceStatus device={item} />
-                  {item.character.wechatID && <small>微信號 {item.character.wechatID}</small>}
+                  {item.character.wechatID && <small>LINE ID {item.character.wechatID}</small>}
                 </span>
                 {item.apps.length > 0 && (
                   <span className="cph-pick-apps">

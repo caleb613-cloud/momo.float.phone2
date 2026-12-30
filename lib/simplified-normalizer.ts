@@ -36,6 +36,7 @@ export const SIMPLIFIED_TO_TRADITIONAL: Array<[string, string]> = [
   ["视频笔记", "影片筆記"],
   ["我的笔记", "我的筆記"],
   ["首页微博", "首頁微博"],
+  ["首页Threads", "首頁Threads"],
   ["我的微博", "我的微博"],
   ["补充会话", "補充會話"],
   ["补充群聊", "補充群聊"],
