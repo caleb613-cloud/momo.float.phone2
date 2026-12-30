@@ -1867,7 +1867,7 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][d
 /* 選單直接壓在正文上，底色要看不出後面的字 */
 .story-app-shell.story-app-shell :is(.story-ctx-menu, .story-more-menu) { background: color-mix(in srgb, var(--story-page) 97%, transparent); }
 /* 確認視窗也直接壓在正文上：邊和影子照下面那條，底色蓋乾淨 */
-.story-app-shell.story-app-shell .modal-dialog.confirm-dialog { background: color-mix(in srgb, var(--story-page) 97%, transparent); }
+.story-app-shell.story-app-shell .modal-dialog.confirm-dialog { background: color-mix(in srgb, var(--story-page) 95%, var(--story-ink)); }
 /* 彈窗、選單：半透明的霧面玻璃加一圈細亮邊，看得出後面還是那一頁書 */
 .story-app-shell :is(.story-dialog, .story-tail-editor-modal, .modal-dialog, .modal-expand, .story-mini-phone, .story-more-menu, .story-ctx-menu, .story-voice-notice) {
   border: 0; background: color-mix(in srgb, var(--story-page) 72%, transparent);

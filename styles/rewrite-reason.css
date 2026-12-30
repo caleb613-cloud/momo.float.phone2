@@ -21,6 +21,6 @@
   & .rewrite-reason-input { background: var(--c-input); border-color: var(--c-input-border); color: var(--story-ink); font-family: var(--story-font); }
   & .rewrite-reason-input::placeholder { color: color-mix(in srgb, var(--story-ink) 52%, transparent); }
   & :is(.rewrite-reason-label, .ui-chip) { font-family: var(--story-font); }
-  & .ui-btn-primary { border: 0; background: color-mix(in srgb, var(--story-ink) 12%, transparent); color: var(--story-ink); }
+  & .ui-btn-primary { border: 1px solid transparent; background: color-mix(in srgb, var(--story-ink) 12%, transparent); color: var(--story-ink); }
 }
 .modal-dialog.rewrite-dialog .modal-body p { text-wrap: balance; } /* 最後一行不剩一個字 */
