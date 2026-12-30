@@ -3,6 +3,7 @@ import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
+import * as localDataSecrets from "../../lib/local-data-secrets";
 import * as storage from "../../lib/tool-storage";
 import * as caps from "../../lib/internal-capability-storage";
 import * as drafts from "../../lib/toolbox-draft";
@@ -159,7 +160,7 @@ function library(rows: any[], closed = false) {
     const store = { get: (key: unknown) => answer(rows.find(row => row.id === key)), openCursor() { let i = 0; const request: any = {}; const step = () => queueMicrotask(() => { const row = rows[i++]; request.result = row ? { primaryKey: row.id, value: row, continue: step } : null; request.onsuccess(); }); step(); return request; } };
     const empty = { openCursor: () => answer(null), getAll: () => answer([{ key: "ai_phone_characters_v1", value: "[]" }]) };
     const db = { close() {}, objectStoreNames: ["messages", "sessions", "contacts", "entries"], transaction: () => ({ objectStore: (name: string) => name === "contacts" || name === "entries" ? empty : store }) };
-    return mountFile("lib/local-data-fs.ts", "readLocalDataFile", { "./data-management/modules": modules, "./idb-open": { openExistingIndexedDb: async () => ({ db: closed ? null : db, missing: false }) } }, { window: {}, indexedDB: {} }).out as any;
+    return mountFile("lib/local-data-fs.ts", "readLocalDataFile", { "./local-data-secrets": localDataSecrets, "./data-management/modules": modules, "./idb-open": { openExistingIndexedDb: async () => ({ db: closed ? null : db, missing: false }) } }, { window: {}, indexedDB: {} }).out as any;
 }
 const MESSAGES = "/chat/indexeddb/AiPhoneChatDB/messages";
 

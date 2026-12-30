@@ -12,6 +12,7 @@ import * as kv from "../../lib/kv-db";
 import * as store from "../../lib/package-storage";
 import * as tracking from "../../lib/package-tracking";
 import { mountFile } from "./helpers/mount-file";
+import * as localDataSecrets from "../../lib/local-data-secrets";
 
 (globalThis as { FileReader?: unknown }).FileReader ??= class {
   onload: ((event: { target: { result: ArrayBuffer } }) => void) | null = null;
@@ -216,7 +217,7 @@ test("本機匯出的檔案照樣帶著，還原得回來（舊備份也是走�
 });
 
 test("角色翻本機資料時，物流金鑰是遮住的，單號照樣看得到", () => {
-  const clean = mountFile("lib/local-data-fs.ts", "sanitizeValue", {}).out.sanitizeValue as (value: unknown) => unknown;
+  const clean = mountFile("lib/local-data-fs.ts", "sanitizeValue", { "./local-data-secrets": localDataSecrets }).out.sanitizeValue as (value: unknown) => unknown;
   assert.deepEqual(clean({ ship24: "FAKE-ONE", track17: "FAKE-TWO", provider: "ship24", trackingNumber: A }), { ship24: "***", track17: "***", provider: "ship24", trackingNumber: A });
 });
 
