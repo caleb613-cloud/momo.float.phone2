@@ -73,6 +73,18 @@ export function groupOfBook(book: Pick<WorldBookConfig, "groupId">, groups: Worl
     return book.groupId ? groups.find(group => group.id === book.groupId) : undefined;
 }
 
+/** 把勾好的書移到一組（不給 groupId＝未分組）。只改分組，已經在那組的不動；沒有要改的就回傳原陣列。 */
+export function moveBooksToGroup(books: WorldBookConfig[], ids: ReadonlySet<string>, groupId: string | undefined, groups: WorldBookGroup[] = loadWorldBookGroups()): WorldBookConfig[] {
+    const moving = (book: WorldBookConfig) => ids.has(book.id) && groupOfBook(book, groups)?.id !== groupId;
+    if (!books.some(moving)) return books;
+    return books.map(book => {
+        if (!moving(book)) return book;
+        const { groupId: _old, ...rest } = book;
+        void _old;
+        return { ...rest, ...(groupId ? { groupId } : {}), updatedAt: Date.now() };
+    });
+}
+
 export function isWorldBookActive(book: Pick<WorldBookConfig, "enabled" | "groupId">, groups: WorldBookGroup[]): boolean {
     if (book.enabled === false) return false;
     const group = groupOfBook(book, groups);
