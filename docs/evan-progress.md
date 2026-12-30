@@ -5,8 +5,10 @@
 ## 2026-12-31 記憶：共用檢查（分支 claude/practical-bohr-tfikm3，不上線，等 Even 對過）
 
 - 做完：長期、核心、常駐認知、側寫、事件盒、消化都走同一套存入前檢查（`lib/memory-gate.ts`）。每點改在哪、手動清單、提示詞長度寫在 `docs/memory-gate.md`。
+- 驗過：整套測試 4852 條全過（程式 5b310362；之後只改了三個測試檔裡的人名，那三檔 28 條重跑過）、打包過、型別沒有新錯、簡體 0。「沒存進去的」彈窗 320／390、淺深色量過：標題置中、按鈕 32 高、沒有超出或換行，「加回去」按得動。
+- 跟 `claude/memory-core-tab` 合起來的整套：4865 過、2 紅（`checkphone-copy-fixes` 量 50 毫秒那條、`prompt-tail-snapshot`），機器忙時才會紅，單獨重跑 3 次都過。
 - 沒試過：真的模型、真手機、她的真資料。
-- 下一步：Even 對這支；接著跟 `claude/memory-core-tab` 合起來跑整套（兩支都改了 `lib/core-memory-builder.ts`），再做 docs/handoff-memory.md 第 7 節。
+- 下一步：等 Even 對過這支才上線。
 
 ## 2026-12-31 第 455 批上線前檢查（分支 evan/batch-455-final；退回點 2528ae29）
 
