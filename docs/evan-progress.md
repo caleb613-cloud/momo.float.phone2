@@ -5080,3 +5080,11 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 鑰匙 `float_update_key_v1` 跟工坊的分開存，不進備份，本地資料工具和工坊工具讀不到。
 - **每次上線要在 `data/whats-new.json` 最上面加一版**（版本寫日期，同一天第二次加 `-2`；白話最多六行）。沒加的話，朋友只會看到「有新版，這次沒有另外寫說明」。
 - 測試 `tests/memory/float-update.test.ts`，全部假網路。沒對真的 GitHub 送過寫入，沒在 iPhone 和真的 Vercel 上看。
+
+## 2026-12-31 聊天裡的「照片和影片」（evan/chat-media，等擁有者看圖）
+- 聊天資訊（右上「⋯」）多一列，私聊、群聊都有。頁面 components/chat/chat-album-page.tsx，規則在 lib/chat-album.ts，小圖在 lib/album-thumbs.ts（看得到的才讀，同時最多解兩張，不存進手機）。
+- 刪除跟現有清理共用 cleanChatMedia 和 mediaCleanedAt，多記一個 mediaDeletedAt；畫面寫「照片已刪除」。她自己傳的照片被清理後，以前只剩文字卡，現在也寫「照片已清理」。
+- 刪之前掃整支手機（跟「殘留媒體」同一份名單）找同一個檔案編號：別處在用就留檔案，只有這則變已刪除；有一處讀不到就整個不刪。同一則訊息留在版本紀錄裡的副本一起處理，別的版本不動。
+- 給模型：不帶圖，接一句系統標註說已經刪掉（withMediaDeletedNote，私聊、群聊、短期紀錄都有）。自動清理的不加。記憶不動。
+- 備份：刪之前做的備份，合併還原不會跑回來，覆蓋和雲端還原會整則換回來。
+- 測試 tests/memory/chat-album.test.ts。沒打真模型，沒在 iPhone 上試。
