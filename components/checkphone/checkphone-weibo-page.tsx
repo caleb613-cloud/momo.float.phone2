@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Radio as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -865,7 +866,7 @@ export function CheckPhoneWeiboPage({
           <div className="cp-weibo-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有微博內容</p>
-            <span className="cp-weibo-hint">點重新整理同步首頁熱搜訊息和個人主頁</span>
+            <span className="cp-weibo-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

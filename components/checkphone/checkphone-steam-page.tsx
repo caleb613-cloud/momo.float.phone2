@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Gamepad2 as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -305,7 +306,7 @@ export function CheckPhoneSteamPage({ character, onBack }: CheckPhoneSteamPagePr
           <div className="cp-steam-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有遊戲庫內容</p>
-            <span className="cp-steam-hint">點重新整理同步最近在玩願望單和遊戲庫</span>
+            <span className="cp-steam-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

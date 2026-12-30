@@ -287,6 +287,7 @@ export function StoryScriptPages({ sheet, onSheet, placeArt, session, messages, 
           <p className="story-sheet-lead">想到什麼填什麼，<br />空著的會替你想好。</p>
           <StoryScriptCover bookId={book.id} theme={theme} />
         </div>
+        <p className="story-sheet-lead">這是另外的故事，不看也不進他的記憶，回到聊天他不會記得。想讓他記得，寫完到「目錄」按「結束並加入記憶」。</p>
         {cast ? <div className="story-script-field story-script-cast"><span>跟誰</span>{cast.picker}</div> : null}
         {book.fields.map((field) => (
           <label key={field.id} className="story-script-field">

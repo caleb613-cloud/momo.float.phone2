@@ -82,8 +82,10 @@ test("平常進頁讀得到舊內容；重新整理失敗時，晚到的舊內�
 });
 
 test("資產：各種負號都用支出圖示；沒有尾號不編 0000", async () => {
+    // 同一個時間：頁面照時間新到舊排，逐筆各取一次現在，剛好跨過一毫秒順序就反了
+    const createdAt = new Date().toISOString();
     const account = { id: "a", title: "錢包", kind: "cash", balance: "$100", maskedNumber: "" };
-    const activity = (id: string, amount: string) => ({ id, accountId: "a", title: "早餐", amount, createdAt: new Date().toISOString() });
+    const activity = (id: string, amount: string) => ({ id, accountId: "a", title: "早餐", amount, createdAt });
     const ui = open("assets", { headline: { totalLabel: "總資產", periodLabel: "今日" }, accounts: [account], activities: ["NT$ -10", "－＄１０", "−10", "-$10", "+$10", "$10"].map((amount, i) => activity(String(i), amount)) });
     await ui.ready();
     const icons = ui.view().map((node) => node.props.className).filter((name) => name === "cp-icon-expense" || name === "cp-icon-income");

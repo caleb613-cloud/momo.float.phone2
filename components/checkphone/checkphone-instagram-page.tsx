@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Camera as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -255,7 +256,7 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
           <div className="cp-instagram-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有Instagram內容</p>
-            <span className="cp-instagram-hint">點重新整理同步主頁和帖子</span>
+            <span className="cp-instagram-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

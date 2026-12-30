@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { MessagesSquare as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -369,7 +370,7 @@ export function CheckPhoneRedditPage({ character, onBack }: CheckPhoneRedditPage
           <div className="cp-reddit-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>Reddit</p>
-            <span className="cp-reddit-hint">點重新整理，同步貼文、留言和個人資料</span>
+            <span className="cp-reddit-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

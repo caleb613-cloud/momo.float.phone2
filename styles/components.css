@@ -7004,7 +7004,8 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .wb-select-bar {
   position: sticky;
-  bottom: 0;
+  /* 跟設定內頁底部留的一樣：捲到哪都離螢幕下緣同樣遠，不被 iPhone 的橫條壓到 */
+  bottom: calc(32px + var(--home-bar, 0px));
   z-index: 5;
   display: flex;
   align-items: center;
@@ -7018,6 +7019,18 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .wb-select-bar .mem-select-btn {
   padding: 0 14px;
+}
+
+/* 第一排選書，第二排「移到分組」和「刪除」各半 */
+.wb-select-bar { flex-wrap: wrap; }
+.wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
+.wb-select-actions .mem-select-btn { flex: 1; }
+
+/* 「加入世界書」：書多時只捲清單，按鈕留在下面 */
+.wb-add-list {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-bottom: 0;
 }
 
 .wb-delete-dialog .modal-body p {

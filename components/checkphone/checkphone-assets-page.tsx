@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Wallet as EmptyMark } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -365,7 +366,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
           <div className="cp-assets-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有資產內容</p>
-            <span className="cp-assets-hint">點重新整理同步資產記錄</span>
+            <span className="cp-assets-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

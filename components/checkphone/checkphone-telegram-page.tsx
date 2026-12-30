@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Send as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -322,7 +323,7 @@ export function CheckPhoneTelegramPage({ character, onBack }: CheckPhoneTelegram
           <div className="cp-telegram-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有 Telegram 內容</p>
-            <span className="cp-telegram-hint">重新整理就會產生頻道、群組和聊天。</span>
+            <span className="cp-telegram-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

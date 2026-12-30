@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Music2 as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -466,7 +467,7 @@ export function CheckPhoneMusicPage({ character, onBack }: CheckPhoneMusicPagePr
           <div className="cp-music-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有音樂內容</p>
-            <span className="cp-music-hint">點重新整理同步最近播放歌單和個人聽歌頁</span>
+            <span className="cp-music-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
