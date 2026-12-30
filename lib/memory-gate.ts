@@ -103,7 +103,8 @@ const COMMAND = /^(?:再|先|快|來)?(?:說|唸|念|講|唱|幫|陪|教|給|傳
 /** 要存的這小句，來源的那小句撐不撐得起；撐得起回空的 */
 function against(claim: string, claimPlain: string, unit: Unit, names: GateNames): string {
   const shared = overlap(claimPlain, unit.plain).words;
-  if (unit.by === "other") return doer(claimPlain, shared) === "U" ? "那句不是你說的" : "";
+  // 寫明是別人說的（「誰說他…」）就對得上
+  if (unit.by === "other") return doer(claimPlain, shared) === "U" && !/^[^UC，]{1,8}(?:說|講|提到|告訴)/.test(claimPlain) ? "那句不是你說的" : "";
   const verbs = /接|載|送|陪|等|帶|教|借|還|請|找|幫|給|約|餵|照顧|唸|念|哄|問|告訴|提醒|答應|拜託|安慰|邀請?|勸/g;
   const first = (text: string) => names.char ? text.split(names.char).join("我") : text;
   const mine = directions(first(claim), "him", names, verbs), theirs = directions(first(unit.text), unit.by, names, verbs);
@@ -227,6 +228,15 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
   if (wrong) return { kind: "wrong", reason: wrong, source: best?.source };
   if (block === "promises" && best && !PLANNED.test(claim) && !PLANNED.test(best.source.text)) return { kind: "wrong", reason: "不是約定", source: best.source };
   return { kind: ok ? "ok" : "unsure", reason: ok ? "" : "看不出跟來源說的是同一件事", source: best?.source };
+}
+
+/** 哪一句都會有的字、「改了」「取消」這種只說有變的字：一樣也不代表在講同一件事 */
+const COMMON_CHARS = /取消|改[到成為]|換成|記錯|其實|現在|後來|不用|[的了在是有要去她他我你妳說小把這那個不沒很都也就還跟和會吃喝到上下一好又再想來年月日點天次號\d\s\p{P}]/gu;
+/** 糾正的這句跟舊的那條是不是在講同一件事：至少有一個有意思的字一樣 */
+export function sameSubject(old: string, next: string, names: readonly string[] = []): boolean {
+  const bare = (text: string) => names.filter(Boolean).reduce((value, name) => value.split(name).join(""), text.replace(/（[^）]*）/g, "")).replace(COMMON_CHARS, "");
+  const words = new Set(bare(old));
+  return !words.size || !bare(next) || [...bare(next)].some(char => words.has(char));
 }
 
 const pairsOf = (text: string) => { const plain = canon(text).replace(/[^\p{L}\p{N}]/gu, ""); return Array.from({ length: Math.max(0, plain.length - 1) }, (_, i) => plain.slice(i, i + 2)); };

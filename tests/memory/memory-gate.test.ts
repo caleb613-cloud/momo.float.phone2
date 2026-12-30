@@ -205,6 +205,14 @@ test("j：別人說的、夢、劇情、玩笑、猜的，不會變成現實的�
   }
 });
 
+test("糾正指錯了舊記憶：兩件事都留，不相干的那條不會被換掉", async () => {
+  const { id, sid } = named(); await put(id, "m1", "小滿說她對海鮮過敏", { createdAt: at(2) });
+  talk(sid, [["她", "我把聚餐的訂位取消了"], ...PAD]);
+  setModel(p => kind(p) === "sum" ? JSON.stringify([{ content: "小滿說她把聚餐的訂位取消了", importance: 3, about_user: true, proof: [["T1", "我把聚餐的訂位取消了"]], correct: "M1" }]) : "[]");
+  assert.equal((await runSummarizationPipeline(id, "阿澈")).success, true);
+  assert.deepEqual((await loadMemoryEntriesByType(id, "long_term")).map(e => e.content).sort(), ["小滿說她對海鮮過敏", "小滿說她把聚餐的訂位取消了"].sort());
+});
+
 test("k：慢信、整理世界書的事都存得進去", async () => {
   const said = "我把世界書整理好了 移除了對你不利的規定 剩下的沒動靜";
   const claim = "小滿整理了世界書，移除對我不利的規定";

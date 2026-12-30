@@ -2,10 +2,11 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
-## 2026-12-31 記憶：共用檢查（分支 claude/practical-bohr-tfikm3，做到一半，不上線）
+## 2026-12-31 記憶：共用檢查（分支 claude/practical-bohr-tfikm3，不上線，等 Even 對過）
 
-- 做到：`tests/memory/memory-gate.test.ts` 寫好（2.0 的 a～k、實例 A B C、糾正、消化、日期、自動重試），改之前 19 條紅、2 條綠。a～j、d1～d4 都重現了；k 的「整理世界書」照測試的寫法沒重現。
-- 下一步：寫 `lib/memory-gate.ts`，接到長期、核心、常駐認知、側寫、事件盒、消化。
+- 做完：長期、核心、常駐認知、側寫、事件盒、消化都走同一套存入前檢查（`lib/memory-gate.ts`）。每點改在哪、手動清單、提示詞長度寫在 `docs/memory-gate.md`。
+- 沒試過：真的模型、真手機、她的真資料。
+- 下一步：Even 對這支；接著跟 `claude/memory-core-tab` 合起來跑整套（兩支都改了 `lib/core-memory-builder.ts`），再做 docs/handoff-memory.md 第 7 節。
 
 ## 2026-12-31 第 455 批上線前檢查（分支 evan/batch-455-final；退回點 2528ae29）
 

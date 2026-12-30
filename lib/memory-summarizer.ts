@@ -12,7 +12,7 @@ import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, markRetried, removeUnproven, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
-import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
+import { isSaidAs, judge, sameSubject, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
 import { saidAround } from "./memory-said";
 import { pickRetries, retrySection } from "./memory-retry";
 import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looksBack, repeatClash, rewriteHolds, sureDetails, usableFact } from "./memory-repeat";
@@ -177,6 +177,7 @@ export function buildSummaryAppendix(promptTemplate: string, relatedText: string
     if (!/entities/i.test(promptTemplate)) fields.push("- entities：這條提到的人名、寵物名、地名、作品名等專有名稱，原樣照寫，最多 12 個；沒有就不填");
     if (!/\bsource\b/i.test(promptTemplate)) fields.push(howKnownField(context.userName ?? "使用者"));
     if (!/\bcorrect\b/i.test(promptTemplate)) fields.push("- 如果事件記錄清楚顯示上面某條舊記憶記錯了或已經改變，可以寫一條糾正：content 寫正確的現況，correct 填那條的代號（例如 \"M3\"）；最多 2 條，沒把握就不要糾正");
+    fields.push("- 有填 correct 的那條：content 會整條換掉舊的，所以要寫完整，舊的那條裡沒變的事實照樣寫進去；禁止用來換掉講別件事的記憶");
     if (!/json/i.test(promptTemplate)) {
         fields.push(`- importance：1（瑣碎）到 5（非常重要）的整數；category 只能從這些分類代號選一個：${MEMORY_CATEGORIES.map(item => item.id).join("、")}；tags：1-3 個簡短關鍵詞`);
         fields.push("- 一件事一條，只輸出 JSON 陣列，不要其他文字或程式碼框：\n[{\"content\":\"…\",\"importance\":3,\"category\":\"daily\",\"tags\":[\"…\"],\"room\":\"recent\",\"mood\":\"calm\",\"pin_days\":0}]");
@@ -638,7 +639,8 @@ async function summarizeChunk(
         if (skippedNow.has(index)) continue;
         // 糾正舊記憶：整條換成正確的，原本的說法記在 correctedFrom、另外留底可以改回去；手動記憶不改，一批最多 2 條
         const target = item.correct ? related[Number(item.correct.replace(/^M/i, "")) - 1] : undefined;
-        if (target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)) {
+        // 講的不是同一件事：代號指錯了，兩條都留（整條換掉會把不相干的記憶弄丟）
+        if (target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target) && sameSubject(currentContent(target), item.content, [context.userName, characterName])) {
             const base = touched.get(target.id) ?? target;
             const content = item.content;
             let embedding = base.embedding;

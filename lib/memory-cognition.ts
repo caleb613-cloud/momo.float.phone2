@@ -718,10 +718,12 @@ export function acceptsInsight(block: CognitionBlockId, text: string, sources: r
     return !items.some(item => (repeatedOf(text, item.text, people) === "" && !feelsMore(text, item.text, people)) || (item.manual && opposed(item.text, text, people) && alikeEnough(item.text, text)));
 }
 
+/** 原話只附最新這幾條：平常一次整理不到這麼多；一次補很多時，提示詞才不會變成好幾倍長 */
+const NOTE_ENTRIES = 60;
 const NOTE_LINES = 3, NOTE_CHARS = 40;
 /** 接在一條記憶後面給模型看：哪一天、當時誰說了什麼 */
-function sourceNote(entry: MemoryEntry, day: string, user: string): string {
-    const said = (Array.isArray(entry.metadata?.said) ? entry.metadata.said as Array<{ by: string; text: string }> : []).filter(line => line.by !== "other").slice(0, NOTE_LINES)
+function sourceNote(entry: MemoryEntry, day: string, user: string, withWords: boolean): string {
+    const said = !withWords ? "" : (Array.isArray(entry.metadata?.said) ? entry.metadata.said as Array<{ by: string; text: string }> : []).filter(line => line.by !== "other").slice(0, NOTE_LINES)
         .map(line => `${line.by === "user" ? user : "我"}說「${line.text.replace(/\s+/g, " ").slice(0, NOTE_CHARS)}」`).join("、");
     const parts = [day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))} 的事` : "", said ? `原話：${said}` : ""].filter(Boolean);
     return parts.length ? `（${parts.join("；")}）` : "";
@@ -790,7 +792,7 @@ export async function rewriteCognition(
     // 每條後面附哪一天、當時的原話，模型才不會把誰說的寫反
     const numbered = lines.map((line, i) => {
         const text = line.startsWith("- ") ? `- [N${++total}] ${line.slice(2)}` : line;
-        return batch && (i === lines.length - 1 || lines[i + 1].startsWith("- ")) && total > 0 ? `${text}${sourceNote(batch[total - 1], dayOf(batch[total - 1]), memoryUserName(characterId))}` : text;
+        return batch && (i === lines.length - 1 || lines[i + 1].startsWith("- ")) && total > 0 ? `${text}${sourceNote(batch[total - 1], dayOf(batch[total - 1]), memoryUserName(characterId), batch.length - total < NOTE_ENTRIES)}` : text;
     }).join("\n");
     const prompt = DEFAULT_COGNITION_PROMPT
         .replace(/\{\{char\}\}/gi, () => characterName)
