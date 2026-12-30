@@ -416,10 +416,14 @@ const LEGACY_GROUP_VOICE_FORMAT = "【格式】[角色名]: [語音條:語音內
 const PREV_PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照{{char}}的個性和當下心情，禁止寫成書面句子。`;
 const PREV_GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}要像真的按著錄音鍵講話：語氣詞、停頓、句子長短照這個角色的個性和當下心情，禁止寫成書面句子。`;
 /** 照電話的講法：同一個聲音唸連著講的口語才自然，單獨一句打字的短句唸起來是平的 */
-const voiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：一口氣連著講的純口語，想到哪說到哪，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性。長短照${self}的個性和當下心情，沒什麼好說就短，有話要說就連著說幾句；禁止每則都一樣長，禁止為了湊長度重複。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
+const prevVoiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：一口氣連著講的純口語，想到哪說到哪，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性。長短照${self}的個性和當下心情，沒什麼好說就短，有話要說就連著說幾句；禁止每則都一樣長，禁止為了湊長度重複。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
+/** 平常短短說完；她指定要聽哪句就說哪句；說完不再打字收尾 */
+const voiceRule = (who: string, self: string) => `這段會直接唸出聲音給${who}聽，照講電話的樣子說：連著講的純口語，句子之間接得上，語氣詞、口頭禪、停頓照${self}的個性和當下心情。平常一兩句就說完，真的要緊的事才說長；禁止每條都長，禁止為了湊長度重複。${who}指定要聽哪一句、或說一句就好時，只說那句，禁止先鋪陳或調侃；照設定不肯說，就照個性回。說完就停，禁止再補一則打字替這條語音收尾、解釋，或問${who}滿不滿意；真的有另一件事才另外傳。禁止寫成打字聊天的短句或書面句子，禁止表情符號和換行。`;
 export const PRIVATE_VOICE_FORMAT = `${LEGACY_PRIVATE_VOICE_FORMAT}${voiceRule("{{user}}", "{{char}}")}`;
 export const GROUP_VOICE_FORMAT = `${LEGACY_GROUP_VOICE_FORMAT}${voiceRule("群裡的人", "這個角色")}`;
 const LEGACY_VOICE_LINES: ReadonlyMap<string, string> = new Map([
+    [`${LEGACY_PRIVATE_VOICE_FORMAT}${prevVoiceRule("{{user}}", "{{char}}")}`, PRIVATE_VOICE_FORMAT],
+    [`${LEGACY_GROUP_VOICE_FORMAT}${prevVoiceRule("群裡的人", "這個角色")}`, GROUP_VOICE_FORMAT],
     [LEGACY_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
     [PREV_PRIVATE_VOICE_FORMAT, PRIVATE_VOICE_FORMAT],
     [LEGACY_GROUP_VOICE_FORMAT, GROUP_VOICE_FORMAT],

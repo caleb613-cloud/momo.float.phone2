@@ -2440,7 +2440,7 @@ const _voiceSynthInFlight = new Map<string, Promise<string>>();
 /** 每則最後一次要合成的是哪句：合成到一半改了字，舊的那句不能存回去蓋掉新的 */
 const _voiceLatestText = new Map<string, string>();
 
-function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
+function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string, tone?: string): Promise<string> {
     const key = `${msgId}\n${speechText}`;
     _voiceLatestText.set(msgId, speechText);
     const existing = _voiceSynthInFlight.get(key);
@@ -2449,8 +2449,10 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("還沒設定語音 API");
-        // 跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
-        const blob = await synthesizeSpeech(speechText, vc);
+        // 他沒標怎麼唸就跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
+        const { voiceDelivery } = await import("@/lib/voice-tone");
+        const say = voiceDelivery(speechText, tone && (splitBilingualText(tone)?.original || tone), vc);
+        const blob = await synthesizeSpeech(say.text, vc, { emotion: say.emotion, speed: say.speed });
         if (!blob) throw new Error("合成失敗");
         const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -2521,7 +2523,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         }
         setSynthesizing(true);
         setSynthFailed(false);
-        synthesizeVoiceForMessage(msg.id, characterId, speechText)
+        synthesizeVoiceForMessage(msg.id, characterId, speechText, msg.mediaData?.voiceTone)
             .then((dataUrl) => {
                 if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText } });
                 if (!mountedRef.current) return;

@@ -12,6 +12,7 @@
 import { MONEY_MAX, roundMoney } from "./number-draft";
 import { stripPaceMarks } from "./pace-mark";
 import { stripFeelingMark } from "./feeling-mark";
+import { readToneMarks } from "./voice-tone";
 import type { ChatMessage } from "./chat-storage";
 import type { StateValue } from "./chat-storage";
 import { parseStateValues, mergeStateValues } from "./state-value-parser";
@@ -692,7 +693,7 @@ function parseSegment(segment: string, parts: ParsedMessagePart[]) {
 
 /** splitLines：線上聊天用，純文字的單換行也拆成下一個氣泡（規則見 chat-bubble-split.ts）。 */
 export function parseAIResponse(rawText: string, previousState: StateValue[], options?: { splitLines?: boolean }): ParsedAIResponse {
-    rawText = stripFeelingMark(stripPaceMarks(rawText)); // 保險：正常在引擎那邊就拿掉了
+    rawText = readToneMarks(stripFeelingMark(stripPaceMarks(rawText))).text; // 保險：正常在引擎那邊就拿掉了
     const acceptedAvatarRecommendation = /[\[【]\s*接受頭像推薦\s*[\]】]/.test(rawText);
     const declinedAvatarRecommendation = /[\[【]\s*拒絕頭像推薦\s*[\]】]/.test(rawText);
     const characterRemarkMatch = spokenOnly(rawText).match(/[\[【]\s*(?:給使用者備註|給你備註|使用者備註)\s*[：:]\s*([^\]】\n]{1,40})\s*[\]】]/);

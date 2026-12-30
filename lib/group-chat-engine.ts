@@ -103,6 +103,8 @@ import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-term-assembler";
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
+import { buildToneRule } from "./voice-tone";
+import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
 import { buildPaceHint } from "./chat-rhythm";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
@@ -824,6 +826,8 @@ async function buildGroupChatPromptMessages(
     }
     if (options?.paceMarks && !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
+        const toneRule = members.map(({ character }) => buildToneRule(resolveVoiceConfig(character.id), "說話那位")).find(Boolean);
+        if (toneRule) llmMessages.push({ role: "system", content: toneRule });
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }

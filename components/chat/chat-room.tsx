@@ -16,6 +16,8 @@ import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-parser";
+import { buildToneRule, withVoiceTone } from "@/lib/voice-tone";
+import { resolveVoiceConfig } from "@/lib/tts-service";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { isKnownStickerLabel } from "@/lib/sticker-data";
 import { translateReasoningText } from "@/lib/reasoning-translate";
@@ -2913,7 +2915,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     role: "assistant",
                     content: part.content,
                     mediaType: part.mediaType,
-                    mediaData: part.mediaData,
+                    mediaData: withVoiceTone(session.id, part.mediaType, part.mediaData),
                     responseBatchId,
                     rawResponseText: r.responseText,
                     responseRoundId,
@@ -3215,9 +3217,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (session.isGroup) return null;
         // 帶上這一條原本要說的話：不帶的話他會重新回答一次，兩條語音說成同一件事、或跟文字對不上
         const now = new Date();
+        const toneRule = buildToneRule(resolveVoiceConfig(session.contactId));
         const history: ChatMessage[] = [...loadChatMessages(session.id), {
             id: `_voice_${now.getTime()}`, sessionId: session.id, role: "system", status: "sent", createdAt: now.toISOString(),
-            content: `[你現在不是在通電話，是錄一條語音傳給對方，要說的是：「${label}」。照你講電話的樣子重新說一遍：連著講的口語，語氣詞、停頓、接話照你的個性，不用照原本的字句。長短照你的個性和當下心情，這條本來就只有一句話要說就短短說完，禁止為了湊長度多講。意思、人和事都不變；禁止改成回答別的，禁止等對方接話，禁止提到這段說明。]`,
+            content: `[你現在不是在通電話，是錄一條語音傳給對方，要說的是：「${label}」。照你講電話的樣子重新說一遍：連著講的口語，語氣詞、停頓、接話照你的個性，不用照原本的字句。長度跟原本差不多，原本短就短短說完；禁止多加鋪陳、調侃，禁止問對方滿不滿意。意思、人和事都不變；禁止改成回答別的，禁止等對方接話，禁止提到這段說明。這次你說的整段就是那條語音。]${toneRule ? `\n\n${toneRule}` : ""}`,
         }];
         const regenController = new AbortController();
         const onGuardAbort = () => regenController.abort();
@@ -3519,7 +3522,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (spoken) {
                     entry.draft = {
                         ...entry.draft,
-                        mediaData: { ...entry.draft.mediaData, label: spoken },
+                        mediaData: withVoiceTone(session.id, "audio", { ...entry.draft.mediaData, label: spoken }),
                     };
                 }
             }
@@ -4257,7 +4260,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 role: "assistant",
                                 content: part.content,
                                 mediaType: part.mediaType,
-                                mediaData: part.mediaData,
+                                mediaData: withVoiceTone(session.id, part.mediaType, part.mediaData),
                                 responseBatchId,
                                 rawResponseText,
                                 responseRoundId,

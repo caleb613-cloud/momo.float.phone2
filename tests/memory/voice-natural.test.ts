@@ -11,6 +11,7 @@ import { adaptPresetFactoryText, GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT, STORY
 import { splitBilingualText } from "../../lib/bilingual-text";
 import { groupVoiceQuotes, storySpeechText, STORY_VOICE_GROUP_MAX } from "../../lib/story-voice-groups";
 import { joinSpeechPieces, synthesizeSpeech } from "../../lib/tts-service";
+import { voiceDelivery } from "../../lib/voice-tone";
 
 (globalThis as { React?: unknown }).React = React;
 const sent: any[] = [];
@@ -24,7 +25,7 @@ async function tapVoice(mediaData: Record<string, unknown>, mediaUrl?: string) {
     const played: string[] = [], saved: unknown[][] = [];
     const audio = class { onended: any; constructor(public src: string) { played.push(src); } play() { return Promise.resolve(); } pause() {} removeAttribute() {} load() {} };
     const view = mountFile("components/chat/message-bubble.tsx", "VoiceMessageBubble", {
-        "@/lib/bilingual-text": { splitBilingualText }, "@/lib/tts-service": { resolveVoiceConfig: () => config(), synthesizeSpeech },
+        "@/lib/bilingual-text": { splitBilingualText }, "@/lib/voice-tone": { voiceDelivery }, "@/lib/tts-service": { resolveVoiceConfig: () => config(), synthesizeSpeech },
         "@/lib/chat-storage": { persistMessageVoiceAudio: async (...args: unknown[]) => { saved.push(args); } },
     }, { Audio: audio });
     const msg = { id: `m${Math.random()}`, role: "assistant", mediaUrl, mediaData };
