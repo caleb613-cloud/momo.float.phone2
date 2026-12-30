@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { clipText } from "./clip-text";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { SHORT_TALK_RULE } from "./writing-habits";
@@ -880,7 +881,7 @@ function resolveXiaohongshuNpcApiConfig(): ApiConfig | null {
   if (apiConfigId) {
     return configs.find(config => config.id === apiConfigId) ?? null;
   }
-  return configs[0] ?? null;
+  return chatApiConfigs(configs, loadBindingConfig())[0] ?? null;
 }
 
 /** 一組都沒有就去建一組；有了但這裡選的那組不在了，才是去重選 */

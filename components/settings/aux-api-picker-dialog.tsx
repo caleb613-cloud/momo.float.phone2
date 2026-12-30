@@ -2,7 +2,7 @@
 
 import { Check, X } from "lucide-react";
 
-export type AuxApiPickerOption = { id: string; name: string };
+export type AuxApiPickerOption = { id: string; name: string; note?: string };
 
 /** 幕後小幫手 API 的選擇視窗：API 套用規則頁和記憶設定頁共用。 */
 export function AuxApiPickerDialog({
@@ -67,7 +67,7 @@ export function AuxApiPickerDialog({
                                         onClick={() => onSelect(option.id)}
                                     >
                                         <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                        <span className="binding-sheet-option-text">{option.name}</span>
+                                        <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                     </button>
                                 );
                             })

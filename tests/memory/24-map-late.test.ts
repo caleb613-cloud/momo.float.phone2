@@ -1,5 +1,6 @@
 // 冒險：刪除紀錄存不進去一次之後，別的分頁刪掉的世界照樣不回來，恢復後也不蓋掉別頁記的。
 import "./helpers/env";
+import * as chatApis from "../../lib/chat-api-configs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
@@ -51,6 +52,7 @@ async function adventure(people: any[]) {
         "@/lib/character-storage": { loadCharacters: () => people },
         "@/lib/app-styles": { appStyle: () => ({ id: "old" }) },
         "@/lib/use-page-draft": { usePageDraft: (_: string, empty: string) => [empty, () => { }] },
+        "@/lib/chat-api-configs": chatApis,
         "@/lib/settings-storage": { resolveBinding: () => ({}), loadApiConfigs: () => [{ id: "api", apiKey: "stub" }], loadBindingConfig: () => ({}), resolveUserIdentity: () => ({ name: "小滿" }), resolveAuxiliaryApiConfig: () => null },
         "./map-text-stream": { ADVENTURE_THEMES: [{ name: "白" }] },
         "@/lib/map-rpg-engine": {

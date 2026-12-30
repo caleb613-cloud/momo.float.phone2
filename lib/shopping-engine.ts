@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { clipText } from "./clip-text";
 import { nothingFoundText } from "./generate-error";
@@ -142,7 +143,7 @@ function resolveShoppingApiConfig(): ApiConfig | null {
   if (apiConfigId) {
     return configs.find(config => config.id === apiConfigId) ?? null;
   }
-  return configs[0] ?? null;
+  return chatApiConfigs(configs, loadBindingConfig())[0] ?? null;
 }
 
 function cleanText(value: unknown, maxLength: number): string {

@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
@@ -124,14 +125,15 @@ function resolveCheckPhoneConfigs(characterId: string): {
   worldBooks: WorldBookConfig[];
   regexes: RegexConfig[];
 } {
-  const binding = resolveBinding(loadBindingConfig(), characterId, "checkphone");
+  const bindings = loadBindingConfig();
+  const binding = resolveBinding(bindings, characterId, "checkphone");
   const apiConfigs = loadApiConfigs();
   const presets = loadPresets();
   const allWorldBooks = loadWorldBooks();
   const allRegexes = loadRegexes();
 
   // 選好的 API 找不到就不送：改送清單第一組，內容會到她沒選的供應商那裡
-  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : apiConfigs[0]) ?? null;
+  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : chatApiConfigs(apiConfigs, bindings)[0]) ?? null;
   const preset = presets.find((item) => item.id === binding.presetId) ?? presets[0] ?? null;
   const worldBooks = (binding.worldBookIds ?? [])
     .map((id) => allWorldBooks.find((item) => item.id === id))

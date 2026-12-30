@@ -1,4 +1,5 @@
 "use client";
+import { firstChatApi } from "@/lib/chat-api-configs";
 import { useState, useMemo, useEffect } from "react";
 import "./map.css";
 import { ArrowRight, Check, ChevronDown, ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -78,7 +79,7 @@ function worldApi(companionIds: string[]) {
   if (own) return own;
   const firstChar = loadCharacters()[0];
   const slot = firstChar ? resolveBinding(bindings, firstChar.id, "chat") : null;
-  return (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+  return (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
 }
 
 /** 拼地圖要有夠細的陸地輪廓（跟 generateMap 挑的條件一樣） */

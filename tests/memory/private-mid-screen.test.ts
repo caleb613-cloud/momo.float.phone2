@@ -9,6 +9,7 @@ import * as goals from "../../lib/char-goals";
 import * as life from "../../lib/char-life";
 import * as invites from "../../lib/float-invites";
 import * as numbers from "../../lib/number-draft";
+import * as vectors from "../../lib/embedding-setup";
 import * as settings from "../../lib/settings-storage";
 import * as stickers from "../../lib/custom-sticker-storage";
 import { extractHiddenBlocks } from "../../lib/hidden-blocks";
@@ -137,7 +138,7 @@ test("請他取備註：工具呼叫不當對話、內心不當備註、空引�
 });
 
 test("新手清單：他回過就一直算聊過；只有背後的工具不算", () => {
-    const talked = () => localFn("components/chat/onboarding-checklist.tsx", "readProgress", { ...chat, ...chars, ...settings, isToolFlowMessage })().chat;
+    const talked = () => localFn("components/chat/onboarding-checklist.tsx", "readProgress", { ...chat, ...chars, ...settings, ...vectors, isToolFlowMessage })().chat;
     const { sid } = newChar();
     chat.pushChatMessage({ sessionId: sid, role: "assistant", content: "測試", mediaType: "tool_call" } as never);
     assert.equal(talked(), false);

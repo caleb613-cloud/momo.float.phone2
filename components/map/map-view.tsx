@@ -17,6 +17,7 @@ import {
 } from "@/lib/map-storage";
 import { ADVENTURE_THEMES } from "./map-text-stream";
 import { loadCharacters } from "@/lib/character-storage";
+import { firstChatApi } from "@/lib/chat-api-configs";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity, resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
 import { type DMContext, expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, companionsHere, GONE_COMPANION, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
@@ -508,7 +509,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       const present = companionsHere(save, charName);
@@ -657,8 +658,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
   const handleRetryEnding = useCallback(() => {
     const apiConfigs = loadApiConfigs();
-    const slot = resolveBinding(loadBindingConfig(), save.agents.length === 1 ? save.agents[0].characterId : undefined, "adventure");
-    const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+    const bindings = loadBindingConfig();
+    const slot = resolveBinding(bindings, save.agents.length === 1 ? save.agents[0].characterId : undefined, "adventure");
+    const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
     if (!apiConfig?.apiKey) {
       pushMessages({ id: mkId(), type: "system", text: NO_API_MESSAGE });
       return;
@@ -757,7 +759,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const autoSummarize = useCallback(() => {
     const latestSave = saveRef.current;
     if (!shouldAutoSummarize(latestSave)) return;
-    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
     if (summaryApi?.apiKey) generateAdventureSummary(latestSave, skeleton.world.name, summaryApi).catch(() => undefined);
   }, [skeleton]);
 
@@ -798,7 +800,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       // ── Phase 3: Companions declare — detect already-replied from stream ──
@@ -925,7 +927,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const bindings = loadBindingConfig();
       const firstCharId = save.agents[0]?.characterId || characters[0]?.id || "";
       const slot = firstCharId ? resolveBinding(bindings, firstCharId, "adventure") : null;
-      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
 
       if (apiConfig?.apiKey) {
         const companionIds = companionsHere(save, charName).map(a => a.characterId);
@@ -1118,7 +1120,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const apiConfigs = loadApiConfigs();
       const bindings = loadBindingConfig();
       const slot = resolveBinding(bindings, characterId, "adventure");
-      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       logHere();
@@ -1164,7 +1166,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       const playerName = userIdentity?.name || "你";
@@ -1230,7 +1232,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
   // ── Archive adventure ──
   const handleArchive = useCallback(() => {
-    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
     if (summaryApi?.apiKey && hasUnsummarizedJournal(save)) {
       generateAdventureSummary(save, skeleton.world.name, summaryApi).catch(() => undefined);
     }
@@ -1938,7 +1940,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Manual summary button (for this world) */}
               <h3>冒險總結</h3>
               <button type="button" className="adv-main" onClick={async () => {
-                const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+                const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
                 if (!apiConfig?.apiKey) {
                   pushMessages({ id: mkId(), type: "system", text: NO_API_MESSAGE });
                   return;

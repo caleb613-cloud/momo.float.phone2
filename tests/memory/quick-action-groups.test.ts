@@ -1,6 +1,7 @@
 // 懸浮球快捷操作：世界書照分組收起來、API 收成一列。只改顯示，存的勾選跟以前一樣
 import "./helpers/env";
 import test from "node:test";
+import * as chatApis from "../../lib/chat-api-configs";
 import assert from "node:assert/strict";
 import * as storage from "../../lib/settings-storage";
 import * as groupsLib from "../../lib/worldbook-groups";
@@ -21,7 +22,7 @@ function screen(selected: string[] = [], scope: "全域" | "角色" = "全域", 
         ? { globalDefaults: { apiConfigId: "p1", ...slot }, characterBindings: [] }
         : { globalDefaults: { apiConfigId: "p2" }, characterBindings: [{ characterId: CHAR, defaults: slot, appOverrides: {} }] }) as never);
     const page = mountFile("components/quick-action-float.tsx", "QuickActionFloat", {
-        "@/lib/settings-storage": storage, "@/lib/worldbook-groups": groupsLib,
+        "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": storage, "@/lib/worldbook-groups": groupsLib,
         "@/lib/chat-storage": { CHAT_APP_SETTINGS_UPDATED_EVENT: "chat-settings", loadChatAppSettings: () => ({ quickActionEnabled: true }) },
         "@/lib/float-ball-style": { DEFAULT_FLOAT_BALL_STYLE: {}, FLOAT_BALL_OPACITY_VALUES: {}, FLOAT_BALL_STYLE_UPDATED_EVENT: "ball", loadFloatBallStyle: () => ({}) },
         "@/lib/floating-dock-store": { getFloatingDockState: () => ({}), subscribeFloatingDockState: () => () => { } },
@@ -37,7 +38,7 @@ function screen(selected: string[] = [], scope: "全域" | "角色" = "全域", 
     draw(); draw(); press("開啟快捷操作"); if (scope === "角色") press("角色");
     const cls = (name: string) => draw().filter(n => String(n.props.className ?? "").split(" ").includes(name));
     return {
-        find, press,
+        find, press, apiOptions: () => draw().filter(n => n.type === "button" && n.props.className === "quick-action-option" && !String(words(n)).includes("本")).map(words),
         rows: () => cls("quick-action-group").map(words), chips: () => cls("quick-action-chip").map(words), options: () => cls("quick-action-option-list").length,
         top: () => cls("quick-action-inherit-option")[0], api: () => cls("quick-action-select-shell").find(n => n.type === "button")!,
         dialog: () => draw().find(n => n.type === "dialog"),
@@ -131,4 +132,20 @@ test("選的 API 已經刪了：寫請重選，不寫成別個；沒開過分組
     const gone = (own?: string) => { storage.saveBindingConfig({ globalDefaults: { apiConfigId: "沒了" }, characterBindings: [{ characterId: CHAR, defaults: { apiConfigId: own }, appOverrides: {} }] } as never, false); s.press("開啟快捷操作"); s.press("開啟快捷操作"); return words(s.api()); };
     assert.equal(gone("也沒了"), "原本選的 API 已經刪了，請重選"); assert.equal(gone(), "繼承全域：API 已刪，請重選");
     assert.deepEqual(screen(["a"], "全域", []).rows(), ["未分組已選 1／共 5 本"]);
+});
+
+test("API 那一列不列向量的；已經誤選到的照樣顯示，寫明不能聊天，存的不改", () => {
+    const s = screen();
+    const withVector = [{ id: "p1", name: "日常" }, { id: "v1", name: "找回憶", provider: "Custom", defaultModel: "bge-m3" }];
+    storage.saveApiConfigs(withVector as never);
+    s.press("關閉快捷操作"); s.press("開啟快捷操作");
+    s.api().props.onClick();
+    const listed = () => s.apiOptions();
+    assert.deepEqual(listed(), ["未設定", "日常"]);
+    storage.saveBindingConfig({ globalDefaults: { apiConfigId: "v1" }, characterBindings: [] } as never);
+    s.press("關閉快捷操作"); s.press("開啟快捷操作");
+    assert.equal(words(s.api()), "找回憶（這是向量模型，不能聊天）");
+    s.api().props.onClick();
+    assert.deepEqual(listed(), ["未設定", "日常", "找回憶（這是向量模型，不能聊天）"]);
+    assert.equal(slotOf("全域").apiConfigId, "v1");
 });

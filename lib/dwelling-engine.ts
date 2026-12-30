@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
 import { clipText } from "./clip-text";
 import { recordAppRecall } from "./memory-usage-log";
@@ -36,7 +37,7 @@ function resolveDwellingConfigs(characterId: string) {
     const slot = resolveBinding(bindings, characterId, "dwelling");
 
     const apiConfigs = loadApiConfigs();
-    const apiConfig = apiConfigs.find(c => c.id === slot.apiConfigId) ?? apiConfigs[0];
+    const apiConfig = apiConfigs.find(c => c.id === slot.apiConfigId) ?? chatApiConfigs(apiConfigs, bindings)[0];
 
     const presets = loadPresets();
     let preset = slot.presetId ? presets.find(p => p.id === slot.presetId) ?? null : null;

@@ -1,6 +1,7 @@
 // lib/map-rpg-engine.ts
 // RPG Map Mode — LLM integration for world generation + event expansion
 
+import { firstChatApi } from "./chat-api-configs";
 import { toneAfter } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
@@ -1153,7 +1154,7 @@ async function buildCompanionDeclarePromptPayload(
   const userIdentity = overrideUserIdentity !== undefined ? overrideUserIdentity : resolveUserIdentity(characterId, "adventure");
   const apiConfigs = loadApiConfigs();
   const globalApiConfig = globalSlot.apiConfigId ? apiConfigs.find(c => c.id === globalSlot.apiConfigId) ?? null : null;
-  const fallback = apiConfigFallback ?? globalApiConfig ?? apiConfigs.find(c => c.apiKey) ?? apiConfigs[0] ?? null;
+  const fallback = apiConfigFallback ?? globalApiConfig ?? firstChatApi(apiConfigs, bindings) ?? null;
   const apiConfig = slot.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) ?? fallback : fallback;
   if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const adventureConfig = loadAdventureInteractionConfig();
