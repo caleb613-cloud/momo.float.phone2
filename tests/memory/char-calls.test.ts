@@ -161,7 +161,7 @@ function screen(kind: "voice" | "video" | "group", voice = true) {
     "@/lib/group-chat-engine": { generateGroupChatCompletion: async () => { s.sent += 1; return []; } },
     "@/lib/stt-cloud": { isCallRecordingSupported: () => false }, "./voice-input-platform": { isIOSDevice: () => false, isAndroidBrowser: () => true },
     "./use-hold-to-talk": { useHoldToTalk: () => ({ recState: "idle", pressHandlers: {} }) },
-    "@/lib/tts-service": { resolveVoiceConfig: () => voice ? {} : null, setCallAudioSessionActive() {}, synthesizeSpeech: async (text: string) => { s.synth.push(text); return new Blob(["a"]); }, playAudioBlobViaMediaElement: () => ({ promise: Promise.resolve(), abort() {} }), playAudioBlob: () => ({ promise: Promise.resolve(), abort() {} }) },
+    "@/lib/voice-tone": { toneFor: () => undefined, voiceDelivery: (text: string) => ({ text }) }, "@/lib/tts-service": { resolveVoiceConfig: () => voice ? {} : null, setCallAudioSessionActive() {}, synthesizeSpeech: async (text: string) => { s.synth.push(text); return new Blob(["a"]); }, playAudioBlobViaMediaElement: () => ({ promise: Promise.resolve(), abort() {} }), playAudioBlob: () => ({ promise: Promise.resolve(), abort() {} }) },
   }, { navigator: {}, window: none, ...none });
   const props = { session: { id: "room", contactId: "c" }, character: { id: "c", name: "阿澈" }, characters: [{ id: "c", name: "阿澈" }], type: "voice", initiator: "character", initiatorName: "阿澈", onEnd: () => { s.ended += 1; } };
   let nodes = view.render(props); nodes = view.render(props);
