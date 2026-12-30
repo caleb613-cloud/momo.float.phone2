@@ -1878,7 +1878,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .settings-section .settings-menu-section-title {
   margin: 0 4px 6px;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--c-text);
@@ -1959,7 +1959,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .settings-main-menu .settings-row .menu-label {
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.35;
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
@@ -1967,7 +1967,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .settings-main-menu .settings-row .menu-desc {
   margin-top: 2px;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   color: var(--c-text);
 }
@@ -6710,7 +6710,7 @@ button.quick-action-select-shell > span {
     gap: 3px;
 }
 .settings-account-name {
-    font-size: calc(15.3px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-text-title);
     line-height: 1.3;
@@ -6719,7 +6719,7 @@ button.quick-action-select-shell > span {
     white-space: nowrap;
 }
 .settings-account-sub {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-text);
     line-height: 1.4;
 }

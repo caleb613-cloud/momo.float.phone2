@@ -17,9 +17,9 @@
   --hg-on-knob: var(--c-panel);
   --hg-pick: color-mix(in srgb, var(--c-icon-active) 14%, transparent); /* 選中 */
   --hg-pick-edge: var(--c-icon-active);
-  --hg-row: calc(16px * var(--app-text-scale, 1));
+  --hg-row: calc(var(--type-body) * var(--app-text-scale, 1));
   --hg-text: calc(14px * var(--app-text-scale, 1));
-  --hg-small: calc(13px * var(--app-text-scale, 1));
+  --hg-small: calc(var(--type-help) * var(--app-text-scale, 1));
   --hg-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237d8798' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
   --hg-hair: .67px;                                 /* 設計圖的線：比 1px 細 */
 }
@@ -302,7 +302,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
   .settings-section .settings-menu-section-title {
     margin: 0 0 3px;
     color: var(--c-text);
-    font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--float-art-serif);
+    font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--float-art-serif);
     letter-spacing: .08em;
   }
   .settings-main-menu .settings-paper { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
@@ -334,6 +334,8 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
     font: var(--float-weight, 400) calc(12.5px * var(--app-text-scale, 1))/1.4 var(--float-art-sans-light);
     font-variant-numeric: normal;
   }
+  .settings-main-menu .settings-row-status { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+  .settings-shell:has(.settings-main-menu) > .page-header .page-title { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
   .settings-account-chevron { color: var(--c-text); opacity: .8; }
 }
 .phone-shell[data-home-glass="sky"] .settings-row-icon { color: var(--hg-icon) !important; }
