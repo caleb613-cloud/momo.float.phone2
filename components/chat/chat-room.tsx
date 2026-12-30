@@ -26,7 +26,8 @@ import { sameRowDeps } from "@/lib/chat-row-deps";
 import { CrashBoundary } from "@/components/crash-boundary";
 import { installChatDraftKeeper } from "@/lib/chat-draft-keeper";
 import { callNoticeText, startsAfterBreak } from "@/lib/call-notice";
-import { isCallCancelMarker } from "@/lib/call-marker";
+import { isCallCancelMarker, isCallPart, rawWithoutCall } from "@/lib/call-marker";
+import { holdCallOpening, mayRing } from "@/lib/char-calls";
 import { loadFutureLetters, markEnvelopeOpened, type FutureLetter } from "@/lib/future-letters";
 import { forgetWithMessages } from "@/lib/forget-with-messages";
 import { ForgetMemoriesOption } from "./forget-memories-option";
@@ -2756,7 +2757,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         roundReasoning?: string,
     ) => {
         const responseRoundId = createResponseRoundId();
-        const editableResponseText = buildEditableGroupRoundText(results);
+        // 每位撥的電話響不響：關著、她也沒叫他打的不響，那行也不留在原文裡
+        const beforeRound = loadChatMessages(session.id, 60);
+        const ringing = new Set(results.map(r => r.characterId).filter(id => !isGroupMuted(session, id) && mayRing(session, id, groupCharacters, beforeRound)));
+        const editableResponseText = buildEditableGroupRoundText(results.map(r => ({ ...r, responseText: rawWithoutCall(r.responseText, ringing.has(r.characterId)) })));
         // 群聊一輪回覆只有一份思維鏈，掛到本輪第一條落庫訊息上
         let reasoningAttached = !roundReasoning;
         const takeRoundReasoning = (): string | undefined => {
@@ -2779,7 +2783,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (!(session.participantIds || []).includes(r.characterId) && !groupExtrasOf(session).some(item => item.id === r.characterId)) continue;
             if (isGroupMuted(session, r.characterId)) continue;
             const responseBatchId = createResponseBatchId();
-            const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(r.responseText, getCurrentStateForCharacter(r.characterId), { splitLines: true });
+            const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue, callOpening } = parseAIResponse(r.responseText, getCurrentStateForCharacter(r.characterId), { splitLines: true });
+            const rawText = rawWithoutCall(r.responseText, ringing.has(r.characterId));
             const parts = stripInvalidStickerParts(rawParts, r.characterId);
             let attachedState = false;
             let savedAnyPart = false;
@@ -2793,7 +2798,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 throwIfGenerationStopped(guard);
                 // Filter action types
                 if (part.mediaType === "voice_call" || part.mediaType === "video_call") {
-                    if (session.isSpectator) continue; // 圍觀群不能把使用者捲進群通話
+                    if (!ringing.has(r.characterId)) continue; // 沒開「主動打電話」；圍觀群也不能把使用者捲進群通話
+                    holdCallOpening(session.id, callOpening ?? "");
                     const callType = part.mediaType === "voice_call" ? "voice" : "video";
                     const isHidden = !mountedRef.current || !isChatRoomElementVisible(wrapperRef.current);
                     if (isHidden) {
@@ -2863,7 +2869,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         mediaType: "group_admin_notice",
                         mediaData: applied.mediaData,
                         responseBatchId,
-                        rawResponseText: r.responseText,
+                        rawResponseText: rawText,
                         responseRoundId,
                         editableResponseText,
                         // 系統小字樣式不顯示面板，不在這裡掛載（見 canCarryFoldedPanel）
@@ -2887,7 +2893,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         mediaType: "poke",
                         mediaData: { pokeSender, pokeTarget },
                         responseBatchId,
-                        rawResponseText: r.responseText,
+                        rawResponseText: rawText,
                         responseRoundId,
                         editableResponseText,
                         // 系統小字樣式不顯示面板，不在這裡掛載（見 canCarryFoldedPanel）
@@ -2915,7 +2921,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     mediaType: part.mediaType,
                     mediaData: part.mediaData,
                     responseBatchId,
-                    rawResponseText: r.responseText,
+                    rawResponseText: rawText,
                     responseRoundId,
                     editableResponseText,
                     statusPanel: attachHere && statusPanel ? statusPanel : undefined,
@@ -2953,7 +2959,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     role: "assistant",
                     content: "",
                     responseBatchId,
-                    rawResponseText: r.responseText,
+                    rawResponseText: rawText,
                     responseRoundId,
                     editableResponseText,
                     statusPanel,
@@ -3269,12 +3275,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 聊過就排日程：新匯入的角色第一次聊天後幾秒內排上當週（今天排過的會略過）
         if (!session.isGroup) requestAutoScheduleSoon();
         const responseBatchId = options?.responseBatchId || createResponseBatchId();
-        const rawResponseText = options?.rawResponseText ?? aiResponseText;
+        let rawResponseText = options?.rawResponseText ?? aiResponseText;
         const previousState = session.isGroup
             ? getLatestStateValues(session.id)
             : getLatestCharacterStateValues(session.contactId);
 
-        const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue: parsedInnerMonologue, characterRemarkForUser } = parseAIResponse(aiResponseText, previousState, { splitLines: true });
+        const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue: parsedInnerMonologue, characterRemarkForUser, callOpening } = parseAIResponse(aiResponseText, previousState, { splitLines: true });
         // 模型把上一輪的內心一字不差抄回來時不再顯示（舊的那句已經在上一輪卡片裡），只留這輪新的數值
         const innerMonologue = !session.isGroup && isRepeatedInnerThought(parsedInnerMonologue, loadChatMessages(session.id, 40))
             ? ""
@@ -3307,6 +3313,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 
         // Detect call triggers and AI media actions, filter them out
         let triggerCall: "voice" | "video" | undefined;
+        // 開關關著、她也沒叫他打：不響，那行也不留下來
+        const rings = parts.some(isCallPart) && mayRing(session, session.contactId, character ? [character] : [], loadChatMessages(session.id, 60));
+        rawResponseText = rawWithoutCall(rawResponseText, rings);
+        if (rings) holdCallOpening(session.id, callOpening ?? "");
         let hasDecline = false;
         const charN = character?.name || "對方";
         const userN = userIdentity?.name || "你";
@@ -3318,8 +3328,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         };
         for (const p of parts) {
             throwIfGenerationStopped(options);
-            if (p.mediaType === "voice_call") { triggerCall = "voice"; continue; }
-            if (p.mediaType === "video_call") { triggerCall = "video"; continue; }
+            if (isCallPart(p)) { if (rings) triggerCall = p.mediaType === "voice_call" ? "voice" : "video"; continue; }
             if (p.mediaType === "meeting_invite") {
                 // 僅允許私聊角色發起；把角色快照寫進卡片，避免角色改名後舊邀請失去歸屬。
                 if (session.isGroup) continue;
@@ -3557,7 +3566,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (isAbortLikeError(error) || options.isActive?.() === false) throw error;
             console.error("[ChatRoom] 回覆拆分失敗，改存原文:", error);
             if (!loadChatMessages(session.id).some(item => item.responseBatchId === responseBatchId)) {
-                const msg = pushChatMessage({ sessionId: session.id, role: "assistant", content: text.trim(), responseBatchId, rawResponseText: text });
+                const kept = rawWithoutCall(text, false);
+                const msg = pushChatMessage({ sessionId: session.id, role: "assistant", content: kept, responseBatchId, rawResponseText: kept });
                 setMessages(prev => [...prev, msg]);
             }
             return { hasVisible: true, stateValues: [] };
@@ -4430,7 +4440,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             const responseMeta = takeResponseMeta(session.id);
                             const usageMeta = responseMeta && !session.isGroup && isAiSelfCharacter(session.contactId) ? responseMeta : undefined;
                             const kept = journal.received(text);
+                            const rang = lastSendResult?.triggerCall; // 前一輪先撥了、又用了工具：接著說完照樣響
                             lastSendResult = await saveReplyKeepingRaw(text, { ...options, ...generationGuard, reasoningText, usageMeta, instantReveal: !kept || isSessionStreamingEnabled(session, true) });
+                            if (rang && !lastSendResult.triggerCall) lastSendResult.triggerCall = rang;
                             if (usageMeta?.model) recordAiSelfActualModel(session.contactId, usageMeta.model);
                         }
                         journal.reset();

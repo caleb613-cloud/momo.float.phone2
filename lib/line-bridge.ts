@@ -299,7 +299,7 @@ async function handleIncomingLineMessage(
         const toolMediaAttachments: MediaAttachment[] = [];
         window.dispatchEvent(new CustomEvent("line-generating", { detail: { sessionId: session.id, generating: true } }));
         try {
-            rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, ...userMsgs], { appTags: ["chat", "text"] }, {
+            rawReply = flattenCompletionResult(await generateChatCompletion(session, [...history, ...userMsgs], { appTags: ["chat", "text"], noCalls: true }, {
                 onToolNotice: (notice) => {
                     pushChatMessage({ sessionId: session.id, role: "system", content: notice, mediaType: "tool_notice" });
                     notifyUI(session.id);

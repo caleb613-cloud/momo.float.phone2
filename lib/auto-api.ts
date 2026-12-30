@@ -3,6 +3,7 @@
 import { INVITE_INTERVAL_MAX, canInvite, getInviteInterval, setInviteInterval } from "./float-invites";
 import { canAutoSchedule, isAutoScheduleEnabled, setAutoScheduleEnabled } from "./auto-schedule";
 import { loadCharacters } from "./character-storage";
+import { isCharCallOn, setCharCallOn } from "./char-calls";
 import { loadCharWallet, setCharWalletEnabled } from "./char-wallet";
 import { loadCustomAppTasks } from "./custom-app-host-api";
 import { loadDiaryEntryTimerSettings, saveDiaryEntryTimerSettings } from "./diary-entry-storage";
@@ -19,6 +20,7 @@ import { getMoodState, setMoodTrackEnabled } from "./mood-tracker";
 import { loadCloudDailyCap, saveCloudDailyCap } from "./push-cloud-cap";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { loadFollowUpConfig } from "./settings-storage";
+import { resolveVoiceConfig } from "./tts-service";
 import { isSaidWakeOn, setSaidWakeOn } from "./said-wake-store";
 import { setRandomVisit, visitHint } from "./random-visits";
 import { isRandomVisitOn, visitPrefs } from "./random-visits-store";
@@ -51,6 +53,8 @@ export type AutoApiFeature = {
   toggle?: (on: boolean) => void;
   /** 名字旁邊的小字；沒有就照一般的「另外設定」 */
   note?: (id: string) => string;
+  /** 開著的人裡，誰還缺設定；action 是旁邊那顆小按鈕 */
+  lacks?: { text: string; action: string; of: (id: string) => boolean };
   /** 點開就放原本那一頁的設定，或每個角色自己的時段和次數 */
   body?: "followup" | "timed" | "visit";
   /** 設定在別的 App 裡：按了直接過去，返回時回到這頁 */
@@ -92,6 +96,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
   const visits = people(id => isRandomVisitOn(id) ? 1 : 0), visitCap = visits.reduce((sum, p) => sum + (p.value ? visitPrefs(p.id).cap : 0), 0);
   // 取消、做完的不會再執行，不算
   const tasks = loadCustomAppTasks().filter(task => task.status === "pending" || task.status === "running").length;
+  const callers = people(id => isCharCallOn(id) ? 1 : 0);
   const cap = loadCloudDailyCap();
   const followUp = loadFollowUpConfig();
   const inviteTimes = invites.reduce((sum, p) => sum + (p.value ? 7 / p.value : 0), 0);
@@ -101,6 +106,7 @@ export function listAutoApiFeatures(): AutoApiFeature[] {
     { id: "invite", group: "reach", name: "主動約你", desc: "約你出門，或約線上的事", ...each(invites), cost: inviteTimes ? perWeek(inviteTimes) : none, people: invites, setPerson: setInviteInterval, days: { max: INVITE_INTERVAL_MAX, preset: 5 } },
     { id: "letter", group: "reach", name: "主動寫信", desc: "想寫的時候，跟著回覆一起寫", ...each(letters), cost: "不多用，算在那則回覆裡", people: letters, setPerson: (id, value) => { if (value > 0) setHisLetterDays(id, value); setHisLettersOn(id, value > 0); }, days: { max: HIS_LETTER_DAYS_MAX, preset: HIS_LETTER_DAYS, keep: getHisLetterDays } },
     { id: "followup", group: "reach", name: "沒回時追著傳", desc: `他的「${followUp.anxietyFieldName}」到 ${followUp.anxietyThreshold} 才會追`, on: true, status: "看心情", cost: "來一次用 1 次 API", body: "followup" },
+    { id: "calls", group: "reach", name: "主動打電話", desc: "想打就真的打來，語音和視訊", ...each(callers), cost: callers.some(p => p.value) ? "打來不多用，接了每說一次用 1 次" : none, people: callers, setPerson: (id, value) => setCharCallOn(id, value > 0), lacks: { text: "還沒設語音，接起來只有字幕", action: "去設定", of: id => !resolveVoiceConfig(id) } },
     { id: "reminder", group: "reach", name: "冷場和定時訊息", desc: "你排好他什麼時候來", on: reminders > 0, status: reminders ? `${reminders} 個` : "沒有", cost: reminders ? "來一次用 1 次 API" : none, body: "timed" },
     { id: "said", group: "reach", name: "說了晚點就會來", desc: "他說忙完再找你，時間到真的來", ...each(saids), cost: saids.some(p => p.value) ? "來一次用 1 次 API" : none, people: saids, setPerson: (id, value) => { setSaidWakeOn(id, value > 0); if (!value) void import("./said-wake").then(mod => mod.dropSaidWakesOf(id)).catch(() => undefined); } },
     { id: "random", group: "reach", name: "隨機找你", desc: "不一定哪天、幾點", ...each(visits), cost: visitCap ? `來一次 1 次 API，一天最多 ${visitCap} 次` : none, people: visits, setPerson: (id, value) => setRandomVisit(id, { on: value > 0 }), note: visitHint, body: "visit" },

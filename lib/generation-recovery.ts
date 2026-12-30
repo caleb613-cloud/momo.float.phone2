@@ -16,6 +16,7 @@ import { cancelBailoutKey } from "./push-bailout-client";
 import { isPersonalPushCloudActive } from "./personal-push-cloud";
 import { onlyExtraWords, withExtras } from "./group-extras";
 import { takeLetterFromReply } from "./letter-tag";
+import { rawWithoutCall } from "./call-marker";
 import { recoverBatchText } from "./calendar-batch";
 import { saveScheduleText } from "./calendar-engine";
 
@@ -72,7 +73,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
             mediaData: part.mediaData,
             createdAt: new Date(after += 1).toISOString(),
             responseBatchId: batchId,
-            rawResponseText: segment.text,
+            rawResponseText: rawWithoutCall(segment.text, true),
             senderCharacterId: segment.senderCharacterId,
             senderName: segment.senderName,
             ...(batch?.followUpIndex ? { followUpIndex: batch.followUpIndex } : {}),
