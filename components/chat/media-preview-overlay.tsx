@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { closePreview, openPreview } from "./media-preview-motion";
 
-const ACTION_BUTTON_STYLE: CSSProperties = {
+export const ACTION_BUTTON_STYLE: CSSProperties = {
     color: "#fff",
     fontSize: "calc(14px*var(--app-text-scale,1))",
     opacity: 0.85,

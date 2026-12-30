@@ -41,7 +41,7 @@ import { UNSAVED_CHANGED_EVENT } from "@/lib/durable-table";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
-import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
+import { MessageBubble, saveVideoMessage, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { currencyIconFontRatio, resolveSessionCurrency } from "@/lib/currency";
 import { VideoInputModal } from "./video-input-modal";
@@ -120,7 +120,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -5878,6 +5878,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (m.mediaType === "audio" && m.mediaData?.label) items.push({
             key: "voice-text", label: "轉文字", icon: <FileText />,
             onSelect: () => { setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }); close(); },
+        });
+        if (m.mediaType === "media_file" && m.mediaData?.fileType === "video" && m.mediaUrl) items.push({
+            key: "save", label: "儲存", title: "儲存影片", icon: <Download />,
+            onSelect: () => { close(); void saveVideoMessage(m).then(ok => { if (!ok) showChatToast("影片讀不到了"); }); },
         });
         if (m.role === "user") items.push({ key: "retract", label: "收回訊息", icon: <Undo2 />, onSelect: () => handleRetractMessage(storedMessageId) });
         if (m.role === "assistant" && !session.isGroup && character?.id && m.content?.trim()) items.push({

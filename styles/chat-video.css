@@ -1,21 +1,10 @@
 /* 傳影片：聊天泡泡（components/chat/video-tile.tsx）和送出前的視窗（video-input-modal.tsx）。
    壓在影片上的字和按鈕跟「生成中」那顆角標同一種深底白字，影片明暗都看得清楚。 */
-.chat-video {
-  --film-shade: rgb(0 0 0 / 55%);
-  --film-ink: #fff;
-  position: relative;
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  overflow: hidden;
-  border-radius: 14px;
-}
-.chat-video-cover { display: block; width: auto; height: auto; max-width: min(100%, 240px); max-height: 280px; }
-.chat-video-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.chat-video { --film-shade: rgb(0 0 0 / 55%); --film-ink: #fff; position: relative; width: fit-content; max-width: 100%; }
+.chat-video-cover { display: block; width: auto; height: auto; max-width: 240px; max-height: 320px; }
 .chat-video[data-missing] .chat-video-cover { opacity: .5; }
 .chat-video-play { position: absolute; inset: 0; display: grid; place-items: center; border: 0; background: none; color: var(--film-ink); cursor: pointer; }
-.chat-video-play > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--film-shade); transition: opacity .2s ease; }
-.chat-video[data-playing] .chat-video-play > span { opacity: 0; }
+.chat-video-play > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--film-shade); }
 .chat-video-tag {
   position: absolute;
   right: 8px;
@@ -34,8 +23,20 @@
   pointer-events: none;
 }
 .chat-video-tag[data-at="top"] { inset: 8px auto auto 8px; }
-.chat-video-line { position: absolute; inset: auto 0 0; height: 3px; background: var(--film-shade); }
-.chat-video-line > span { display: block; height: 100%; background: var(--film-ink); }
+
+/* 放大畫面：底色跟照片放大一樣（media-preview-overlay.tsx） */
+.video-view { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: rgb(0 0 0 / 85%); color: #fff; animation: video-view-in .13s ease-out; }
+.video-view > video { max-width: 90vw; max-height: 68vh; object-fit: contain; }
+.video-view-bar { display: flex; align-items: center; gap: 10px; width: min(86vw, 420px); font-size: calc(12px * var(--app-text-scale, 1)); font-variant-numeric: tabular-nums; }
+.video-view-bar > button { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; background: none; color: inherit; cursor: pointer; }
+.video-view-bar > input { flex: 1; min-width: 0; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / 28%) var(--at)) center / 100% 3px no-repeat; cursor: pointer; }
+.video-view-bar > input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; }
+.video-view-bar > input::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; }
+@keyframes video-view-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .video-view { animation: none; } }
+
+/* 她傳的音檔、檔案：儲存那顆換到左邊，卡片右緣才跟文字、照片對齊 */
+.chat-bubble-role-user .chat-media-file-wrap { flex-direction: row-reverse; }
 
 /* 跟影片同一則的那句話 */
 .chat-video-note {
