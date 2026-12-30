@@ -88,6 +88,13 @@ const RPG_NAMES = [
   "- 需要指代全隊時，寫\"隊伍\"、\"眾人\"或列出名字，不要寫\"你們\"。",
 ];
 
+/** 主線什麼時候推：到關鍵節點就推（Amber 2026-12-31）。節奏只管鋪得多寬，不再數輪數 */
+const ADVANCE_AT_KEY = [
+  "- advance=true表示當前主線階段完成，請在關鍵劇情節點（獲得重要物品/擊敗關鍵敵人/揭示重大真相）時設為true",
+  "- advance=true：在完成主線階段的關鍵事件時設為true（獲得關鍵物品/擊敗關鍵敵人/揭示重大真相）",
+];
+const PACE_ROUNDS = ["每個主線階段至少經過16-20輪互動後才設advance=true，", "。每個主線階段經過5-6輪互動就可以advance=true", "每個主線階段經過10-12輪互動後再設advance=true，"];
+
 /** 主持人的提示詞（設定裡可以改）和每輪的現況：名字還沒換上去之前整理 */
 export function tidyDungeonMaster(system: string, user: string): { system: string; user: string } {
   // 反轉什麼時候才能說：三個地方各說一次，併成一句
@@ -117,6 +124,8 @@ export function tidyDungeonMaster(system: string, user: string): { system: strin
   if (system.includes("你控制旁白和NPC，不替隊伍成員說話。")) cut("不替任何成員說話。", "");
   // 「隨機抽一個人」跟「可以指定誰擲」打架
   if (system.includes("- 指定誰擲：")) cut("屬性檢定時，系統會隨機選隊伍中一個人擲骰，結果代表整個隊伍的判定。", "屬性檢定不管是誰擲的，結果都代表整個隊伍的判定。");
+  // 她自己寫的主持人提示詞沒講什麼時候推，就照原本的輪數
+  if (ADVANCE_AT_KEY.some(line => hasLine(system, line))) for (const rounds of PACE_ROUNDS) cut(rounds, "");
   return { system, user };
 }
 

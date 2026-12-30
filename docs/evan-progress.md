@@ -6,7 +6,7 @@
 
 - 新的 `lib/prompt-once-apps.ts`：四個 App 送出前同一件事只講一次。共用的小工具搬到 `lib/prompt-pack.ts`。設定頁、酒櫃看到的字沒變，改過的和自己做的材料不動。
 - 打架的分清楚：小紅書認不認得她、被 @ 時能不能寫延伸互動、行事曆跨夜和「其他日期不要生成」、冒險誰擲骰、特調核對沒裝的狀態列和小劇場。
-- 冒險主線幾輪推一次、特調每輪 2～4 段只列出，等 Amber 決定。對照在 `docs/qa/prompt-tidy/` 的 xiaohongshu、calendar、adventure、mixology。
+- 冒險主線到關鍵節點就推，不再數輪數（Amber 選的）；特調每輪 2～4 段只列出。對照在 `docs/qa/prompt-tidy/` 的 xiaohongshu、calendar、adventure、mixology。
 - 沒證明：真的模型寫出來的樣子；整套測試和 build 沒跑。
 
 ## 2026-12-31 整理送給模型的規則，第 3 階段攻略本、線上私聊、群聊（分支 evan/prompt-tidy，只推分支）

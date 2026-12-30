@@ -98,6 +98,16 @@ test("同一件事只講一次；打架的只剩一邊；內建文風一字不�
   const text = day(["2099-01-05", "2099-01-06"]); count(text, { 每天一樣: /不要每天一樣|不要每天同一套|重複吃同樣/g, 打算: /只寫他打算做什麼/g });
 });
 
+test("冒險主線到關鍵節點就推：三種節奏都不再數輪數；她自己寫的主持人提示詞照舊", async () => {
+  const want = { relaxed: "敘事節奏：悠閒（多展開日常互動、支線、角色關係，不急著推主線。充分展開劇情和角色關係再推進）", normal: "敘事節奏：適中（平衡推進和探索）", fast: "敘事節奏：緊湊（積極推進主線，每個場景都往前趕）" };
+  for (const [pacing, line] of Object.entries(want)) for (const run of [() => map.dmScene({ ...ctx, pacing }, api()), () => map.resolveRound({ ...ctx, pacing }, [{ speaker: "小滿", speech: "走吧", action: "" }] as Any, api())]) {
+    const text = await caught(run);
+    assert.ok(text.includes(line), pacing); assert.doesNotMatch(text, /輪互動/); assert.match(text, /advance=true[^\n]*關鍵[^\n]*設為true/);
+  }
+  maps.saveDMPrompts({ scene: "你是我寫的主持人。" } as Any);
+  assert.match(await caught(() => map.dmScene(ctx, api())), /每個主線階段經過10-12輪互動後再設advance=true/);
+});
+
 test("她改過的行、她自己做的材料原樣送；別處沒講的就照送", async () => {
   // 每一行都加了字，就一行都不換
   const mine = (text: string) => text.split("\n").map(line => (line.trim() ? `${line}我加的。` : line)).join("\n");
