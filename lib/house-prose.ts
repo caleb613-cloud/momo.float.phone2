@@ -210,9 +210,10 @@ const SENSE_DREAM = [
   "- 場景、地點、身分、東西的用途和身體的感覺，照這一場寫明的規矩變；沒寫明的照平常的道理。人說的話、給的理由和反應一律要說得通，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
-/** 別處也會講到的那幾條：劇情、線下送出前看這一包有沒有這幾行，有就只留這邊的（lib/prompt-once.ts） */
+/** 別處也會講到的那幾條：劇情、線下、攻略本送出前看這一包有沒有這幾行，有就只留這邊的（lib/prompt-once.ts） */
 export const PROSE_LINES = {
   opening: COMMON_LINES.opening, weight: COMMON_LINES.weight, notForUser: PROSE_NOT_FOR_USER, knows: FICTION_LINES.knows, breaks: ADDED_BREAKS[1], slow: PEOPLE_SLOW, wants: PROSE_WANTS,
+  adverbs: COMMON_LINES.adverbs, repeat: COMMON_LINES.repeat, detail: COMMON_LINES.detail, mold: COMMON_LINES.mold, forward: COMMON_LINES.forward,
   // 下面才定義，用到才讀
   get wait() { return WAIT; }, get once() { return ONCE; },
 };

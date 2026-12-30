@@ -12,7 +12,7 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
-import { tidyOfflineMessages } from "./prompt-once";
+import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -898,6 +898,7 @@ async function buildGroupChatPromptMessages(
     // 用詞和口氣放在整包最後面
     withChatTone(llmMessages);
     slimChatPrompt(llmMessages);
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("text")) tidyChatMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

@@ -1,9 +1,9 @@
-// lib/prompt-once.ts — 劇情、私聊線下、群聊線下送出前的最後一道：同一件事整包只講一次。
+// lib/prompt-once.ts — 劇情、線下、攻略本、線上打字聊天送出前的最後一道：同一件事整包只講一次。
 // 整包是好幾塊拼的（輸出格式、內建文風、故事檔案、接續提醒、這一輪的寫法），各寫各的時候會重複或互相打架。
 // 這裡只看「這一包真的有什麼」：
 //   - 出廠格式裡的行，整行一字不差才動；使用者改過的對不上，原樣留著。
 //   - 跟內建文風重複的，拿掉外面那句、留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
-//   - 內建文風五段和 LONG_TURN_LINES 一個字都不動。
+//   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES 和每輪那串禁止、感情不是買賣、台灣用語一個字都不動。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
 import { swapWholeLines } from "./whole-line";
@@ -11,8 +11,11 @@ import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, GROUP_OFFLINE_STYLE_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
   OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_STYLE_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
+import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF, SAID_ONCE_RULE } from "./chat-alive";
 import { PROSE_LINES } from "./house-prose";
-import { LONG_TURN_LINES } from "./writing-habits";
+import { GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_LENGTH_RULE, GROUP_PERSONA_RULE, GROUP_QUESTION_RULE, GROUP_REALISTIC_RULE, GROUP_WHO_SPEAKS_RULE } from "./preset-factory-compat";
+import { PHOTO_SEE_ABOVE } from "./prompt-slim";
+import { CHAT_TALK_RULES, LONG_TURN_LINES } from "./writing-habits";
 
 type Message = { role: string; content: unknown; _debugMeta?: { _fromHistory?: boolean } };
 /** user：每輪那行怎麼叫她；也試格式裡的叫法（她沒填名字時，兩邊的代稱不一樣） */
@@ -171,6 +174,73 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
     if (p.has("沒關係就不要提。")) p.turn(OFFLINE_TURN, "一段最多帶一件舊事，跟眼前有關才提；", "一段最多帶一件舊事；");
   }
   tidyShared(p, OFFLINE_TURN);
+}
+
+// ── 線上打字聊天（私聊、群聊、圍觀群）──
+
+const CHAT_TURN = "這一輪照做", INVITE = "[邀請見面] 是正式可用的標記";
+const talkLine = (start: string) => CHAT_TALK_RULES.split("\n").find(line => line.startsWith(start)) ?? "\u0000";
+
+/**
+ * 主動聊、自己的步調、收尾、短句為主、語音條、撥電話、只限語音的意思都不動，只拿掉別處講過的那半句。
+ * 「說完就停」「不必每輪都丟問題回去」「禁止為了輪到自己硬接話」照舊各留在原處。
+ */
+export function tidyChatMessages(messages: Message[], names: Names, { group = false, absent = false }: { group?: boolean; absent?: boolean } = {}): void {
+  const p = pack(messages, names);
+  // 長短、則數跟著心情、忙不忙和個性走，每輪最後那條講完整
+  const paced = p.has("這一輪的長短、則數、快慢跟著當下的心情") && p.has("短句為主，有長有短，禁止每次長篇。") && p.has("一兩個字、沒說完都行");
+  if (paced) {
+    const style = "- **Style**: 不必硬拆成很短的句子，也不必刻意湊長。說完就停，不要每輪都是差不多的則數、每則都是一句完整的話。";
+    for (const rule of [CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF]) p.line(rule, style);
+    p.line(GROUP_LENGTH_RULE, "- 群聊裡短訊息常見；不必硬拆成很短的句子，也不必刻意湊長。");
+    if (p.has("可發多條訊息，每條訊息之間用一個【空行】分隔")) p.line("- **Message Splitting**: Decide how many messages to send based on your role setup, personality, speaking style, and preferred way of expression. Separate each message with one blank line.", null);
+  }
+  // 照抄、換句話、加問號丟回去，和安慰落在這件事上：【聊天怎麼說話】各有一條
+  if (p.has(talkLine("- 禁止照抄對方剛說的話"), talkLine("- 禁止空話和安慰範本"))) p.line(CHAT_RESPOND_RULE, CHAT_RESPOND_RULE
+    .replace("禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了", "第一句就說你自己的反應。情境變了"));
+  // 「說法不要連用超過兩輪」和「上一輪用過的說法這一輪禁止再用」打架：留禁止那句
+  if (p.has(talkLine("- 禁止照抄對方剛說的話"))) p.line(CHAT_NO_REPEAT_RULE, CHAT_NO_REPEAT_RULE.replace("句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。", "句式、開頭、結尾、語氣詞和意象不要連著幾輪都一樣。"));
+  // 要走、在忙說過一次就好：「此刻」那段講了，這裡留怎麼看得出來
+  if (p.has(SAID_ONCE_RULE)) p.turn(CHAT_TURN, "在忙、要走，說過一次對方就知道了，之後從長短和快慢看得出來，禁止每輪再報。", "在忙、要走，從長短和快慢看得出來。");
+  if (p.has("[內心] 寫你這一刻真實在想什麼")) p.line("【邏輯】反映角色在回覆前的真實心理活動、潛臺詞或情緒波動。", null);
+  // 邀請卡：什麼時候給、一輪一張，出廠契約第一句講了（她改過契約就照舊）
+  if (p.has("當你確實希望與使用者線下見面時，才輸出一張邀請卡片；不要機械邀請，不要頻繁邀請，每輪最多一次。")) {
+    p.turn(INVITE, "只有當你確實想見面時，才把契約要求的欄位完整輸出，並用", "把契約要求的欄位完整輸出，並用");
+    p.turn(INVITE, "不要解釋標籤，每輪最多輸出一張邀請卡片。", "不要解釋標籤。");
+  }
+  // 朋友圈的照片：什麼時候用參考圖，「發照片」那段講了
+  if (p.has("畫面裡有任何角色入鏡就使用參考圖")) p.line(`- 照片裡有任何角色入鏡，必須使用參考圖；只有景物、食物或物件時，才不使用參考圖。\n${PHOTO_SEE_ABOVE}`, "- 照片要不要用參考圖、描述怎麼寫，都照上面「發照片」的寫法。");
+  if (!group) return;
+
+  if (p.has("- 每個角色照自己的設定說話，禁止大家都同一種口氣")) p.line(GROUP_PERSONA_RULE, GROUP_PERSONA_RULE.replace("每個角色的語氣和用詞照各自的人設。", ""));
+  if (p.has(talkLine("- 禁止套霸總"))) p.line(GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE.replace("不要油膩霸總、", ""));
+  if (p.has("照真人傳簡訊、講電話那樣：口語")) p.line("- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗", "- 幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗");
+  if (p.hasLine(GROUP_WHO_SPEAKS_RULE)) {
+    p.line(GROUP_DRIFT_RULE, GROUP_DRIFT_RULE.replace("一句就答得完的問題或邀約除外，答了就好。", ""));
+    p.line(GROUP_QUESTION_RULE, absent ? null : GROUP_QUESTION_RULE.replace("不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。", "不要所有人都回應。"));
+  }
+  if (absent) {
+    // 她不在群裡：沒有「回應她」這回事
+    p.line(GROUP_EACH_OTHER_RULE, "- 互相之間應該接話、展開話題；真的有話接才接");
+    p.line("## 線下模式\n- 若當前處於群聊線下模式：以第三人稱旁觀鏡頭描寫群成員之間的線下互動，{{user}}不得出現在場景中，也不得被角色感知。", null);
+  }
+}
+
+// ── 攻略本 ──
+
+const STRATEGY = "攻略本」";
+
+/** 跟內建文風重複的留文風那句；攻略本自己的規則（怎麼追、階段、選項、欄位）不動 */
+export function tidyStrategyMessages(messages: Message[], names: Names): void {
+  const p = pack(messages, names), cut = (from: string, to: string) => p.turn(STRATEGY, from, to);
+  if (p.has(PROSE_LINES.breaks)) cut("對白另起一段、用「」。", "對白用「」。");
+  if (p.has(PROSE_LINES.adverbs, PROSE_LINES.repeat, PROSE_LINES.detail)) cut("- 輕輕、微微、故意這類詞一段最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。\n", "");
+  if (p.has(PROSE_LINES.notForUser)) cut("的，不替{{user}}說話、決定反應或編沒發生過的事。", "的，不編沒發生過的事。");
+  if (p.has(PROSE_LINES.mold)) cut("要符合他的性格，禁止變成另一個人。", "要符合他的性格。");
+  if (p.has(PROSE_LINES.knows)) cut("- {{char}}只能照自己看到、聽到的行動，禁止說破", "- 禁止說破");
+  if (p.has(PROSE_LINES.slow)) cut("改觀的事才會變，禁止一次道歉就全部改觀。", "改觀的事才會變。");
+  if (p.has(PROSE_LINES.forward)) { cut("禁止重講上一段，", ""); cut("收尾，禁止重述上一段。", "收尾。"); }
+  if (p.has(PROSE_LINES.once)) cut("做過的、去過的、第一次有過的都算數，禁止再寫成第一次。", "做過的、去過的都算數。");
 }
 
 // ── 劇情 ──
