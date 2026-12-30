@@ -2454,12 +2454,15 @@ input[type="checkbox"].float-check.float-check:checked {
   color: var(--c-text-title);
 }
 
+/* 「角色」「API」跟「世界書」同一個大小 */
+.quick-action-select-wrap > span { font-size: calc(16px*var(--app-text-scale,1)); }
+
 .quick-action-select-shell {
   min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 11px;
+  padding: 0 2px;
   border-bottom: 1px solid var(--qa-line);
 }
 

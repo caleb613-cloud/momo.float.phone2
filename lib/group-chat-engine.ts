@@ -538,7 +538,7 @@ async function buildGroupChatPromptMessages(
                 }),
             ]);
             coreMemories = formatCoreMemories(coreResults);
-            longTermMemories = formatLongTermMemories(results);
+            longTermMemories = formatLongTermMemories(results, { talked: false });
             if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
             recordMemoryUsage(session.id, charId, results, coreResults);
         } catch { /* ignore */ }

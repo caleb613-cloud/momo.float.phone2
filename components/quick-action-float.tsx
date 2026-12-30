@@ -626,7 +626,7 @@ export function QuickActionFloat() {
 
                         {scope === "character" ? (
                             <label className="quick-action-select-wrap">
-                                <span><UserRound size={15} />角色</span>
+                                <span><UserRound size={16} />角色</span>
                                 <div className="quick-action-select-shell">
                                     <select
                                         value={selectedCharId}
@@ -646,7 +646,7 @@ export function QuickActionFloat() {
 
                         <section className="quick-action-section" data-disabled={characterDisabled ? "" : undefined}>
                             <div className="quick-action-select-wrap">
-                                <span><Code2 size={15} />API</span>
+                                <span><Code2 size={16} />API</span>
                                 <button
                                     type="button"
                                     className="quick-action-select-shell"
