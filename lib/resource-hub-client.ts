@@ -17,7 +17,7 @@ import {
 } from "./resource-hub-types";
 import { cardSkippedNotes } from "./character-card-notes";
 import { createCharacter, loadCharacters, parseCharacterFromJson, parseCharacterFromPng, readCharacterJsonFromPng, saveCharacters } from "./character-storage";
-import { countCardWorldBooks, readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
+import { countCardWorldBooks, importCardOwnBook, readCardOwnBook, readCardWorldBooks, restoreCharacterWorldBooks } from "./character-worldbook-transfer";
 import { applyCardRealWorld, readCardRealWorld } from "./real-world/card";
 import { normalizeImportName, uniqueCopyName } from "./batch-import";
 import {
@@ -597,6 +597,17 @@ export async function importResourceHubFile(
             // 卡裡帶的世界書一併建立並綁回（同名同內容沿用、同名不同內容另存）
             const cardBooks = readCardWorldBooks(cardJson);
             const restored = cardBooks.length > 0 ? restoreCharacterWorldBooks(character.id, cardBooks, createWorldBook) : null;
+            // 外部卡附的世界書：這裡沒有詢問視窗，同名但內容不同就另存，不蓋掉原本的
+            const own = readCardOwnBook(cardJson, character.name);
+            const ownNotes = [...own.notes];
+            if (own.book) {
+                try {
+                    ownNotes.push(await importCardOwnBook(character.id, own.book, displayName, createWorldBook, async () => "copy"));
+                } catch (e) {
+                    console.error("import card world book failed", e);
+                    ownNotes.push(`附的世界書「${own.book.name}」沒有存進去，角色有匯入`);
+                }
+            }
             // 重複放的同一本只算一次
             const bookCount = new Set(restored?.bookIds).size;
             const unread = countCardWorldBooks(cardJson) - cardBooks.length;
@@ -605,7 +616,7 @@ export async function importResourceHubFile(
                 + (bookCount > 0 ? `，含 ${bookCount} 本世界書` : "")
                 + (unread > 0 ? `；另有 ${unread} 本世界書讀取失敗，未匯入` : "")
                 + (unbound > 0 ? `；其中 ${unbound} 本世界書未綁定到角色，請到世界書管理頁自行綁定` : "")
-                + [...cardSkippedNotes(cardJson), ...worldNotes].map(note => `；${note}`).join("");
+                + [...cardSkippedNotes(cardJson), ...worldNotes, ...ownNotes].map(note => `；${note}`).join("");
         }
         case "chat_session_css": {
             const contactId = options?.contactId;
