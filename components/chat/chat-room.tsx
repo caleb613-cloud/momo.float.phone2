@@ -16,7 +16,7 @@ import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-parser";
-import { buildToneRule, takeSpokenTone, withVoiceTone } from "@/lib/voice-tone";
+import { buildToneRule, withVoiceTone } from "@/lib/voice-tone";
 import { resolveVoiceConfig } from "@/lib/tts-service";
 import { splitBilingualText } from "@/lib/bilingual-text";
 import { isKnownStickerLabel } from "@/lib/sticker-data";
@@ -3239,7 +3239,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 console.warn("[VoiceMessage] 口語重生成無可用文字，沿用原本語音文字");
                 return null;
             }
-            return takeSpokenTone(spoken, session.id) || null;
+            return spoken;
         } catch (error) {
             // 中止（使用者停止生成／超時／被新一輪頂替）與任何失敗都回落，
             // 不讓語音條消失或卡住。

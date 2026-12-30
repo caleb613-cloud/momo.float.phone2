@@ -104,6 +104,7 @@ import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-t
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
 import { buildToneRule } from "./voice-tone";
+import { buildVoiceBookNote } from "./voice-books";
 import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
 import { buildPaceHint } from "./chat-rhythm";
@@ -828,6 +829,9 @@ async function buildGroupChatPromptMessages(
         if (simulatesTyping(session.id)) llmMessages.push({ role: "system", content: buildPaceRule("", true) });
         const toneRule = members.map(({ character }) => buildToneRule(resolveVoiceConfig(character.id), "說話那位")).find(Boolean);
         if (toneRule) llmMessages.push({ role: "system", content: toneRule });
+        // 「只限語音」的世界書：只帶設好語音的成員的，註明只用在語音條
+        const voiceNote = buildVoiceBookNote(members.filter(({ character }) => resolveVoiceConfig(character.id)?.enableTTS), { place: "group", history: promptHistory, userName, activation: options?.worldBookActivationContext, cross: wbCrossAppContext, named: members.length > 1 });
+        if (voiceNote) llmMessages.push({ role: "system", content: voiceNote });
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }

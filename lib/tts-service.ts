@@ -1,6 +1,7 @@
 // lib/tts-service.ts — 語音合成服務
 
 import type { VoiceApiConfig, ContentAppId } from "./settings-types";
+import { speakableText } from "./voice-tone";
 import { loadVoiceConfigs, loadBindingConfig, resolveBinding } from "./settings-storage";
 
 export type VoiceApiConfigResolved = VoiceApiConfig;
@@ -51,7 +52,7 @@ export async function synthesizeSpeech(
     options?: { emotion?: string; /** 在設定的語速上再乘多少 */ speed?: number },
 ): Promise<Blob | null> {
     const provider = voiceConfig.provider;
-    const text = typeof input === "string" ? input : joinSpeechPieces(input, provider);
+    const text = speakableText(typeof input === "string" ? input : joinSpeechPieces(input, provider), voiceConfig);
     if (!text.trim()) return null;
 
     if (provider === "Minimax") {

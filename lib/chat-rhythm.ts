@@ -152,26 +152,35 @@ function hisPace(history: readonly PaceMessage[], speaker?: string): PaceMessage
   return turns.filter(turn => turn.every(m => isWords(m) || isSticker(m))).slice(-PACE_TURNS);
 }
 
-/** 他最近幾條語音都偏長：下一條點一下 */
-const VOICE_COUNT = 3, LONG_VOICE = 40;
-function voiceTooLong(history: readonly PaceMessage[], speaker?: string): boolean {
-  const last = history.slice(-SCAN_LIMIT).filter(m => m.role === "assistant" && m.mediaType === "audio" && !m.isRetracted && (!speaker || m.senderCharacterId === speaker)).slice(-VOICE_COUNT);
-  return last.length === VOICE_COUNT && last.every(m => words(m.mediaData?.label ?? "") >= LONG_VOICE);
+/** 幾則的長度都差不多（本來就只有幾個字的不算） */
+const alike = (sizes: readonly number[]) => {
+  const most = Math.max(...sizes), average = sizes.reduce((sum, size) => sum + size, 0) / sizes.length;
+  return average >= 5 && most - Math.min(...sizes) <= Math.max(3, average * 0.3);
+};
+/** 他最近幾條語音都偏長、都很短或都差不多長：下一條點一下 */
+const VOICE_COUNT = 3, LONG_VOICE = 40, SHORT_VOICE = 8;
+function voiceHint(history: readonly PaceMessage[], who: string, speaker?: string): string {
+  const sizes = history.slice(-SCAN_LIMIT).filter(m => m.role === "assistant" && m.mediaType === "audio" && !m.isRetracted && (!speaker || m.senderCharacterId === speaker)).slice(-VOICE_COUNT).map(m => words(m.mediaData?.label ?? ""));
+  if (sizes.length < VOICE_COUNT) return "";
+  if (sizes.every(size => size >= LONG_VOICE)) return `${who}最近幾條語音都偏長：這次要傳語音的話換短的，隨口說的幾個字就好。`;
+  if (sizes.every(size => size <= SHORT_VOICE)) return `${who}最近幾條語音都很短：這次要傳語音的話，有事要說就多說一點，禁止又只有幾個字；沒話要說就不用傳。`;
+  return alike(sizes) ? `${who}最近幾條語音都差不多長：這次要傳語音的話換一種長短。` : "";
 }
 
 /** 沒犯回空。fixedCount：她把最少、最多設成同一個數。who：群聊寫是誰 */
 export function buildPaceHint(history: readonly PaceMessage[], options: { speaker?: string; who?: string; fixedCount?: boolean } = {}): string {
-  const turns = hisPace(history, options.speaker), longVoice = voiceTooLong(history, options.speaker);
-  if (turns.length < PACE_TURNS && !longVoice) return "";
+  const who = options.who ?? "你", turns = hisPace(history, options.speaker), voice = voiceHint(history, who, options.speaker);
+  if (turns.length < PACE_TURNS && !voice) return "";
   const hers: string[] = [];
   for (let i = history.length - 1; i >= 0 && history[i].role !== "assistant"; i -= 1) if (history[i].role === "user" && !history[i].isRetracted) hers.unshift(history[i].content ?? "");
   const said = hers.join("\n").replace(/笑死/g, "");
   if (HEAVY.test(said) || EARNEST.test(said) || words(said) >= 60) return "";
-  const who = options.who ?? "你", lines: string[] = [];
+  const lines: string[] = [];
   const enough = turns.length >= PACE_TURNS, count = turns[0]?.length ?? 0;
   if (enough && !options.fixedCount && count > 1 && turns.every(turn => turn.length === count)) lines.push(`${who}最近 ${PACE_TURNS} 輪都是 ${count} 則：這一輪禁止又是 ${count} 則，可以只傳一則。`);
   const sizes = turns.flat().filter(m => !isSticker(m)).map(m => words(m.content ?? ""));
   if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短，禁止每則都寫成完整工整的句子。`);
-  if (longVoice) lines.push(`${who}最近幾條語音都偏長：這次要傳語音的話，一兩句就停。`);
+  else if (enough && sizes.length >= 5 && alike(sizes)) lines.push(`${who}最近每一則都差不多長：這一輪長短要不一樣，隨口的幾個字就好，有話要說的那則可以長；照平常說話的口氣打，禁止每則都寫成工整的書面句子。`);
+  if (voice) lines.push(voice);
   return lines.length ? `${lines.join("")}另外寫明則數或字數時照那個。` : "";
 }

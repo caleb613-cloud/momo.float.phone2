@@ -2,6 +2,7 @@
 // 模型的字一進來就在這裡拿掉，存檔的字、記憶、通知、歷史都看不到；標過的那份只跟著那條語音存著（mediaData.voiceTone），合成時才用。
 // 各種情緒怎麼唸、有哪些聲音可用，參考 N1001 的 MiniMax 語音文件，字句自己寫。
 // 只給 MiniMax：情緒、停頓各模型都有；嘆氣咳嗽那些只有 2.8 有，悄悄話只有 2.6 有（官方文件 speech-t2a-http）。
+import { splitBilingualText } from "./bilingual-text";
 import type { VoiceApiConfig } from "./settings-types";
 
 const HEAD = "### 語音怎麼唸";
@@ -67,8 +68,17 @@ export const stripVoiceTone = (label: string): string => {
     return clean === label ? label : tidy(clean);
 };
 
-/** 整段回覆拿掉標記。whole：這次請他標了，語音條外面認得的字也拿掉 */
-export function readToneMarks(raw: string, whole = false): { text: string; marked: string[] } {
+type ReadOptions = {
+    /** 這次請他標了：語音條外面認得的 {字} 也拿掉 */
+    asked?: boolean;
+    /** 要給人看的字（聊天、通話、劇情）：語音世界書的英文標記寫在語音條外面也拿掉 */
+    shown?: boolean;
+    /** 整段都會唸出來（通話、重說語音條）：標過的那幾行先記著 */
+    spoken?: boolean;
+};
+const NAME = /^\s*[\[［【][^\]］】\n]{1,32}[\]］】]\s*[:：]\s*/;
+/** 整段回覆拿掉標記 */
+export function readToneMarks(raw: string, { asked, shown, spoken }: ReadOptions = {}): { text: string; marked: string[] } {
     if (!raw || !/[{｛(（]|<#/.test(raw)) return { text: raw, marked: [] };
     const marked: string[] = [];
     let text = raw.replace(VOICE, (all, open: string, label: string, close: string) => {
@@ -79,39 +89,55 @@ export function readToneMarks(raw: string, whole = false): { text: string; marke
         marked.push(label.trim());
         return `${open}${clean}${close}`;
     });
-    if (whole) {
-        if (!/[\[［](?:語音條|语音条|語音条)\s*[:：]/.test(text) && text.search(EXACT) >= 0) marked.push(text.trim());
-        text = text.replace(EXACT, "");
-    }
+    if (asked || shown) text = text.split("\n").map(line => {
+        let clean = asked ? line.replace(EXACT, "") : line;
+        if (shown) clean = clean.replace(ENGLISH, "");
+        if (clean !== line && spoken) marked.push(line.replace(NAME, "").trim());
+        return clean;
+    }).join("\n");
     return { text, marked };
 }
 
-const KEEP = 20;
+const KEEP = 60;
 const waiting = new Map<string, string[]>();
+const SHOWN_APPS = new Set(["chat", "group_chat", "story", "vn"]);
 /** 模型的字一進來就叫這個：回傳乾淨的字，標過的先記著 */
-export function takeToneMarks(raw: string, sessionId: string | undefined, whole = true): string {
-    const { text, marked } = readToneMarks(raw, whole);
-    if (sessionId && marked.length) waiting.set(sessionId, [...(waiting.get(sessionId) ?? []), ...marked].slice(-KEEP));
+export function takeToneMarks(raw: string, options: { debugSessionId?: string; appId?: string; appTags?: readonly string[] } | undefined, asked: boolean): string {
+    const { text, marked } = readToneMarks(raw, { asked, shown: SHOWN_APPS.has(options?.appId ?? ""), spoken: options?.appTags?.some(tag => tag === "voice" || tag === "video") });
+    const id = options?.debugSessionId;
+    if (id && marked.length) waiting.set(id, [...(waiting.get(id) ?? []), ...marked].slice(-KEEP));
     return text;
 }
-/** 整段就是一條語音：連語音世界書的英文標記也拿掉，一樣先記著 */
-export function takeSpokenTone(spoken: string, sessionId: string): string {
-    const clean = stripVoiceTone(spoken);
-    if (clean && clean !== spoken) waiting.set(sessionId, [...(waiting.get(sessionId) ?? []), spoken].slice(-KEEP));
-    return clean;
-}
-/** 這條語音他有沒有標；拿過就清掉 */
-export function toneFor(sessionId: string, label: string | undefined): string | undefined {
-    const list = waiting.get(sessionId), want = bare(label ?? "");
+const originalOf = (text: string) => splitBilingualText(text)?.original || text;
+function takeOne(sessionId: string, text: string): string | undefined {
+    const list = waiting.get(sessionId), want = bare(text);
     if (!want || !list) return undefined;
-    const same = list.filter(item => bare(stripVoiceTone(item)) === want);
+    const whole = (item: string) => bare(stripVoiceTone(item)) === want, half = (item: string) => bare(stripVoiceTone(originalOf(item))) === want;
+    const same = list.filter(item => whole(item) || half(item));
     if (same.length) waiting.set(sessionId, list.filter(item => !same.includes(item)));
-    return same[0];
+    return same[0] === undefined || whole(same[0]) ? same[0] : originalOf(same[0]);
+}
+/** 這段要唸的字他有沒有標（好幾行就一行一行找）；拿過就清掉 */
+export function toneFor(sessionId: string, text: string | undefined): string | undefined {
+    if (!text) return undefined;
+    const one = takeOne(sessionId, text);
+    if (one || !text.includes("\n")) return one;
+    let any = false;
+    const lines = text.split("\n").map(line => { const tone = takeOne(sessionId, line); any ||= !!tone; return tone ?? line; });
+    return any ? lines.join("\n") : undefined;
 }
 /** 存的時候把標過的那份跟著語音條 */
 export function withVoiceTone<T extends { label?: string } | undefined>(sessionId: string, mediaType: string | undefined, data: T): T {
     const tone = mediaType === "audio" ? toneFor(sessionId, data?.label) : undefined;
     return tone ? { ...data, voiceTone: tone } as T : data;
+}
+
+/** 送去合成前最後一道：這個服務、這個模型不認得的標記拿掉，不然會被唸出來 */
+export function speakableText(text: string, voice: Pick<VoiceApiConfig, "provider" | "model">): string {
+    if (!/[(（]|<#/.test(text)) return text;
+    const minimax = voice.provider === "Minimax", sounds = minimax && hasSounds(voice.model);
+    const clean = text.replace(ENGLISH, tag => tag.startsWith("<") ? (minimax ? tag : "") : sounds ? `(${SPELL.get(tag.slice(1, -1).trim().toLowerCase())})` : "");
+    return clean === text ? text : tidy(clean);
 }
 
 export type VoiceDelivery = { text: string; emotion?: string; speed?: number };
@@ -145,6 +171,7 @@ export function voiceDelivery(speech: string, tone: string | undefined, voice: P
         if ("pause" in piece) { pause = Math.max(pause, piece.pause); continue; }
         if ("sound" in piece) { if (marks < 2) { text += `(${piece.sound})`; marks += 1; afterSound = true; } pause = 0; continue; }
         const words = piece.text.replace(HALF, "");
+        if (words.includes("\n")) marks = 0; // 通話一次好幾句：一行最多兩個
         if (!words.trim()) continue;
         // 停頓只能夾在兩段唸得出聲的字中間，不能連著放
         if (pause && !afterSound && speakable(text) && speakable(words) && marks < 2) { text += `<#${pause}#>`; marks += 1; }

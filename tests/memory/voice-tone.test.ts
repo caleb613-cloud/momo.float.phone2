@@ -2,7 +2,7 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asksForTone, buildToneRule, readToneMarks, stripVoiceTone, takeSpokenTone, takeToneMarks, voiceDelivery, withVoiceTone } from "../../lib/voice-tone";
+import { asksForTone, buildToneRule, readToneMarks, stripVoiceTone, speakableText, takeToneMarks, toneFor, voiceDelivery, withVoiceTone } from "../../lib/voice-tone";
 import { parseAIResponse } from "../../lib/rich-message-parser";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptPresetFactoryText, GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT } from "../../lib/preset-factory-compat";
@@ -21,20 +21,20 @@ test("規則：只有開了語音的 MiniMax 才帶；模型沒有的聲音不�
 
 test("標記不外露：語音條的字、原文、解析結果都乾淨；她自己寫的大括號不動", () => {
     const raw = "等我一下\n\n[語音條:{難過，慢}我今天{停}有點累{嘆氣}{緩緩地}先睡了]\n\n{她的筆記}";
-    const { text } = readToneMarks(raw, true);
+    const { text } = readToneMarks(raw, { asked: true });
     assert.equal(text, "等我一下\n\n[語音條:我今天有點累先睡了]\n\n{她的筆記}");
     assert.equal(parseAIResponse(raw, []).parts.find(p => p.mediaType === "audio")!.mediaData!.label, "我今天有點累先睡了");
-    assert.equal(readToneMarks("[語音條:{嘆氣}]好", true).text, "好");
+    assert.equal(readToneMarks("[語音條:{嘆氣}]好", { asked: true }).text, "好");
     assert.equal(stripVoiceTone("{難過我累了"), "我累了"); assert.equal(readToneMarks("普通{停}的話").text, "普通{停}的話");
 });
 
 test("標過的那份只跟著那條語音，拿過就沒了；整段就是語音時也認", () => {
-    assert.equal(takeToneMarks("[語音條:{開心}到了][語音條:晚安]", "s1"), "[語音條:到了][語音條:晚安]");
+    assert.equal(takeToneMarks("[語音條:{開心}到了][語音條:晚安]", { debugSessionId: "s1", appId: "chat" }, true), "[語音條:到了][語音條:晚安]");
     assert.deepEqual(withVoiceTone("s1", "audio", { label: "晚安" }), { label: "晚安" });
     assert.deepEqual(withVoiceTone("s2", "audio", { label: "到了" }), { label: "到了" });
     assert.deepEqual(withVoiceTone("s1", "audio", { label: "到了" }), { label: "到了", voiceTone: "{開心}到了" });
     assert.deepEqual(withVoiceTone("s1", "audio", { label: "到了" }), { label: "到了" });
-    assert.equal(takeToneMarks("{沒力氣}我沒事{停}睡一下就好", "s3"), "我沒事睡一下就好");
+    assert.equal(takeToneMarks("{沒力氣}我沒事{停}睡一下就好", { debugSessionId: "s3", appId: "chat", appTags: ["chat", "voice"] }, true), "我沒事睡一下就好");
     assert.equal((withVoiceTone("s3", "audio", { label: "我沒事睡一下就好" }) as { voiceTone?: string }).voiceTone, "{沒力氣}我沒事{停}睡一下就好");
 });
 
@@ -66,15 +66,14 @@ test("每個聲音都是官方的拼法", () => {
 
 test("語音世界書寫的英文標記：2.8 照送、其他拿掉，字裡看不到；一般括號不動", () => {
     const raw = "[語音條:（Sighs）我好累<#0.8#>先睡(gasp)了（真的）(ok)]";
-    assert.equal(takeToneMarks(raw, "w1", false), "[語音條:我好累先睡了（真的）(ok)]");
+    assert.equal(takeToneMarks(raw, { debugSessionId: "w1", appId: "chat" }, false), "[語音條:我好累先睡了（真的）(ok)]");
     const { label, voiceTone } = withVoiceTone("w1", "audio", { label: "我好累先睡了（真的）(ok)" }) as { label: string; voiceTone?: string };
     assert.equal(voiceDelivery(label, voiceTone, voice()).text, "(sighs)我好累<#0.8#>先睡了（真的）(ok)");
     assert.equal(voiceDelivery(label, voiceTone, voice({ model: "speech-02-hd" })).text, "我好累<#0.8#>先睡了（真的）(ok)");
     assert.equal(voiceDelivery(label, voiceTone, voice({ provider: "OpenAI" })).text, label);
     assert.equal(parseAIResponse(raw, []).parts[0].mediaData!.label, label);
-    assert.equal(readToneMarks("(sighs) 打字的不動", false).text, "(sighs) 打字的不動");
-    assert.equal(takeSpokenTone("{溫柔}(breath)晚安", "w2"), "晚安");
-    assert.equal((withVoiceTone("w2", "audio", { label: "晚安" }) as { voiceTone?: string }).voiceTone, "{溫柔}(breath)晚安");
+    assert.equal(speakableText("（gasp）好(真的)<#1#>走", voice()), "(gasps)好(真的)<#1#>走");
+    assert.equal(speakableText("(sighs)好<#1#>走", voice({ provider: "OpenAI" })), "好走");
 });
 
 test("語速在她設定的上面小幅調", async () => {
@@ -95,11 +94,23 @@ test("長短：存著上一版原文的換成新版，改過的不動", () => {
     }
 });
 
-test("最近三條語音都偏長才提醒；認真的時候不提醒", () => {
+test("通話、重說語音條：字幕乾淨，唸的時候一行一行放回去；兩種停頓碰在一起只停一次", () => {
+    const call = { debugSessionId: "c1", appId: "chat", appTags: ["chat", "voice"] };
+    assert.equal(takeToneMarks("[周遠]: (sighs)今天好累\n\n妳先睡{停}<#0.8#>吧\n\n晚安", call, false), "[周遠]: 今天好累\n\n妳先睡{停}吧\n\n晚安", "沒請他標大括號就不動大括號");
+    assert.equal(toneFor("c1", "今天好累\n晚安"), "(sighs)今天好累\n晚安"); assert.equal(toneFor("c1", "今天好累"), undefined);
+    assert.equal(voiceDelivery("妳先睡吧", "妳先睡{停}<#0.8#>吧", voice()).text, "妳先睡<#0.8#>吧");
+    assert.equal(takeToneMarks("(sighs)Stay.|留下來。", { ...call, debugSessionId: "c2" }, false), "Stay.|留下來。"); assert.equal(toneFor("c2", "Stay."), "(sighs)Stay.");
+    for (const appId of ["chat", "group_chat", "story", "vn"]) assert.equal(takeToneMarks("他說（breath）好（真的）", { appId }, false), "他說好（真的）", appId);
+    assert.equal(takeToneMarks("他說(breath)好", { appId: "diary" }, false), "他說(breath)好");
+});
+
+test("語音長短：都偏長、都很短、都差不多長各提醒一種；認真的時候不提醒", () => {
     const say = (n: number, id = "a") => [{ role: "user", content: "嗯" }, { role: "assistant", content: "", mediaType: "audio", senderCharacterId: id, mediaData: { label: "話".repeat(n) } }];
     const now = (text: string) => ({ role: "user", content: text });
     assert.match(buildPaceHint([...say(50), ...say(60), ...say(45), now("好")] as never), /語音都偏長/);
     assert.equal(buildPaceHint([...say(50), ...say(10), ...say(45), now("好")] as never), "");
+    assert.match(buildPaceHint([...say(3), ...say(5), ...say(6), now("好")] as never), /語音都很短/);
+    assert.match(buildPaceHint([...say(20), ...say(22), ...say(19), now("好")] as never), /語音都差不多長/);
     assert.equal(buildPaceHint([...say(50), ...say(60), ...say(45), now("為什麼會這樣")] as never), "");
     assert.equal(buildPaceHint([...say(50), ...say(60, "b"), ...say(45), now("好")] as never, { speaker: "a", who: "周遠" }), "");
 });

@@ -131,6 +131,8 @@ import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus,
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
+import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
+import { resolveVoiceConfig } from "./tts-service";
 import { asksForTone, readToneMarks, takeToneMarks } from "./voice-tone";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
@@ -476,6 +478,8 @@ type ChatPromptBuildOptions = {
     snapshotForLater?: boolean;
     /** 收到之後會一則一則出現的線上聊天才帶：請他標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts）。沒帶的呼叫收不到標記 */
     paceMarks?: boolean;
+    /** 這次的語音條收到後不會再重說一遍、但會真的唸出來（微信）：把「只限語音」的世界書註明用途一起帶 */
+    voiceBooks?: boolean;
     /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
     mayWriteLetter?: boolean;
 };
@@ -1041,7 +1045,7 @@ export async function sendLLMStreamRequest(
         }
         let rawOutput = options?.skipTimestampStrip ? streamedContent.trim() : stripHallucinatedTimestamps(streamedContent.trim());
         if (asksForPace(requestMessages)) rawOutput = takePaceMarks(rawOutput, options?.debugSessionId, true);
-        rawOutput = takeToneMarks(rawOutput, options?.debugSessionId, asksForTone(requestMessages));
+        rawOutput = takeToneMarks(rawOutput, options, asksForTone(requestMessages));
         if (asksForFeeling(requestMessages)) rawOutput = takeFeelingMark(rawOutput, options?.debugSessionId, true);
         rawOutput = await applyChatPluginLlmResponse(rawOutput, pluginPurpose, options?.debugSessionId);
 
@@ -1183,8 +1187,8 @@ export async function sendLLMRequest(
             rawOutput = takePaceMarks(rawOutput, options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripPaceMarks(parsed.reasoning, true);
         }
-        rawOutput = takeToneMarks(rawOutput, options?.debugSessionId, asksForTone(requestMessages));
-        if (parsed.reasoning && asksForTone(requestMessages)) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
+        rawOutput = takeToneMarks(rawOutput, options, asksForTone(requestMessages));
+        if (parsed.reasoning && asksForTone(requestMessages)) parsed.reasoning = readToneMarks(parsed.reasoning, { asked: true }).text;
         if (asksForFeeling(requestMessages)) {
             rawOutput = takeFeelingMark(rawOutput, options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripFeelingMark(parsed.reasoning, true);
@@ -1493,7 +1497,7 @@ export async function sendLLMToolStreamRequest(
             await callbacks?.onDelta?.(content);
         }
         if (asksForPace(messages)) content = takePaceMarks(content, options?.debugSessionId, true);
-        content = takeToneMarks(content, options?.debugSessionId, asksForTone(messages));
+        content = takeToneMarks(content, options, asksForTone(messages));
         if (asksForFeeling(messages)) content = takeFeelingMark(content, options?.debugSessionId, true);
         content = await applyChatPluginLlmResponse(content, pluginPurpose, options?.debugSessionId);
 
@@ -1599,8 +1603,8 @@ export async function sendLLMToolRequest(
             parsed.content = takePaceMarks(parsed.content || "", options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripPaceMarks(parsed.reasoning, true);
         }
-        parsed.content = takeToneMarks(parsed.content || "", options?.debugSessionId, asksForTone(messages));
-        if (parsed.reasoning && asksForTone(messages)) parsed.reasoning = readToneMarks(parsed.reasoning, true).text;
+        parsed.content = takeToneMarks(parsed.content || "", options, asksForTone(messages));
+        if (parsed.reasoning && asksForTone(messages)) parsed.reasoning = readToneMarks(parsed.reasoning, { asked: true }).text;
         if (asksForFeeling(messages)) {
             parsed.content = takeFeelingMark(parsed.content || "", options?.debugSessionId, true);
             if (parsed.reasoning) parsed.reasoning = stripFeelingMark(parsed.reasoning, true);
@@ -2980,6 +2984,11 @@ export async function buildChatPromptMessages(
         const countRule = buildReplyCountRule(session.id);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
+    // 他主動傳的、微信的語音條不會再重說一遍：「只限語音」的世界書在這裡帶，註明只用在語音條（聊天室回她的在重說那次帶）
+    if ((options?.voiceBooks || (options?.paceMarks && proactiveTurn)) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
+        const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: wbCrossAppContext });
+        if (note) llmMessages.push({ role: "system", content: note });
+    }
     // 跟快慢一樣只在手機自己收得到的回覆才請他記（雲端代回、通話、線下都不附）；看不出有情緒也不附
     if (options?.paceMarks && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
         const feelingRule = buildFeelingRule(character.id, historyForPrompt, now.getTime());
@@ -3554,7 +3563,7 @@ async function generateNativeChatCompletion(
 /** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
 const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
 /** 標快慢、記心情那兩段也一樣：雲端收到的回覆沒有人替它拿掉標記 */
-const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isFeelingRule(message));
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isFeelingRule(message));
 
 /** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
 type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };

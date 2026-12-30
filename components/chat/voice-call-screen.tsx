@@ -15,6 +15,7 @@ import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
+import { toneFor, voiceDelivery } from "@/lib/voice-tone";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
@@ -461,7 +462,10 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             const voiceConfig = resolveVoiceConfig(session.contactId);
             if (voiceConfig) {
                 try {
-                    const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
+                    // 語音世界書讓他標的停頓、嘆氣：字幕裡已經拿掉，唸的時候才放回去
+                    const tone = toneFor(session.id, displayText);
+                    const say = voiceDelivery(speechText, tone && stripBilingualForSpeech(tone), voiceConfig);
+                    const audioBlob = await synthesizeSpeech(say.text, voiceConfig, { emotion: say.emotion, speed: say.speed });
                     if (stateRef.current === "ENDED") return;
 
                     // 合成的時候縮小了：字已經留著，不出聲

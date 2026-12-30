@@ -47,3 +47,12 @@ test("真的送出：私聊線上帶一次；線下、通話不帶；設成固�
   saveChatSessions(loadChatSessions().map(item => item.id === sid ? { ...item, replyCount: { limited: true, min: 3, max: 3 } } : item));
   assert.ok(!(await text(["chat", "text"])).includes("你最近 3 輪都是"));
 });
+
+test("每則都差不多長：點出來換長短；有長有短、本來就幾個字的不提醒", () => {
+  const turn = (...sizes: number[]) => [{ role: "user", content: "嗯" }, ...sizes.map(size => ({ role: "assistant", content: "話".repeat(size) }))];
+  const hint = (...turns: number[][]) => buildPaceHint([...turns.flatMap(sizes => turn(...sizes)), { role: "user", content: "好" }] as never);
+  assert.match(hint([9, 10], [10], [9, 8, 10]), /差不多長/);
+  assert.equal(hint([3, 14], [8], [2, 10, 5]), "");
+  assert.equal(hint([3, 4], [2], [3, 4, 2]), "");
+  assert.match(hint([20, 21], [22], [20, 21, 19]), /偏長/); assert.doesNotMatch(hint([20, 21], [22], [20, 21, 19]), /差不多長/);
+});

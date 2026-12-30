@@ -40,7 +40,8 @@ import { adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
-import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
+import { VOICE_BOOK_LENGTH_RULE } from "./voice-book-rule";
+import { activationItemsFor, dropRepeatedEntries, entryInScenes, isVoiceOnlyEntry, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
 import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
@@ -770,6 +771,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
         input.activateAllWorldBooks || entryFires(entry, recentHistoryStr, scopedWbContext));
     activatedWBEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated), entry => entry);
+    if (activatedWBEntries.some(isVoiceOnlyEntry)) blocks.push({ text: VOICE_BOOK_LENGTH_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "VoiceBookLength" });
 
     // {{state}} is the explicit state update input; keep it separate from chat history/short-term memory.
     const latestStateValues = input.initialStateValues?.length ? input.initialStateValues : findLatestStateValues(history);
@@ -1652,7 +1654,7 @@ function passesProbability(entry: WorldBookEntry): boolean {
 }
 
 /** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理仍走 isWorldBookEntryActivated，常駐一律帶 */
-function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
+export function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
     return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
 }
 
@@ -2226,6 +2228,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         }
     }
     const sharedKept = dropRepeatedEntries(sharedPicks, pick => pick.entry, pick => pick.names);
+    let usesVoiceBook = sharedKept.some(pick => isVoiceOnlyEntry(pick.entry));
     for (const { wb, engine: bookEngine } of sharedRounds) {
         const activated = sharedKept.filter(pick => pick.wb === wb).map(pick => pick.entry);
         activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
@@ -2304,6 +2307,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         const ownShared = new Set(sharedKept.filter(pick => bookBinderIds.get(pick.wb.id)?.has(char.id) && !pick.entry.content?.includes("{{")).map(pick => pick.entry.content?.trim()));
         const activatedEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated), entry => entry)
             .filter(entry => !ownShared.has(entry.content?.trim()));
+        usesVoiceBook ||= activatedEntries.some(isVoiceOnlyEntry);
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
             atDepthInjections.push({ entry, engine });
@@ -2398,6 +2402,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             marker: b.marker,
         });
     }
+    if (usesVoiceBook) blocks.push({ text: VOICE_BOOK_LENGTH_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "VoiceBookLength" });
     // 2.6 at-depth 世界書條目(獨享+共享,均已去重):照單聊規則插入聊天曆史對應深度
     for (const inj of atDepthInjections) {
         let content = inj.engine.expand(inj.entry.content);

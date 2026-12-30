@@ -85,7 +85,7 @@ async function saveSegment(sessionId: string, segment: Segment, createdAt: numbe
 async function recoverChat(entry: GenerationJournalEntry, session: ChatSession): Promise<void> {
     const complete = entry.receivedAt !== undefined;
     // 夾著的信沒收完就不算，也不能露在泡泡或可以改的原文裡
-    const text = takeLetterFromReply(readToneMarks(stripFeelingMark(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), !session.isGroup)).text, { asked: !session.isGroup }).cleaned;
+    const text = takeLetterFromReply(readToneMarks(stripFeelingMark(stripPaceMarks(complete ? entry.text : trimPartialReply(entry.text), true), !session.isGroup), { asked: true, shown: true }).text, { asked: !session.isGroup }).cleaned;
     const baseAt = entry.receivedAt ?? entry.startedAt + 1_000;
     const notice = (content: string) => pushChatMessage({ sessionId: session.id, role: "system", content, mediaType: "tool_notice", createdAt: new Date(baseAt - 1).toISOString() });
     const needNotice = (!complete || entry.partial === true)
