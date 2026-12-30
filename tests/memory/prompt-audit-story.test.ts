@@ -110,9 +110,9 @@ test("劇情：稱呼只講一次（在最後的寫法提醒），不和設定�
     assert.match(text, /長短先看小美這一輪有沒有交代|長短先看.+這一輪有沒有交代/);
 });
 
-test("劇情：「小說・動作」只是內心寫得少，*心聲* 照列；文風寫明不用 *心聲* 才不列", async () => {
+test("劇情：「小說・動作」不寫念頭、不列 *心聲*；小說・內心照列", async () => {
     const action = all(await story({ settings: { ...NOVEL_INNER, activeProseStyleSchemeId: "style-novel-action" } }));
-    assert.ok(action.includes("側重看得見的") && action.includes("*心聲*：包裹角色") && !action.includes("不用 *心聲*"));
+    assert.ok(action.includes("禁止寫出他的念頭和心裡的獨白") && !action.includes("*心聲*"));
     const inner = all(await story({ settings: NOVEL_INNER }));
     assert.ok(inner.includes("*心聲*：包裹角色"));
     assert.ok(!storyVoiceFormatPrompt(false).includes("*心聲*"));

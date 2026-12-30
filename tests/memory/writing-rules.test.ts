@@ -228,7 +228,7 @@ test("按過「加進去」的、存著出廠小說筆法的：送出時換成�
     assert.equal(bridge.findOfflineOptin(id, mine), old); assert.equal(bridge.removeOfflineOptin(id, mine), `<${id}>\n我自己的格式\n</${id}>`);
     assert.match(adapt(mine.replace("先寫清楚", "我要先寫清楚")), /我要先寫清楚/);
   }
-  const [inner] = STORY_NOVEL_PROSE_STYLE_SCHEMES, tail = inner.prompt.slice(inner.prompt.indexOf("側重內心"));
+  const [inner] = STORY_NOVEL_PROSE_STYLE_SCHEMES, tail = "側重內心：貼近角色寫，寫他心裡真的冒出來的念頭（可以用 *心聲*），用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒；跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
   const old = `細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。${tail}`;
   assert.equal(upgradeStoryProsePrompt(old), inner.prompt); assert.equal(upgradeStoryProsePrompt(inner.prompt), inner.prompt);
   assert.equal(upgradeStoryProsePrompt(`${old}多寫雨。`), `${old}多寫雨。`);

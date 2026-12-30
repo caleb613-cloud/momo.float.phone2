@@ -31,14 +31,14 @@ const PLAN = {
   稀奇: { direction: "absurd", oddness: "wild" }, 一處: { direction: "offkey", oddness: "one" }, 正常: { direction: "world", oddness: "plain" },
   回憶: { direction: "memory", oddness: "plain" }, 主題: { seed: "燈塔守夜人", direction: undefined, oddness: undefined }, 舊的: { direction: undefined, oddness: undefined },
 } as const;
-const styles = ["inner", "action"] as const;
+const styles = ["inner", "action", "hazy"] as const;
 /** 夢還在進行的每一種：多怪 × 內心動作 × 開場、她寫、繼續、斷掉接著寫 */
 const STEPS: Array<[string, Partial<DreamStory>, DreamStoryAction]> = [["開場", { turns: [] }, START], ["送出", {}, USER], ["繼續", {}, { kind: "continue" }], ["接著寫", { turns: [{ ...he[0], cut: "length" }] }, { kind: "resume" }]];
 const DREAMS = Object.entries(PLAN).flatMap(([plan, drawn]) => styles.flatMap(style => STEPS.map(([step, over, action]) => ({
   name: `${plan}・${style}・${step}`, plan, style, step, make: (more: Partial<DreamStory> = {}) => build({ ...drawn, style, ...over, ...more }, action),
 }))));
 
-async function peek(t: TestContext, style: "inner" | "action"): Promise<Msg[]> {
+async function peek(t: TestContext, style: typeof styles[number]): Promise<Msg[]> {
   const { id } = newChar({ name: "周遠", persona: "修船的人。話少。" });
   saveUserIdentities([{ id: "u", name: "小滿", persona: "" }] as never);
   const b = loadBindingConfig(); saveBindingConfig({ ...b, globalDefaults: { ...b.globalDefaults, userIdentityId: "u" } });
@@ -84,12 +84,12 @@ test("原本每一條都有去處：對照表的關鍵字真的在送出去的�
 
 /** 同一件事的各種說法：整份加起來只能出現一次（內建文風開頭那句「不代寫使用者……都照樣有效」是在指路，不算） */
 const ONCE: Record<string, RegExp> = {
-  側重內心: /側重[^。\n]{0,6}內心/g, 側重看得見的: /側重看得見的/g, 內心佔一半: /一半左右/g, 真的冒出來的念頭: /真的冒出來的念頭/g,
-  旁白替情緒下註解: /旁白替[^。、\n]{1,6}(?:解釋是什麼情緒|情緒下註解)/g, 不說破: /不說破/g, 兩邊對比: /兩邊對比/g, 猜是不是夢: /是不是夢/g, 旁白不解說: /旁白不跳出來解說/g,
+  內心: /緊貼他的腦子走/g, 動作: /只寫看得到、聽得到的東西/g, 迷離: /沒有預告地跳轉/g, 內心佔一半: /一半左右/g, 真的冒出來的念頭: /冒出來的念頭/g,
+  旁白替情緒下註解: /旁白替角色的情緒下註解/g, 旁白解釋情緒: /旁白替他解釋是什麼情緒/g, 不說破: /不說破/g, 兩邊對比: /兩邊對比/g, 猜是不是夢: /是不是夢/g, 旁白不解說: /旁白不跳出來解說/g,
   隱約覺得怪: /隱約覺得/g, 不代寫她: /禁止代寫|不代寫(?!使用者)|不(?:要)?替小滿/g, 禁止替她寫: /禁止替小滿/g, 說停就停: /說停或明顯抗拒|明確說停/g,
   前文寫過也停用: /前文(?:如果)?(?:這樣)?寫錯?過(?:的)?(?:，|也|不|從)[^。\n]{0,12}(?:延續|停用)|毛病前文出現過也停用/g,
   不提聊天紀錄: /「聊天紀錄」/g, 禁止拿聊過的事: /禁止拿你們聊過的事/g, 重演聊天: /把聊天重演/g, 方向: /【這場夢的方向】/g, 中途換掉: /禁止中途換掉/g,
-  不合邏輯的事: /禁止(?:硬加)?不合邏輯的事/g, 別的怪事: /別的怪事/g, 文藝腔: /文藝腔/g, 先對一次: /先在心裡對一次/g, 同一種口氣: /同一種口氣/g, 點綴: /點綴|退到次要/g, 她的處境: /小滿的處境/g,
+  不合邏輯的事: /禁止(?:硬加)?不合邏輯的事/g, 別的怪事: /別的怪事/g, 文藝腔: /文藝腔/g, 先對一次: /先在心裡對一次/g, 同一種口氣: /同一種口氣/g, 場景當背景: /只當背景|點綴|退到次要/g, 她的處境: /小滿的處境/g,
 };
 test("同一件事整份只講一次：每一種多怪、內心動作、每一步，知道是夢和不知道", () => {
   const must = ["猜是不是夢", "不代寫她", "禁止替她寫", "旁白替情緒下註解", "旁白不解說", "說停就停", "前文寫過也停用", "先對一次"];
@@ -107,10 +107,10 @@ test("同一件事整份只講一次：每一種多怪、內心動作、每一�
   }
 });
 
-test("入夢：側重、旁白解釋情緒、不提聊天、方向各一次；補寫醒來那次自己帶得齊", async t => {
+test("入夢：選的寫法、旁白解釋情緒、不提聊天、方向各一次；補寫醒來那次自己帶得齊", async t => {
   for (const style of styles) {
     const text = all(await peek(t, style));
-    for (const rx of [/這場夢側重/g, /「聊天紀錄」/g, /把聊天重演/g, /【這場夢的方向】/g, /禁止拿你們聊過的事/g, /禁止不合邏輯的事/g, /「夢裡」/g]) assert.equal(text.match(rx)?.length, 1, `${style} ${rx}`);
+    for (const rx of [/- \*\*(?:內心|動作|迷離跳躍)\*\*：/g, /「聊天紀錄」/g, /把聊天重演/g, /【這場夢的方向】/g, /禁止拿你們聊過的事/g, /禁止不合邏輯的事/g, /「夢裡」/g]) assert.equal(text.match(rx)?.length, 1, `${style} ${rx}`);
     assert.equal(text.match(/旁白替[你他]解釋是什麼情緒/g)?.length ?? 0, style === "inner" ? 1 : 0);
   }
   const { id } = newChar({ name: "周遠" }); const sent: Msg[][] = [];
@@ -120,13 +120,13 @@ test("入夢：側重、旁白解釋情緒、不提聊天、方向各一次；�
   });
   await generateDream(id, "inner");
   assert.equal(sent.length, 2, "次數沒變");
-  assert.match(all(sent[1]), /第三人稱[\s\S]*不引用聊天原句，也不提聊天紀錄[\s\S]*用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒/);
+  assert.match(all(sent[1]), /第三人稱[\s\S]*不引用聊天原句，也不提聊天紀錄[\s\S]*用他平常說話的口氣[\s\S]*禁止旁白替他解釋是什麼情緒/);
 });
 
 test("選了哪種只送那種：內心動作、多怪、知不知道", () => {
   for (const dream of DREAMS) {
-    const text = all(dream.make()), inner = dream.style === "inner", plan = dream.plan === "回憶" ? "正常" : dream.plan;
-    assert.doesNotMatch(text, inner ? /側重看得見的|一兩成|光影、聲音、溫度、場景裡的物件/ : /側重[^。\n]{0,6}內心|一半左右|只是點綴/, dream.name);
+    const text = all(dream.make()), plan = dream.plan === "回憶" ? "正常" : dream.plan;
+    assert.doesNotMatch(text, { inner: /只寫看得到|沒有預告地|光影、聲音、溫度、場景裡的物件/, action: /緊貼他的腦子|一半左右|沒有預告地/, hazy: /緊貼他的腦子|一半左右|只寫看得到/ }[dream.style], dream.name);
     const marks: Record<string, RegExp> = { 稀奇: /這場可以不合常理/, 一處: /只有一處不對，從頭到尾/, 正常: /禁止不合邏輯的事/, 主題: /照小滿寫的主題：/, 舊的: /【夢的質感】/ };
     for (const [name, rx] of Object.entries(marks)) assert.equal(rx.test(text), name === plan, `${dream.name} ${name}`);
     // 正常的、照主題的：不叫他覺得怪
@@ -137,7 +137,7 @@ test("選了哪種只送那種：內心動作、多怪、知不知道", () => {
 
 test("原本打架的：各留一邊，或寫清楚各管什麼", () => {
   const inner = all(build()), last = build().at(-1)!.content;
-  assert.match(inner, /念頭、動作、神情、對白交織著寫，場景和光影只是點綴/); assert.doesNotMatch(inner, /退到次要|比重少一些/);
+  assert.match(inner, /念頭、動作、神情、對白交織著寫。挑一兩個[\s\S]*場景只當背景，夠交代在哪裡就好/); assert.doesNotMatch(inner, /退到次要|比重少一些/);
   // 怪：可以寫，禁止的只有猜是不是夢，同一句講完；開場的怪留著
   assert.match(last, /推敲這是不是夢，肯定、否定、假設、反問都算；隱約覺得哪裡怪、又說不上來的感覺可以寫/);
   assert.match(build({ turns: [] }, START).at(-1)!.content, /開場就有對不上的地方[\s\S]*隱約覺得哪裡怪、又說不上來的感覺可以寫/);
@@ -150,7 +150,7 @@ test("這一輪要照做的都在最後一則；前面那份整場不變，寫�
     const sent: Msg[][] = [build({ ...plan, style, turns: [] }, START), build({ ...plan, style }), build({ ...plan, style }, USER)];
     for (const messages of sent) {
       assert.equal(messages[0].content, sent[0][0].content, name);
-      for (const part of ["這場夢側重", "不代寫小滿", "是不是夢", "文筆提醒", "這一段照做"]) assert.ok(!messages[0].content.includes(part) && messages.at(-1)!.content.includes(part), `${name} ${part}`);
+      for (const part of [{ inner: "- **內心**：", action: "- **動作**：", hazy: "- **迷離跳躍**：" }[style], "不代寫小滿", "是不是夢", "文筆提醒", "這一段照做"]) assert.ok(!messages[0].content.includes(part) && messages.at(-1)!.content.includes(part), `${name} ${part}`);
     }
   }
 });

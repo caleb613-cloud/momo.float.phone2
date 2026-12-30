@@ -80,7 +80,7 @@ import { ConfirmDialog } from "@/components/ui/modal";
 import { useDiscardGuard } from "./use-discard-guard";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
-import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, OFFLINE_STYLE_NOTES, OFFLINE_STYLES, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { PageShell } from "@/components/ui/page-shell";
 import { AfterPaint } from "@/components/ui/after-paint";
@@ -1582,7 +1582,7 @@ export function ChatSettingsPanel({
                                 <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                                 <div className="menu-label-group">
                                     <span className="menu-label">線下寫法</span>
-                                    <span className="menu-desc">只是描寫的側重：內心多寫想法和感受；動作多寫動作、神情和場景，內心寫得少</span>
+                                    <span className="menu-desc">{OFFLINE_STYLE_NOTES[offlineStyle]}</span>
                                 </div>
                                 <div className="menu-right">
                                     <select
@@ -1595,8 +1595,7 @@ export function ChatSettingsPanel({
                                             updateSession({ offlineStyle: v });
                                         }}
                                     >
-                                        <option value="inner">{OFFLINE_STYLE_LABELS.inner}</option>
-                                        <option value="action">{OFFLINE_STYLE_LABELS.action}</option>
+                                        {OFFLINE_STYLES.map(id => <option key={id} value={id}>{OFFLINE_STYLE_LABELS[id]}</option>)}
                                     </select>
                                 </div>
                             </div>

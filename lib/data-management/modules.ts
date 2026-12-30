@@ -507,6 +507,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_story_groups_v1",
           "ai_phone_story_novel_schemes_added_v1",
           "float_story_daily_scheme_added_v1",
+          "float_story_plain_scheme_added_v1",
           // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
           "float_app_styles_v1",
           "story-active-page-map-v1",

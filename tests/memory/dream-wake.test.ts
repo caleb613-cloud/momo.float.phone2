@@ -74,13 +74,13 @@ test("寫一場夢：內心和動作給不同的比重與寫法，最後一則�
     const inner = buildDreamStoryMessages(ctx, action.kind === "start" ? { ...base, turns: [] } : base, action);
     const last = inner[inner.length - 1];
     assert.equal(last.role, "user");
-    assert.match(last.content, /這場夢側重內心\*\*：鏡頭貼在夏以晝心裡/);
-    assert.match(last.content, /心理活動要佔全文一半左右/);
-    assert.doesNotMatch(inner.map(m => m.content).join("\n"), /側重看得見的/);
+    assert.match(last.content, /\*\*內心\*\*：緊貼他的腦子走/);
+    assert.match(last.content, /內心活動佔全文一半左右/);
+    assert.doesNotMatch(inner.map(m => m.content).join("\n"), /禁止寫出他的念頭/);
 
     const action2 = buildDreamStoryMessages(ctx, { ...(action.kind === "start" ? { ...base, turns: [] } : base), style: "action" }, action);
-    assert.match(action2[action2.length - 1].content, /這場夢側重看得見的[^\n]*內心只佔一小部分（大約一兩成），用一兩句點到為止/);
-    assert.doesNotMatch(action2.map(m => m.content).join("\n"), /側重內心|一半左右/);
+    assert.match(action2[action2.length - 1].content, /\*\*動作\*\*：只寫看得到、聽得到的東西[^\n]*以動作、神情、對話和場景變化為主/);
+    assert.doesNotMatch(action2.map(m => m.content).join("\n"), /緊貼他的腦子|一半左右/);
   }
 });
 
@@ -106,13 +106,13 @@ test("寫一場夢被切斷：認得長度／安全過濾，接著寫從斷點�
   assert.match(readFileSync("components/dreams/dream-writer.tsx", "utf8"), /run\(\{ kind: "resume" \}\)/);
 });
 
-test("偷看一場夢也有內心／動作，跟寫一場夢共用上次選的", async () => {
+test("偷看一場夢的寫法跟寫一場夢共用上次選的", async () => {
   const { DREAM_PEEK_STYLE_FOCUS } = await import("../../lib/dream-theatre");
-  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /約一半的【字幕】寫你心裡真的冒出來的念頭[^\n]*禁止旁白替你解釋是什麼情緒/);
-  assert.match(DREAM_PEEK_STYLE_FOCUS.action.join(""), /內心獨白只佔一兩個片段/);
+  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /內心活動佔全文一半左右[\s\S]*念頭寫成【字幕】，用（ ）包住/);
+  assert.match(DREAM_PEEK_STYLE_FOCUS.action.join(""), /禁止寫出他的念頭和心裡的獨白/);
   const theatre = readFileSync("lib/dream-theatre.ts", "utf8");
   assert.match(theatre, /\.\.\.DREAM_PEEK_STYLE_FOCUS\[style\]/);
-  assert.match(theatre, /DREAM_PEEK_WAKE_FOCUS\[style\]/);
+  assert.match(theatre, /DREAM_WAKE_STYLE_FOCUS\[style\]/);
   const ui = readFileSync("components/dreams/dream-theatre.tsx", "utf8");
   assert.match(ui, /generateDream\(characterId, style\)/);
   assert.match(ui, /saveDreamStyle\(next\)/);

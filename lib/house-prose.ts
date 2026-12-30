@@ -99,6 +99,9 @@ const FICTION_LINES = {
   pose: "- 同一個動作可以延續好幾段，但每段要有新的東西：變化、念頭、對白或別人的反應。朝向、姿勢、手上拿的東西接著上一刻。",
 };
 
+/** 選「動作」時（不寫念頭）：這一條只留它的禁止 */
+const MIND_BANS = "- 禁止每隔幾句插一段心理分析，禁止旁白解釋動機。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
+
 const COMMON_HEAD = "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
 const ENDINGS = [COMMON_LINES.opening, COMMON_LINES.ends, COMMON_LINES.vows, COMMON_LINES.dash, COMMON_LINES.explain, COMMON_LINES.accuse, COMMON_LINES.mold].join("\n");
 const COMMON = [
@@ -423,8 +426,8 @@ function withoutBookLines(block: string, book: string): string {
   return left.length ? [head, ...left].join("\n") : own && !inBook(own) ? head : "";
 }
 
-/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合；elsewhere：這個 App 在別處講得更完整的那幾行，她沒改過那一段才拿掉 */
-export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes, elsewhere = [] }: { canReply?: boolean; scenes?: readonly WorldBookScene[]; elsewhere?: readonly string[] } = {}): string {
+/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合；elsewhere：這個 App 在別處講得更完整的那幾行，她沒改過那一段才拿掉；noThoughts：選了「動作」 */
+export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes, elsewhere = [], noThoughts = false }: { canReply?: boolean; scenes?: readonly WorldBookScene[]; elsewhere?: readonly string[]; noThoughts?: boolean } = {}): string {
   if (!houseProseEnabled()) return "";
   const book = proseBookText(books, scenes);
   const fiction = kind === "story" || kind === "dream", diary = kind === "diary", alone = kind === "first" || diary || kind === "interview";
@@ -453,7 +456,7 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
     ...story.filter(block => block.head === "節奏"),
     ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
-  ].map(variant).map(text => (told.size ? text.split("\n").filter(line => !told.has(line)).join("\n") : text)).map(text => withoutBookLines(text, book)).filter(text => text.trim());
+  ].map(variant).map(text => (noThoughts ? swapWholeLines(text, FICTION_LINES.mind, MIND_BANS) : text)).map(text => (told.size ? text.split("\n").filter(line => !told.has(line)).join("\n") : text)).map(text => withoutBookLines(text, book)).filter(text => text.trim());
   return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n") : "";
 }
 

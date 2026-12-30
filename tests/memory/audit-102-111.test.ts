@@ -19,7 +19,7 @@ test("102 劇情：沒按過儲存也送出畫面上的預設；存過的照存�
     const { storyVoiceFormatPrompt } = await import("../../lib/story-engine");
     assert.match(storyVoiceFormatPrompt(true), /發出的聲音直接寫在敘述裡，禁止用任何引號包起來/);
     const text = buildStorySettingsPrompt(undefined);
-    assert.doesNotMatch(text, /1500 字/, "字數改在最後那段講"); assert.match(text, /小說・內心/);
+    assert.doesNotMatch(text, /1500 字/, "字數改在最後那段講"); assert.match(text, /文風方案【預設】/);
     assert.equal(text, buildStorySettingsPrompt(shown), "跟按過儲存的一樣");
     assert.match(buildStorySettingsPrompt({ minChars: 300, maxChars: 500, activeProseStyleSchemeId: "style-delicate" }), /細膩慢熱/);
     const old = "使用清晰鏡頭感與場面\u6392\u7a0b推進劇情，語言\u524b\u5236，畫面明確。";

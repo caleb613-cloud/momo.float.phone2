@@ -14,16 +14,14 @@ import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { simpleLLMCall } from "./api-helpers";
 import { LLM_CUT_MESSAGES, llmCutReason, llmStoppedShort, llmResumeInstruction, type LlmCut } from "./llm-cut";
 import {
-  DEFAULT_OFFLINE_STYLE,
   NOT_FOR_USER_RULE,
   OFFLINE_NOVEL_RULES,
   OFFLINE_WRITING_RULES,
-  normalizeOfflineStyle,
-  dreamStyleTokenText,
-  type OfflineStyle,
+  dreamCommonRules,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dream-wake";
 import { dreamTurnLines, whoseFactRule } from "./writing-habits";
+import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, normalizeDreamStyle, withoutThoughts, type DreamStyle } from "./style-texts";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
 import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
@@ -70,7 +68,7 @@ export type DreamStory = {
   updatedAt: number;
   /** 她給的主題或開頭；空字串表示讓角色自己做夢 */
   seed: string;
-  style: OfflineStyle;
+  style: DreamStyle;
   /** 他知不知道這是夢（開場選，這場夢內固定）；沒有＝以為是真的 */
   aware?: boolean;
   /** 沒給主題時程式抽的方向，整場照同一個；給了主題的、舊的夢沒有 */
@@ -86,13 +84,13 @@ export type DreamStory = {
 /** 這一輪要怎麼往下：開場、她寫了自己的動作或台詞、或讓夢自己繼續 */
 export type DreamStoryAction = { kind: "start" } | { kind: "user"; text: string } | { kind: "continue" } | { kind: "wake" } | { kind: "resume" };
 
-/** 夢境劇場的內心／動作：偷看與新開的寫一場夢共用，記住上次選的（裝置狀態，不進備份） */
+/** 夢境劇場的寫法：偷看與新開的寫一場夢共用，記住上次選的（裝置狀態，不進備份） */
 export const DREAM_STYLE_KEY = "float_dreams_style";
-export function loadDreamStyle(): OfflineStyle {
-  try { return normalizeOfflineStyle(typeof window === "undefined" ? undefined : window.localStorage.getItem(DREAM_STYLE_KEY)); } catch { return DEFAULT_OFFLINE_STYLE; }
+export function loadDreamStyle(): DreamStyle {
+  try { return normalizeDreamStyle(typeof window === "undefined" ? undefined : window.localStorage.getItem(DREAM_STYLE_KEY)); } catch { return DEFAULT_DREAM_STYLE; }
 }
-export function saveDreamStyle(style: OfflineStyle): void {
-  try { window.localStorage.setItem(DREAM_STYLE_KEY, normalizeOfflineStyle(style)); } catch { /* 存不了就算了 */ }
+export function saveDreamStyle(style: DreamStyle): void {
+  try { window.localStorage.setItem(DREAM_STYLE_KEY, normalizeDreamStyle(style)); } catch { /* 存不了就算了 */ }
 }
 
 /** 這場夢醒了沒（醒了就不能再往下寫） */
@@ -159,7 +157,7 @@ export function deleteDreamStory(id: string): void {
   writeDreamStories(loadDreamStories().filter(s => s.id !== id));
 }
 
-export function newDreamStory(characterId: string, seed: string, style: OfflineStyle = DEFAULT_OFFLINE_STYLE, aware = false): DreamStory {
+export function newDreamStory(characterId: string, seed: string, style: DreamStyle = DEFAULT_DREAM_STYLE, aware = false): DreamStory {
   const now = Date.now();
   const theme = clipText(seed.trim(), SEED_MAX);
   return {
@@ -168,7 +166,7 @@ export function newDreamStory(characterId: string, seed: string, style: OfflineS
     createdAt: now,
     updatedAt: now,
     seed: theme,
-    style: normalizeOfflineStyle(style),
+    style: normalizeDreamStyle(style),
     aware,
     ...drawDreamPlan(characterId, { theme: Boolean(theme), hasChat: hasRecentPrivateChat(characterId), known: theme ? [] : dreamKnownPeople(characterId) }),
     turns: [],
@@ -233,21 +231,8 @@ export function dreamNoBreakRule(names: { char: string; user: string }): string 
   return `旁白、內心、對白都不出現「現實」「這是夢」「像作夢」「虛幻」「醒來」這類字眼，不拿兩邊對比，也不為此感傷；旁白不跳出來解說哪裡不合理、為什麼會這樣，讓讀者自己感覺。${names.user}自己提起時，${names.char}順著回一句就帶過。`;
 }
 
-/**
- * 寫一場夢的內心／動作側重：比線下那一行更具體（給比重和寫法），兩種寫出來要看得出差別。
- * 只放在每一輪的最後一則（世界書、角色卡都在前面，這一句離生成最近）。旁白替情緒下註解的禁止兩種都算，在 dreamProseReminder。
- */
-export const DREAM_STYLE_FOCUS: Record<OfflineStyle, string> = {
-  inner: "- **這場夢側重內心**：鏡頭貼在{{char}}心裡，心理活動要佔全文一半左右，寫他心裡真的冒出來的念頭：當下在想什麼、想起什麼、想說卻沒說出口的話、想做又忍住的事；用他自己的想法和口氣，不要整段停在獨白裡。每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。動作和神情照常寫。",
-  action: "- **這場夢側重看得見的**：以{{char}}的動作、表情、語氣、停頓、手邊的東西和場景變化為主，情緒從這些細節裡透出來；內心只佔一小部分（大約一兩成），用一兩句點到為止，不大段剖白。",
-};
-/** 醒來只有他一個人：不提對白 */
-export const DREAM_WAKE_STYLE_FOCUS: Record<OfflineStyle, string> = {
-  inner: "- **這一段側重內心**：{{char}}獨處，鏡頭貼在他心裡，心理活動要佔一半左右，寫他心裡真的冒出來的念頭：當下在想什麼、想起什麼、沒說出口的話、想做又忍住的事；用他自己的想法和口氣，穿插在動作和感官裡，不要整段停在獨白裡。動作和神情照常寫。",
-  action: "- **這一段側重看得見的**：{{char}}獨處，以動作、神情、手邊的東西和場景為主，情緒從這些細節裡透出來；內心只佔一小部分（大約一兩成），用一兩句點到為止，不大段剖白。",
-};
-export const dreamStyleReminder = (style: OfflineStyle, name: string, awake = false): string =>
-  fill((awake ? DREAM_WAKE_STYLE_FOCUS : DREAM_STYLE_FOCUS)[normalizeOfflineStyle(style)], name, "");
+export { DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS };
+export const dreamStyleReminder = (style: DreamStyle, awake = false): string => (awake ? DREAM_WAKE_STYLE_FOCUS : DREAM_STYLE_FOCUS)[normalizeDreamStyle(style)];
 
 /** 出廠寫法「少套話」那行列的例子：夢境併進最後的「小說套話和 AI 腔」。用到才讀：兩個檔互相間接引用，一載入就讀會讀不到 */
 const stockExamples = () => /避免(.*)這類/.exec(OFFLINE_WRITING_RULES[2])?.[1] ?? "";
@@ -272,14 +257,14 @@ export function dreamProseReminder(names: { char: string; user: string }, awake 
   ].join("\n");
 }
 
-/** 內心：場景退到點綴，光影聲音只留給特寫；跟「交織著寫」原本各說各話 */
-const innerNovelRule = () => OFFLINE_NOVEL_RULES[0].replace("光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。", "{{char}}的念頭、動作、神情、對白交織著寫，場景和光影只是點綴，夠交代在哪裡就好。");
+/** 內心：光影聲音只留給特寫，不放進「交織著寫」；場景當背景由寫法那條講 */
+const innerNovelRule = () => OFFLINE_NOVEL_RULES[0].replace("光影、聲音、溫度、場景裡的物件，和{{char}}的動作、神情、對白交織著寫。", "{{char}}的念頭、動作、神情、對白交織著寫。");
 
-/** 寫夢的寫法（system 裡那段）：線下小說筆法的筆法、人稱、分段、配角、分清她說的和寫的。側重、不代寫、長短都在最後一則。 */
-export function dreamStoryWritingRules(style: OfflineStyle, names: { char: string; user: string }, house = false, awake = false): string[] {
-  const inner = normalizeOfflineStyle(style) === "inner";
-  // 第一行是線下的側重；「只寫發生過的」併在最後那段的不代寫裡
-  const shared = dreamStyleTokenText(style).split("\n").slice(1).filter(rule => !rule.startsWith("- **只寫發生過的**") && !(awake && rule.startsWith("- **配角**")))
+/** 寫夢的寫法（system 裡那段）：線下小說筆法的筆法、人稱、分段、配角、分清她說的和寫的。選的寫法、不代寫、長短都在最後一則。 */
+export function dreamStoryWritingRules(style: DreamStyle, names: { char: string; user: string }, house = false, awake = false): string[] {
+  const picked = normalizeDreamStyle(style), inner = picked === "inner";
+  // 「只寫發生過的」併在最後那段的不代寫裡
+  const shared = dreamCommonRules(picked === "action").filter(rule => !rule.startsWith("- **只寫發生過的**") && !(awake && rule.startsWith("- **配角**")))
     .map(rule => rule.replace("，不改寫、不替{{user}}補台詞。", "，不改寫。"));
   const rules = [
     // 填了字數就只在最後講；醒來另外有自己的長短
@@ -332,7 +317,8 @@ export function buildDreamStoryMessages(
   // 醒來那段照舊可以寫夢和現實；夢還在進行時，提示詞裡就不把兩邊擺在一起
   const awake = isWakeTurn(story, action);
   // 不代寫、說停就停：最後一則有更完整的一條（醒來那段不講說停，照送）
-  const house = houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP] });
+  const noThoughts = bansThoughts(DREAM_STYLE_FOCUS[normalizeDreamStyle(story.style)]), calm = noThoughts ? withoutThoughts : (text: string) => text;
+  const house = houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts });
   const merged = houseProseEnabled(), shipped = houseProseAsShipped();
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");
@@ -414,7 +400,7 @@ export function buildDreamStoryMessages(
   });
   const join = written.length ? storyJoinNote(written[written.length - 1]) : "";
   // 不替她決定、不換句話重說：最後那段和內建文風（關掉時是文筆提醒）已經講了
-  const advance = (streak: number) => storyAdvanceNote(names, streak).replace(`禁止替${userName}決定動作、說話或答應；`, "").replace("禁止只把上一段的描寫換句話再說一次；", "");
+  const advance = (streak: number) => calm(storyAdvanceNote(names, streak)).replace(`禁止替${userName}決定動作、說話或答應；`, "").replace("禁止只把上一段的描寫換句話再說一次；", "");
   const withNotes = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
 
   if (action.kind === "user") {
@@ -437,12 +423,11 @@ export function buildDreamStoryMessages(
   }
   // 這一輪要照做的全放在最後一則（離生成最近，世界書與角色卡的寫作指示都在前面）
   const last = messages[messages.length - 1];
-  const focus = dreamStyleReminder(story.style, name, awake);
+  const focus = dreamStyleReminder(story.style, awake);
   const reminder = [
     awake ? "" : `\n${dreamPlanNote(basis, names, opened)}\n`,
-    // 念頭怎麼穿插，小說筆法那條已經寫了
-    merged ? mergeHouseProse(focus).replace("念頭混在動作和對白裡寫，", "") : focus,
-    awake ? "" : dreamSceneNote(names, { aware: story.aware === true, basis, opened }),
+    focus,
+    awake ? "" : calm(dreamSceneNote(names, { aware: story.aware === true, basis, opened })),
     dreamProseReminder(names, awake, shipped, merged),
     toneRule(),
     dreamFinalNote(names, { awake, written: action.kind === "resume" ? (story.turns.at(-1)?.text ?? "").replace(/\s/g, "").length : 0 }),

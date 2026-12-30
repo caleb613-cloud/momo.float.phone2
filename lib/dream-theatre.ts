@@ -7,6 +7,7 @@ import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
+import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, type DreamStyle } from "./style-texts";
 import { appWorldBooks, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -60,8 +61,8 @@ export type Dream = {
   wake: DreamWake;
   /** 夢結束後他在現實裡醒來的那一段（舊的夢沒有） */
   wakeStory?: string;
-  /** 偷看時選的側重（舊的夢沒有） */
-  style?: "inner" | "action";
+  /** 偷看時選的寫法（舊的夢沒有） */
+  style?: DreamStyle;
   /** 程式替這場夢抽的方向（舊的夢沒有） */
   direction?: DreamDirection;
   /** 這場有「白天的影子」：帶了幾句最近的私聊，只能一閃而過 */
@@ -71,20 +72,11 @@ export type Dream = {
   cast?: DreamCast;
 };
 
-/** 偷看一場夢的內心／動作：片段怎麼分配，醒來那段怎麼寫 */
-export const DREAM_PEEK_STYLE_FOCUS: Record<"inner" | "action", string[]> = {
-  inner: [
-    "- **這場夢側重內心**：故事照樣往前走，約一半的【字幕】寫你心裡真的冒出來的念頭、想說又吞回去的話，用你自己的想法和口氣，用（ ）包住。動作和對白已經看得出來的心思，禁止再用內心話說一遍。片段和醒來那段都一樣，禁止旁白替你解釋是什麼情緒。",
-  ],
-  action: [
-    "- **這場夢側重看得見的**：片段以畫面、動作、場景和夢裡的對白為主，內心獨白只佔一兩個片段，點到為止。",
-  ],
-};
-/** 補寫醒來的請求沒有上面那條側重，這句要自己帶 */
-const DREAM_PEEK_WAKE_ALONE = "用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。";
-const DREAM_PEEK_WAKE_FOCUS: Record<"inner" | "action", string> = {
-  inner: "- 醒來這段側重內心：心理活動約佔一半，寫他剛醒時心裡真的冒出來的念頭、沒說出口的話。",
-  action: "- 醒來這段側重看得見的：起床的動作、房間裡的東西、天色和聲音為主，內心一兩句點到。",
+/** 偷看一場夢選的寫法：字跟寫一場夢同一份。內心多一句片段裡怎麼標 */
+export const DREAM_PEEK_STYLE_FOCUS: Record<DreamStyle, string[]> = {
+  inner: [DREAM_STYLE_FOCUS.inner, "- 念頭寫成【字幕】，用（ ）包住。動作和對白已經看得出來的心思，禁止再用內心話說一遍。片段和醒來那段都一樣。"],
+  action: [DREAM_STYLE_FOCUS.action],
+  hazy: [DREAM_STYLE_FOCUS.hazy],
 };
 
 /** 模型沒寫心情時：不替他判斷是哪一種 */
@@ -419,14 +411,14 @@ export function dreamMaterialLines(ctx: Awaited<ReturnType<typeof loadDreamConte
 const drawPeekPlan = (characterId: string) => drawDreamPlan(characterId, { hasChat: hasRecentPrivateChat(characterId), known: dreamKnownPeople(characterId) });
 
 /** 組「偷看一場夢」要送的內容：真的送出和提示詞檢視都用這一份 */
-async function buildDreamRequest(characterId: string, style: "inner" | "action", plan: DreamPlan, recall?: RecallMemories) {
+async function buildDreamRequest(characterId: string, style: DreamStyle, plan: DreamPlan, recall?: RecallMemories) {
   const direction = plan.direction!;
   const remembering = direction === "memory";
   const ctx = await loadDreamContext(characterId, "", plan, recall);
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
-  const house = houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"] });
+  const house = houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) });
   // alone：另外補寫的那次請求沒有前面那些共用的禁止，自己帶
   const planLines = (alone = false) => [...dreamDirectionLines(plan, names, { alone }), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);
@@ -435,7 +427,8 @@ async function buildDreamRequest(characterId: string, style: "inner" | "action",
     ...(ctx.mood ? [ctx.mood, ""] : []),
     ...dreamWakeRules({ char: name, user: userName }, false, plan.cast, false, lastDreamWake(character.id), alone),
     "- 用小說筆法，貼近你的性格；這段不受上面「不要說夢裡、我夢到」的限制，可以寫他意識到那是一場夢。",
-    `${DREAM_PEEK_WAKE_FOCUS[style]}${alone && style === "inner" ? DREAM_PEEK_WAKE_ALONE : ""}`,
+    // 整場一起寫時最後一則講過；另外補寫的那次請求沒有，自己帶
+    ...(alone && DREAM_WAKE_STYLE_FOCUS[style] ? [DREAM_WAKE_STYLE_FOCUS[style]] : []),
   ];
   const systemPrompt = [
     `你是「${name}」。你剛做了一場夢，醒來就忘了，現在${userName}偷偷看到了這場夢的殘影。請以「${name}」的內心與你們的關係，寫出這場夢。`,
@@ -471,7 +464,7 @@ async function buildDreamRequest(characterId: string, style: "inner" | "action",
 
   const messages = [
       { role: "system" as const, content: systemPrompt },
-      // 側重放在最後一則，離輸出最近；整包只講這一次
+      // 選的寫法放在最後一則，離輸出最近；整包只講這一次
       { role: "user" as const, content: toneAfter([
         `請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向。`,
         ...DREAM_PEEK_STYLE_FOCUS[style],
@@ -482,12 +475,12 @@ async function buildDreamRequest(characterId: string, style: "inner" | "action",
 }
 
 /** 提示詞檢視：方向另外抽一次，只看不存，跟下一場真的夢抽到的不會一樣 */
-export async function previewDreamPrompt(characterId: string, style: "inner" | "action" = "inner"): Promise<PromptPreview> {
+export async function previewDreamPrompt(characterId: string, style: DreamStyle = DEFAULT_DREAM_STYLE): Promise<PromptPreview> {
   const { ctx, messages } = await buildDreamRequest(characterId, style, drawPeekPlan(characterId), recallForPreview);
   return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", note: "每次的夢都不一樣，這只是其中一種" };
 }
 
-export async function generateDream(characterId: string, style: "inner" | "action" = "inner"): Promise<Dream> {
+export async function generateDream(characterId: string, style: DreamStyle = DEFAULT_DREAM_STYLE): Promise<Dream> {
   const plan = drawPeekPlan(characterId);
   const { ctx, messages, wakeRules, planLines, house, names } = await buildDreamRequest(characterId, style, plan);
   const { character, apiConfig, name, userName, realWorld } = ctx;

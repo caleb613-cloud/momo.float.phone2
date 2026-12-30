@@ -85,11 +85,10 @@ test("同一件事整包只講一次：私聊線下、群聊線下、圍觀群�
   for (const change of [() => {}, off]) {
     reset(); change();
     await each(KINDS, (text, name, kind) => {
-      const outside = text.replace(houseProse("story") || "\u0000", "").replace(LONG_TURN_LINES.join("\n"), "");
+      const outside = text.replace(houseProse("story") || "\u0000", "").replace(houseProse("story", [], { noThoughts: true }) || "\u0000", "").replace(LONG_TURN_LINES.join("\n"), "");
       for (const [what, rx] of Object.entries(ONCE)) {
-        // 劇情選的「小說・內心」方案是她看得到的文風，不動
-        if (what === "旁白解釋情緒" && STORY.includes(kind)) continue;
-        const said = outside.match(rx) ?? [];
+        // 選的寫法（內心、動作）是 Amber 定稿，跟別處重複也照字送，不裁
+        const said = outside.replace(/^- \*\*(?:內心|動作)\*\*：.*$|^正文文風方案【.*$/gm, "").match(rx) ?? [];
         assert.ok(said.length <= 1, `${name}：${what} 出現 ${said.length} 次 ${said.join("／")}`);
       }
     });
@@ -97,8 +96,9 @@ test("同一件事整包只講一次：私聊線下、群聊線下、圍觀群�
 });
 
 test("文風的字一個都沒動：五段內建文風和每輪那段，整包裡各一次、一字不差", async () => {
-  await each(KINDS, (text, name, kind) => {
-    assert.equal(times(text, houseProse("story", [], { canReply: kind !== "圍觀" })), 1, name);
+  await each(KINDS, (text, name, kind, _step, style) => {
+    // 選「動作」時念頭那一條只留禁止，其他一字不差
+    assert.equal(times(text, houseProse("story", [], { canReply: kind !== "圍觀", noThoughts: style === "action" })), 1, name);
     assert.equal(times(text, LONG_TURN_LINES.join("\n")), 1, name);
   });
 });

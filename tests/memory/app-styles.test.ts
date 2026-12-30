@@ -93,7 +93,7 @@ test("劇情：選著「自然文風」的角色，倉庫沒存過也照用；�
   const natural = st.effectiveStorySettings({ activeProseStyleSchemeId: "style-natural" });
   assert.equal(natural.activeProseStyleSchemeId, "style-natural");
   assert.equal(st.resolveActiveStorySchemes(natural).proseStyle?.name, "自然文風");
-  assert.equal(st.resolveActiveStorySchemes(st.effectiveStorySettings(undefined)).proseStyle?.id, "style-novel-inner");
+  assert.equal(st.resolveActiveStorySchemes(st.effectiveStorySettings(undefined)).proseStyle?.id, "style-novel");
   assert.ok(!st.loadStorySchemeRepository().proseStyleSchemes.some(s => s.id === "style-natural"));
-  assert.match(st.upgradeStoryProsePrompt("節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。"), /一場只推進一點點/);
+  assert.match(st.upgradeStoryProsePrompt("節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。"), /一場只走一小步/);
 });

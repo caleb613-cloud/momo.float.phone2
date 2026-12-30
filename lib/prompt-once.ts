@@ -8,8 +8,8 @@
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
 import { pack, type Message, type Names, type Pack } from "./prompt-pack";
 import {
-  GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, GROUP_OFFLINE_STYLE_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
-  OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_STYLE_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
+  GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
+  OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
 import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
 import { PROSE_LINES } from "./house-prose";
@@ -24,6 +24,11 @@ const LONG_BANS = LONG_TURN_LINES[2];
 /** 「不代寫」那條去掉標題的內容 */
 const notForUserBody = () => NOT_FOR_USER_RULE.slice(NOT_FOR_USER_RULE.indexOf("只寫發生過的"));
 const KEEP_TO_USER = "打電話、傳訊息過去，寫到等{{user}}接或回就停";
+
+/** 選了「動作」：每輪那段的不代寫不提誰的內心可以寫 */
+function noThoughtTurn(p: Pack, head: string): void {
+  if (p.has("禁止寫出他的念頭和心裡的獨白")) p.turn(head, "配角的話、行動和內心；", "配角的話和行動；");
+}
 
 /** 接續提醒、分清她說的和寫的：不代寫只留最完整的那條 */
 function tidyShared(p: Pack, head: string): void {
@@ -111,17 +116,9 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
     if (p.has(PROSE_LINES.breaks)) p.turn(OFFLINE_TURN, "對白另起一段、用「」", "對白用「」");
   }
 
-  // 側重內心：旁白不替情緒下註解，每輪那段一定有
-  if (p.has(LONG_BANS)) {
-    p.line(OFFLINE_STYLE_RULES.inner, OFFLINE_STYLE_RULES.inner.replace("，禁止旁白替他解釋是什麼情緒", ""));
-  }
   if (group) {
-    const knows = p.has(PROSE_LINES.knows), quiet = p.has(LONG_BANS);
-    for (const rule of Object.values(GROUP_OFFLINE_STYLE_RULES)) {
-      let next = quiet ? rule.replace("，禁止旁白替他們解釋是什麼情緒", "") : rule;
-      if (knows || p.has("不要讓角色知道自己不應知道的資訊。")) next = next.replace("；每個人只想得到自己知道的事", "");
-      if (next !== rule) p.line(rule, next);
-    }
+    // 「內心」「動作」那一行是 Amber 定稿，跟別處重複也原樣送
+    const knows = p.has(PROSE_LINES.knows);
     if (knows) p.line("- 每個角色的語氣、行為和資訊邊界必須符合各自人設。不要讓角色知道自己不應知道的資訊。", "- 每個角色的語氣、行為和資訊邊界必須符合各自人設。");
     const [from, to] = absent ? [spectator(GROUP_SCENE_OLD), spectator(GROUP_SCENE)] : [GROUP_SCENE_OLD, GROUP_SCENE];
     if (p.line(from, to)) p.line("- 不需要每個成員都發言；根據情境自然決定誰參與、誰旁觀、誰沉默。", null);
@@ -131,6 +128,7 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
     // 想起的事怎麼用，記憶那段講了
     if (p.has("沒關係就不要提。")) p.turn(OFFLINE_TURN, "一段最多帶一件舊事，跟眼前有關才提；", "一段最多帶一件舊事；");
   }
+  noThoughtTurn(p, OFFLINE_TURN);
   tidyShared(p, OFFLINE_TURN);
 }
 
@@ -242,5 +240,6 @@ export function tidyStoryMessages(messages: Message[], names: Names, { multi = f
   // 狀態列、小劇場兩樣都開：放哪裡，方案和欄位順序已經寫了（只開一樣時照舊，那行還管「沒要求就不寫」）
   const order = "<content> → <story_status> → <story_theater> → <summary>，每個都要寫";
   if (p.turn(STORY_SETTINGS, `${order}。`, `${order}；狀態列和小劇場不要放進 <content> 裡。`)) p.line(STORY_TAIL_PLACEMENT_RULE, null);
+  noThoughtTurn(p, STORY_TURN);
   tidyShared(p, STORY_TURN);
 }
