@@ -123,5 +123,5 @@ export function useBatchImportUi(noun: string, hints: Record<ConflictChoice, str
 
   const begin = useCallback(() => setApplyAll(true), []);
 
-  return { begin, setProgress, setResults, askConflict, dialogs };
+  return { begin, setProgress, setResults, askConflict, dialogs, asking: conflict !== null };
 }

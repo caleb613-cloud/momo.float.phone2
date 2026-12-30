@@ -271,6 +271,25 @@ export function addCharacterWorldRelation(groupId: string, fromCharacterId: stri
     }));
 }
 
+/** 一次存好：把 moveIds 放進這個世界、再把關係連上（同方向同文字的不重複）。from 是 to 的 label。 */
+export function linkCharactersInWorld(groupId: string, moveIds: readonly string[], relations: readonly { from: string; to: string; label: string }[]): void {
+    const now = new Date().toISOString();
+    const moving = new Set(moveIds);
+    saveCharacterWorldGroups(loadCharacterWorldGroups().map(group => {
+        const rest = group.memberIds.filter(id => !moving.has(id));
+        if (group.id !== groupId) {
+            if (rest.length === group.memberIds.length) return group;
+            return { ...group, memberIds: rest, relations: group.relations.filter(r => !moving.has(r.fromCharacterId) && !moving.has(r.toCharacterId)), updatedAt: now };
+        }
+        const memberIds = [...rest, ...moving];
+        const members = new Set(memberIds);
+        const added = relations
+            .map(r => ({ id: generateId("relation"), fromCharacterId: r.from, toCharacterId: r.to, label: r.label.trim() }))
+            .filter(r => r.label && r.fromCharacterId !== r.toCharacterId && members.has(r.fromCharacterId) && members.has(r.toCharacterId));
+        return { ...group, memberIds, relations: [...group.relations, ...uniqueCharacterRelations([...group.relations, ...added]).filter(r => added.includes(r))], updatedAt: now };
+    }));
+}
+
 export function deleteCharacterWorldRelation(groupId: string, relationId: string): void {
     const now = new Date().toISOString();
     saveCharacterWorldGroups(loadCharacterWorldGroups().map(group =>

@@ -303,6 +303,7 @@ export function loadDiaryEntryTimerSettings(): DiaryEntryTimerSettings {
       enabled: parsed.enabled === true,
       intervalHours: Math.max(1, Math.min(720, Number(parsed.intervalHours) || 24)),
       characterIds: Array.isArray(parsed.characterIds) ? parsed.characterIds.map(String).filter(Boolean) : [],
+      ...(Array.isArray(parsed.skipIds) && parsed.skipIds.length ? { skipIds: parsed.skipIds.map(String).filter(Boolean) } : {}),
       lastRunAtByCharacter,
     };
   } catch {
@@ -316,6 +317,7 @@ export function saveDiaryEntryTimerSettings(settings: DiaryEntryTimerSettings): 
     enabled: Boolean(settings.enabled),
     intervalHours: Math.max(1, Math.min(720, Number(settings.intervalHours) || 24)),
     characterIds: settings.characterIds,
+    ...(settings.skipIds?.length ? { skipIds: settings.skipIds } : {}),
     lastRunAtByCharacter: settings.lastRunAtByCharacter,
   }));
 }
