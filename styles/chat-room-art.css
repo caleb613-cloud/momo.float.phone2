@@ -396,7 +396,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }
-    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: calc(11.5px * var(--app-text-scale, 1)); }
+    & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(9.5px * var(--app-text-scale, 1)); line-height: calc(11.5px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {
       & .chat-msg-time-line { gap: 0; padding: 0; margin-bottom: 1px; white-space: nowrap; }

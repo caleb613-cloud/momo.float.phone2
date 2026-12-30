@@ -203,6 +203,15 @@ a {
 .ts-40 { font-size: calc(36px*var(--app-text-scale,1)); }
 .ts-48 { font-size: calc(43.2px*var(--app-text-scale,1)); }
 .ts-60 { font-size: calc(54px*var(--app-text-scale,1)); }
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-10, .ts-10:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(9px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-11, .ts-11:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(9.9px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-12, .ts-12:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(10.8px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-13, .ts-13:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(11.7px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-14, .ts-14:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(12.6px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-15, .ts-15:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(13.5px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-18, .ts-18:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(16.2px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-20, .ts-20:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(18px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
+:where([data-msg-id], .chat-msg-wrapper, [data-call-art], .voicecall-controls, .videocall-controls, .gcall-video-root) .ts-24, .ts-24:where(.chat-sys-msg, .call-hint, .call-ended, .call-name) { font-size: calc(21.6px*var(--app-text-scale,1)); } /* 字級例外：訊息裡的卡片和通話畫面照原本 */
 
 /* Tailwind text-size utilities need to follow the app-level scale too. */
 .text-xs { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
