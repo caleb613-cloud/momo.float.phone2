@@ -103,6 +103,7 @@ import { buildReplyCountRule } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
 import { getCustomStickerExample, loadCustomStickers } from "./custom-sticker-storage";
+import { groupStickerRule, listStickerNames } from "./sticker-rule";
 import { formatCustomAppChatDirectivesForPrompt } from "./custom-app-chat-directives";
 import { findEnabledToolForSchema, getEnabledTools } from "./tool-storage";
 import { formatToolsForPrompt, formatGroupToolsForPrompt, formatToolSchema } from "./tool-prompt";
@@ -613,8 +614,8 @@ async function buildGroupChatPromptMessages(
     }
 
     const stickerRows = members.map(m => {
-        const names = loadCustomStickers(m.character.id).map(sticker => sticker.name).filter(Boolean);
-        return `${m.character.name}：${names.length > 0 ? names.join("，") : "無"}`;
+        const names = listStickerNames(loadCustomStickers(m.character.id).map(sticker => sticker.name));
+        return `${m.character.name}：${names || "無"}`;
     });
     const hasAnySticker = stickerRows.some(row => !row.endsWith("：無"));
     const allStickerNames = hasAnySticker
@@ -805,7 +806,10 @@ async function buildGroupChatPromptMessages(
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
     // 最常犯的毛病和前文糾偏：線上群聊每輪都帶（圍觀群也是），跟此刻、關心合成一段
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(activeAppTags.some(tag => tag === "voice" || tag === "video") ? CALL_TURN_LINES : CHAT_TURN_LINES)].join("\n") : "";
+    const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
+    const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
+        row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });
