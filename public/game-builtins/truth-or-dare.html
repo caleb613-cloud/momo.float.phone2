@@ -992,7 +992,7 @@
         characterId: reactor.id,
         messages:[
           ...(pkg.messages||[]),
-          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"完成了一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。${type==="dare"?`有沒有做到，一律依${target.name}實際的回答判斷。`:""}只輸出你說的話，不超過30字。${tableNote()}`},
+          {role:"system",content:`你正在旁觀${S.player.name}等人玩真心話大冒險。剛才${target.name}${type==="truth"?"回答了一個真心話":"抽到一個大冒險"}。請以你自己的性格，給一句簡短的現場反應（起鬨、調侃、感慨或追問都行）。${type==="dare"?`有沒有做到，一律依${target.name}實際的回答判斷。`:""}只輸出你說的話，不超過30字。${tableNote()}`},
           {role:"user",content:`${type==="truth"?"真心話的題目":"大冒險的任務"}是：「${prompt}」。${target.name}的回答是：「${answer}」。`}
         ]
       });
