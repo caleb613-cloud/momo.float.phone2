@@ -79,5 +79,6 @@ test("舊出廠原文換新，她改過的不動；本體不提忙；兩邊的�
   const group = (rule: string) => adaptGroupChatFactoryText(`<group_chat_format>\n${rule}\n</group_chat_format>`);
   assert.match(group(PREV_GROUP_LENGTH_RULE), /照各自當下的心情、忙不忙和人設/); assert.doesNotMatch(group(`${PREV_GROUP_LENGTH_RULE}我加的`), /忙不忙/);
   assert.doesNotMatch(CHAT_TALK_RULES, /直接說自己的感受/);
-  for (const text of [CHAT_STYLE_RULE, GROUP_LENGTH_RULE, PACE]) assert.match(text, /偶爾[^。]*長的，禁止每次長篇/);
+  for (const text of [CHAT_STYLE_RULE, GROUP_LENGTH_RULE, PACE]) assert.match(text, /禁止每次長篇/);
+  assert.match(PACE, /短句為主，有長有短/);
 });

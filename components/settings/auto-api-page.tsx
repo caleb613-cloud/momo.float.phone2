@@ -2,7 +2,7 @@
 
 // 設定 › 主動功能：角色會自己做、會用到 API 的事，一次設好。每一項都是改原本的設定，原本的入口照樣能改。
 import { useState, useSyncExternalStore } from "react";
-import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, ChevronRight, Cloud, Dices, HeartHandshake, HeartPulse, Hourglass, Images, MailOpen, MapPin, MessageCircleMore, MessagesSquare, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, ChevronRight, Cloud, Dices, HeartHandshake, HeartPulse, Hourglass, Images, MailOpen, MapPin, MessageCircleMore, MessagesSquare, PauseCircle, PhoneIncoming, Wallet, type LucideIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
@@ -15,7 +15,7 @@ import { orderCharacters } from "@/lib/character-view";
 import { AUTO_API_CLOUD_EVENT, autoApiCloudPending } from "@/lib/auto-api-pause";
 
 const ICONS: Record<string, LucideIcon> = {
-    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, said: Hourglass, random: Dices, aftertalk: MessagesSquare, care: HeartHandshake, cloud: Cloud,
+    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, calls: PhoneIncoming, reminder: Bell, said: Hourglass, random: Dices, aftertalk: MessagesSquare, care: HeartHandshake, cloud: Cloud,
     moments: Images, diary: BookOpen, schedule: CalendarDays, calendar: CalendarSync, apps: AppWindow, mood: HeartPulse, wallet: Wallet,
 };
 const watchCloud = (changed: () => void) => { window.addEventListener(AUTO_API_CLOUD_EVENT, changed); return () => window.removeEventListener(AUTO_API_CLOUD_EVENT, changed); };
@@ -31,7 +31,7 @@ const willChange = (person: { id: string; value: number }, { feature, value, ran
     range ? !sameRange(feature.range!.of(person.id), range) : keep ? person.value === 0 : person.value !== value;
 const sameRange = (a: DayRangeValue, b: DayRangeValue) => a.min === b.min && a.max === b.max;
 
-export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去別頁再回來：剛才點開的還開著 */ opened?: string | null; onOpened?: (id: string | null) => void; onOpenPush?: () => void } = {}) {
+export function AutoApiPage({ opened = null, onOpened, onOpenPush, onOpenVoice }: { /** 去別頁再回來：剛才點開的還開著 */ opened?: string | null; onOpened?: (id: string | null) => void; onOpenPush?: () => void; onOpenVoice?: () => void } = {}) {
     const [features, setFeatures] = useState(listAutoApiFeatures);
     const [memory, setMemory] = useState(loadAutoMemory);
     const [paused, setPaused] = useState(isAutoApiPaused);
@@ -79,6 +79,10 @@ export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去�
         const common = commonValue(people);
         // 上下限跟框用的是同一份；關著、只有一位角色也看得到
         const dayLimit = feature.days || feature.range ? `可填 1 到 ${(feature.days ?? feature.range)!.max} 天` : "";
+        // 開著的都缺：寫一次就好；只有幾位缺才寫在他那一行
+        const inUse = people.filter(person => person.value > 0), lacking = feature.lacks ? (inUse.length ? inUse : people).filter(person => feature.lacks!.of(person.id)) : [];
+        const allLack = lacking.length > 0 && lacking.length === (inUse.length || people.length);
+        const lackLine = feature.lacks && lacking.length > 0 && <p className="auto-api-limit auto-api-lack">{feature.lacks.text}{onOpenVoice && <button type="button" className="ui-btn" onClick={onOpenVoice}>{feature.lacks.action}</button>}</p>;
         const detail = people.length > 0 || feature.number || feature.body || feature.go;
         return (
             <div key={feature.id} className="auto-api-item" data-off={paused || !feature.on ? "" : undefined}>
@@ -113,6 +117,7 @@ export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去�
                                 </span>
                             </div>
                         )}
+                        {allLack && lackLine}
                         {dayLimit && <p className="auto-api-limit">{dayLimit}</p>}
                         {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange key={rangeReset} value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
                         {orderCharacters(people).map(person => (
@@ -123,6 +128,7 @@ export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去�
                                     <Toggle checked={person.value > 0} label={`${person.name}${feature.name}`} onChange={next => { feature.setPerson?.(person.id, next ? feature.days?.keep?.(person.id) ?? feature.days?.preset ?? 1 : 0); refresh(); }} />
                                 </span>
                             </div>
+                            {!allLack && lacking.includes(person) && person.value > 0 && lackLine}
                             {feature.range && person.value > 0 && <div className="auto-api-range"><DayRange value={feature.range.of(person.id)} limit={feature.range.max} onCommit={range => { feature.range!.set([person.id], range); refresh(); }} /></div>}
                             {feature.body === "visit" && person.value > 0 && <RandomVisitFields characterId={person.id} name={person.name} onChanged={refresh} />}
                             </div>

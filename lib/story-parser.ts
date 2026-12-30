@@ -1,3 +1,4 @@
+import { stripStoryAccents } from "./story-accent";
 import { unwrapModelFence } from "./model-wrap";
 import type { RegexConfig } from "./settings-types";
 import { applyAllOutputRegex, applyAllReasoningRegex } from "./llm-prompt-assembler";
@@ -6,7 +7,7 @@ import { isBlankStoryTail, STORY_TAIL_TAGS, stripStorySummary } from "./story-ta
 
 // 9：摘要不進正文；空的狀態列／小劇場不顯示
 // 10：外層多包的 ```、寫到一半沒收尾的摘要／狀態列／小劇場
-export const STORY_PARSER_VERSION = 10;
+export const STORY_PARSER_VERSION = 11;
 
 export type ParsedStoryResponse = {
   rawText: string;
@@ -102,7 +103,7 @@ export function parseStoryResponse(
     }
   }
   // 思考寫到一半沒收尾：裡面提到的摘要不算
-  const summaryText = extractXmlField(dropOpenThink(textForSummary), options?.summaryTag);
+  const summaryText = stripStoryAccents(extractXmlField(dropOpenThink(textForSummary), options?.summaryTag));
 
   // Temporarily replace fold-tag blocks with placeholders before output regex,
   // so that <content>/<summary> mentioned inside thinking aren't matched by regex rules
@@ -147,8 +148,8 @@ export function parseStoryResponse(
   const folded = applyFoldTags(stripStorySummary(reasoningProcessed, options?.summaryTag), options?.foldTags);
   const renderedText = folded
     .replace(/\r\n/g, "\n")
-    // 「【場景】：燈塔，入夜」照場景行顯示，不露出【場景】這個標籤
-    .replace(/^[ \t]*【場景】[ \t]*[:：][ \t]*([^【】\n]{1,80}?)[ \t]*$/gm, "【$1】")
+    // 「【場景】：燈塔，入夜」「【場景】燈塔，入夜」照場景行顯示，不露出【場景】這個標籤
+    .replace(/^(<content>)?[ \t\u3000]*【(?:場景|场景)】[ \t\u3000]*[:：]?[ \t\u3000]*([^【】\n]{1,80}?)[ \t\u3000]*$/gm, (_whole, open: string | undefined, scene: string) => `${open ? `${open}\n` : ""}【${scene}】`)
     .replace(/\n{4,}/g, "\n\n\n")
     .trim();
 

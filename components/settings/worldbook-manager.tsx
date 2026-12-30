@@ -13,7 +13,7 @@ import {
 } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import type { WorldBookConfig, WorldBookEntry } from "@/lib/settings-types";
-import { DEFAULT_WORLD_BOOK_SCENES, WORLD_BOOK_SCENES, entryScenes, sanitizeWorldBookScenes } from "@/lib/worldbook-scenes";
+import { DEFAULT_WORLD_BOOK_SCENES, WORLD_BOOK_SCENES, entryScenes, sanitizeWorldBookScenes, toggleScene } from "@/lib/worldbook-scenes";
 import { SettingsContext } from "../phone-settings-app";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
@@ -1360,7 +1360,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                                             className={`worldbook-scene-chip ts-13${on ? " is-on" : ""}`}
                                                                             aria-pressed={on}
                                                                             onClick={() => {
-                                                                                const next = on ? current.filter(id => id !== scene.id) : [...current, scene.id];
+                                                                                const next = toggleScene(current, scene.id);
                                                                                 if (next.length === 0) { setSceneHintUid(entry.uid); return; }
                                                                                 setSceneHintUid(null);
                                                                                 const ordered = WORLD_BOOK_SCENES.map(s => s.id).filter(id => next.includes(id));
@@ -1375,6 +1375,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                             </div>
                                                             <span className="menu-desc">記憶與整理：整理長期記憶時一起參考這條（預設不帶）</span>
                                                             <span className="menu-desc">只限打字：私聊、群聊只在打字聊天時用，通話不送；線下只看有沒有勾「線下」</span>
+                                                            <span className="menu-desc">只限語音：只在語音條和通話用；兩個「只限」都勾，打字和語音都會用</span>
                                                         </div>
 
                                                         <div className="flex flex-col gap-1">

@@ -163,7 +163,7 @@ test("語音條重寫口語：帶上那一條原本要說的話", async () => {
     const sent: any[] = [];
     const run = localFn("components/chat/chat-room.tsx", "regenerateVoiceMessageLabel", {
         session: { id: "s", isGroup: false }, loadChatMessages: () => [{ id: "m", role: "user", content: "嗨" }], window: { setTimeout, clearTimeout }, VOICE_REGEN_TIMEOUT_MS: 1000,
-        generateChatCompletion: async (_: unknown, history: unknown[]) => { sent.push(history); return "說"; }, extractVoiceSpokenText: (x: string) => x, isAbortLikeError: () => false,
+        generateChatCompletion: async (_: unknown, history: unknown[]) => { sent.push(history); return "說"; }, extractVoiceSpokenText: (x: string) => x, isAbortLikeError: () => false, buildToneRule: () => "", resolveVoiceConfig: () => null,
     });
     assert.deepEqual([await run("早上買花"), await run("晚上看海")], ["說", "說"]);
     assert.deepEqual(sent.map(h => [h.length, h.at(-1).role, /「(.+?)」/.exec(h.at(-1).content)![1]]), [[2, "system", "早上買花"], [2, "system", "晚上看海"]]);

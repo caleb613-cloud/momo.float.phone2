@@ -8,6 +8,7 @@ import { stripTextToolDirectives } from "./text-tool-protocol";
 import { splitChatLines, splitParagraphs } from "./chat-bubble-split";
 import { stripPaceMarks } from "./pace-mark";
 import { stripFeelingMark } from "./feeling-mark";
+import { readToneMarks } from "./voice-tone";
 import { stripHiddenBlocksForStream } from "./hidden-blocks";
 
 const TOOL_DIRECTIVE_START_RE = /\[[^\]\r\n]*?(?:執行動作|獲取指令|獲取工具|工具呼叫)\s*[:：]/;
@@ -69,7 +70,7 @@ export function splitStreamPreviewSegments(text: string): string[] {
  *  兩者都由呼叫方按當前會話生效的預設傳入——淨化器本身不猜協議標籤名。 */
 export function cleanStreamText(raw: string, options?: { stripXmlTags?: readonly string[]; stripLiterals?: readonly string[] }): string {
     if (!raw) return "";
-    let text = stripFeelingMark(stripPaceMarks(raw));
+    let text = readToneMarks(stripFeelingMark(stripPaceMarks(raw)), { shown: true }).text;
     if (options?.stripXmlTags?.length) text = stripXmlTagBlocks(text, options.stripXmlTags);
     if (options?.stripLiterals?.length) text = stripLiteralTexts(text, options.stripLiterals);
     // 狀態列、內心整塊剝掉；還沒閉合的（含只到一半的標記）先全部藏著，避免預覽裡閃出內心

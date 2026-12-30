@@ -9,6 +9,7 @@
 //      狀態列多收後面緊接著的「欄位：內容」行。
 //   4. 生成途中還沒等到收尾：從開頭標記起全部先不顯示，等寫完再照 1～3 收。
 
+import { hideCallMarks, takeCallOpening } from "./call-marker";
 import { stripLetterFromReply } from "./letter-tag";
 
 export type HiddenBlockKind = "inner" | "status";
@@ -191,7 +192,7 @@ export function extractHiddenBlock(text: string, kind: HiddenBlockKind, streamin
 
 /** 兩種一起抽（狀態列先、內心後），夾著的信也拿掉，並清掉剩下的空行 */
 export function extractHiddenBlocks(text: string, streaming = false): { cleaned: string; statusPanel: string; innerMonologue: string; unclosed: boolean } {
-    const status = extractHiddenBlock(stripLetterFromReply(text, streaming), "status", streaming);
+    const status = extractHiddenBlock(takeCallOpening(stripLetterFromReply(text, streaming)).cleaned, "status", streaming);
     const inner = extractHiddenBlock(status.cleaned, "inner", streaming);
     return { cleaned: inner.cleaned, statusPanel: status.content, innerMonologue: inner.content, unclosed: status.unclosed || inner.unclosed };
 }
@@ -215,7 +216,7 @@ export function stripInnerTags(text: string): string {
 
 /** 生成途中的預覽：藏住沒收尾的區塊，連只到一半的標記（[內、[/內心）也不露出來 */
 export function stripHiddenBlocksForStream(text: string): string {
-    return extractHiddenBlocks(text, true).cleaned
+    return hideCallMarks(extractHiddenBlocks(text, true).cleaned)
         .replace(/[\[［【<＜]\s*[/／\\]?\s*(?:[內内狀状寄信][^\]］】>＞\n]{0,8})?$/, "");
 }
 

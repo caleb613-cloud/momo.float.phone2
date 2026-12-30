@@ -248,6 +248,7 @@ export type ChatMessage = {
         callDuration?: string;    // 通話時長（如 05:23）
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
+        voiceTone?: string; // 他標了怎麼唸的那份字（只在合成時用，見 voice-tone.ts）
         synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
         memoryCharacterId?: string;    // 誰想記的（群聊）

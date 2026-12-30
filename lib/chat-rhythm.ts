@@ -1,6 +1,8 @@
 // lib/chat-rhythm.ts — 私聊「此刻的節奏」：比較對方這一輪和前幾輪的長短、情緒與連發，
 // 有明顯變化才給一小段提示（最多兩點）。只看已載入歷史的尾端，不連網、不呼叫模型。
 
+import { HEAVY } from "./memory-quiet-turn";
+
 type RhythmMessage = { role: string; content?: string; mediaType?: string };
 
 type TurnStat = { length: number; energy: number; bubbles: number };
@@ -120,4 +122,65 @@ export function buildOpenerHint(history: RhythmMessage[]): string {
   }
   if (firsts.length < OPENER_TURNS || !firsts[0] || firsts.some(o => o !== firsts[0])) return "";
   return `你最近 ${OPENER_TURNS} 輪的第一句都用「${firsts[0]}」起頭；這次換個開頭，照你自己的習慣說。`;
+}
+
+// ── 每輪都一樣幾則、每則都是工整的長句：他會照著自己前面的樣子接，規則壓不住，有犯才在最新訊息旁點出來 ──
+type PaceMessage = RhythmMessage & { mediaData?: { label?: string }; senderCharacterId?: string; responseBatchId?: string; isRetracted?: boolean };
+const PACE_TURNS = 3;
+/** 一則算長：去掉標點至少這麼多字 */
+const LONG_BUBBLE = 12;
+const LONG_AVERAGE = 16;
+/** 她認真問、要他說清楚：長一點本來就對 */
+const EARNEST = /為什麼|為何|怎麼辦|怎麼做|認真|解釋|說清楚|講清楚|詳細|教我|建議|分析|步驟|完整|原因/;
+
+const words = (text: string) => Array.from(text.replace(/\[[^\]\n]*\]/g, "").replace(/<[^>]+>/g, "").replace(/[^\p{L}\p{N}]/gu, "")).length;
+const isSticker = (m: PaceMessage) => m.mediaType === "sticker" || /^\s*\[表情包[:：]/.test(m.content ?? "");
+const isWords = (m: PaceMessage) => !m.mediaType || m.mediaType === "text" || m.mediaType === "quote";
+
+/** 他最近幾輪，舊到新；有語音條、照片、卡片、通話的那一輪不拿來比 */
+function hisPace(history: readonly PaceMessage[], speaker?: string): PaceMessage[][] {
+  const turns: PaceMessage[][] = [];
+  let open = false, batch: string | undefined;
+  for (const m of history.slice(-SCAN_LIMIT)) {
+    if (m.isRetracted) continue;
+    if (m.role === "user") { open = false; continue; }
+    if (m.role !== "assistant" || (speaker && m.senderCharacterId !== speaker) || !m.content?.trim() && !m.mediaType) continue;
+    if (!open || (m.responseBatchId && m.responseBatchId !== batch)) turns.push([]);
+    open = true; batch = m.responseBatchId;
+    turns[turns.length - 1].push(m);
+  }
+  return turns.filter(turn => turn.every(m => isWords(m) || isSticker(m))).slice(-PACE_TURNS);
+}
+
+/** 幾則的長度都差不多（本來就只有幾個字的不算） */
+const alike = (sizes: readonly number[]) => {
+  const most = Math.max(...sizes), average = sizes.reduce((sum, size) => sum + size, 0) / sizes.length;
+  return average >= 5 && most - Math.min(...sizes) <= Math.max(3, average * 0.3);
+};
+/** 他最近幾條語音都偏長、都很短或都差不多長：下一條點一下 */
+const VOICE_COUNT = 3, LONG_VOICE = 40, SHORT_VOICE = 8;
+function voiceHint(history: readonly PaceMessage[], who: string, speaker?: string): string {
+  const sizes = history.slice(-SCAN_LIMIT).filter(m => m.role === "assistant" && m.mediaType === "audio" && !m.isRetracted && (!speaker || m.senderCharacterId === speaker)).slice(-VOICE_COUNT).map(m => words(m.mediaData?.label ?? ""));
+  if (sizes.length < VOICE_COUNT) return "";
+  if (sizes.every(size => size >= LONG_VOICE)) return `${who}最近幾條語音都偏長：這次要傳語音的話換短的，隨口說的幾個字就好。`;
+  if (sizes.every(size => size <= SHORT_VOICE)) return `${who}最近幾條語音都很短：這次要傳語音的話，有事要說就多說一點，禁止又只有幾個字；沒話要說就不用傳。`;
+  return alike(sizes) ? `${who}最近幾條語音都差不多長：這次要傳語音的話換一種長短。` : "";
+}
+
+/** 沒犯回空。fixedCount：她把最少、最多設成同一個數。who：群聊寫是誰 */
+export function buildPaceHint(history: readonly PaceMessage[], options: { speaker?: string; who?: string; fixedCount?: boolean } = {}): string {
+  const who = options.who ?? "你", turns = hisPace(history, options.speaker), voice = voiceHint(history, who, options.speaker);
+  if (turns.length < PACE_TURNS && !voice) return "";
+  const hers: string[] = [];
+  for (let i = history.length - 1; i >= 0 && history[i].role !== "assistant"; i -= 1) if (history[i].role === "user" && !history[i].isRetracted) hers.unshift(history[i].content ?? "");
+  const said = hers.join("\n").replace(/笑死/g, "");
+  if (HEAVY.test(said) || EARNEST.test(said) || words(said) >= 60) return "";
+  const lines: string[] = [];
+  const enough = turns.length >= PACE_TURNS, count = turns[0]?.length ?? 0;
+  if (enough && !options.fixedCount && count > 1 && turns.every(turn => turn.length === count)) lines.push(`${who}最近 ${PACE_TURNS} 輪都是 ${count} 則：這一輪禁止又是 ${count} 則，可以只傳一則。`);
+  const sizes = turns.flat().filter(m => !isSticker(m)).map(m => words(m.content ?? ""));
+  if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短，禁止每則都寫成完整工整的句子。`);
+  else if (enough && sizes.length >= 5 && alike(sizes)) lines.push(`${who}最近每一則都差不多長：這一輪長短要不一樣，隨口的幾個字就好，有話要說的那則可以長；照平常說話的口氣打，禁止每則都寫成工整的書面句子。`);
+  if (voice) lines.push(voice);
+  return lines.length ? `${lines.join("")}另外寫明則數或字數時照那個。` : "";
 }

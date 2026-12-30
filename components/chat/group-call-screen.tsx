@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
+import { answerCall } from "@/lib/char-calls";
 import { generateGroupChatCompletion } from "@/lib/group-chat-engine";
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
@@ -11,6 +12,7 @@ import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
+import { toneFor, voiceDelivery } from "@/lib/voice-tone";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
@@ -203,6 +205,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         return () => {
             if (connectTimer) clearTimeout(connectTimer);
             if (timerRef.current) clearInterval(timerRef.current);
+            answerCall(session.id); // 還沒接就離開：那位準備好的那句丟掉
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -233,7 +236,8 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
     };
 
     // ── Conversation turn ────────────────────────────
-    const runConversationTurn = useCallback(async (userText?: string) => {
+    /** opening：成員撥來、她接起來時那位先說的那句，跟撥電話同一次回覆寫好的，不再打 API */
+    const runConversationTurn = useCallback(async (userText?: string, opening?: { characterId: string; characterName: string; responseText: string }) => {
         if (stateRef.current === "ENDED") return; // 掛斷後才轉寫好的，不送
         if (userText) {
             const userMsg = pushChatMessage({
@@ -247,7 +251,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
         setInterimText("");
 
         try {
-            const results = await generateGroupChatCompletion(session, messagesRef.current, undefined, {
+            const results = opening ? [opening] : await generateGroupChatCompletion(session, messagesRef.current, undefined, {
                 appTags: ["group_chat", isVideo ? "video" : "voice"],
                 disableTools: true,
             });
@@ -298,7 +302,10 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 const voiceConfig = resolveVoiceConfig(r.characterId);
                 if (voiceConfig && speechText.trim()) {
                     try {
-                        const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
+                        // 語音世界書讓他標的停頓、嘆氣：字幕裡已經拿掉，唸的時候才放回去
+                        const tone = toneFor(session.id, displayText);
+                        const say = voiceDelivery(speechText, tone && stripBilingualForSpeech(tone), voiceConfig);
+                        const audioBlob = await synthesizeSpeech(say.text, voiceConfig, { emotion: say.emotion, speed: say.speed });
                         if (stateRef.current === "ENDED") return;
                         if (audioBlob) {
                             const { promise, abort } = playCallAudio(audioBlob);
@@ -314,7 +321,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             }
 
             if (stateRef.current !== "ENDED") {
-                if (!spoke) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
+                if (!spoke && !opening) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
                 setCallState("IDLE");
             }
         } catch (error: any) {
@@ -410,6 +417,13 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             setInputMode("voice");
         }
     }, [androidTextInputOnly, inputMode]);
+
+    /** 接起來：撥來的那位有寫第一句就由他先開口；沒寫、認不出是誰，照舊等她說 */
+    const handleAnswer = () => {
+        const responseText = answerCall(session.id), caller = characters.find(item => item.name === initiatorName);
+        if (responseText && caller) void runConversationTurn(undefined, { characterId: caller.id, characterName: caller.name, responseText });
+        else setCallState("IDLE");
+    };
 
     const handleTextSubmit = useCallback(() => {
         const text = typedText.trim();
@@ -642,6 +656,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                 <>
                     <button
                         onClick={() => {
+                            answerCall(session.id); // 沒接：那位準備好的那句丟掉
                             pushChatMessage({
                                 sessionId: session.id, role: "user",
                                 content: `[我拒絕了群${callTypeLabel}]`,
@@ -655,7 +670,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                             <line x1="23" y1="1" x2="1" y2="23" />
                         </svg>
                     </button>
-                    <button onClick={() => setCallState("IDLE")} className="ui-call-btn ui-call-btn-success">
+                    <button onClick={handleAnswer} className="ui-call-btn ui-call-btn-success">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
                         </svg>
