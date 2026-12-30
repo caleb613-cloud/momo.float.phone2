@@ -59,6 +59,10 @@
   .ui-icon-circle { border: 1px solid var(--sd-edge); background: none; color: var(--sd-title); }
   .ui-icon-circle[data-variant="danger"] { border-color: var(--sd-danger-edge); color: var(--sd-danger) !important; }
 
+  /* 圖示自己也畫了一圈（驚嘆號、i、勾）：外面已經有圈，裡面那圈拿掉，只留符號 */
+  .ui-icon-circle > :is(.lucide-circle-alert, .lucide-alert-circle, .lucide-info, .lucide-circle-check, .lucide-check-circle) { transform: scale(1.7); }
+  .ui-icon-circle > :is(.lucide-circle-alert, .lucide-alert-circle, .lucide-info, .lucide-circle-check, .lucide-check-circle) > circle { display: none; }
+
   input[type="checkbox"]:not(.ui-mini-toggle-track) { -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; border: 1px solid color-mix(in srgb, var(--sd-text) 80%, transparent); border-radius: 5px; background: transparent center / 13px no-repeat; }
   input[type="checkbox"]:not(.ui-mini-toggle-track):checked {
     background-color: #c9d8f8;
