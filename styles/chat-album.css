@@ -1,6 +1,11 @@
 /* 聊天資訊 → 照片和影片。跟查詢聊天記錄同一片天空、同一套字和顏色；
    照片貼齊畫面左右，一排三格，縫 2px。 */
 .chat-album { position: absolute; inset: 0; z-index: 9999; }
+/* 字直接放在天空上，捲到暗雲那段會看不清楚：整頁墊一層卡片用的那種薄玻璃，天空還看得到 */
+.chat-album::before { content: ""; position: absolute; inset: 0; background: var(--sky-glass, transparent); pointer-events: none; }
+.chat-album .modal-body p { white-space: pre-line; }
+/* 確認視窗是透的：後面的照片跟聊天資訊其他彈窗一樣退掉，字才讀得到 */
+.chat-album .page-body:has(> .modal-overlay) > :not(.modal-overlay) { opacity: var(--sky-behind, .12); }
 .chat-album-act {
   position: relative;
   min-width: 44px;

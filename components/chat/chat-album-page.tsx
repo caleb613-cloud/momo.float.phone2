@@ -242,7 +242,7 @@ export function ChatAlbumPage({ sessionId, onClose, onJump }: {
                 {asking && (
                     <ConfirmDialog
                         title={`刪除 ${asking.words}？`}
-                        message={`${size}刪掉就不能復原。只刪檔案，訊息和對話都會留著。`}
+                        message={`${size}刪掉就不能復原。\n只刪檔案，訊息和對話都會留著。`}
                         icon={AlertCircle}
                         variant="danger"
                         confirmLabel="刪除"
