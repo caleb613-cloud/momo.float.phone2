@@ -1,6 +1,7 @@
 // lib/map-rpg-engine.ts
 // RPG Map Mode — LLM integration for world generation + event expansion
 
+import { firstChatApi } from "./chat-api-configs";
 import { toneAfter } from "./tone-rule";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { houseProse } from "./house-prose";
@@ -23,6 +24,7 @@ import { resolveBinding, loadBindingConfig, loadPresets, loadWorldBooks, loadReg
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { ADVENTURE_DM_MEET_LINE, STORY_HABIT_LINE } from "./story-meet";
 import { retrieveMemoriesForPrompt, retrieveCoreMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
@@ -1135,6 +1137,7 @@ async function buildCompanionDeclarePromptPayload(
   overrideUserIdentity?: import("../components/settings/user-identity").UserIdentity | null,
   overrideAffinity?: number,
   options?: { instruction?: string },
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ) {
   await nextPaint(); // 先讓「生成中」畫出來
   const allChars = loadCharacters();
@@ -1153,7 +1156,7 @@ async function buildCompanionDeclarePromptPayload(
   const userIdentity = overrideUserIdentity !== undefined ? overrideUserIdentity : resolveUserIdentity(characterId, "adventure");
   const apiConfigs = loadApiConfigs();
   const globalApiConfig = globalSlot.apiConfigId ? apiConfigs.find(c => c.id === globalSlot.apiConfigId) ?? null : null;
-  const fallback = apiConfigFallback ?? globalApiConfig ?? apiConfigs.find(c => c.apiKey) ?? apiConfigs[0] ?? null;
+  const fallback = apiConfigFallback ?? globalApiConfig ?? firstChatApi(apiConfigs, bindings) ?? null;
   const apiConfig = slot.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) ?? fallback : fallback;
   if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const adventureConfig = loadAdventureInteractionConfig();
@@ -1190,7 +1193,7 @@ async function buildCompanionDeclarePromptPayload(
     ? { history: pastHistory }
     : pastHistory.length ? { events: pastHistory.slice(-10).map(m => m.content) } : undefined;
   const [memResults, coreResults] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, recallContext, memConfig, recallSource).catch(() => null),
+    recall(characterId, recallContext, memConfig, recallSource).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   const longTermMemories = memResults ? formatLongTermMemories(memResults) : "";
@@ -1234,6 +1237,7 @@ export async function previewAdventureCompanionPromptPayload(
     overrideUserIdentity,
     overrideAffinity,
     options,
+    recallForPreview,
   );
   return {
     messages: previewMessagesForApi(apiConfig, preset, llmMessages),

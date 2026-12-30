@@ -7,13 +7,14 @@ import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { characterWeekStart } from "./char-routine";
-import { ChatEngineError, sendLLMRequest } from "./chat-engine";
+import { ChatEngineError, previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { maybeRunSummarization } from "./memory-summarizer";
+import { recallForPreview, type PromptPreview } from "./prompt-preview-recall";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { adaptNeuroPace, adaptTheaterContract, adaptTheaterSummaryPrompt } from "./black-market-builtins";
 import {
@@ -160,7 +161,7 @@ function buildSceneDirective(template: BlackMarketTheaterTemplate, characterName
   ].filter(Boolean).join("\n");
 }
 
-async function buildScenePromptMessages(stored: BlackMarketSceneSession, template: BlackMarketTheaterTemplate): Promise<{
+async function buildScenePromptMessages(stored: BlackMarketSceneSession, template: BlackMarketTheaterTemplate, recall = retrieveMemoriesForPrompt): Promise<{
   messages: LLMMessage[];
   configs: SceneConfigs;
 }> {
@@ -176,7 +177,7 @@ async function buildScenePromptMessages(stored: BlackMarketSceneSession, templat
     history,
   });
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(session.characterId, wbActivationContext, memConfig, history.length ? { history } : undefined).catch(() => null),
+    recall(session.characterId, wbActivationContext, memConfig, history.length ? { history } : undefined).catch(() => null),
     retrieveCoreMemoriesForPrompt(session.characterId, memConfig).catch(() => null),
   ]);
 
@@ -215,6 +216,20 @@ function assertSceneUnchanged(before: BlackMarketSceneSession): void {
   if (!now) throw new ChatEngineError("這場小劇場已經丟棄了，沒有寫入。");
   const [a, b] = [before.messages.at(-1), now.messages.at(-1)];
   if (now.status !== "active" || now.messages.length !== before.messages.length || a?.id !== b?.id || a?.content !== b?.content) throw new ChatEngineError("等的時候劇情有變動，這次的結果沒有寫入。");
+}
+
+/** 提示詞檢視：她這一步只放進這次要看的內容，不寫進場次 */
+export async function previewBlackMarketScenePrompt(sessionId: string, userText = ""): Promise<PromptPreview> {
+  const current = getBlackMarketSceneSession(sessionId);
+  if (!current || current.status !== "active") throw new ChatEngineError("這場小劇場已經結束。");
+  const owned = findOwnedTheater(current.localTheaterId);
+  if (!owned) throw new ChatEngineError("暗櫃中沒有找到這份夜間檔案。");
+  const text = storedSceneText(userText), last = current.messages.at(-1);
+  if (!text && last?.role !== "user") throw new ChatEngineError("先寫你這一步要做什麼或說什麼。");
+  const withUser = !text || (last?.role === "user" && last.content === text) ? current
+    : { ...current, messages: [...current.messages, { id: "preview", role: "user" as const, content: text, createdAt: new Date().toISOString() }].slice(-80) };
+  const { messages, configs } = await buildScenePromptMessages(withUser, owned.templateSnapshot, recallForPreview);
+  return { messages: previewMessagesForApi(configs.apiConfig, configs.preset, messages), characterName: withCurrentNames(withUser).characterName, model: configs.apiConfig.defaultModel, presetName: configs.preset?.name || "內建預設" };
 }
 
 /** replaceFrom：重試某一則回覆。從那一則起的先不動，新的回覆寫得進去時才一起換掉 */

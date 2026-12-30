@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import JSZip from "jszip";
 import { mountFile } from "./helpers/mount-file";
 import { kvGet, kvSet, hydrateKvDb } from "../../lib/kv-db";
+import * as sourcesStart from "../../lib/memory-sources-start";
 import * as backup from "../../lib/data-management/backup";
 import * as idb from "../../lib/data-management/idb";
 import * as serializers from "../../lib/data-management/serializers";
@@ -111,7 +112,7 @@ function cloud() {
     const engine = mountFile("lib/cloud-backup/engine.ts", "runCloudBackup", {
         "../kv-db": { kvGet: (key: string) => state.get(key), kvSet: (key: string, value: string) => state.set(key, value), registerKvMigration() {} }, "../sha256-stream": digest, "./storage-client": storage, "../data-management/idb": idb, "../data-management/serializers": serializers,
         "../data-management/backup": { ...backup, getBackupModules: () => [{ id: "settings", label: "設定", sources: [{ type: "kv", keys: [KEY] }] }], buildSingleSourcePayload: async () => ({ payload: { moduleId: "settings", sources: [kv(kvGet(KEY)!)] }, records: 1, warnings: [] }) },
-        "../durable-table": { waitForWrites: async () => 0, ensureNoPendingWrites: async () => undefined },
+        "../durable-table": { waitForWrites: async () => 0, ensureNoPendingWrites: async () => undefined }, "../memory-sources-start": sourcesStart,
     }, { window: { location: { origin: "https://example.invalid" } }, navigator: {} }).out as any;
     const save = async (id: string) => { kvSet(KEY, JSON.stringify([row(id)])); const made = await engine.runCloudBackup(config, { force: true }); await new Promise(done => setTimeout(done, 3)); return made.manifestName as string; };
     return { objects, storage, engine, stuck, save, restore: (manifest: string) => engine.restoreFromCloudManifest(config, manifest, { overwrite: true }) };

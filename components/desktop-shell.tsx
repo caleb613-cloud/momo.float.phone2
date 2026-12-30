@@ -69,6 +69,7 @@ import { AppCrashBoundary, CrashBoundary } from "@/components/crash-boundary";
 import { installStaleBuildGuard, settleStaleBuild } from "@/lib/stale-build";
 import { startStorageNotices } from "@/lib/storage-health";
 import { reportHydrationFailure } from "@/lib/hydration-gate";
+import { settleMemorySourcesStart } from "@/lib/memory-sources-start";
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
 import { deleteDatabase } from "@/lib/data-management/idb";
 import { usesSystemGlass } from "@/lib/home-glass";
@@ -157,6 +158,7 @@ import { isCoupleWidgetVisible, useAnyRomanticRelationship } from "@/lib/couple-
 import { WidgetRenderer } from "@/components/widgets/widget-renderer";
 import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
+import { FloatHost } from "@/components/float-host";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, findChatSessionById, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { createAppReplyChainGuard } from "@/lib/custom-app-reply-chain";
@@ -1072,7 +1074,7 @@ const MusicShellOverlays = memo(function MusicShellOverlays({
   return (
     <>
       {musicPlayer?.showFullPlayer && musicPlayer.currentTrack && <MusicPlayer />}
-      <MusicFloat hidden={activeApp === "music" || musicPlayer?.showFullPlayer} />
+      <FloatHost><MusicFloat hidden={activeApp === "music" || musicPlayer?.showFullPlayer} /></FloatHost>
     </>
   );
 });
@@ -1104,8 +1106,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [notice, setNotice] = useState<string | null>(null);
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
   // 從某個 App 去「角色」「設定」辦一件事：關掉那邊時回到原本的 App
-  const [comeBack, setComeBack] = useState<{ at: DesktopIconId; to: DesktopIconId } | null>(null);
-  const closeOrComeBack = () => { setComeBack(null); setActiveApp(comeBack && comeBack.at === activeApp ? comeBack.to : null); };
+  const [comeBack, setComeBack] = useState<{ at: DesktopIconId; to: DesktopIconId; mode?: string } | null>(null);
+  const closeOrComeBack = () => { setComeBack(null); if (comeBack?.mode && comeBack.at === activeApp) sessionStorage.setItem("mascot-settings-mode", comeBack.mode); setActiveApp(comeBack && comeBack.at === activeApp ? comeBack.to : null); };
   useEffect(() => { setComeBack(prev => prev && prev.at !== activeApp ? null : prev); }, [activeApp]);
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定義 APP 桌面圖示樣式偏好（global = 忽略上傳圖示走全域效果）
@@ -1885,6 +1887,9 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       // 有資料沒讀出來：先停在這裡讓她重試。照常往下走會拿空的設定、會話去存，把原有的蓋掉。
       if (!cancelled && reportHydrationFailure()) return;
 
+      // 全新安裝：編出來的故事先不進記憶。要在下面補上「打開過」的記號之前判斷
+      settleMemorySourcesStart();
+
       // Clear stale generating flags from previous browser session
       // (if the user closed the browser while AI was generating, the flag would be stuck forever)
       kvKeysWithPrefix("chat-generating:").forEach(k => kvRemove(k));
@@ -1943,10 +1948,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   // Listen for mascot navigation events
   useEffect(() => {
     const onMascotNav = (e: Event) => {
-      const { app, mode, comeBack: back } = (e as CustomEvent).detail ?? {};
+      const { app, mode, comeBack: back, backMode } = (e as CustomEvent).detail ?? {};
       setNotice(null);
       const from = activeAppRef.current;
-      setComeBack(back && from && from !== app ? { at: app, to: from } : null);
+      setComeBack(back && from && from !== app ? { at: app, to: from, mode: backMode } : null);
       if (app === "desktop") setActiveApp(null);
       else if (app) {
         setActiveApp(app as DesktopIconId);
@@ -4313,7 +4318,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
 
     if (activeApp === "story") {
-      return <StoryApp onClose={() => setActiveApp(null)} />;
+      return <StoryApp onClose={closeOrComeBack} />;
     }
 
     if (activeApp === "vnmode") {
@@ -4354,7 +4359,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         <AppMarketApp
           onClose={() => {
             setAppMarketLaunchContext(null);
-            setActiveApp(null);
+            closeOrComeBack();
           }}
           onOpenCustomApp={(appId) => {
             setAppMarketLaunchContext(null);
@@ -5133,9 +5138,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   })}
                 </footer>
               ) : null}
-              <CrashBoundary name="提示詞檢視" fallback={null}><DebugPromptPanel /></CrashBoundary>
-              <CrashBoundary name="懸浮球" fallback={null}><QuickActionFloat /></CrashBoundary>
-              <CrashBoundary name="桌寵" fallback={null}><MascotFloat /></CrashBoundary>
+              <FloatHost dropPx={draftTheme.statusBarDropPx ?? 0}>
+                <CrashBoundary name="提示詞檢視" fallback={null}><DebugPromptPanel /></CrashBoundary>
+                <CrashBoundary name="懸浮球" fallback={null}><QuickActionFloat /></CrashBoundary>
+                <CrashBoundary name="桌寵" fallback={null}><MascotFloat /></CrashBoundary>
+              </FloatHost>
               {/* 預覽彈窗宿主：獨立於桌寵的展開/收起狀態，否則桌寵收成小球時彈不出來 */}
               <CrashBoundary name="桌寵預覽" fallback={null}><MascotPreviewHost /></CrashBoundary>
 

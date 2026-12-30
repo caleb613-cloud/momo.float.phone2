@@ -2,6 +2,7 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { CALL_TALK_RULES, CHAT_TALK_RULES } from "../../lib/writing-habits";
@@ -21,17 +22,18 @@ const OLD_FLIP = "- 禁止先否定再翻轉的句子：不是……，而是…
 const LONG = [...BOTH, PACE, FLIP], KINDS = ["base", "story", "dream", "first", "diary", "interview", "cocreate"] as const;
 const times = (text: string, part: string) => text.split(part).length - 1;
 /** 還沒有這 8 句的那一版 */
-const before = PROSE_DEFAULTS.common.split("\n").filter(line => ![...BOTH, PACE].includes(line)).join("\n").replace(FLIP, OLD_FLIP).replace("、那一刻、終於明白、這才意識到", "");
+const past = JSON.parse(readFileSync(new URL("./fixtures/house-prose-history.json", import.meta.url), "utf8")) as { lines: string[]; versions: Array<{ commit: string; common: number[] }> };
+const before = past.versions.find(item => item.commit === "c4373f34")!.common.map(i => past.lines[i]).join("\n");
 
 test("聊天、通話各一次；每種長文各一次，套話清單多三個；只給一邊的不會跑到另一邊", () => {
   for (const rules of [CHAT_TALK_RULES, CALL_TALK_RULES]) { for (const line of [...BOTH, ...CHAT]) assert.equal(times(rules, line), 1, line); assert.ok(!rules.includes(PACE)); }
-  for (const kind of KINDS) { const text = houseProse(kind); for (const line of [...LONG, "、那一刻、終於明白、這才意識到；"]) assert.equal(times(text, line), 1, `${kind} ${line}`); for (const line of CHAT) assert.ok(!text.includes(line)); }
+  for (const kind of KINDS) { const text = houseProse(kind); for (const line of [...LONG, "、那一刻、終於明白、這才意識到"]) assert.equal(times(text, line), 1, `${kind} ${line}`); for (const line of CHAT) assert.ok(!text.includes(line)); }
 });
 
 test("存過舊版：每一句補一次，自己加的還在，存著的不改寫", () => {
   try {
     const mine = `${before}\n- 我自己的一條。`; saveProse("common", mine);
-    for (const kind of KINDS) { const text = houseProse(kind); for (const line of [...LONG, "、那一刻、終於明白、這才意識到；"]) assert.equal(times(text, line), 1, `${kind} ${line}`); assert.ok(!text.includes(OLD_FLIP)); }
+    for (const kind of KINDS) { const text = houseProse(kind); for (const line of [...LONG, "、那一刻、終於明白、這才意識到"]) assert.equal(times(text, line), 1, `${kind} ${line}`); assert.ok(!text.includes(OLD_FLIP)); }
     assert.match(houseProse("story"), /我自己的一條/); assert.equal(loadChatAppSettings().houseProseText?.common, mine);
     // 那一行自己改過：不動，其他照補
     saveProse("common", before.replace(OLD_FLIP, `${OLD_FLIP}我改的`)); const text = houseProse("story");

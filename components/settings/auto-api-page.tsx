@@ -2,17 +2,20 @@
 
 // 設定 › 主動功能：角色會自己做、會用到 API 的事，一次設好。每一項都是改原本的設定，原本的入口照樣能改。
 import { useState, useSyncExternalStore } from "react";
-import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, Cloud, HeartHandshake, HeartPulse, Hourglass, Images, MailOpen, MapPin, MessageCircleMore, MessagesSquare, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
+import { AppWindow, BookOpen, Bell, Brain, CalendarDays, CalendarSync, ChevronDown, ChevronRight, Cloud, Dices, HeartHandshake, HeartPulse, Hourglass, Images, MailOpen, MapPin, MessageCircleMore, MessagesSquare, PauseCircle, Wallet, type LucideIcon } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { DayRange, type DayRangeValue } from "@/components/settings/day-range";
 import { NumberField } from "@/components/settings/number-field";
+import { RandomVisitFields } from "@/components/settings/random-visit-fields";
+import { FollowUpSettingsFields, TimedMessageSettings } from "@/components/chat/user-profile-panel";
+import { goAndComeBack } from "@/lib/mascot-events";
 import { commonValue, isAutoApiPaused, listAutoApiFeatures, loadAutoMemory, saveAutoMemory, setAutoApiPaused, type AutoApiFeature } from "@/lib/auto-api";
 import { orderCharacters } from "@/lib/character-view";
 import { AUTO_API_CLOUD_EVENT, autoApiCloudPending } from "@/lib/auto-api-pause";
 
 const ICONS: Record<string, LucideIcon> = {
-    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, said: Hourglass, aftertalk: MessagesSquare, care: HeartHandshake, cloud: Cloud,
+    invite: MapPin, letter: MailOpen, followup: MessageCircleMore, reminder: Bell, said: Hourglass, random: Dices, aftertalk: MessagesSquare, care: HeartHandshake, cloud: Cloud,
     moments: Images, diary: BookOpen, schedule: CalendarDays, calendar: CalendarSync, apps: AppWindow, mood: HeartPulse, wallet: Wallet,
 };
 const watchCloud = (changed: () => void) => { window.addEventListener(AUTO_API_CLOUD_EVENT, changed); return () => window.removeEventListener(AUTO_API_CLOUD_EVENT, changed); };
@@ -28,12 +31,13 @@ const willChange = (person: { id: string; value: number }, { feature, value, ran
     range ? !sameRange(feature.range!.of(person.id), range) : keep ? person.value === 0 : person.value !== value;
 const sameRange = (a: DayRangeValue, b: DayRangeValue) => a.min === b.min && a.max === b.max;
 
-export function AutoApiPage() {
+export function AutoApiPage({ opened = null, onOpened, onOpenPush }: { /** 去別頁再回來：剛才點開的還開著 */ opened?: string | null; onOpened?: (id: string | null) => void; onOpenPush?: () => void } = {}) {
     const [features, setFeatures] = useState(listAutoApiFeatures);
     const [memory, setMemory] = useState(loadAutoMemory);
     const [paused, setPaused] = useState(isAutoApiPaused);
     const cloudPending = useSyncExternalStore(watchCloud, autoApiCloudPending, () => false);
-    const [open, setOpen] = useState<string | null>(null);
+    const [open, setOpenId] = useState<string | null>(opened);
+    const setOpen = (id: string | null) => { setOpenId(id); onOpened?.(id); };
     const [ask, setAsk] = useState<Ask | null>(null);
     /** 取消統一改天數：那兩格回到原本的數字 */
     const [rangeReset, setRangeReset] = useState(0);
@@ -65,6 +69,9 @@ export function AutoApiPage() {
     };
     const say = (feature: AutoApiFeature, value: number) => value === 0 ? "關閉" : feature.days ? `至少隔 ${value} 天` : "打開";
 
+    const goRow = (label: string, go: () => void) => (
+        <button type="button" className="auto-api-line auto-api-go" onClick={go}><span>{label}</span><ChevronRight size={16} aria-hidden="true" /></button>
+    );
     const row = (feature: AutoApiFeature) => {
         const Icon = ICONS[feature.id];
         const expanded = open === feature.id;
@@ -72,7 +79,7 @@ export function AutoApiPage() {
         const common = commonValue(people);
         // 上下限跟框用的是同一份；關著、只有一位角色也看得到
         const dayLimit = feature.days || feature.range ? `可填 1 到 ${(feature.days ?? feature.range)!.max} 天` : "";
-        const detail = people.length > 0 || feature.number || feature.where;
+        const detail = people.length > 0 || feature.number || feature.body || feature.go;
         return (
             <div key={feature.id} className="auto-api-item" data-off={paused || !feature.on ? "" : undefined}>
                 <div className="menu-item settings-row auto-api-row">
@@ -89,7 +96,7 @@ export function AutoApiPage() {
                     {feature.toggle && <Toggle checked={feature.on} label={feature.name} onChange={next => { feature.toggle!(next); refresh(); }} />}
                 </div>
                 {expanded && (
-                    <div className="auto-api-detail">
+                    <div className="auto-api-detail" data-body={feature.body}>
                         {feature.number && (
                             <div className="auto-api-line">
                                 <span>{feature.number.label}</span>
@@ -102,7 +109,7 @@ export function AutoApiPage() {
                                 <span>全部角色</span>
                                 <span className="auto-api-value">
                                     {feature.days && common > 0 && <span className="auto-api-number">至少隔<NumberField integer value={common} min={1} max={feature.days.max} unit="天" onCommit={value => askAll(feature, value)} />天</span>}
-                                    <Toggle checked={common > 0} label={`全部角色${feature.name}`} onChange={next => askAll(feature, next ? feature.days?.preset ?? 1 : 0, next && !!feature.days?.keep)} />
+                                    <Toggle checked={people.every(person => person.value > 0)} label={`全部角色${feature.name}`} onChange={next => askAll(feature, next ? common || (feature.days?.preset ?? 1) : 0, next && !!feature.days?.keep)} />
                                 </span>
                             </div>
                         )}
@@ -110,16 +117,25 @@ export function AutoApiPage() {
                         {people.length > 1 && feature.range && common > 0 && <div className="auto-api-range"><DayRange key={rangeReset} value={feature.range.common} limit={feature.range.max} onCommit={range => askRange(feature, range)} /></div>}
                         {orderCharacters(people).map(person => (
                             <div key={person.id} className="auto-api-person"><div className="auto-api-line">
-                                <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}</span>
+                                <span className="auto-api-name"><span title={person.name}>{person.name}</span>{people.length > 1 && !feature.note && (person.value !== common || (person.value > 0 && feature.range && !sameRange(feature.range.of(person.id), feature.range.common))) && <em>另外設定</em>}{feature.note?.(person.id) && <em>{feature.note(person.id)}</em>}</span>
                                 <span className="auto-api-value">
                                     {feature.days && person.value > 0 && <span className="auto-api-number">至少隔<NumberField integer value={person.value} min={1} max={feature.days.max} unit="天" onCommit={value => { feature.setPerson?.(person.id, value); refresh(); }} />天</span>}
                                     <Toggle checked={person.value > 0} label={`${person.name}${feature.name}`} onChange={next => { feature.setPerson?.(person.id, next ? feature.days?.keep?.(person.id) ?? feature.days?.preset ?? 1 : 0); refresh(); }} />
                                 </span>
                             </div>
                             {feature.range && person.value > 0 && <div className="auto-api-range"><DayRange value={feature.range.of(person.id)} limit={feature.range.max} onCommit={range => { feature.range!.set([person.id], range); refresh(); }} /></div>}
+                            {feature.body === "visit" && person.value > 0 && <RandomVisitFields characterId={person.id} name={person.name} onChanged={refresh} />}
                             </div>
                         ))}
-                        {feature.where && <p className="auto-api-where">在「{feature.where}」設定</p>}
+                        {feature.body === "visit" && <p className="auto-api-limit random-visit-note">有的日子不來，時段照你的時間。</p>}
+                        {feature.body === "followup" && <div className="profile-settings-menu auto-api-embed"><FollowUpSettingsFields onChanged={refresh} /></div>}
+                        {feature.body === "timed" && (
+                            <div className="profile-settings-menu auto-api-embed">
+                                <TimedMessageSettings paper embed onChanged={refresh} />
+                                {onOpenPush && goRow("離線推送和安靜時段", onOpenPush)}
+                            </div>
+                        )}
+                        {feature.go && goRow(feature.go.label, () => goAndComeBack(feature.go!.app, undefined, "autoApi"))}
                     </div>
                 )}
             </div>

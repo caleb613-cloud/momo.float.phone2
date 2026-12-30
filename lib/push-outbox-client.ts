@@ -366,16 +366,18 @@ async function consumeServerOutboxPass(options?: ConsumeOptions): Promise<void> 
                         }
                         : undefined;
                     noteSaidWakeCame(entry.trigger_key);
+                    // 隨機找你說好一次只用 1 次：只收文字，也不接著排追問
+                    const random = meta.appTags?.includes("random_visit") === true;
                     const { hasVisible, newCount, stateValues } = await parseAndSaveResponse(
                         text,
                         sessionId,
                         meta.prevCount ?? 0,
                         followUpIndex,
                         seenByCloud(existingMessages, typeof meta.armAt === "string" ? meta.armAt : entry.created_at),
-                        { silent: options?.silent !== false, responseBatchId, proactiveId: cloudProactiveId(entry), ...(shortcutMarker ? { shortcutMarker } : {}) },
+                        { silent: options?.silent !== false, responseBatchId, proactiveId: cloudProactiveId(entry), ...(random ? { wordsOnly: true } : {}), ...(shortcutMarker ? { shortcutMarker } : {}) },
                     );
                     settleSessionMemory(sessionId);
-                    if (hasVisible && newCount < 10) scheduleFollowUp(sessionId, newCount, stateValues);
+                    if (hasVisible && newCount < 10 && !random) scheduleFollowUp(sessionId, newCount, stateValues);
                     clearTimedWakeIfHandled(entry.trigger_key);
                     consumedIds.push(entry.id);
                     if (handledKey) handledTriggerKeys.add(handledKey);

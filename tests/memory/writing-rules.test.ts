@@ -243,8 +243,8 @@ test("補進來的禁止：長文每種 App 各一次；線上只有「我在」
   try {
     saveProse("common", `【比喻與重複】\n${old}\n- 我自己的一條。`); let sent = houseProse("base"); assert.equal(times(sent, "同一個實詞"), 0); assert.equal(times(sent, now), 1); assert.match(sent, /我自己的一條/);
     saveProse("common", `【比喻與重複】\n${old}我加的。`); sent = houseProse("base"); assert.ok(sent.includes(`${old}我加的。`));
-    const pose = "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。", knows = "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。";
-    saveProse("fiction", `${pose}禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。\n${knows}直接寫那樣東西，禁止標「他感覺到」「她聽見」，少用「他看見」開頭。\n- 我自己的一條。`);
+    const wasPose = "- 同一個動作可以延續好幾段，朝向、姿勢、手上拿的東西接著上一刻。", pose = PROSE_DEFAULTS.fiction.split("\n").find(line => /同一個動作可以延續[^\n]*朝向、姿勢、手上拿的東西接著上一刻。/.test(line))!, knows = "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，也禁止用剛好路過、剛好聽見這類巧合讓他知道。";
+    saveProse("fiction", `${wasPose}禁止每一段都換新動作；要換，得是他想換，也要寫出怎麼換過去。\n${knows}直接寫那樣東西，禁止標「他感覺到」「她聽見」，少用「他看見」開頭。\n- 我自己的一條。`);
     sent = houseProse("story"); assert.doesNotMatch(sent, /換新動作|他感覺到/); assert.ok(sent.includes(pose) && sent.includes(knows) && sent.includes("- 我自己的一條。"));
   } finally { saveProse("common", null); saveProse("fiction", null); }
 });

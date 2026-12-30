@@ -17,6 +17,7 @@ import { restedBlock } from "./rested-topics";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { embedContextQuery, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { OTHER_MEMORY_MAX_CHARACTERS, OTHER_PROMISE_BUDGET, formatCoreMemories, formatLongTermMemories, formatOtherCharacterMemories, otherMemoryConfig } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -30,6 +31,7 @@ import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActi
 import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
 import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
+import { mergeTurnProse } from "./house-prose";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
@@ -349,6 +351,7 @@ async function buildStoryPromptMessages(
   participantIds?: string[],
   storyMemory?: StoryGenerationOptions["storyMemory"],
   file: StoryFileContext = { shown: [], canEnd: false },
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   // 小手機接回來的那幾段要對照聊天室現在的樣子；下面每個送出前文的地方都用這一份
@@ -418,12 +421,12 @@ async function buildStoryPromptMessages(
   if (!independent) {
     const otherConfig = otherMemoryConfig(memConfig, others.length);
     // 大家查的是同一段原文：查詢向量算一次共用
-    const sharedQueryEmbedding = others.length ? await embedContextQuery(wbActivationContext, memConfig) : undefined;
+    const sharedQueryEmbedding = others.length ? recall === retrieveMemoriesForPrompt ? await embedContextQuery(wbActivationContext, memConfig) : null : undefined;
     const [main, core, ...rest] = await Promise.all([
       // 主角照最近幾段各自查（她常只說「繼續」，只看她那句會查不到）；其他角色共用同一個查詢向量
-      retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, historyMessages.length ? { events: historyMessages.slice(-6).map((message) => message.content) } : { sharedQueryEmbedding }).catch(() => null),
+      recall(characterId, wbActivationContext, memConfig, historyMessages.length ? { events: historyMessages.slice(-6).map((message) => message.content) } : { sharedQueryEmbedding }).catch(() => null),
       retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
-      ...others.map((other) => retrieveMemoriesForPrompt(other.id, wbActivationContext, otherConfig, { sharedQueryEmbedding }).catch(() => [])),
+      ...others.map((other) => recall(other.id, wbActivationContext, otherConfig, { sharedQueryEmbedding }).catch(() => [])),
     ]);
     // 其他人自己的便利貼和約定也要帶：排第二的角色不能忘記他明天要做的事（只讀本機）
     const promises = await Promise.all(others.map((other) => retrieveCoreMemoriesForPrompt(other.id, { ...memConfig, coreMemoryTokenBudget: Math.min(memConfig.coreMemoryTokenBudget, OTHER_PROMISE_BUDGET) }, undefined, true).catch(() => [])));
@@ -514,7 +517,7 @@ async function buildStoryPromptMessages(
   // 每輪貼在最後的寫法提醒：所有文風都套（第三人稱、稱呼、分段對白、配角、換詞、只寫發生過的）
   messages.push({
     role: "system",
-    content: buildStoryTurnReminder({
+    content: mergeTurnProse(buildStoryTurnReminder({
       charName: character.name,
       userName: userIdentity?.name ?? "使用者",
       userGender: userIdentity?.gender,
@@ -522,7 +525,7 @@ async function buildStoryPromptMessages(
       allowInner,
       multi: participantCharacters.length > 1,
       length: storyLength(settings),
-    }),
+    })),
   });
   return messages;
 }
@@ -554,6 +557,7 @@ export async function previewStoryPromptPayload(
     session?.participantIds || [characterId],
     session ? { independent: session.independentStory, inheritRecentMemory: session.inheritRecentMemory ?? true, startedAt: session.createdAt } : undefined,
     { script: session?.script, edits: session?.fileEdits, shown: [], canEnd: false, ...(session?.worldOn ? { world: { edits: session.worldEdits, shown: [] } } : {}) },
+    recallForPreview,
   );
   return {
     messages: previewMessagesForApi(apiConfig, preset, llmMessages),

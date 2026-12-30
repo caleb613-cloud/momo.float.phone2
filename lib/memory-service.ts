@@ -35,6 +35,7 @@ import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
 import { zonedDay } from "./letter-post";
+import { markFaded, withoutResting } from "./memory-lifelike";
 
 /** 心情追蹤存的位置（見 mood-tracker；這裡直接讀，避免載入整個心情模組）。 */
 const MOOD_TRACK_KEY = "float_char_mood_v1";
@@ -106,6 +107,8 @@ export async function retrieveMemoriesForPrompt(...args: Parameters<typeof pickM
     const picked = await pickMemories(...args);
     // 她後來改口、取消了的：選哪幾條不變，只在送出時寫明那是以前的說法
     if (picked.length) attachPastNotes(args[0], picked, (await loadEntriesForPrompt(args[0])).filter(entry => entry.type === "long_term"), args[3]?.asOf);
+    // 很久以前的小事只剩大概（只改送出的那一行）；補寫以前的信照原文
+    markFaded(args[0], args[3]?.asOf === undefined ? picked : [], { history: args[3]?.history, events: args[3]?.events, text: args[1] }, Date.now());
     return picked;
 }
 
@@ -115,7 +118,7 @@ async function pickMemories(
     config: MemoryConfig,
     options?: {
         /** 這次對話的訊息（私聊、群聊）：有給就照這次對話逐則查，並抓實體與日期線索 */
-        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
+        history?: Array<{ role: string; content: string; createdAt?: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
         /** 沒有對話的 App：最近幾件事（舊到新），每件各自查一次 */
         events?: string[];
         /** 已經算好的查詢向量（同一段文字查好幾個角色時共用，見 embedContextQuery）；null 表示算過但沒有 */
@@ -133,9 +136,11 @@ async function pickMemories(
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
     const stored = (await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term");
     const usable = withoutRetracted(stored, changedMessages(characterId), true);
-    const loaded = knownBy(usable, options?.asOf);
+    const known = knownBy(usable, options?.asOf);
+    // 他這幾天提過、她沒接的舊事先不拿出來；她自己說起就照常
+    const loaded = options?.asOf === undefined ? withoutResting(characterId, known, { history: options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) })), events: options?.events, text: currentContext }, now) : known;
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
-    scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
+    scheduleLinkBackfill(characterId, known, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     // 核心那邊擠不下的便利貼，照一般記憶想起
     const shown = shownPins(loaded, options?.asOf ?? now, config.coreMemoryTokenBudget);
     const allLongTerm = loaded.filter(entry => !shown.has(entry.id));

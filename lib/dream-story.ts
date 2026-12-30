@@ -2,6 +2,7 @@
 // 寫法照私聊線下模式的小說筆法（第三人稱、分段、約 1000 字、內心／動作），規則全從 chat-offline-bridge 取。
 // 素材（角色卡、世界書、核心記憶；私聊照抽到的決定）跟偷看一場夢同一套 loadDreamContext；沒給主題就抽一個方向（lib/dream-variety.ts）；夢只存在夢境劇場，不寫回聊天與記憶。
 import { clipText } from "./clip-text";
+import { recallForPreview, type PromptPreview, type RecallMemories } from "./prompt-preview-recall";
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
@@ -18,6 +19,7 @@ import {
   OFFLINE_WRITING_RULES,
   normalizeOfflineStyle,
   dreamStyleTokenText,
+  foldUserRules,
   type OfflineStyle,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dream-wake";
@@ -232,17 +234,17 @@ export const DREAM_STORY_DREAMLIKE_RULES: readonly string[] = [
  * 放在寫法最後，另外每一輪的最後一則訊息再提醒一次（世界書、角色卡都在前面，這一句離生成最近）。
  */
 export const DREAM_STYLE_FOCUS: Record<OfflineStyle, string> = {
-  inner: "- **這場夢側重內心**：鏡頭貼在{{char}}心裡，心理活動要佔全文一半左右：他當下在想什麼、想起什麼、想說卻沒說出口的話、想做又忍住的事、兩種情緒怎麼互相拉扯、他對自己的反應有什麼評價。每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。場景和光影只是點綴，夠交代在哪裡就好；上面「光影、聲音、溫度」那條在這場夢裡退到次要。",
+  inner: "- **這場夢側重內心**：鏡頭貼在{{char}}心裡，心理活動要佔全文一半左右，寫他心裡真的冒出來的念頭：當下在想什麼、想起什麼、想說卻沒說出口的話、想做又忍住的事；用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。每一個動作、每一句對白前後，都寫出他心裡的那一層（例如嘴上說的和心裡想的不一樣）。場景和光影只是點綴，夠交代在哪裡就好；上面「光影、聲音、溫度」那條在這場夢裡退到次要。",
   action: "- **這場夢側重看得見的**：以{{char}}的動作、表情、語氣、停頓、手邊的東西和場景變化為主，情緒從這些細節裡透出來；內心只佔一小部分（大約一兩成），用一兩句點到為止，不大段剖白。",
 };
 
 export function dreamStyleReminder(style: OfflineStyle, name: string, awake = false): string {
   // 醒來只有他一個人：不提對白
   if (awake) return normalizeOfflineStyle(style) === "inner"
-    ? `（寫法提醒：這一段${name}獨處，側重內心：心理活動、沒說出口的念頭和情緒拉扯要佔一半左右，穿插在動作和感官裡。）`
+    ? `（寫法提醒：這一段${name}獨處，側重內心：他心裡真的冒出來的念頭、沒說出口的話要佔一半左右，穿插在動作和感官裡。用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。）`
     : `（寫法提醒：這一段${name}獨處，側重看得見的：動作、神情和場景為主，內心只用一兩句點到。）`;
   return normalizeOfflineStyle(style) === "inner"
-    ? `（寫法提醒：這一段側重${name}的內心：心理活動、沒說出口的念頭和情緒拉扯要佔一半左右，每個動作與對白都帶出他心裡的那一層。）`
+    ? `（寫法提醒：這一段側重${name}的內心：他心裡真的冒出來的念頭、沒說出口的話要佔一半左右，每個動作與對白都帶出他心裡的那一層。用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。）`
     : `（寫法提醒：這一段側重看得見的：動作、神情、語氣和場景為主，${name}的內心只用一兩句點到。）`;
 }
 
@@ -264,7 +266,7 @@ export function dreamProseReminder(names: { char: string; user: string }, awake 
 }
 
 export function dreamStoryWritingRules(style: OfflineStyle, names: { char: string; user: string }, house = false): string[] {
-  const rules = [
+  const text = [
     lengthLimitText("dream")
       ? "- **篇幅**：長短照最後那段寫的，分成幾個段落；不重複前文。"
       : "- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。",
@@ -272,7 +274,8 @@ export function dreamStoryWritingRules(style: OfflineStyle, names: { char: strin
     ...dreamStyleTokenText(style).split("\n"),
     ...OFFLINE_WRITING_RULES.slice(1),
     DREAM_STYLE_FOCUS[normalizeOfflineStyle(style)],
-  ];
+  ].join("\n");
+  const rules = foldUserRules(text).split("\n");
   return (house ? rules.map(mergeHouseProse).filter(Boolean) : rules).map(rule => fill(rule, names.char, names.user));
 }
 
@@ -436,6 +439,31 @@ export function cleanDreamStoryOutput(raw: string): string {
   return text.replace(/```[a-zA-Z]*/g, "").trim();
 }
 
+/** 組這一段要送的內容：真的送出和提示詞檢視都用這一份 */
+async function buildDreamStoryRequest(story: DreamStory, action: DreamStoryAction, recall?: RecallMemories) {
+  const lastTurn = story.turns[story.turns.length - 1];
+  // 世界書關鍵字也比對這場夢正在寫的內容
+  const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
+  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt, segments: [story.seed, ...story.turns.map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean) }, recall);
+  // 接著寫照按下「醒來」那時的狀態；以前沒存的，用那一段寫下的時間推
+  const wakingResume = action.kind === "resume" && lastTurn?.role === "wake";
+  const wakeReality = wakingResume && lastTurn.reality !== undefined
+    ? lastTurn.reality
+    : action.kind === "wake" || wakingResume
+      ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone, ...(wakingResume ? { now: new Date(lastTurn.at) } : {}) })
+      : undefined;
+  const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story), ...(action.kind === "wake" || wakingResume ? { lastWake: lastDreamWake(story.characterId, story) } : {}) }, story, action);
+  return { ctx, messages, wakeReality };
+}
+
+/** 提示詞檢視：新的一場從頭寫，或接著寫那一場。只組不送，不存 */
+export async function previewDreamStoryPrompt(characterId: string, story?: DreamStory, step = ""): Promise<PromptPreview> {
+  const page = story ?? newDreamStory(characterId, step, loadDreamStyle());
+  if (isDreamStoryEnded(page)) throw new Error("這場夢已經醒了");
+  const { ctx, messages } = await buildDreamStoryRequest(page, !story ? { kind: "start" } : step.trim() ? { kind: "user", text: step } : { kind: "continue" }, recallForPreview);
+  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", ...(story ? {} : { note: "每次的夢都不一樣，這只是其中一種" }) };
+}
+
 /**
  * 寫下一段夢：成功才存（她這輪寫的內容和角色的回應一起存），失敗不留半截。
  * 只寫夢境劇場自己的鍵，不碰聊天紀錄與記憶。
@@ -451,17 +479,7 @@ export async function generateDreamStoryTurn(page: DreamStory, action: DreamStor
   if (action.kind === "resume" && !lastTurn?.cut) throw new Error("這段沒有斷掉");
   if (isDreamStoryEnded(story) && action.kind !== "resume") throw new Error("這場夢已經醒了");
   if (action.kind === "wake" && !story.turns.some(t => t.role === "char")) throw new Error("夢還沒開始");
-  // 世界書關鍵字也比對這場夢正在寫的內容
-  const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
-  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt, segments: [story.seed, ...story.turns.map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean) });
-  // 接著寫照按下「醒來」那時的狀態；以前沒存的，用那一段寫下的時間推
-  const wakingResume = action.kind === "resume" && lastTurn?.role === "wake";
-  const wakeReality = wakingResume && lastTurn.reality !== undefined
-    ? lastTurn.reality
-    : action.kind === "wake" || wakingResume
-      ? buildDreamWakeReality({ characterId: story.characterId, name: ctx.name, userName: ctx.userName, timeZone: ctx.character.timeZone, ...(wakingResume ? { now: new Date(lastTurn.at) } : {}) })
-      : undefined;
-  const messages = buildDreamStoryMessages({ ...ctx, wakeReality, recentDreams: recentDreamLines(story.characterId, story), ...(action.kind === "wake" || wakingResume ? { lastWake: lastDreamWake(story.characterId, story) } : {}) }, story, action);
+  const { ctx, messages, wakeReality } = await buildDreamStoryRequest(story, action);
   // 不設輸出上限（跟私聊一樣交給 API 自己的上限）：Gemini 等會把思考算進上限，設 4096 時內心寫得多就會寫到一半被切
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), DREAM_STORY_TIMEOUT_MS);

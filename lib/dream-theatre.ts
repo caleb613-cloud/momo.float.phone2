@@ -14,6 +14,7 @@ import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { isPinsDigestEntry, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview, type PromptPreview, type RecallMemories } from "./prompt-preview-recall";
 import { loadMemoryConfig } from "./memory-storage";
 import { buildMoodPromptLine } from "./mood-tracker";
 import { buildAppRealWorldBlock, buildHomesLine, resolveAiSelfModelName } from "./real-world/prompt";
@@ -73,14 +74,14 @@ export type Dream = {
 /** 偷看一場夢的內心／動作：片段怎麼分配，醒來那段怎麼寫 */
 export const DREAM_PEEK_STYLE_FOCUS: Record<"inner" | "action", string[]> = {
   inner: [
-    "- **這場夢側重內心**：故事照樣往前走，約一半的【字幕】寫你當下的念頭、想說又吞回去的話、兩種情緒的拉扯，用（ ）包住。動作和對白已經看得出來的心思，禁止再用內心話說一遍。",
+    "- **這場夢側重內心**：故事照樣往前走，約一半的【字幕】寫你心裡真的冒出來的念頭、想說又吞回去的話，用你自己的想法和口氣，用（ ）包住，禁止旁白替你解釋是什麼情緒。動作和對白已經看得出來的心思，禁止再用內心話說一遍。",
   ],
   action: [
     "- **這場夢側重看得見的**：片段以畫面、動作、場景和夢裡的對白為主，內心獨白只佔一兩個片段，點到為止。",
   ],
 };
 const DREAM_PEEK_WAKE_FOCUS: Record<"inner" | "action", string> = {
-  inner: "- 醒來這段側重內心：心理活動約佔一半，寫他剛醒的念頭、沒說出口的話、情緒的拉扯。",
+  inner: "- 醒來這段側重內心：心理活動約佔一半，寫他剛醒時心裡真的冒出來的念頭、沒說出口的話，用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。",
   action: "- 醒來這段側重看得見的：起床的動作、房間裡的東西、天色和聲音為主，內心一兩句點到。",
 };
 
@@ -323,7 +324,7 @@ export type DreamContext = Awaited<ReturnType<typeof loadDreamContext>>;
  * extraScan：寫一場夢時正在寫的內容（主題、最近幾段、她這一步），只拿去比對世界書關鍵字。
  * source：這場夢抽到的方向與影子；before＝夢開始的時間，之後才聊的不帶進來，每一輪看到的才一樣。
  */
-export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number; /** 寫到現在的每一段（含她這一步） */ segments?: readonly string[] } = {}) {
+export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number; /** 寫到現在的每一段（含她這一步） */ segments?: readonly string[] } = {}, /** 提示詞檢視用不花錢的那份 */ recall: RecallMemories = retrieveMemoriesForPrompt) {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) throw new Error("找不到這個角色。");
 
@@ -353,7 +354,7 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
     const recallHistory = recentMessages.map(m => ({ role: m.role, content: m.text }));
     const [core, longTerm] = await Promise.all([
       retrieveCoreMemoriesForPrompt(character.id, memoryConfig),
-      chatUse === "memory" && recent ? retrieveMemoriesForPrompt(character.id, recent.slice(-300), memoryConfig, { history: recallHistory, participantNames: [name, userName] }) : [],
+      chatUse === "memory" && recent ? recall(character.id, recent.slice(-300), memoryConfig, { history: recallHistory, participantNames: [name, userName] }) : [],
     ]);
     coreText = formatCoreMemories(chatUse === "memory" ? core : core.filter(entry => !isPinsDigestEntry(entry)));
     longTermText = formatLongTermMemories(longTerm);
@@ -412,11 +413,13 @@ export function dreamMaterialLines(ctx: Awaited<ReturnType<typeof loadDreamConte
   ];
 }
 
-export async function generateDream(characterId: string, style: "inner" | "action" = "inner"): Promise<Dream> {
-  const plan = drawDreamPlan(characterId, { hasChat: hasRecentPrivateChat(characterId), known: dreamKnownPeople(characterId) });
+const drawPeekPlan = (characterId: string) => drawDreamPlan(characterId, { hasChat: hasRecentPrivateChat(characterId), known: dreamKnownPeople(characterId) });
+
+/** 組「偷看一場夢」要送的內容：真的送出和提示詞檢視都用這一份 */
+async function buildDreamRequest(characterId: string, style: "inner" | "action", plan: DreamPlan, recall?: RecallMemories) {
   const direction = plan.direction!;
   const remembering = direction === "memory";
-  const ctx = await loadDreamContext(characterId, "", plan);
+  const ctx = await loadDreamContext(characterId, "", plan, recall);
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
@@ -467,14 +470,24 @@ export async function generateDream(characterId: string, style: "inner" | "actio
     ...wakeRules,
   ].join("\n");
 
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}${whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準")}`) },
-    ],
-    { temperature: 1, label: `${name}・夢境劇場` },
-  );
+  const messages = [
+      { role: "system" as const, content: systemPrompt },
+      { role: "user" as const, content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他心裡真的冒出來的念頭和沒說出口的話，禁止旁白替他解釋是什麼情緒，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}${whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準")}`) },
+  ];
+  return { ctx, messages, wakeRules, planLines, house, names };
+}
+
+/** 提示詞檢視：方向另外抽一次，只看不存，跟下一場真的夢抽到的不會一樣 */
+export async function previewDreamPrompt(characterId: string, style: "inner" | "action" = "inner"): Promise<PromptPreview> {
+  const { ctx, messages } = await buildDreamRequest(characterId, style, drawPeekPlan(characterId), recallForPreview);
+  return { messages, characterName: ctx.name, model: ctx.apiConfig.defaultModel, presetName: "", note: "每次的夢都不一樣，這只是其中一種" };
+}
+
+export async function generateDream(characterId: string, style: "inner" | "action" = "inner"): Promise<Dream> {
+  const plan = drawPeekPlan(characterId);
+  const { ctx, messages, wakeRules, planLines, house, names } = await buildDreamRequest(characterId, style, plan);
+  const { character, apiConfig, name, userName, realWorld } = ctx;
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 1, label: `${name}・夢境劇場` });
   assertCharacterHere(character.id);
   if (result.error || !result.content) throw new Error(result.error || DREAM_FAIL_MESSAGE);
   const cut = llmCutReason(result.finishReason);

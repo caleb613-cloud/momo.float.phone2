@@ -60,7 +60,8 @@ test("跟現有寫法整理成一套：重複的套話、節奏只留內建那�
     assert.doesNotMatch(text, /\*\*少套話\*\*|\*\*寫具體的\*\*|動作用短句推/);
     assert.match(text, /動作急的時候用短句/);
   }
-  assert.match(one(["chat", "offline"]), /\*\*場面連貫\*\*：對白另起一段[^\n]*前文放下的杯子/);
+  assert.match(one(["chat", "offline"]), /\*\*場面連貫\*\*：對白不必每句都配動作[^\n]*前文放下的杯子/);
+  assert.match(one(["chat", "offline"]), /\*\*分段與對白\*\*[^\n]*對白另起一段、用「」/, "對白另起一段只留這一處");
   assert.match(one(["chat", "offline"]), /固定用第三人稱|整段用第三人稱/);
   turn(false);
   assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);
@@ -126,7 +127,7 @@ test("像真的人：日記、信、專訪只有前四條適用的；重要的�
   assert.match(spectator, /只發生一次/);
   assert.doesNotMatch(spectator, /寫到那裡就停，禁止替使用者回答/);
   assert.doesNotMatch(houseProse("dream"), /只發生一次|寫到那裡就停/);
-  assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /STORY_MAX_TOKENS,\r?\n\s+"ending"/);
+  assert.match(readFileSync("lib/strategy-book.ts", "utf8"), /maxTokens: STORY_MAX_TOKENS,\r?\n\s+prose: "ending"/);
 });
 
 test("自己改一段：下一次就送改過的、其他段不變；恢復後跟原本一字不差；跟原本一樣就不算改過", () => {

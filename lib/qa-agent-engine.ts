@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { withoutSecrets } from "./plain-error";
 import {
     buildProviderRequest,
@@ -61,7 +62,7 @@ export function resolveQaApiConfig(): ApiConfig | null {
         const found = apiConfigs.find((c) => c.id === globalId);
         if (found) return found;
     }
-    return apiConfigs[0] ?? null;
+    return chatApiConfigs(apiConfigs, binding)[0] ?? null;
 }
 
 function requireQaApiConfig(): ApiConfig {

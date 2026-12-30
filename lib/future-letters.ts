@@ -19,6 +19,7 @@ import { appRealWorldSection, resolveAiSelfModelName } from "./real-world/prompt
 import { fillCardNames } from "./user-macro";
 import { exampleDialogueSection } from "./example-dialogue";
 import { NO_API_MESSAGE } from "./provider-error-text";
+import { recallForPreview, type PromptPreview, type RecallMemories } from "./prompt-preview-recall";
 import { isGenerationRunning, runGenerationOnce } from "./generation-runs";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
@@ -196,9 +197,10 @@ async function buildLetterBackground(
   asOf?: number,
   /** 回慢信：先看信、再看近況 */
   slowReply = false,
+  recall?: RecallMemories,
 ): Promise<string> {
   const queryOf = ({ recent, about }: ReturnType<typeof read>, aboutFirst: boolean) => (aboutFirst ? [about, recent] : [recent, about]).join("\n");
-  const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf);
+  const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf, recall);
   const now = read(), lines = [...now.recent.split("\n"), now.about].filter(line => line.trim());
   const world = buildAppWorldSetting(characterId, "letters", [queryOf(now, slowReply), core, recalled].filter(Boolean).join("\n"), names, { recent: depth => lines.slice(-depth).join("\n") });
   const idLines = formatUserIdentityLines(identity, names.user);
@@ -225,20 +227,21 @@ function recentOwnLetters(characterId: string): string {
 
 export type WriteLetterResult = { ok: true; letter: FutureLetter; /** 寫到長度上限就停了，結尾可能沒收完 */ cut?: boolean } | { ok: false; error: string };
 
-export async function writeFutureLetter(characterId: string, userNote?: string): Promise<WriteLetterResult> {
+/** 組「寫給未來的信」要送的內容：真的送出和提示詞檢視都用這一份 */
+async function buildFutureLetterRequest(characterId: string, userNote?: string, recall?: RecallMemories) {
   const character = loadCharacters().find(c => c.id === characterId);
-  if (!character) return { ok: false, error: "找不到這個角色" };
+  if (!character) return { error: "找不到這個角色" };
 
   const slot = resolveAppBinding(loadBindingConfig(), characterId, "letters");
   const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!apiConfig) return { ok: false, error: NO_API_MESSAGE };
+  if (!apiConfig) return { error: NO_API_MESSAGE };
 
   const identity = resolveUserIdentity(characterId, "letters");
   const userName = identity?.name?.trim() || "對方";
   const names = { char: character.name, user: userName };
   const readRecent = () => recentPrivateChatLines(characterId, names, 20);
-  const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }));
-  if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE };
+  const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }), undefined, false, recall);
+  if (isCharacterGone(characterId)) return { error: CHARACTER_GONE_MESSAGE };
   const recent = quietFor(characterId)(readRecent());
 
   // 她那邊的今天；寄達日也從這天算，寫到跨過半夜日子不會自己多一天
@@ -277,14 +280,17 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
 
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: toneAfter(userParts.join("\n\n")) },
-    ],
-    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name },
-  );
+  return { character, apiConfig, today, messages: [
+    { role: "system" as const, content: systemLines.filter(Boolean).join("\n") },
+    { role: "user" as const, content: toneAfter(userParts.join("\n\n")) },
+  ] };
+}
+
+export async function writeFutureLetter(characterId: string, userNote?: string): Promise<WriteLetterResult> {
+  const request = await buildFutureLetterRequest(characterId, userNote);
+  if (request.error !== undefined) return { ok: false, error: request.error };
+  const { character, apiConfig, today, messages } = request;
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name });
   if (!result.content) return { ok: false, error: result.error || "這次沒寫成，晚點再試" };
   if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE }; // 等的時候他被刪了：不留
   const parsed = parseLetterOutput(result.content, parseLocalDate(today) ?? new Date());
@@ -424,9 +430,8 @@ export function letterLengthRule(userName: string, min: number, max: number): st
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 
-/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。
- * onSend：要送出前叫一次；回 false（信或角色在找記憶時刪掉了）就不送，回 null */
-async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, written = ""): Promise<{ text: string; cut: boolean } | null> {
+/** 組回信要送的內容：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。真的送出和提示詞檢視都用這一份 */
+async function buildReplyLetterRequest(letter: FutureLetter, written = "", recall?: RecallMemories) {
   const character = loadCharacters().find(c => c.id === letter.characterId);
   if (!character) throw new Error("找不到這個角色");
   const slot = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
@@ -440,7 +445,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
   // 他寫信那時還沒發生的對話不帶（隔幾天才開 App 補送時）
   const readRecent = () => recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
-  const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true);
+  const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true, recall);
   const recent = quietFor(letter.characterId)(readRecent());
 
   const systemLines: string[] = [];
@@ -471,16 +476,26 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     `收到的信：\n${letter.body}`,
     "請開始回信。",
   ];
+  return { character, apiConfig, messages: [
+    { role: "system" as const, content: systemLines.filter(Boolean).join("\n") },
+    { role: "user" as const, content: written ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
+    ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: toneAfter(llmResumeInstruction(written)) }] : []),
+  ] };
+}
+
+/** 提示詞檢視：請他寫一封，或回她寄的那封慢信。只組不送，不記次數也不存 */
+export async function previewLetterPrompt(characterId: string, input: { note?: string; replyTo?: FutureLetter }): Promise<PromptPreview> {
+  const request = input.replyTo ? await buildReplyLetterRequest(input.replyTo, "", recallForPreview) : await buildFutureLetterRequest(characterId, input.note, recallForPreview);
+  if ("error" in request && request.error !== undefined) throw new Error(request.error);
+  const { messages, character, apiConfig } = request as Awaited<ReturnType<typeof buildReplyLetterRequest>>;
+  return { messages, characterName: character.name, model: apiConfig.defaultModel, presetName: "" };
+}
+
+/** onSend：要送出前叫一次；回 false（信或角色在找記憶時刪掉了）就不送，回 null */
+async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, written = ""): Promise<{ text: string; cut: boolean } | null> {
+  const { character, apiConfig, messages } = await buildReplyLetterRequest(letter, written);
   if (!onSend()) return null;
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: written ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
-      ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: toneAfter(llmResumeInstruction(written)) }] : []),
-    ],
-    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name },
-  );
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name });
   const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
   noticeLlmCut(result.finishReason, "letters");

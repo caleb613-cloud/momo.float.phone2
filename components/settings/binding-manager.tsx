@@ -1,5 +1,7 @@
 "use client";
 
+import { chatApiConfigs, nonChatNote } from "@/lib/chat-api-configs";
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useState, useEffect, useContext, useRef, type CSSProperties } from "react";
 import { consumeBindingPlaceLink, consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
@@ -81,6 +83,9 @@ type AppBindingScope = "global" | "character";
 type SingleBindingField = "apiConfigId" | "imageConfigId" | "voiceConfigId" | "presetId" | "userIdentityId";
 type MultiBindingField = "worldBookIds" | "regexIds";
 type BindingField = SingleBindingField | MultiBindingField;
+/** 還沒有東西可選時，去哪一頁建立 */
+const FIELD_PAGE: Record<BindingField, string> = { apiConfigId: "api", imageConfigId: "imageGeneration", voiceConfigId: "voice", presetId: "presets", userIdentityId: "identity", worldBookIds: "worldbook", regexIds: "regex" };
+const goCreate = (field: BindingField) => window.dispatchEvent(new CustomEvent("settings-navigate", { detail: { page: FIELD_PAGE[field] } }));
 type AuxBindingField = "memorySummaryApiConfigId" | "embeddingApiConfigId" | "rerankApiConfigId" | "mascotApiConfigId" | "reasoningTranslateApiConfigId" | "qaApiConfigId";
 /** 選用的小幫手：沒選就不用，不跟著全域預設 */
 // 這些沒選就不用，不跟著全域預設（向量也是：不拿對話 API 代打向量）
@@ -584,10 +589,10 @@ export function BindingManager() {
         }
     };
 
-    const getBindingFieldOptions = (field: BindingField): { id: string; name: string }[] => {
+    const getBindingFieldOptions = (field: BindingField): { id: string; name: string; note?: string }[] => {
         switch (field) {
             case "apiConfigId":
-                return apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider }));
+                return apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider, note: nonChatNote(c, config) }));
             case "imageConfigId":
                 return imageSettings ? getImageGenerationBindingOptions(imageSettings) : [];
             case "voiceConfigId":
@@ -601,6 +606,14 @@ export function BindingManager() {
             case "regexIds":
                 return regexes.map(r => ({ id: r.id, name: r.name }));
         }
+    };
+
+    /** 選單裡列哪些：聊天 API 不列向量、重排序的，已經選到的那組留著 */
+    const getPickableOptions = (field: BindingField, selectedId: string | undefined) => {
+        const options = getBindingFieldOptions(field);
+        if (field !== "apiConfigId") return options;
+        const usable = new Set(chatApiConfigs(apiConfigs, config, selectedId).map(c => c.id));
+        return options.filter(option => usable.has(option.id));
     };
 
     const getSlotFieldValueDisplay = (slot: BindingSlot, field: BindingField): { text: string; isEmpty: boolean } => {
@@ -659,6 +672,11 @@ export function BindingManager() {
         );
     };
 
+    /** 向量、重排序之外的小幫手都要能聊天 */
+    const getAuxOptions = (field: AuxBindingField) => (OPTIONAL_AUX_FIELDS.has(field)
+        ? apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider, note: undefined }))
+        : chatApiConfigs(apiConfigs, config, config[field]).map(c => ({ id: c.id, name: c.name || c.provider, note: nonChatNote(c, config) })));
+
     const updateAuxField = (field: AuxBindingField, value: string | undefined) => {
         persist({ ...loadBindingConfig(), [field]: value || undefined });
     };
@@ -668,7 +686,7 @@ export function BindingManager() {
         label: string,
     ) => {
         const currentValue = config[field];
-        const options = apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider }));
+        const options = getAuxOptions(field);
         const selectedOption = options.find(o => o.id === currentValue);
         const displayValue = selectedOption ? selectedOption.name : auxEmptyLabel(field);
 
@@ -686,7 +704,7 @@ export function BindingManager() {
                     {renderAuxFieldIcon(field)}
                     <span className="binding-card-copy">
                         <span className="binding-choice-label">{label}</span>
-                        <span className="binding-choice-desc">{getAuxFieldDescription(field)}</span>
+                        <span className="binding-choice-desc">{selectedOption?.note ?? getAuxFieldDescription(field)}</span>
                     </span>
                     <span className="binding-choice-row">
                         <span className={selectedOption ? "binding-choice-value" : "binding-choice-value is-empty"}>{displayValue}</span>
@@ -715,6 +733,8 @@ export function BindingManager() {
             : ["presetId", "worldBookIds", "regexIds"];
         const renderBindingCard = (field: BindingField) => {
             const display = getSlotFieldDisplay(slot, field, emptyText);
+            // 誤選到不能聊天的（或跟著的那組是）：說明那行直接寫出來
+            const note = field === "apiConfigId" ? nonChatNote(apiConfigs.find(c => c.id === (slot.apiConfigId || inheritedSlot.apiConfigId)), config) : undefined;
             const valueClassName = [
                 "binding-choice-value",
                 display.isEmpty ? "is-empty" : "",
@@ -734,7 +754,7 @@ export function BindingManager() {
                         {renderBindingFieldIcon(field, 23)}
                         <span className="binding-card-copy">
                             <span className="binding-choice-label">{getBindingFieldLabel(field)}</span>
-                            <span className="binding-choice-desc">{getBindingFieldDescription(field)}</span>
+                            <span className="binding-choice-desc">{note ?? getBindingFieldDescription(field)}</span>
                         </span>
                     </span>
                     <span className="binding-choice-row">
@@ -769,7 +789,7 @@ export function BindingManager() {
         if (!activeGlobalSheetField) return null;
         const field = activeGlobalSheetField;
         const label = getBindingFieldLabel(field);
-        const options = getBindingFieldOptions(field);
+        const options = getPickableOptions(field, config.globalDefaults.apiConfigId);
         const isMulti = isMultiBindingField(field);
         const hideUnsetOption = isRequiredGlobalField(field);
         const selectedIds = isMulti ? (config.globalDefaults[field] || []).filter(id => options.some(item => item.id === id)) : [];
@@ -833,7 +853,7 @@ export function BindingManager() {
                                 </button>
                             )}
                             {options.length === 0 ? (
-                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。</div>
+                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。<button type="button" className="error-settings-link" onClick={() => goCreate(field)}>去建立</button></div>
                             ) : (
                                 options.map(option => {
                                     const selected = isMulti ? selectedIds.includes(option.id) : selectedValue === option.id;
@@ -854,7 +874,7 @@ export function BindingManager() {
                                             }}
                                         >
                                             <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                            <span className="binding-sheet-option-text">{option.name}</span>
+                                            <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                         </button>
                                     );
                                 })
@@ -870,7 +890,7 @@ export function BindingManager() {
         if (!activeSlotSheetField) return null;
         const field = activeSlotSheetField;
         const label = getBindingFieldLabel(field);
-        const options = getBindingFieldOptions(field);
+        const options = getPickableOptions(field, currentSlot.apiConfigId);
         const isMulti = isMultiBindingField(field);
         const selectedIds = isMulti ? ((currentSlot[field as MultiBindingField] || []).filter(id => options.some(item => item.id === id))) : [];
         const selectedValue = !isMulti ? currentSlot[field as SingleBindingField] : undefined;
@@ -958,7 +978,7 @@ export function BindingManager() {
                                 </button>
                             )}
                             {options.length === 0 ? (
-                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。</div>
+                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。<button type="button" className="error-settings-link" onClick={() => goCreate(field)}>去建立</button></div>
                             ) : (
                                 options.map(option => {
                                     const selected = isMulti ? selectedIds.includes(option.id) : selectedValue === option.id;
@@ -979,7 +999,7 @@ export function BindingManager() {
                                             }}
                                         >
                                             <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                            <span className="binding-sheet-option-text">{option.name}</span>
+                                            <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                         </button>
                                     );
                                 })
@@ -998,7 +1018,7 @@ export function BindingManager() {
             <AuxApiPickerDialog
                 label={getAuxFieldLabel(field)}
                 emptyLabel={auxEmptyLabel(field)}
-                options={apiConfigs.map(c => ({ id: c.id, name: c.name || c.provider }))}
+                options={getAuxOptions(field)}
                 selectedValue={config[field]}
                 onSelect={(value) => {
                     updateAuxField(field, value);
@@ -1022,7 +1042,7 @@ export function BindingManager() {
                 >
                     <span className="modal-header-title">選擇角色</span>
                     {characters.length === 0 ? (
-                        <span className="menu-desc">還沒有角色，請先在角色庫中建立角色。</span>
+                        <span className="menu-desc">還沒有角色，請先在角色庫中建立角色。<button type="button" className="error-settings-link" onClick={() => goAndComeBack("characters", undefined, "binding")}>去建角色</button></span>
                     ) : (
                         <div className="chat-contact-list" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
                             {characters.map(char => {

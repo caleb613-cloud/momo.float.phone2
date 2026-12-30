@@ -105,7 +105,7 @@ test("每輪提醒：人稱與只寫發生過的永遠帶；小說筆法在時�
   assert.match(novel, LENGTH);
   assert.match(novel, /4–7 句/);
   assert.match(novel, /切入點/);
-  assert.match(novel, /不編小美沒說、沒做、沒遇到的事/);
+  assert.match(novel, /禁止編小美沒說、沒做、沒遇到的事/);
   const plain = buildOfflineTurnReminder({ charName: "夏以晝", userName: "阿哲", userGender: "男", novel: false });
   assert.match(plain, /第三人稱敘事/);
   assert.match(plain, /一律寫「你」/);

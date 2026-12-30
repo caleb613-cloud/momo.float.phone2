@@ -21,6 +21,10 @@ export const GROUP_OFFLINE_WORLD_SETTING_LINE =
 export const OFFLINE_OWN_MEET_LINE = `${OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到，就照設定寫成真的見到。`;
 export const GROUP_OFFLINE_OWN_MEET_LINE = `${GROUP_OFFLINE_WORLD_SETTING_LINE.slice(0, -1)}；設定寫了線下或某種方式算真的見到的成員，照設定寫成真的見到。`;
 
+/** 線下而且見得到面的角色：不再帶「寫成想像」那半句，免得兩種說法一起送 */
+export const OFFLINE_MET_LINE = "- **設定優先**：角色卡、世界設定與遠距離設定（世界觀、現在的身分、時間線）先決定能寫什麼，寫法只決定怎麼寫；這段照設定的見面方式，寫成真的見到。";
+export const GROUP_OFFLINE_MET_LINE = "- **設定優先**：每位成員的角色卡、世界設定與遠距離設定（世界觀、現在的身分、時間線）先決定能寫什麼，寫法只決定怎麼寫；這段照各自設定的見面方式，寫成真的見到{{user}}。";
+
 /** 見面邀請卡的補充：設定寫明不能見面就不發。 */
 export const MEETING_INVITE_GUARD_LINE = "角色卡或世界書寫明你們不能見面（例如不在同一個世界）時，不要發邀請卡。";
 

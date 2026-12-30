@@ -1,6 +1,7 @@
 // 設定首頁、拖動排序、懸浮球、主動功能、字數、用量、API 測試：顯示的跟實際一致，晚到的結果不蓋現在的
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
+import * as chatApis from "../../lib/chat-api-configs";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import { localFn } from "./helpers/local-fn";
@@ -78,6 +79,14 @@ test("全部角色一起改：說的人數是真的會改到的；取消後那�
     const field = () => range.draw().find(node => node.props.limit === 70)!, before = (field() as any).props.key ?? field().props; range.draw().find(node => node.props.limit === 70)!.props.onCommit({ min: 2, max: 4 }); assert.match(range.ask()!.title, /隔 2～4 天/); range.ask()!.onCancel(); assert.equal(range.ask(), undefined); void before;
 });
 
+test("全部角色的開關：每一位都開才亮；只開幾位時不亮，按下去是全部打開，開著的天數照原本的", () => {
+    const people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value })), page = (values: number[], over = {}) => autoPage({ id: "random", group: "reach", name: "隨機找你", people: people(values), ...over });
+    assert.deepEqual([[1, 1, 1], [1, 0, 1], [0, 0, 0]].map(values => page(values).all().checked), [true, false, false]);
+    const some = page([1, 0, 1]); some.all().onChange(true); assert.match(some.ask()!.title, /打開/); assert.match(some.ask()!.message, /改到 1 位/);
+    const days = page([9, 0, 9], { days: { max: 60, preset: 5 } }); days.all().onChange(true); assert.match(days.ask()!.title, /9 天/);
+    const every = page([1, 1]); every.all().onChange(false); assert.match(every.ask()!.title, /關閉/);
+});
+
 test("字數：兩邊各改一欄都留著；最高比最低小會說照哪個", () => {
     const open = () => { const page = mountFile("components/settings/length-settings.tsx", "LengthSettings", { "@/lib/length-limits": length }); return () => page.render() as Node[]; };
     length.saveLengthLimit("offline", {} as any); const a = open(), b = open(), fields = (draw: () => Node[]) => draw().filter(node => node.props.optional); const first = fields(a), second = fields(b);
@@ -107,7 +116,7 @@ test("官方網址留空或自己填一樣，送出去的參數相同；別家�
 
 function apiPage(over: { reply?: Promise<any>; list?: Promise<any> }) {
     store.saveApiConfigs([{ id: "甲", name: "甲", provider: "OpenAI", apiKey: "fixture-value", defaultModel: "m", baseUrl: "https://a.invalid/v1" } as any]);
-    const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: () => over.reply ?? Promise.resolve({ content: "好" }) }, "@/lib/thinking-level": thinking, "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false } }, { localStorage: { getItem: () => null, setItem() {} }, fetch: async () => ({ ok: true, json: () => over.list ?? Promise.resolve({ data: [] }) }) });
+    const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", { "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: () => over.reply ?? Promise.resolve({ content: "好" }) }, "@/lib/thinking-level": thinking, "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false } }, { localStorage: { getItem: () => null, setItem() {} }, fetch: async () => ({ ok: true, json: () => over.list ?? Promise.resolve({ data: [] }) }) });
     const draw = (): Node[] => page.render(); draw(); draw(); const by = (label: string) => draw().find(node => node.props["aria-label"] === label)!.props; by("編輯 甲").onClick(); draw();
     return { draw, by, change: (from: string, to: string) => { draw().find(node => node.props.value === from && node.props.onChange && node.type !== "select")!.props.onChange(typed(to)); draw(); }, press: (label: string) => draw().find(node => node.type === "button" && text(node).includes(label))!.props.onClick(), all: () => draw().map(text).join("\n") };
 }

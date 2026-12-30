@@ -11,6 +11,7 @@ import { missingSummaryRequest, privateSummaries, privateSummaryLine } from "./r
 import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
+import { mergeTurnProse } from "./house-prose";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, OFFLINE_NOVEL_MARKER, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -90,9 +91,10 @@ import {
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { simpleLLMCall } from "./api-helpers";
 import { formatGroupTopics, isGroupTopicRunning, loadGroupTopics, pickTopicBoxes, runGroupTopicBatch, type TopicLine } from "./group-topic-boxes";
-import { recordMemoryUsage } from "./memory-usage-log";
+import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { shareTopicsToMembers } from "./group-topic-share-runner";
 import { formatFailureLine } from "./usage-log";
 import { GROUP_MEMORY_USE_NOTE, formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -125,13 +127,13 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { GROUP_REST_SILENCE, overusedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { GROUP_REST_SILENCE, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
 import { loadRealWorldSettings } from "./real-world/types";
 import { buildAiSelfGroupBlock, buildRealWorldGroupBlock, isAiSelfCharacter } from "./real-world/prompt";
-import { buildRelationshipGroupBlock } from "./real-world/relationship";
+import { buildRelationshipGroupBlock, meetsOffline } from "./real-world/relationship";
 import { GROUP_SHARED_PAST_RULE, buildMemberFactsSection, buildMemberPrivateSection } from "./group-private-gap";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { BOUND_API_GONE_MESSAGE, NO_API_MESSAGE } from "./provider-error-text";
@@ -434,6 +436,8 @@ function safeRealWorldGroupBlock(members: Array<{ id: string; name: string }>, u
 const extrasTalk = (tags: readonly string[], profile?: unknown): boolean => tags.includes("group_chat") && tags.includes("text") && !tags.includes("offline") && !profile;
 
 export type GroupChatPromptBuildOptions = {
+    /** 提示詞檢視：不連線、不記「想起過」、不改行程和不想提的事 */
+    preview?: boolean;
     appTags?: string[];
     excludeOfflineSessionId?: string;
     disableTools?: boolean;
@@ -506,7 +510,7 @@ async function buildGroupChatPromptMessages(
         memberTimeContexts[charId] = memberTimeContext;
         // 目標與心情基調一行接在自己的行程後面（只在自己的成員區塊，別人看不到）
         const driveLine = [buildMemberDriveLine(charId, now.getTime()), buildLifePromptLine(charId, "group", now.getTime())].filter(Boolean).join("\n");
-        settleCancelledPlans(charId);
+        if (!options?.preview) settleCancelledPlans(charId);
         const calendar = aiSelf ? "" : buildCalendarScheduleMarker("character", charId, characterWeekStart(charId, now));
         const memberTimeZone = scheduleTimeZoneOf(charId);
         // 本週日程已經列了完整的一份：這裡只說現在走到哪、下一項幾點
@@ -530,9 +534,10 @@ async function buildGroupChatPromptMessages(
         });
         let coreMemories = "", longTermMemories = "";
         try {
+            if (!options?.preview) noteTalk(session.id, charId, { history, speaker: charId });
             const [coreResults, results] = await Promise.all([
                 retrieveCoreMemoriesForPrompt(charId, memConfig),
-                retrieveMemoriesForPrompt(charId, wbActivationContext, memConfig, {
+                (options?.preview ? recallForPreview : retrieveMemoriesForPrompt)(charId, wbActivationContext, memConfig, {
                     // 圍觀群沒有她的話：照群裡最近說的內容各自去查
                     ...(session.isSpectator && history.length > 0 && !history.some(message => message.role === "user")
                         ? { events: history.slice(-10).map(message => String(message.content ?? "")) }
@@ -543,7 +548,7 @@ async function buildGroupChatPromptMessages(
             coreMemories = formatCoreMemories(coreResults);
             longTermMemories = formatLongTermMemories(results, { talked: false });
             if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
-            recordMemoryUsage(session.id, charId, results, coreResults);
+            if (!options?.preview) recordMemoryUsage(session.id, charId, results, coreResults, undefined, { history, speaker: charId });
         } catch { /* ignore */ }
         return {
             character,
@@ -770,7 +775,7 @@ async function buildGroupChatPromptMessages(
             const skip = [userName, ...members.flatMap(m => [m.character.name, m.character.persona ?? "", m.character.personality ?? ""])];
             let anyRested = false;
             const lines = members.flatMap(({ character, coreMemories, longTermMemories }) => {
-                const rested = updateRestedTopics([character.id], history);
+                const rested = options?.preview ? peekRestedTopics(character.id, history) : updateRestedTopics([character.id], history);
                 anyRested ||= rested.length > 0;
                 const known = `${coreMemories ?? ""}\n${longTermMemories ?? ""}`;
                 const cooling = coolingPlans({
@@ -848,7 +853,7 @@ async function buildGroupChatPromptMessages(
             yieldTo: "上面的群聊線下格式另有要求時，以那邊為準。",
         });
         if (continuity) llmMessages.push({ role: "system", content: continuity });
-        llmMessages.push({ role: "system", content: buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) }) });
+        llmMessages.push({ role: "system", content: mergeTurnProse(buildOfflineTurnReminder({ charName: "角色們", userName, userGender: userIdentity?.gender, novel, factoryLength: llmMessages.some(m => typeof m.content === "string" && m.content.includes(OFFLINE_LENGTH_MARKER)), group: true, met: members.filter(({ character }) => meetsOffline(character.id)).map(({ character }) => character.name).join("、") || undefined, userAbsent: session.isSpectator, focus: offlineFocusTurn(session.id) })) });
     }
     // 沒打字就生成：線上群聊讓成員自己聊（不看「防止空生成亂說」開關）；線下與自訂 App 照舊
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) {
@@ -1643,7 +1648,7 @@ export async function previewGroupPromptPayload(
     history: ChatMessage[],
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
     // Use the SAME shared builder as generateGroupChatCompletion
-    const { llmMessages, config, preset } = await buildGroupChatPromptMessages(session, history);
+    const { llmMessages, config, preset } = await buildGroupChatPromptMessages(session, history, { preview: true });
 
     const apiMessages = previewMessagesForApi(config, preset, llmMessages);
 
@@ -1660,7 +1665,7 @@ export async function previewGroupPromptRequestSnapshot(
     history: ChatMessage[],
     options?: GroupChatPromptBuildOptions,
 ): Promise<DebugPromptSnapshot> {
-    const { llmMessages, config, preset, memberNames, enabledTools, userName, appTags } = await buildGroupChatPromptMessages(session, history, { ...options });
+    const { llmMessages, config, preset, memberNames, enabledTools, userName, appTags } = await buildGroupChatPromptMessages(session, history, { ...options, preview: true });
     const requestMessages = toLlmRequestMessages(llmMessages);
     const meta = { characterName: `群聊:${session.groupName || "群聊"}`, userName };
 

@@ -13,6 +13,7 @@ import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/pro
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
+import { recallForPreview, type PromptPreview } from "./prompt-preview-recall";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { APP_NO_INVENTED_HISTORY_RULE, buildAppWorldSetting, formatUserIdentityLines, recentPrivateChat } from "./app-character-context";
 import { loadThreadsAuth, loadThreadsReplies, type ThreadsPost, type ThreadsReply } from "./threads-client";
@@ -52,11 +53,13 @@ function stripOuterQuotes(text: string): string {
   return inner.trim();
 }
 
-export async function generateThreadsReply(
+/** 組這次要送的內容：真的送出和提示詞檢視都用這一份 */
+async function buildThreadsReplyRequest(
   post: ThreadsPost,
   characterId: string,
   earlierReplies: ThreadsReply[],
-): Promise<ThreadsReply> {
+  recall = retrieveMemoriesForPrompt,
+) {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) throw new Error("找不到這個角色。");
 
@@ -82,7 +85,7 @@ export async function generateThreadsReply(
   try {
     const [core, longTerm] = await Promise.all([
       retrieveCoreMemoriesForPrompt(character.id, memoryConfig),
-      retrieveMemoriesForPrompt(character.id, postText, memoryConfig),
+      recall(character.id, postText, memoryConfig),
     ]);
     coreText = formatCoreMemories(core);
     longTermText = formatLongTermMemories(longTerm);
@@ -142,14 +145,26 @@ export async function generateThreadsReply(
     "- 只輸出留言正文，不要加名字、引號、標題或動作描寫",
   ].join("\n");
 
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: toneAfter([`${userName}的貼文：\n${postText}`, ...(nowText ? [`${postedAt ? `發文時間：${postedAt}\n` : ""}現在時間：${nowText}`] : [])].join("\n\n")) },
-    ],
-    { temperature: 0.9, max_tokens: 4096 },
-  );
+  const messages = [
+      { role: "system" as const, content: systemPrompt },
+      { role: "user" as const, content: toneAfter([`${userName}的貼文：\n${postText}`, ...(nowText ? [`${postedAt ? `發文時間：${postedAt}\n` : ""}現在時間：${nowText}`] : [])].join("\n\n")) },
+  ];
+  return { character, apiConfig, name, account, owner, messages };
+}
+
+/** 提示詞檢視：只組不送，也不存 */
+export async function previewThreadsReplyPrompt(post: ThreadsPost, characterId: string, earlierReplies: ThreadsReply[]): Promise<PromptPreview> {
+  const { messages, name, apiConfig } = await buildThreadsReplyRequest(post, characterId, earlierReplies, recallForPreview);
+  return { messages, characterName: name, model: apiConfig.defaultModel, presetName: "" };
+}
+
+export async function generateThreadsReply(
+  post: ThreadsPost,
+  characterId: string,
+  earlierReplies: ThreadsReply[],
+): Promise<ThreadsReply> {
+  const { character, apiConfig, name, account, owner, messages } = await buildThreadsReplyRequest(post, characterId, earlierReplies);
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.9, max_tokens: 4096 });
   if (result.error || !result.content) throw new Error(result.error || "模型回傳了空內容，請重試。");
   const text = cleanReply(result.content, name);
   // 只有隱形字元或空括號也算沒回

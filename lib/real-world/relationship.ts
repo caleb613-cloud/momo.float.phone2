@@ -85,15 +85,21 @@ export function worldNoteText(characterId: string, characterName: string, userNa
 }
 
 /** 私聊、主動、通話、線下和各 App 用的那一句 */
-export function worldNoteLine(characterId: string, characterName: string, userName: string): string {
+export function worldNoteLine(characterId: string, characterName: string, userName: string, /** 線下而且見得到面 */ met = false): string {
   const note = worldNoteText(characterId, characterName, userName);
-  return note ? `世界觀補充（${userName}寫的；跟前後任何規則寫的不同時，包含能不能見面、怎樣算見面，都照這段）：${note}` : "";
+  return note ? `世界觀補充（${userName}寫的；跟前後任何規則寫的不同時，${met ? "都照這段，只有見面照見面方式；裡面說的平常怎麼聯絡，是線上聊天的時候" : "包含能不能見面、怎樣算見面，都照這段"}）：${note}` : "";
 }
 
 /** 劇情、漫卷用的那一段。故事裡兩人見得到面是另外定的（story-meet.ts），只有那一點不讓補充改掉 */
 export function storyWorldNote(characterId: string, characterName: string, userName: string): string {
   const note = worldNoteText(characterId, characterName, userName);
   return note ? `世界觀補充（${userName}寫的，只用在${characterName}身上；跟其他規則寫的不同時都照這段，只有「這個故事裡見得到面」照故事的規則）：${note}` : "";
+}
+
+/** 線下就是真的見到面：她選了可以見面、偶爾能見，或寫了特殊的見面方式。沒選、不能見面、本體照舊 */
+export function meetsOffline(characterId: string, cfg = charCfg(characterId)): boolean {
+  if (!cfg || cfg.worldView === "ai_self") return false;
+  return cfg.meetMode === "yes" || cfg.meetMode === "sometimes" || (cfg.meetMode === "special" && !!cfg.meetNote?.trim());
 }
 
 /** 接在「你們能不能見面」後面：她在補充裡另外寫了就照補充。沒填回空 */
@@ -138,7 +144,7 @@ export function buildOfflineRelationLines(characterId: string, userName: string)
   const rel = buildRelationshipLine(characterId, userName);
   if (rel) out.push(rel);
   const meet = describeMeetMode(getMeetMode(characterId));
-  if (meet) out.push(`你們能不能見面：${meet}${meetNoteTail(charCfg(characterId))}。這一段場景要符合這點。`);
+  if (meet) out.push(`你們能不能見面：${meet.replace(/。$/, "")}${meetsOffline(characterId) ? "" : meetNoteTail(charCfg(characterId))}。這一段場景要符合這點。`);
   return out;
 }
 

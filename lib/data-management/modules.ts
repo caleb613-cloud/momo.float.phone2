@@ -47,6 +47,7 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  "float_embedding_dimension_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
   "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
@@ -87,6 +88,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_auto_api_paused_v1",
           "float_group_aftertalk_v1",
           "float_said_wake_v1",
+          "float_random_visits_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
@@ -181,6 +183,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_length_limits_v1",
           "float_character_view_v1",
           "float_onboarding_dismissed_v1",
+          "float_onboarding_vector_skipped_v1",
           "float_star_hint_done_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
@@ -306,7 +309,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "kv",
         label: "記憶設定與計數",
-        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_sources_start_v1", "float_memory_recall_stats_v1", "float_memory_talk_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
         // 整理失敗的次數和下次重試時間：換了手機就不算數
         deviceKeys: MEMORY_DEVICE_KEYS,
         prefixes: [
@@ -562,6 +565,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",
+  float_random_visits_used_v1: "兩個分頁同時開時，隨機找你哪幾次來過了（設定本身在 float_random_visits_v1，有備份）",
   float_group_aftertalk_used_v1: "兩個分頁同時開時，哪個群今天傳過了（設定本身在 float_group_aftertalk_v1，有備份）",
   float_letter_claims_v1: "兩個分頁同時開時，哪封信剛送過、誰剛主動寫過信（過幾天就失效）",
   "float_generation_journal_v1:": "生成到一半的底稿，收完就刪",

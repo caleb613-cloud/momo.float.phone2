@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
@@ -61,6 +62,7 @@ import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { getAllPosts, loadMomentComments } from "./moments-storage";
 import type { MomentPost } from "./moments-types";
 import {
@@ -124,14 +126,15 @@ function resolveCheckPhoneConfigs(characterId: string): {
   worldBooks: WorldBookConfig[];
   regexes: RegexConfig[];
 } {
-  const binding = resolveBinding(loadBindingConfig(), characterId, "checkphone");
+  const bindings = loadBindingConfig();
+  const binding = resolveBinding(bindings, characterId, "checkphone");
   const apiConfigs = loadApiConfigs();
   const presets = loadPresets();
   const allWorldBooks = loadWorldBooks();
   const allRegexes = loadRegexes();
 
   // 選好的 API 找不到就不送：改送清單第一組，內容會到她沒選的供應商那裡
-  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : apiConfigs[0]) ?? null;
+  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : chatApiConfigs(apiConfigs, bindings)[0]) ?? null;
   const preset = presets.find((item) => item.id === binding.presetId) ?? presets[0] ?? null;
   const worldBooks = (binding.worldBookIds ?? [])
     .map((id) => allWorldBooks.find((item) => item.id === id))
@@ -148,6 +151,7 @@ async function buildCheckPhoneManifestMessages(
   preset: PresetConfig | null,
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
+  /** 提示詞檢視用不連線的那份 */ remember = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -159,7 +163,7 @@ async function buildCheckPhoneManifestMessages(
   const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
+    remember(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次
@@ -479,11 +483,11 @@ export async function previewCheckPhonePromptPayload(
       ? formatSnapshotSummary(snapshot.payload, targetAppId as CheckPhoneAppId)
       : "";
   const messages = targetAppId === "manifest"
-    ? await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes)
+    ? await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes, recallForPreview)
     : await buildCheckPhoneAppMessages(characterId, targetAppId, preset, worldBooks, regexes, {
         snapshotSummary,
         lastRefreshAt: snapshot?.updatedAt ?? "",
-      });
+      }, recallForPreview);
   return {
     messages: previewMessagesForApi(apiConfig, preset, messages),
     characterName: `查手機:${character?.name ?? characterId}`,
@@ -1643,6 +1647,7 @@ async function buildCheckPhoneAppMessages(
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
   options?: { snapshotSummary?: string | (() => string); lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[]; firstTimeAppIds?: CheckPhoneAppId[] },
+  /** 提示詞檢視用不連線的那份 */ remember = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -1655,7 +1660,7 @@ async function buildCheckPhoneAppMessages(
   const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
+    remember(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次

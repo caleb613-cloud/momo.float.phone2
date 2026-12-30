@@ -110,7 +110,7 @@ test("寫一場夢被切斷：認得長度／安全過濾，接著寫從斷點�
 
 test("偷看一場夢也有內心／動作，跟寫一場夢共用上次選的", async () => {
   const { DREAM_PEEK_STYLE_FOCUS } = await import("../../lib/dream-theatre");
-  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /約一半的【字幕】寫你當下的念頭/);
+  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /約一半的【字幕】寫你心裡真的冒出來的念頭[^\n]*禁止旁白替你解釋是什麼情緒/);
   assert.match(DREAM_PEEK_STYLE_FOCUS.action.join(""), /內心獨白只佔一兩個片段/);
   const theatre = readFileSync("lib/dream-theatre.ts", "utf8");
   assert.match(theatre, /\.\.\.DREAM_PEEK_STYLE_FOCUS\[style\]/);

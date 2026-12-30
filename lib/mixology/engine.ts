@@ -4,11 +4,13 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
+import { chatApiConfigs } from "../chat-api-configs";
 import { withToneLast } from "../tone-rule";
 import { PLAIN_TALK_RULE } from "../plain-talk";
 import { houseProse } from "../house-prose";
-import { ChatEngineError, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
+import { ChatEngineError, previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
 import type { LLMMessage } from "../llm-prompt-assembler";
+import type { PromptPreview } from "../prompt-preview-recall";
 import { loadApiConfigs, loadBindingConfig, resolveBinding } from "../settings-storage";
 import type { ApiConfig } from "../settings-types";
 import type { MixHookSection } from "./mechanism-protocol";
@@ -154,7 +156,7 @@ export function resolveMixApiConfig(): ApiConfig | null {
         const found = configs.find((c) => c.id === id);
         if (found) return found;
     }
-    return configs[0] ?? null;
+    return chatApiConfigs(configs, binding)[0] ?? null;
 }
 
 /** 從方案快照裝配提示詞（材料從酒櫃按 id 現取；角色卡被刪則報錯） */
@@ -303,6 +305,30 @@ function buildMixMessages(
         });
     }
     return withToneLast(messages);
+}
+
+/** 組這一杯要送的內容：真的送出和提示詞檢視都用這一份 */
+function buildMixRequest(session: MixSession, nudge?: string, sections?: MixHookSection[], lastReply?: string) {
+    const assembled = assembleFromSession(session, sections);
+    return { ...assembled, messages: buildMixMessages(session, assembled.prompt, nudge, buildFeedResolver(assembled.tickets, assembled.encores), lastReply) };
+}
+
+const CONTINUE_NUDGE = "（請接著上文繼續推進劇情，直接續寫，不要重複已寫過的內容。）";
+
+/** 提示詞檢視：她這一句只放進這次要看的內容，不寫進對局；沒寫就是「繼續」。機括會自己改要送的內容，又可能連外、記帳，不替她跑 */
+export function previewMixPrompt(sessionId: string, userText = ""): PromptPreview {
+    const saved = getMixSession(sessionId);
+    if (!saved) throw new ChatEngineError("對局不存在。");
+    const apiConfig = resolveMixApiConfig();
+    if (!apiConfig) throw new ChatEngineError("還沒設定 API 介面，請先到設定裡新增。");
+    if (resolveMixRecipeMaterials(saved.recipe).materials.mechanism?.some((m) => /beforeSend/i.test(JSON.stringify(m)))) {
+        throw new ChatEngineError("這一局送出前會自己改內容，這裡看不到。");
+    }
+    const session = withCurrentNames(saved), text = userText.trim();
+    const { messages } = text
+        ? buildMixRequest({ ...session, turns: [...session.turns, { id: "preview", role: "user", text, createdAt: Date.now() }] })
+        : buildMixRequest(session, CONTINUE_NUDGE);
+    return { messages: previewMessagesForApi(apiConfig, null, messages), characterName: session.charName, model: apiConfig.defaultModel, presetName: "" };
 }
 
 /** 開局：按方案快照建對局，開場白作為首條 assistant 訊息 */
@@ -647,8 +673,7 @@ async function runMixGeneration(
         }
     }
     const combinedNudge = [nudge, extraNote].filter(Boolean).join("\n\n") || undefined;
-    const { prompt: assembled, tickets, encores, active } = assembleFromSession(working, hookSections);
-    const messages = buildMixMessages(working, assembled, combinedNudge, buildFeedResolver(tickets, encores), hookLastReply);
+    const { prompt: assembled, tickets, encores, active, messages } = buildMixRequest(working, combinedNudge, hookSections, hookLastReply);
     const meta = { characterName: working.charName, userName: working.userName || "你" };
     // skipTimestampStrip：特調是"所見即模型所寫"，不走聊天那套幻覺時間戳剝離——
     // 那個剝離器在流式時會扣住尾部 64 字等括號閉合，機括的末尾標記行會整行壓在裡面不出來
@@ -886,7 +911,7 @@ export async function rerollMixReply(sessionId: string, signal?: AbortSignal, on
 export async function continueMix(sessionId: string, signal?: AbortSignal, onDelta?: (text: string) => void): Promise<MixReplyResult> {
     const current = getMixSession(sessionId);
     if (!current) throw new ChatEngineError("對局不存在。");
-    return runMixGeneration(current, "（請接著上文繼續推進劇情，直接續寫，不要重複已寫過的內容。）", signal, false, onDelta);
+    return runMixGeneration(current, CONTINUE_NUDGE, signal, false, onDelta);
 }
 
 /**

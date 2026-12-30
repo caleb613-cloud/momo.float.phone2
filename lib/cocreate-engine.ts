@@ -7,6 +7,7 @@ import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, sendLLMToo
 import type { ChatMessage } from "./chat-storage";
 import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
@@ -931,7 +932,7 @@ export async function previewCoCreatePromptPayload(
     history.map((message) => message.content).join("\n"),
   ].filter(Boolean).join("\n");
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(runtime.character.id, cocreateActivationContext, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
+    recallForPreview(runtime.character.id, cocreateActivationContext, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
     retrieveCoreMemoriesForPrompt(runtime.character.id, memConfig).catch(() => null),
   ]);
   const llmMessages = assemblePromptPayload({

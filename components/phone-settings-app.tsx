@@ -80,7 +80,7 @@ type SubPage =
     | "about";
 
 const SETTINGS_MENU = [
-    { id: "api", icon: HardDrive, label: "API 設定", desc: "聊天用的模型" },
+    { id: "api", icon: HardDrive, label: "API 設定", desc: "聊天、整理記憶、向量記憶" },
     { id: "voice", icon: Mic, label: "語音 API", desc: "語音合成" },
     { id: "imageGeneration", icon: Image, label: "影像生成 API", desc: "模型、參考圖與提示詞" },
     { id: "presets", icon: Fingerprint, label: "預設", desc: "提示詞組合" },
@@ -151,6 +151,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     /** 一路走過的頁，返回時照這個退；每頁記住離開時捲到哪 */
     const trailRef = useRef<Array<{ page: SubPage; top: number }>>([]);
     const restoreTop = useRef(0);
+    /** 主動功能點開的那一項：去離線推送再回來還開著 */
+    const autoApiOpen = useRef<string | null>(null);
     const [subpageTitle, setSubpageTitle] = useState<string | null>(null);
     const [subpageRightActions, setSubpageRightActions] = useState<Record<string, ReactNode>>({});
     const [overrideBack, setOverrideBack] = useState<(() => void) | null>(null);
@@ -252,6 +254,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         if (page === from) return;
         trailRef.current.push({ page: from, top: pageBodyRef.current?.scrollTop ?? 0 });
         restoreTop.current = 0;
+        if (page === "autoApi") autoApiOpen.current = null;
         setSubpageTitle(null);
         setOverrideBack(null);
         setCurrentPage(page);
@@ -340,7 +343,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             case "imageGeneration":
                 return <ImageGenerationSettings />;
             case "autoApi":
-                return <AutoApiPage />;
+                return <AutoApiPage opened={autoApiOpen.current} onOpened={id => { autoApiOpen.current = id; }} onOpenPush={() => openPage("push")} />;
             case "presets":
                 return <PresetManager isActive />;
             case "worldbook":

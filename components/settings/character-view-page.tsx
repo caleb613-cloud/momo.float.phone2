@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui/primitives";
 import { useCharacterView } from "@/components/ui/use-character-view";
 import { CHARACTERS_UPDATED_EVENT, loadCharacters } from "@/lib/character-storage";
 import { VIEW_APPS, applyHiddenToAll, hasCustomOrder, isHiddenIn, orderCharacters, resetCharacterOrder, saveCharacterOrder, setHiddenIn, showAllEverywhere, type ViewApp } from "@/lib/character-view";
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useTouchSort } from "@/lib/use-touch-sort";
 
 export function CharacterViewPage() {
@@ -37,7 +38,7 @@ export function CharacterViewPage() {
     const anyHidden = VIEW_APPS.some(app => hiddenCount(app.id) > 0);
     const statusOf = (count: number) => count === 0 ? "全部出現" : count === all.length ? "全部隱藏" : `隱藏 ${count} 位`;
 
-    if (all.length === 0) return <p className="menu-group-desc mx-2">還沒有角色，先到「角色」建一個</p>;
+    if (all.length === 0) return <p className="menu-group-desc mx-2">還沒有角色，先到「角色」建一個<button type="button" className="error-settings-link" onClick={() => goAndComeBack("characters", undefined, "characterView")}>去建角色</button></p>;
     return (
         <div className="auto-api-page character-view">
             <section className="settings-section">

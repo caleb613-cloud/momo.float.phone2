@@ -1,3 +1,4 @@
+import { nonChatApiKind } from "./chat-api-configs";
 import { currentDefaultName } from "./old-default-names";
 import type {
     GenerationParameterKey,
@@ -1036,7 +1037,7 @@ export function saveBindingConfig(config: BindingConfig, notify: boolean = true)
 export function isChatApiConfigReady(config: ApiConfig): boolean {
     if (!config.apiKey?.trim() || !config.defaultModel?.trim()) return false;
     if (config.provider === "Custom" && !config.baseUrl?.trim()) return false;
-    return !/embed|rerank/i.test(config.defaultModel);
+    return !nonChatApiKind(config, loadBindingConfig());
 }
 
 /**
