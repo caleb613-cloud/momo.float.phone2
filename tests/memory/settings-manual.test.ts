@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import { localFn } from "./helpers/local-fn";
 import { setClock } from "./helpers/clock";
+import * as plan from "../../lib/all-days";
 import * as auto from "../../lib/auto-api";
 import * as view from "../../lib/character-view";
 import * as length from "../../lib/length-limits";
@@ -66,25 +67,47 @@ test("主動功能：取消的工作不算在內；還沒做的照算", () => {
 });
 
 function autoPage(feature: any) {
-    const page = mountFile("components/settings/auto-api-page.tsx", "AutoApiPage", { "@/lib/auto-api": { ...auto, listAutoApiFeatures: () => [feature], isAutoApiPaused: () => false, loadAutoMemory: () => ({ on: false }) }, "@/lib/character-view": view, "@/lib/auto-api-pause": { autoApiCloudPending: () => false } });
+    const page = mountFile("components/settings/auto-api-page.tsx", "AutoApiPage", { "@/lib/auto-api": { ...auto, listAutoApiFeatures: () => [feature], isAutoApiPaused: () => false, loadAutoMemory: () => ({ on: false }) }, "@/lib/character-view": view, "@/lib/all-days": plan, "@/lib/auto-api-pause": { autoApiCloudPending: () => false } });
     const draw = (): Node[] => page.render(); draw().find(node => node.props.className === "auto-api-open")!.props.onClick();
-    return { draw, all: () => draw().find(node => String(node.props.label ?? "").startsWith("全部角色"))!.props, ask: () => draw().find(node => node.props.confirmLabel === "全部一起改")?.props };
+    return { draw, all: () => draw().find(node => String(node.props.label ?? "").startsWith("全部角色"))!.props, ask: () => draw().find(node => node.props.confirmLabel)?.props };
 }
 
-test("全部角色一起改：說的人數是真的會改到的；取消後那兩格回到原本的數字", () => {
-    const days = { max: 60, preset: 7, keep: (id: string) => id === "2" ? 20 : 7 }, people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value }));
-    const keep = autoPage({ id: "letter", group: "reach", name: "主動寫信", people: people([0, 0, 20]), days }); keep.all().onChange(true); assert.match(keep.ask()!.message, /改到 2 位/); assert.doesNotMatch(keep.ask()!.message, /另外設定過/);
-    const same = autoPage({ id: "invite", group: "reach", name: "主動約你", people: people([0, 0, 0, 5, 6, 7, 8]), days: { max: 60, preset: 5 } }); same.all().onChange(true); assert.match(same.ask()!.message, /改到 6 位角色。其中 3 位/);
-    const value = { min: 1, max: 4 }, range = autoPage({ id: "moments", group: "life", name: "朋友圈", people: people([1, 1]), range: { of: () => value, common: value, max: 70, set() {} } });
-    const field = () => range.draw().find(node => node.props.limit === 70)!, before = (field() as any).props.key ?? field().props; range.draw().find(node => node.props.limit === 70)!.props.onCommit({ min: 2, max: 4 }); assert.match(range.ask()!.title, /隔 2～4 天/); range.ask()!.onCancel(); assert.equal(range.ask(), undefined); void before;
+test("全部角色的開關：寫出會改到誰；打開只動關著的，開著的人天數不變", () => {
+    const people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value })), set: any[] = [], setPerson = (...args: any[]) => { set.push(args); };
+    const letter = autoPage({ id: "letter", group: "reach", name: "主動寫信", people: people([0, 0, 20]), setPerson, days: { max: 60, preset: 7, keep: (id: string) => id === "1" ? 20 : 7 } });
+    letter.all().onChange(true); assert.match(letter.ask()!.message, /會打開 2 位：角色0、角色1。天數照各自原本的/); letter.ask()!.onConfirm(); assert.deepEqual(set, [["0", 7], ["1", 20]]);
+    set.length = 0; const invite = autoPage({ id: "invite", group: "reach", name: "主動約你", people: people([0, 0, 0, 5, 6, 7, 8]), days: { max: 60, preset: 5 }, setPerson });
+    invite.all().onChange(true); assert.match(invite.ask()!.message, /會打開 3 位：角色0、角色1、角色2。打開後至少隔 5 天/); invite.ask()!.onConfirm(); assert.deepEqual(set, [["0", 5], ["1", 5], ["2", 5]]);
+    const off = autoPage({ id: "invite", group: "reach", name: "主動約你", people: people([5, 5, 6]), days: { max: 60, preset: 5 }, setPerson }); off.all().onChange(false); assert.match(off.ask()!.message, /會關掉 3 位：.*天數不會留著，再打開會從至少隔 5 天開始/);
+    assert.ok(!JSON.stringify(off.draw()).includes("另外設定"), "每一位都單獨改過也不會只標幾位");
+});
+
+function allDays(props: any) {
+    const page = mountFile("components/settings/all-days.tsx", "AllDays", { "@/lib/all-days": plan }), calls: any[] = [];
+    const draw = (): Node[] => page.render({ name: "自動發朋友圈", limit: 70, onApply: (...args: any[]) => { calls.push(args); }, ...props }), fields = () => draw().filter(node => node.props.unit === "天" && node.props.onCommit).map(node => node.props);
+    const button = (label: string) => draw().find(node => node.props.className?.includes?.("all-days-btn") && [node.props.children].flat().includes(label))?.props;
+    return { fields, button, calls, now: () => draw().find(node => node.props.className === "all-days-now")!.props.children, ask: () => draw().find(node => node.props.confirmLabel)?.props };
+}
+
+test("全部角色的天數：平常只有一句話，按了才有格子；按套用才問、才改，跟大多數人不一樣的留著", () => {
+    const people = [["夏", 2, 7], ["蔣", 7, 30], ["張", 7, 30], ["程", 7, 30], ["周", 14, 30]].map(([id, min, max]) => ({ id: String(id), name: String(id), days: { min: Number(min), max: Number(max) } })), common = { min: 7, max: 30 };
+    const page = allDays({ people, common }); assert.equal(page.now(), "大多數人是 7～30 天"); assert.equal(page.fields().length, 0); assert.equal(page.button("套用"), undefined);
+    page.button("一次改全部")!.onClick(); page.fields()[0].onCommit(3); assert.equal(page.ask(), undefined, "只改一格不會問"); page.fields()[1].onCommit(9); assert.equal(page.ask(), undefined); assert.deepEqual(page.calls, []);
+    page.button("套用")!.onClick(); assert.match(page.ask()!.title, /3～9 天/); assert.match(page.ask()!.message, /會改到 3 位：蔣、張、程。跟大多數人不一樣的會留著，2 位：夏、周。/);
+    page.ask()!.onCancel(); assert.deepEqual([page.calls, page.fields().map(field => field.value)], [[], [3, 9]], "取消後她填的數字還在");
+    page.button("套用")!.onClick(); page.ask()!.onConfirm(); assert.deepEqual(page.calls, [[["蔣", "張", "程"], { min: 3, max: 9 }]]); assert.equal(page.fields().length, 0, "套用完收起來");
+    page.button("一次改全部")!.onClick(); page.fields()[0].onCommit(9); page.button("套用")!.onClick(); page.ask()!.extraAction.onClick(); assert.equal((page.calls as any[])[1][0].length, 5);
+    page.button("一次改全部")!.onClick(); page.fields()[0].onCommit(40); assert.equal(page.button("套用")!.disabled, true, "最少比最多大"); page.button("取消")!.onClick(); assert.equal(page.fields().length, 0);
+    const differ = allDays({ people: [people[0], people[1], people[4]], common }); assert.equal(differ.now(), "每個人不一樣"); differ.button("一次改全部")!.onClick(); differ.fields()[0].onCommit(1); differ.button("套用")!.onClick(); assert.match(differ.ask()!.message, /會改到 3 位/); assert.equal(differ.ask()!.extraAction, undefined);
+    const one = allDays({ single: true, people: people.slice(1, 4), common: { min: 7, max: 7 } }); one.button("一次改全部")!.onClick(); assert.equal(one.fields().length, 1);
 });
 
 test("全部角色的開關：每一位都開才亮；只開幾位時不亮，按下去是全部打開，開著的天數照原本的", () => {
     const people = (values: number[]) => values.map((value, i) => ({ id: String(i), name: `角色${i}`, value })), page = (values: number[], over = {}) => autoPage({ id: "random", group: "reach", name: "隨機找你", people: people(values), ...over });
     assert.deepEqual([[1, 1, 1], [1, 0, 1], [0, 0, 0]].map(values => page(values).all().checked), [true, false, false]);
-    const some = page([1, 0, 1]); some.all().onChange(true); assert.match(some.ask()!.title, /打開/); assert.match(some.ask()!.message, /改到 1 位/);
-    const days = page([9, 0, 9], { days: { max: 60, preset: 5 } }); days.all().onChange(true); assert.match(days.ask()!.title, /9 天/);
-    const every = page([1, 1]); every.all().onChange(false); assert.match(every.ask()!.title, /關閉/);
+    const some = page([1, 0, 1]); some.all().onChange(true); assert.match(some.ask()!.title, /打開/); assert.match(some.ask()!.message, /會打開 1 位/);
+    const days = page([9, 0, 9], { days: { max: 60, preset: 5 } }); days.all().onChange(true); assert.match(days.ask()!.title, /打開/); assert.match(days.ask()!.message, /會打開 1 位/);
+    const every = page([1, 1]); every.all().onChange(false); assert.match(every.ask()!.title, /關掉/);
 });
 
 test("字數：兩邊各改一欄都留著；最高比最低小會說照哪個", () => {
