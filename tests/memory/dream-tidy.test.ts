@@ -75,7 +75,7 @@ test("原本每一條都有去處：對照表的關鍵字真的在送出去的�
       assert.ok(keys.length > 0 && keys.every(key => key.length > 3), old);
       for (const key of keys) for (const text of sent) {
         // 「最近的回憶」本來就圍著聊過的事，不送「禁止拿聊過的事當主題」
-        if (key.startsWith("禁止拿你們聊過的事") && text.includes("【這場夢的方向】最近的回憶")) continue;
+        if (/^(?:禁止拿你們聊過的事|記憶裡的事當)/.test(key) && text.includes("【這場夢的方向】最近的回憶")) continue;
         assert.ok(text.includes(key), `${when}：${old.slice(0, 24)} 少了「${key}」`);
       }
     }
@@ -123,6 +123,24 @@ test("入夢：側重、旁白解釋情緒、不提聊天、方向各一次；�
   assert.match(all(sent[1]), /第三人稱[\s\S]*不引用聊天原句，也不提聊天紀錄[\s\S]*用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒/);
 });
 
+test("聊過的事不當主題：抽了方向的放最後一則，整包只講一次；主題、舊的夢、醒來留在素材那條；最近的回憶不送", () => {
+  for (const dream of DREAMS) {
+    const messages = dream.make(), text = all(messages), last = messages.at(-1)!.content, short = "- 禁止拿你們聊過的事當主題或情節。", long = "禁止拿你們聊過的事、記憶裡的事當整場的主題或情節（小滿自己寫進夢裡的除外）";
+    const where = dream.plan === "回憶" ? "不送" : ["主題", "舊的"].includes(dream.plan) ? "素材" : "最後";
+    assert.deepEqual([times(text, short), times(last, short), times(text, long)], where === "最後" ? [1, 1, 0] : [0, 0, where === "素材" ? 1 : 0], dream.name);
+    if (where === "最後") assert.ok(messages[0].content.includes("禁止拿記憶裡的事當整場的主題或情節（小滿自己寫進夢裡的除外）"), dream.name);
+  }
+  assert.equal(times(all(build({}, { kind: "wake" })), "禁止拿你們聊過的事、記憶裡的事當整場的主題或情節"), 1);
+});
+
+test("禁止替她決定或說話：字數那句拿掉了，但關掉、清空、改過文風，填不填字數，每一步都還有一條，只講一次", () => {
+  const changes = [() => {}, () => saveChatAppSettings({ ...loadChatAppSettings(), houseProse: false }), () => { saveProse("common", ""); saveProse("fiction", ""); }, () => saveProse("fiction", `${PROSE_DEFAULTS.fiction}\n- 我自己加的。`)];
+  for (const [i, change] of changes.entries()) for (const filled of [true, false]) {
+    reset(); change(); limit(filled);
+    for (const dream of DREAMS) assert.equal(times(all(dream.make()), "禁止替小滿寫台詞、動作、表情、想法或決定"), 1, `${i} ${filled} ${dream.name}`);
+  }
+});
+
 test("選了哪種只送那種：內心動作、多怪、知不知道", () => {
   for (const dream of DREAMS) {
     const text = all(dream.make()), inner = dream.style === "inner", plan = dream.plan === "回憶" ? "正常" : dream.plan;
@@ -167,7 +185,7 @@ test("關掉、清空、改過內建文風：那邊收不到的整條照送；�
   const bans = LONG_TURN_LINES[2].slice("- 一律禁止：".length, LONG_TURN_LINES[2].indexOf("。角色固定"));
   const own = ["- 禁止代寫使用者的想法、決定和沒說過的話。", "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。"];
   const sent = all(build());
-  assert.ok(!sent.includes(bans));
+  assert.equal(times(sent, bans), 1, "文風有送時也整條照列，只在最後講一次"); assert.ok(build().at(-1)!.content.includes(bans));
   for (const line of own) { assert.ok(houseProse("story").includes(line) && houseProse("dream").includes(line), "別的地方照送"); assert.ok(!sent.includes(line)); }
   const changes: Array<[string, () => void]> = [
     ["關掉", () => saveChatAppSettings({ ...loadChatAppSettings(), houseProse: false })], ["清空", () => { saveProse("common", ""); saveProse("fiction", ""); }],
