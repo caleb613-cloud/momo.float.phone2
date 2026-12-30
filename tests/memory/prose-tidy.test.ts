@@ -61,7 +61,7 @@ test("禁用詞拆小組：逐詞比對，一個都沒少、沒重複；多的�
   const before = wordsOf(textAt(history.versions.at(-1)!, "common")), now = wordsOf(PROSE_DEFAULTS.common);
   assert.ok(before.length > 90, String(before.length)); 
   const left = [...now]; for (const word of before.filter(word => !["不輕不重", "不偏不倚"].includes(word))) { const at = left.indexOf(word); assert.ok(at >= 0, word); left.splice(at, 1); }
-  const triple = PROSE_DEFAULTS.common.split("\n").find(line => line.startsWith("- 「不A不B」"))!; assert.match(triple, /不輕不重、不偏不倚都算/);
+  const triple = PROSE_DEFAULTS.common.split("\n").find(line => line.startsWith("- 「不A不B」"))!; assert.match(triple, /不輕不重、不偏不倚、不急不慢、不慌不忙都算/);
   assert.deepEqual(left, ["壁咚", "捏下巴", "湊在耳邊低語（貼著耳朵說", "氣息拂過耳邊都算）", "邪魅一笑", "禁慾系美感", "霸道氣場", "把命都給他", "把命都給你", "怎麼這麼招人，敘述和對白都算", "古井無波", "深不見底", "幾不可聞", "毫不拖泥帶水", "「無奈」禁止當套話用", "敘述禁止用初戀臉，或地域", "群體的標籤代替描寫，角色自己說的話不算", "前臂肌腱", "咬肌", "骨骼橫截面", "神經纖維", "「神經」禁止當套話用，角色設定有寫的照寫"].sort());
 });
 
@@ -112,6 +112,30 @@ test("不代寫和只寫發生過的併成一條；她改過不代寫那行就�
   assert.ok(mine.includes(`${old}我加的。`)); assert.match(mine, /\*\*只寫發生過的\*\*/); assert.ok(!mine.includes(bridge.NOT_FOR_USER_RULE));
   assert.ok(adapt(format, true).includes(old));
   assert.match(bridge.adaptGroupOfflineFormatRules("group_chat_offline_format", bridge.LEGACY_GROUP_OFFLINE_CONTENT_RULE), /\*\*只寫發生過的\*\*/, "群聊沒有不代寫那行，照舊");
+});
+
+test("自己改過內建文風的，照她的、不蓋掉：16 版舊存檔裡每一條會換新的行，逐行各改一次、刪一次；整段重寫；清空", () => {
+  newChar();
+  try {
+    // 會換新的行才有可能把她的蓋掉，所以只逐行試這些
+    const swapped = (line: string) => !`${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").includes(line) && line.startsWith("- ");
+    let edited = 0;
+    for (const version of history.versions) for (const section of ["common", "fiction"] as const) {
+      const text = textAt(version, section), lines = text.split("\n");
+      for (const line of lines.filter(swapped)) {
+        const mine = `${line}這句是我改的。`; saveProse(section, lines.map(item => item === line ? mine : item).join("\n"));
+        assert.equal(houseProse("story").split("\n").filter(item => item === mine).length, 1, `${version.commit} ${mine.slice(0, 20)}`);
+        assert.equal(chat.loadChatAppSettings().houseProseText?.[section]?.includes(mine), true, "存檔不改寫"); edited += 1;
+        saveProse(section, lines.filter(item => item !== line).join("\n")); assert.ok(!houseProse("story").split("\n").includes(line), `${version.commit} 刪掉的又出現`);
+      }
+      reset();
+    }
+    assert.ok(edited > 60, String(edited));
+    // 整段重寫：一個字都不多
+    saveProse("common", "【文風】短句。\n- 只有我寫的共用。"); saveProse("fiction", "【貼著人寫】只有我寫的。\n- 只有我寫的線下。");
+    assert.deepEqual(houseProse("story").split("\n").slice(1), ["【文風】短句。", "- 只有我寫的共用。", "【貼著人寫】只有我寫的。", "- 只有我寫的線下。"]);
+    saveProse("common", ""); saveProse("fiction", ""); assert.equal(houseProse("story"), "");
+  } finally { reset(); }
 });
 
 test("這一版存著、自己刪掉幾條新加的：不補回；換段那幾條日記、信、專訪、共創不送", () => {
