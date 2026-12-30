@@ -11,6 +11,8 @@ import { StoryPaginationManager, type StoryBranchCreateInput } from "@/component
 import { downloadFile } from "@/lib/download-utils";
 import type { Character } from "@/lib/character-types";
 import type { PresetConfig } from "@/lib/settings-types";
+import { currentPresetName } from "@/lib/preset-brand-lines";
+import { STORY_TAGS, promptFitsTags } from "@/lib/prompt-tags";
 import { effectiveStorySettings, proseSchemesFor } from "@/lib/story-storage";
 import { userPronouns } from "@/lib/user-pronouns";
 import type { StoryCharacterSettings, StoryGroup, StoryProseStyleScheme, StoryQuickInputScheme, StorySchemeRepository, StorySession, StoryTailScheme, StoryUiPrefs } from "@/lib/story-storage";
@@ -139,7 +141,7 @@ function ProseStyleEditor({
   );
 }
 
-function SettingCard({ title, hint, children }: { title?: string; hint?: string; children: React.ReactNode }) {
+function SettingCard({ title, hint, action, children }: { title?: string; hint?: string; /** 標題右邊的小按鈕 */ action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="story-settings-card">
       {title ? (
@@ -148,6 +150,7 @@ function SettingCard({ title, hint, children }: { title?: string; hint?: string;
             <h2>{title}</h2>
             {hint ? <p>{hint}</p> : null}
           </div>
+          {action}
         </div>
       ) : null}
       {children}
@@ -443,11 +446,13 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
   useEffect(() => {
     setFontUrlDraft(props.uiPrefs.customFontUrl || "");
   }, [props.activeSessionId, props.uiPrefs.customFontUrl]);
-  const availablePrompts = useMemo(
+  const presetPrompts = useMemo(
     () => (props.boundPreset?.prompts || []).filter((item) => !item.marker && item.content?.trim()),
     [props.boundPreset],
   );
-  const selectedPromptIds = normalized.enabledPresetPromptIds ?? availablePrompts.filter((item) => item.enabled).map((item) => item.identifier);
+  // 只列劇情會送的；存著的選擇（含沒列出來的）不動
+  const availablePrompts = useMemo(() => presetPrompts.filter((item) => promptFitsTags(item, STORY_TAGS)), [presetPrompts]);
+  const selectedPromptIds = normalized.enabledPresetPromptIds ?? presetPrompts.filter((item) => item.enabled).map((item) => item.identifier);
 
   const pronouns = userPronouns(props.userGender);
   const patchSettings = (updates: Partial<StoryCharacterSettings>) => {
@@ -727,8 +732,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
           <button className="story-settings-row-button" type="button" onClick={() => { leaveSettings(); props.onOpenCss(); }}><span><strong>頁面樣式</strong><small>書頁配色和 CSS</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} /></button>
           <button className="story-settings-row-button" type="button" onClick={props.onRebuildCache}><span><strong>重新整理劇情顯示</strong><small>改過狀態列、小劇場或標籤後按一下</small></span><ChevronLeftIcon width={17} style={{ transform: "rotate(180deg)" }} /></button>
         </SettingCard>
-        <SettingCard title="專屬條目">
-          <div className="story-settings-subhead"><small>只用在目前的劇情</small><button className="story-settings-mini-add" type="button" onClick={() => patchSettings({ customPromptEntries: [...(normalized.customPromptEntries || []), { id: `story-entry-${Date.now()}`, name: `新條目 ${(normalized.customPromptEntries?.length || 0) + 1}`, content: "", enabled: true }] })}><PlusIcon width={16} />增加</button></div>
+        <SettingCard title="專屬條目" hint="只用在目前的劇情" action={<button className="story-settings-mini-add" type="button" onClick={() => patchSettings({ customPromptEntries: [...(normalized.customPromptEntries || []), { id: `story-entry-${Date.now()}`, name: `新條目 ${(normalized.customPromptEntries?.length || 0) + 1}`, content: "", enabled: true }] })}><PlusIcon width={14} />增加</button>}>
           <div className="story-custom-entry-list">
             {(normalized.customPromptEntries || []).map((entry) => (
               <div key={entry.id}>
@@ -739,8 +743,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
             {!normalized.customPromptEntries?.length ? <p className="story-settings-empty">還沒有。</p> : null}
           </div>
         </SettingCard>
-        <SettingCard title="大預設的條目">
-          <div className="story-settings-subhead"><small>{props.boundPreset?.name || "還沒選大預設"}</small></div>
+        <SettingCard title="大預設的條目" hint={props.boundPreset?.name || "還沒選大預設"}>
           {availablePrompts.length ? (
             <div className="story-preset-prompt-list">
               {availablePrompts.map((prompt) => (
@@ -749,7 +752,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
                     const next = event.target.checked ? [...selectedPromptIds, prompt.identifier] : selectedPromptIds.filter((id) => id !== prompt.identifier);
                     patchSettings({ enabledPresetPromptIds: Array.from(new Set(next)) });
                   }} />
-                  <span><strong>{prompt.name || prompt.identifier}</strong><small>{prompt.content.slice(0, 70)}</small></span>
+                  <span><strong>{currentPresetName(prompt.name) || prompt.identifier}</strong></span>
                 </label>
               ))}
             </div>

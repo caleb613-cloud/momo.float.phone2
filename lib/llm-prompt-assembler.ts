@@ -1,5 +1,6 @@
 // lib/llm-prompt-assembler.ts
 
+import { promptFitsTags } from "./prompt-tags";
 import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
@@ -422,16 +423,6 @@ function buildProcessingOrder(preset: PresetConfig): Prompt[] {
     }
 
     return ordered;
-}
-
-// ── Helper: resolve effective tags for a prompt (new tags field > legacy featureTag + followUpOnly) ──
-function getPromptTags(p: Prompt): string[] | null {
-    if (p.tags && p.tags.length > 0) return p.tags;
-    // Backward compat: convert legacy fields
-    const legacy: string[] = [];
-    if (p.featureTag) legacy.push(p.featureTag);
-    if (p.followUpOnly) legacy.push("followup");
-    return legacy.length > 0 ? legacy : null;
 }
 
 // ── Helper: check if prompt is enabled (prompt_order overrides prompt.enabled) ──
@@ -891,10 +882,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
             // Tag-based filtering: entry's tags must ALL be present in activeTags
-            if (filterEnabled && !p.marker) {
-                const entryTags = getPromptTags(p);
-                if (entryTags && !entryTags.every(t => activeTags.includes(t))) continue;
-            }
+            if (filterEnabled && !p.marker && !promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
 
@@ -2475,8 +2463,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
-            const gcTags = getPromptTags(p);
-            if (gcTags && !gcTags.every(t => activeTags.includes(t))) continue;
+            if (!promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
                 // Skip markers (handled in <member> blocks or at group level)

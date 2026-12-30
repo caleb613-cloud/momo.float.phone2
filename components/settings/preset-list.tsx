@@ -1,6 +1,7 @@
 "use strict";
 
 import { useState } from "react";
+import { currentPresetName } from "@/lib/preset-brand-lines";
 import type { PresetConfig } from "@/lib/settings-types";
 
 interface PresetListProps {
@@ -45,7 +46,7 @@ export function PresetList({ data }: PresetListProps) {
                             )}
                         >
                             <div className="flex justify-between items-center">
-                                <span className="menu-label">{prompt.name}</span>
+                                <span className="menu-label">{currentPresetName(prompt.name)}</span>
                                 <span className="ui-badge" data-variant={prompt.enabled ? "success" : "muted"}>
                                     {prompt.enabled ? "啟用" : "停用"}
                                 </span>
