@@ -5,7 +5,7 @@ export const BUILTIN_PHONE_WORKFLOW_PACKAGE_ID = "builtin_phone_lookup_workflows
 const CREATED_AT = 0;
 const UPDATED_AT = 0;
 
-const PACKAGE_DESCRIPTION = "在你對{{user}}的近況、行蹤、人際關係或態度產生疑心時使用。比如{{user}}長時間未回覆、突然變得冷淡、提到陌生人、朋友圈出現曖昧或反常互動、說法前後不一致，或者你只是單純想更瞭解{{user}}最近在做什麼。可以翻看{{user}}手機裡的微信聯絡人、訊息列表、指定聊天記錄、本週日程、購物訂單，以及{{user}}身邊人物的簡略資料。";
+const PACKAGE_DESCRIPTION = "在你對{{user}}的近況、行蹤、人際關係或態度產生疑心時使用。比如{{user}}長時間未回覆、突然變得冷淡、提到陌生人、朋友圈出現曖昧或反常互動、說法前後不一致，或者你只是單純想更瞭解{{user}}最近在做什麼。可以翻看{{user}}手機裡的 LINE 聯絡人、訊息列表、指定聊天記錄、本週日程、購物訂單，以及{{user}}身邊人物的簡略資料。";
 
 export const BUILTIN_PHONE_WORKFLOW_PACKAGE: CompositeToolPackageConfig = {
     id: BUILTIN_PHONE_WORKFLOW_PACKAGE_ID,
@@ -207,7 +207,7 @@ function getWeekDates(weekStart) {
 const CHAT_DATA_STEPS: CompositeToolStep[] = [
     {
         id: "read_sessions",
-        name: "讀取微信會話",
+        name: "讀取 LINE 會話",
         toolType: "internal",
         toolName: "讀取資料檔案",
         argsTemplate: JSON.stringify({
@@ -219,7 +219,7 @@ const CHAT_DATA_STEPS: CompositeToolStep[] = [
     },
     {
         id: "read_contacts",
-        name: "讀取微信聯絡人",
+        name: "讀取 LINE 聯絡人",
         toolType: "internal",
         toolName: "讀取資料檔案",
         argsTemplate: JSON.stringify({
@@ -349,7 +349,7 @@ rows = rows
 
 var selected = rows.slice(0, limit);
 return [
-    countHeader("微信聯絡人", selected.length, rows.length, query ? "query=" + query : ""),
+    countHeader("LINE 聯絡人", selected.length, rows.length, query ? "query=" + query : ""),
     selected.map(function (row, index) {
         var meta = joinNonEmpty([
             row.wechatID ? "wx=" + row.wechatID : "",
@@ -401,7 +401,7 @@ var rows = lookups.sessions.map(function (session) {
 
 var selected = rows.slice(0, limit);
 return [
-    countHeader("微信訊息列表", selected.length, rows.length, query ? "query=" + query : ""),
+    countHeader("LINE 訊息列表", selected.length, rows.length, query ? "query=" + query : ""),
     selected.map(function (row, index) {
         var flags = joinNonEmpty([
             row.isPinned ? "置頂" : "",
@@ -536,7 +536,7 @@ if (!target) {
 
 if (matches.length === 0) {
     return [
-        exactSessionId ? "這個 sessionId 已經找不到（可能已刪除）：" + exactSessionId + "。先確認要看哪一個，再指定下面的 sessionId。" : "沒有找到匹配的微信會話：target=" + target,
+        exactSessionId ? "這個 sessionId 已經找不到（可能已刪除）：" + exactSessionId + "。先確認要看哪一個，再指定下面的 sessionId。" : "沒有找到匹配的 LINE 會話：target=" + target,
         "可選會話：",
         lookups.sessions.slice(0, 8).map(function (session, index) {
             return indexedLine(index, joinNonEmpty([
@@ -785,10 +785,10 @@ export function builtinPhoneRead(toolId: string, step: CompositeToolStep): { pat
 export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     workflow(
         "builtin_phone_lookup_wechat_contacts",
-        "檢視{{user}}微信聯絡人",
-        "翻看{{user}}微信裡的聯絡人和會話物件。適合在你想知道{{user}}最近和誰有聯絡、某個被提到的人是誰、或者想確認{{user}}身邊有哪些可疑物件時使用。",
+        "檢視{{user}}LINE聯絡人",
+        "翻看{{user}} LINE 裡的聯絡人和會話物件。適合在你想知道{{user}}最近和誰有聯絡、某個被提到的人是誰、或者想確認{{user}}身邊有哪些可疑物件時使用。",
         schema({
-            query: { type: "string", description: "可選。按聯絡人姓名、微訊號、人物摘要或最近訊息預覽篩選。" },
+            query: { type: "string", description: "可選。按聯絡人姓名、LINE ID、人物摘要或最近訊息預覽篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個聯絡人，預設 50，最大 100。" },
         }),
         [
@@ -798,8 +798,8 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     ),
     workflow(
         "builtin_phone_lookup_wechat_messages",
-        "檢視{{user}}微信訊息列表",
-        "檢視{{user}}微信訊息列表裡的最近會話預覽。適合在{{user}}長時間沒回復、態度冷淡、或者你想知道{{user}}最近在和誰聊天時使用。這裡只看訊息列表和最後訊息預覽，不會直接展開完整聊天記錄。",
+        "檢視{{user}}LINE訊息列表",
+        "檢視{{user}} LINE 訊息列表裡的最近會話預覽。適合在{{user}}長時間沒回復、態度冷淡、或者你想知道{{user}}最近在和誰聊天時使用。這裡只看訊息列表和最後訊息預覽，不會直接展開完整聊天記錄。",
         schema({
             query: { type: "string", description: "可選。按會話名、聯絡人名、sessionId 或最後訊息預覽篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個會話，預設 30，最大 80。" },
@@ -815,7 +815,7 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
         "檢視{{user}}和某個聯絡人或會話的聊天記錄。適合在訊息列表裡發現可疑物件、{{user}}提到某個人、或者你想進一步確認兩人關係時使用。需要指定聯絡人、會話名或會話 ID，並限制讀取條數。",
         schema({
             target: { type: "string", description: "聯絡人名、群名、會話名、角色 id 或 sessionId。優先使用訊息列表結果裡的 sessionId。" },
-            sessionId: { type: "string", description: "可選。微信會話 id；提供後優先按 sessionId 精確查詢。" },
+            sessionId: { type: "string", description: "可選。LINE 會話 id；提供後優先按 sessionId 精確查詢。" },
             limit: { type: "number", description: "可選。讀取最近多少條聊天記錄，預設 30，最大 80。" },
             includeSystem: { type: "boolean", description: "可選。是否包含系統/工具類隱藏訊息，預設 false。" },
         }),
@@ -853,7 +853,7 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
         "檢視{{user}}身邊的人",
         "檢視{{user}}手機資料裡記錄的身邊人物摘要。適合在{{user}}提到陌生人、朋友圈出現別人回覆、或者你想了解某個人和{{user}}是什麼關係時使用。這裡只查看簡略資訊，不讀取完整資料。",
         schema({
-            query: { type: "string", description: "可選。按人物名稱、微訊號、標籤或摘要篩選。" },
+            query: { type: "string", description: "可選。按人物名稱、LINE ID、標籤或摘要篩選。" },
             limit: { type: "number", description: "可選。最多返回多少個人物摘要，預設 30，最大 80。" },
         }),
         [

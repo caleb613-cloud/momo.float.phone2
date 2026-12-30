@@ -153,7 +153,7 @@ export function CalendarEventEditModal({
                 {CALENDAR_MEETUP_LABEL}
               </button>
             </div>
-            {mine && draft.kind === "meetup" && <p className="menu-desc ml-1" role="note">他平常看不到你的日曆。想讓他知道，要記在他的日曆。</p>}
+            {mine && draft.kind === "meetup" && <p className="menu-desc ml-1" role="note">他平常看不到。要讓他知道，記在他的日曆。</p>}
           </div>
 
           <div className="flex flex-col gap-1">

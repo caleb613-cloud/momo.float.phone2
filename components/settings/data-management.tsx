@@ -486,10 +486,10 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     setConfirmRequest({ type: "export", moduleIds, labels, dynamicImageDays });
   };
 
-  const executeExport = (moduleIds: DataModuleId[], dynamicImageDays?: 3 | 7) => runAction("匯出中", async () => {
+  const executeExport = (moduleIds: DataModuleId[], dynamicImageDays?: 3 | 7, excludeMedia = cloudConfig.excludeMedia) => runAction("匯出中", async () => {
     // 本地檔案帶上雲服務連線資訊：恢復後雲備份直接是通的，不用再走一遍部署
     const { blob, manifest, warnings } = await createBackupBlob(moduleIds, {
-      excludeMedia: cloudConfig.excludeMedia,
+      excludeMedia,
       dynamicImageDays,
       includeCloudCredentials: true,
     });
@@ -1234,7 +1234,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           }
           message={
             confirmRequest.type === "export"
-              ? `將匯出以下模組：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "這份不會有圖片，也不會有你加入的歌；要一起備份，請先關掉「不含圖片/多媒體」。" : confirmRequest.dynamicImageDays ? `聊天與朋友圈動態圖片僅包含最近${confirmRequest.dynamicImageDays}天，頭像與主題資源完整保留。` : "本次包含全部圖片/多媒體。"}是否繼續？`
+              ? `將匯出以下模組：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "不含圖片和歌的話，還原後桌布、貼文圖和歌會是空的；一起匯出的檔案會大很多，要等比較久。" : confirmRequest.dynamicImageDays ? `聊天與朋友圈動態圖片僅包含最近${confirmRequest.dynamicImageDays}天，頭像與主題資源完整保留。` : "本次包含全部圖片/多媒體。"}${cloudConfig.excludeMedia ? "" : "是否繼續？"}`
               : confirmRequest.type === "import"
                 ? confirmRequest.overwrite
                   ? `覆蓋匯入會用備份中的資料覆蓋已選模組：${confirmRequest.labels}。${pendingImport?.manifest.mediaExcluded || pendingImport?.manifest.dynamicImageDays ? "這份備份沒有帶齊圖片，手機上原有的圖片會留著。" : ""}建議先匯出目前資料。是否繼續？`
@@ -1249,14 +1249,14 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           variant={confirmRequest.type === "clear" || confirmRequest.type === "media-maintenance" || confirmRequest.type === "orphan-theme" || (confirmRequest.type === "import" && confirmRequest.overwrite) ? "danger" : "action"}
           confirmLabel={
             confirmRequest.type === "export"
-              ? "確認匯出"
+              ? cloudConfig.excludeMedia ? "不含圖片和歌" : "確認匯出"
               : confirmRequest.type === "import"
                 ? confirmRequest.overwrite ? "確認覆蓋" : "確認匯入"
                 : confirmRequest.type === "media-maintenance"
                   ? "立即執行"
                   : "確認清理"
           }
-          extraAction={confirmRequest.type === "clear" ? { label: "先匯出備份", onClick: () => handleExport(confirmRequest.moduleIds) } : undefined}
+          extraAction={confirmRequest.type === "export" && cloudConfig.excludeMedia ? { label: "連圖片和歌一起匯出", onClick: () => { setConfirmRequest(null); void executeExport(confirmRequest.moduleIds, undefined, false); } } : confirmRequest.type === "clear" ? { label: "先匯出備份", onClick: () => handleExport(confirmRequest.moduleIds) } : undefined}
           onConfirm={handleConfirmRequest}
           onCancel={() => setConfirmRequest(null)}
         />

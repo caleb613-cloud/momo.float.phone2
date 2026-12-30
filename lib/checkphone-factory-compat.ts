@@ -37,6 +37,10 @@ const WORDING: ReadonlyArray<readonly [RegExp, string]> = [
   [/文本/g, "文字"],
   [/示例/g, "範例"],
   [/檢視/g, "查看"],
+  // 查手機的 App 換成台灣常用的名字；代號、存檔欄位照舊
+  [/微博/g, "Threads"],
+  [/抖音號/g, "Reels帳號"],
+  [/抖音/g, "Reels"],
 ];
 
 export function toCurrentCheckPhoneWording(line: string): string {
