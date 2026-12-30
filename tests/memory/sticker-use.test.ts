@@ -70,3 +70,10 @@ test("清單：名字自己有逗號就包起來；空的、重複的不列。�
   for (const name of ["小貓疑惑", "加油！", "OK", "happy cat", "哈哈哈", "123木頭人", "😀", "笑死[1]", "love2024", "cat_happy_01", "おはよう", "???"]) assert.ok(!needsBetterName(name), name);
   assert.ok(loadStickerPacks().length > 0);
 });
+
+test("圖集的淺色樣式不蓋掉選中的角色按鈕", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../../styles/chat-sticker-art.css", import.meta.url), "utf8");
+    assert.doesNotMatch(css, /\.ui-chip\s*\{/, "沒排除選中的，指派給誰就看不出來");
+    assert.match(css, /\.ui-chip:not\(\[data-selected\]\)\s*\{/);
+});
