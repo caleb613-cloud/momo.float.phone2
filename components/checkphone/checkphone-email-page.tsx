@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Mail as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -225,7 +226,7 @@ export function CheckPhoneEmailPage({ character, onBack }: CheckPhoneEmailPagePr
               <div className="cp-email-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
                 <p>還沒有郵件內容</p>
-                <span>點重新整理同步收件箱和郵件記錄</span>
+                <span>{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
 

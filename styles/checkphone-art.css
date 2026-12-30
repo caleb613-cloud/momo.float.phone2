@@ -305,6 +305,7 @@
 }
 .cpd-owner .cph-face { width: 24px; height: 24px; font-size: 12px; }
 .cpd-owner strong { font: var(--float-weight, 400) calc(14px * var(--app-text-scale, 1))/1.5 var(--cph-serif); color: var(--cph-ink); }
+.cpd-note { margin: -16px 0 20px; text-align: center; text-wrap: pretty; font: var(--float-weight, 300) var(--art-small)/1.6 var(--cph-sans); color: var(--cph-text); }
 .cpd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 10px; }
 .cpd-app { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; color: var(--cph-ink); }
 .cpd-icon {
@@ -373,6 +374,7 @@
 .cp-fullscreen-simulator .cp-screen-empty .cph-lock { width: 46px; height: 36px; margin: 0 0 14px 14px; color: var(--cph-lock); }
 .cp-fullscreen-simulator :is(.cp-screen-empty, .cp-screen-loading) strong { font: var(--float-weight, 400) calc(20px * var(--app-text-scale, 1))/1.4 var(--cph-serif); }
 .cp-fullscreen-simulator .cp-screen-empty p { font: var(--float-weight, 400) calc(14px * var(--app-text-scale, 1))/1.6 var(--cph-serif); color: var(--cph-text); }
+.cp-fullscreen-simulator .cp-screen-empty small { max-width: 270px; text-align: center; text-wrap: pretty; font: var(--float-weight, 300) var(--art-small)/1.6 var(--cph-sans); color: var(--cph-text); }
 .cp-fullscreen-simulator .cp-inline-btn { margin-top: 12px; border: 1px solid var(--cph-rim); background: var(--cph-glass); color: var(--cph-ink); font: var(--float-weight, 400) calc(14.5px * var(--app-text-scale, 1))/1.4 var(--cph-serif); }
 .cp-fullscreen-simulator .cp-loading-line { background: var(--cph-rule); }
 .cp-fullscreen-simulator .cp-loading-line::after { background: var(--cph-lock); }

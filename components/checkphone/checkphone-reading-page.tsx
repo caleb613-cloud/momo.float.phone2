@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { BookOpen as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -254,7 +255,7 @@ export function CheckPhoneReadingPage({ character, onBack }: CheckPhoneReadingPa
           <div className="cp-reading-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有閱讀內容</p>
-            <span className="cp-reading-hint">點重新整理同步在讀書摘書架和筆記</span>
+            <span className="cp-reading-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

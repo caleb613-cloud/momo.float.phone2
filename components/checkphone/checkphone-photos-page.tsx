@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -214,7 +215,7 @@ export function CheckPhonePhotosPage({ character, onBack }: CheckPhonePhotosPage
           <div className="cp-photos-status cp-empty-copy">
             <div aria-hidden="true" className="cp-empty-print cp-photo-thumb--mist" />
             <p>還沒有照片內容</p>
-            <span className="cp-photos-hint">點重新整理同步相簿和最近照片</span>
+            <span className="cp-photos-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { ShoppingBag as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -336,7 +337,7 @@ export function CheckPhoneShoppingPage({ character, onBack }: CheckPhoneShopping
           <div className="cp-shopping-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有購物內容</p>
-            <span className="cp-shopping-hint">點重新整理同步最近瀏覽收藏購物車和訂單</span>
+            <span className="cp-shopping-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

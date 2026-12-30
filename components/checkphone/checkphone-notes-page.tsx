@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { NotebookPen as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
@@ -266,7 +267,7 @@ export function CheckPhoneNotesPage({
           <div className="cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有備忘錄內容</p>
-            <span>點重新整理同步備忘錄片段</span>
+            <span>{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 

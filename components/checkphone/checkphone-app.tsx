@@ -695,6 +695,8 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
               <LockMark open={false} />
               <strong>{activeCharacter.name || "未命名"}</strong>
               <p>還沒有他的手機畫面</p>
+              <small>這一步用 1 次 API，只產生桌面。裡面的 App 還是空的，要點進去各自生成。</small>
+              <small>看過有內容的 App，他會知道，之後聊天可能提起。</small>
               <button className="cp-inline-btn" onClick={handleGenerate}>
                 開始查看
               </button>
@@ -731,6 +733,11 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
                         <strong>{activeCharacter.name || "沒有名字"}</strong>
                         <span>{desktopApps.length} 個應用{newApps.length > 0 && `，${newApps.length} 個有新內容`}</span>
                       </div>
+                      <p className="cpd-note">
+                        {desktopApps.some((id) => readPhoneSnapshotCache(activeCharacter.id, id))
+                          ? "點開有內容的 App，他會知道你看過。"
+                          : "App 裡還是空的：點進去各自生成，或按上面的四方格一次生成 1 到 4 個，每次用 1 次 API。看過之後，他會知道。"}
+                      </p>
                       <div className="cpd-grid">{topApps.slice(0, 8).map((appId) => appButton(appId))}</div>
                       <div className="cpd-widgets">
                         {track && (

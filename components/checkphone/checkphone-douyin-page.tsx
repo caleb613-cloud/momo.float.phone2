@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Film as EmptyMark } from "lucide-react";
 import {
   useEffect,
@@ -854,7 +855,7 @@ export function CheckPhoneDouyinPage({
               <div className="cp-douyin-status cp-empty-copy">
                 <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
                 <p>還沒有抖音內容</p>
-                <span className="cp-douyin-hint">點重新整理同步主頁作品收藏和喜歡</span>
+                <span className="cp-douyin-hint">{CHECKPHONE_EMPTY_HINT}</span>
               </div>
             )}
           </div>

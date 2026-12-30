@@ -1,5 +1,6 @@
 "use client";
 
+import { CHECKPHONE_EMPTY_HINT } from "@/lib/checkphone-config";
 import { Tv as EmptyMark } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useScrollReturn } from "./use-scroll-return";
@@ -261,7 +262,7 @@ export function CheckPhoneBilibiliPage({ character, onBack }: CheckPhoneBilibili
           <div className="cp-bilibili-status cp-empty-copy">
             <EmptyMark aria-hidden="true" className="cp-empty-mark" size={39} strokeWidth={1.15} />
             <p>還沒有B站內容</p>
-            <span className="cp-bilibili-hint">點重新整理同步觀看記錄和收藏</span>
+            <span className="cp-bilibili-hint">{CHECKPHONE_EMPTY_HINT}</span>
           </div>
         )}
 
