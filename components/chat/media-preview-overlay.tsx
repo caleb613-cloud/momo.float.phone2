@@ -22,6 +22,9 @@ const ACTION_BUTTON_STYLE: CSSProperties = {
  */
 export function MediaPreviewOverlay({
     imageUrl,
+    videoUrl,
+    note,
+    onJump,
     description,
     saveFilename,
     onRegenerate,
@@ -30,6 +33,12 @@ export function MediaPreviewOverlay({
     onClose,
 }: {
     imageUrl?: string | null;
+    /** 給了就放影片，可以直接播 */
+    videoUrl?: string | null;
+    /** 還沒讀好、讀不出來時的一句話 */
+    note?: string;
+    /** 「跳到那則訊息」 */
+    onJump?: () => void;
     description?: string;
     saveFilename?: string;
     onRegenerate?: () => void;
@@ -60,7 +69,9 @@ export function MediaPreviewOverlay({
             style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,0.85)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, padding: 24 }}
             onClick={close}
         >
-            {imageUrl ? (
+            {videoUrl ? (
+                <video src={videoUrl} controls autoPlay playsInline style={{ maxWidth: "90vw", maxHeight: "75vh" }} onClick={e => e.stopPropagation()} />
+            ) : imageUrl ? (
                 <img ref={imgRef} src={imageUrl} alt="" style={{ maxWidth: "90vw", maxHeight: "75vh", objectFit: "contain" }} />
             ) : description ? (
                 <div
@@ -69,9 +80,11 @@ export function MediaPreviewOverlay({
                 >
                     {description}
                 </div>
+            ) : note ? (
+                <div style={{ color: "#fff", opacity: 0.85, fontSize: "calc(14px*var(--app-text-scale,1))" }}>{note}</div>
             ) : null}
             <div style={{ display: "flex", gap: 12 }} onClick={e => e.stopPropagation()}>
-                {imageUrl && saveFilename && (
+                {(videoUrl || imageUrl) && saveFilename && (
                     <button
                         onPointerDown={e => e.stopPropagation()}
                         disabled={saving}
@@ -81,14 +94,19 @@ export function MediaPreviewOverlay({
                             setSaving(true);
                             try {
                                 const { downloadUrl } = await import("@/lib/download-utils");
-                                await downloadUrl(imageUrl, saveFilename);
+                                await downloadUrl((videoUrl || imageUrl)!, saveFilename);
                             } finally {
                                 setSaving(false);
                             }
                         }}
                         style={ACTION_BUTTON_STYLE}
                     >
-                        {saving ? "儲存中…" : "儲存圖片"}
+                        {saving ? "儲存中…" : videoUrl ? "儲存影片" : "儲存圖片"}
+                    </button>
+                )}
+                {onJump && (
+                    <button type="button" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); onJump(); }} style={ACTION_BUTTON_STYLE}>
+                        跳到那則訊息
                     </button>
                 )}
                 {onRegenerate && (

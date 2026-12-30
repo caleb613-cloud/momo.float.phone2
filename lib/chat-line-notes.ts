@@ -25,8 +25,19 @@ export function lastRealMessage<T extends Parameters<typeof isReplyFailure>[0]>(
 }
 
 const REJECTED = "[系統標註：這條訊息已發出，但被對方拒收了]";
-/** 封鎖期間被拒收的那句：每次出現都要看得出沒送達 */
-export function withDeliveryNote(msg: Pick<ChatMessage, "role" | "status">, body: string): string {
+type MediaFields = Partial<Pick<ChatMessage, "mediaType" | "mediaUrl" | "mediaData">>;
+export const isVideoMessage = (msg: MediaFields): boolean =>
+  msg.mediaType === "video" || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video");
+/** 她在「照片和影片」刪掉的：圖沒了、話還在，寫明現在看不到 */
+export function withMediaDeletedNote(msg: MediaFields, body: string): string {
+  if (!msg.mediaData?.mediaDeletedAt || msg.mediaUrl) return body;
+  const note = `[系統標註：這${isVideoMessage(msg) ? "部影片" : "張照片"}已經刪掉，現在看不到了]`;
+  return body.trim() ? `${body}\n${note}` : note;
+}
+
+/** 封鎖期間被拒收的那句：每次出現都要看得出沒送達；照片影片刪掉的也在這裡註明 */
+export function withDeliveryNote(msg: Pick<ChatMessage, "role" | "status"> & MediaFields, text: string): string {
+  const body = withMediaDeletedNote(msg, text);
   if (msg.role !== "assistant" || msg.status !== "rejected") return body;
   return body.trim() ? `${body}\n${REJECTED}` : REJECTED;
 }

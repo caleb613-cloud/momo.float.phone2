@@ -2,7 +2,7 @@
 // Group chat engine: single API call for all characters.
 
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
-import { lastRealMessage } from "./chat-line-notes";
+import { lastRealMessage, withMediaDeletedNote } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { clipText } from "./clip-text";
 import { buildGroupExtrasPrompt, extraSpeaker, groupExtrasOf, onlyExtraWords, withExtras } from "./group-extras";
@@ -185,7 +185,7 @@ export function annotateGroupHistory(
             const charName = msg.role === "user"
                 ? (msg.mediaData?.recipientName || "群聊")
                 : senderName;
-            content = formatRichMediaForHistory(msg, userName, charName, true);
+            content = withMediaDeletedNote(msg, formatRichMediaForHistory(msg, userName, charName, true));
         }
 
         return {

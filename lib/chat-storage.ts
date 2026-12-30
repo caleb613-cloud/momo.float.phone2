@@ -280,6 +280,8 @@ export type ChatMessage = {
         imageGenerationError?: string;
         mediaCompressedAt?: string;
         mediaCleanedAt?: string;
+        /** 她在「照片和影片」親手刪的；一定同時有 mediaCleanedAt */
+        mediaDeletedAt?: string;
         readingBookTitle?: string; // 閱讀討論所屬書名，用於 prompt 短期記憶邊界
         readingBookId?: string; // 是哪一本（同名的書分得開）；舊訊息沒有
         appId?: string;
