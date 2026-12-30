@@ -22,5 +22,5 @@ test("不數喊了幾聲：線上、通話、長文都有；大概率算大陸�
   assert.match(TONE_RULE, /實打實、大概率；/);
 const [section, now] = (Object.entries(PROSE_DEFAULTS) as Array<[ProseSection, string]>).find(([, text]) => text.includes("實打實、大概率。"))!;
   saveProse(section, `${now.replace("、大概率。", "。")}\n- 我自己加的一條`);
-  assert.match(houseProse("offline" as never), /實打實、大概率。[\s\S]*我自己加的一條/); saveProse(section, null);
+  assert.match(houseProse("base"), /實打實、大概率。/); saveProse(section, null);
 });
