@@ -12,6 +12,11 @@ import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LON
 const FULL = /禁止拿對方剛說的話、剛做的事重講一遍當開頭；改成問句、反問、調侃，或在後面加一句點評，都算/, SHORT = /把對方剛說的話或剛做的事重講一遍當開頭/;
 const textOf = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
 
+test("答過、聊完的事不隔幾輪又拿出來問；不每輪先評論她這句話；她再提起可以接", () => {
+    for (const rules of [CHAT_TALK_RULES, CALL_TALK_RULES]) { assert.match(rules, /禁止把對方已經回答過、聊完的事，隔幾輪又拿出來問、猜或調侃[\s\S]*對方自己再提起才接/); assert.match(rules, /禁止每輪都先評論對方這句話本身才回應，偶爾才可以/); }
+    for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES]) assert.match(lines[2], /每輪都先評論對方這句話本身[\s\S]*把對方答過或聊完的事又拿出來問或猜（對方再提起才接）/);
+});
+
 test("完整一份和每輪最後都有，寫明例外；長文那份不動", () => {
     for (const rules of [CHAT_TALK_RULES, CALL_TALK_RULES]) { assert.match(rules, FULL); assert.match(rules, /沒聽懂要確認、引用回覆時除外/); assert.match(rules, /角色固定的口頭禪除外/); }
     for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES]) { assert.match(lines[2], SHORT); assert.match(lines[2], /沿用自己上一輪的說法/); assert.match(lines[2], /角色固定的口頭禪除外；角色卡、世界書/); assert.match(lines[0], /先回應那件事，不用複述/); }
