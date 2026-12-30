@@ -72,6 +72,13 @@ function viewLine(view: WorldView, meet: MeetMode): string {
   }
 }
 
+/** 平行、架空：兩邊的地名一起送時寫明不在同一個世界，不然會當成同一張地圖算距離。她寫了怎麼過來的照她寫的 */
+function apartNote(ch: RealWorldCharacter | undefined, who: string): string {
+  if (ch?.worldView !== "parallel" && ch?.worldView !== "aware_fiction") return "";
+  return `和${who}不在同一個世界，禁止算兩地的距離、路程、車程${ch.worldNote?.trim() ? "；怎麼過去照世界觀補充" : ch.meetMode === "special" && ch.meetNote?.trim() ? "；怎麼過去照寫好的見面方式" : ""}`;
+}
+const inBrackets = (...notes: string[]): string => { const text = notes.filter(Boolean).join("；"); return text ? `（${text}）` : ""; };
+
 function localTime(timeZone: string, now: Date): string {
   const tz = normalizeTimeZone(timeZone);
   if (!tz) return "";
@@ -221,8 +228,8 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
 
   const charLabel = ch ? (ch.virtualName || (view === "parallel" ? "" : ch.city)) : "";
   if (!aiSelf) {
-    if (charLabel) live.push(`你所在地：${charLabel}`);
-    else if (view === "parallel") live.push("你所在地：你的世界（不要說出真實城市）");
+    if (charLabel) live.push(`你所在地：${charLabel}${inBrackets(apartNote(ch, userName))}`);
+    else if (view === "parallel") live.push(`你所在地：你的世界${inBrackets("不要說出真實城市", apartNote(ch, userName))}`);
   }
 
   const beforeWeather = live.length;
@@ -294,7 +301,7 @@ export function buildHomesLine(characterId: string, characterName: string, userN
     const s = loadRealWorldSettings(), ch = s.characters[characterId];
     if (ch?.worldView === "ai_self") return "";
     const his = ch ? ch.virtualName || (ch.worldView === "parallel" ? "" : ch.city) : "", hers = userPlaceLabel(s);
-    return [his ? `${characterName}住在${his}` : "", hers ? `${userName}住在${hers}` : ""].filter(Boolean).join("；");
+    return [his ? `${characterName}住在${his}` : "", hers ? `${userName}住在${hers}` : "", his && hers ? apartNote(ch, userName).replace(/^和.+?不在/, "兩地不在") : ""].filter(Boolean).join("；");
   } catch {
     return "";
   }
@@ -344,8 +351,8 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     if (view === "ai_self") continue;
     const parts: string[] = [];
     const place = ch.virtualName || (view === "parallel" ? "" : ch.city);
-    if (place) parts.push(`所在地 ${place}`);
-    else if (view === "parallel") parts.push("所在地 他的世界（不說真實城市）");
+    if (place) parts.push(`所在地 ${place}${inBrackets(apartNote(ch, who))}`);
+    else if (view === "parallel") parts.push(`所在地 他的世界${inBrackets("不說真實城市", apartNote(ch, who))}`);
     if (s.weatherEnabled && !future && !weatherCompanionActive() && ch.city && place) {
       const w = readWeather(ch.city);
       if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
