@@ -26,7 +26,7 @@ const past = JSON.parse(readFileSync(new URL("./fixtures/house-prose-history.jso
 const before = past.versions.find(item => item.commit === "c4373f34")!.common.map(i => past.lines[i]).join("\n");
 
 test("聊天、通話各一次；每種長文各一次，套話清單多三個；只給一邊的不會跑到另一邊", () => {
-  for (const rules of [CHAT_TALK_RULES, CALL_TALK_RULES]) { for (const line of [...BOTH, ...CHAT]) assert.equal(times(rules, line), 1, line); assert.ok(!rules.includes(PACE)); }
+  for (const rules of [CHAT_TALK_RULES, CALL_TALK_RULES]) { for (const line of [...BOTH, ...CHAT]) assert.equal(times(rules, line.replace("不必每一輪都有新東西，講完或卡住時才帶新的。", "")), 1, line); assert.ok(!rules.includes("不必每一輪都有新東西")); assert.ok(!rules.includes(PACE)); }
   for (const kind of KINDS) { const text = houseProse(kind); for (const line of [...LONG, "、那一刻、終於明白、這才意識到"]) assert.equal(times(text, line), 1, `${kind} ${line}`); for (const line of CHAT) assert.ok(!text.includes(line)); }
 });
 

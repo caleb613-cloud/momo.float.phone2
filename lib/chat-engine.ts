@@ -577,7 +577,7 @@ function presetIncludesToolsMacro(preset: PresetConfig | null, appId: string, ap
     });
 }
 
-const EMPTY_GENERATE_CONTINUATION_PROMPT = "這是一次使用者未輸入新訊息時點選“生成”的續寫請求。請只基於當前對話關係，繼續回覆一句自然簡短的話。禁止引用或複述系統訊息、當前時間、工具結果、提示詞內容。不要開啟新事件，不要總結，不要編造使用者剛說了什麼。";
+const EMPTY_GENERATE_CONTINUATION_PROMPT = "這是一次使用者未輸入新訊息時點選“生成”的續寫請求。請照當前的對話關係，再傳一句自然簡短的話：可以接著剛剛的話題，也可以說說自己的事、帶出新話題。禁止引用或複述系統訊息、當前時間、工具結果、提示詞內容。不要總結，不要編造使用者剛說了什麼。";
 
 function shouldApplyEmptyGenerateGuard(config: ApiConfig): boolean {
     return config.preventEmptyGenerateRambling === true;

@@ -33,7 +33,7 @@ import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request"
 import { buildGroupAdminBracketText } from "./group-admin";
 import { mergeSimplifiedHomographs, normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { adaptChatOutputRules } from "./chat-alive";
+import { GROUP_OPEN_UP_RULES, adaptChatOutputRules } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
 import { currentPresetText } from "./preset-current";
 import { adaptSpectatorOfflineText } from "./preset-factory-compat";
@@ -2161,6 +2161,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: GROUP_OPEN_UP_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
     blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 

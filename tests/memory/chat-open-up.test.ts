@@ -4,6 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as alive from "../../lib/chat-alive";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
+import { assembleGroupPromptPayload } from "../../lib/llm-prompt-assembler";
+import { buildPaceHint } from "../../lib/chat-rhythm";
+import { houseProse } from "../../lib/house-prose";
+import { AI_SELF_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 const swap = (text: string, self = false) => alive.adaptChatOutputRules("chat_output_format", text, self);
 const pairs = [[alive.PREV_CHAT_HUMAN_FEEL_RULE, alive.CHAT_HUMAN_FEEL_RULE], [alive.PREV_CHAT_OWN_PACE_RULE, alive.CHAT_OWN_PACE_RULE], [alive.PREV4_CHAT_RESPOND_RULE, alive.CHAT_RESPOND_RULE]] as const;
@@ -24,4 +28,20 @@ test("存著上一版整行一樣的換新，加過字的不動；換過再跑�
 test("本體：主動說的是真實想法，仍禁止編造人類生活", () => {
   const text = swap(pairs.map(([old]) => old).join("\n"), true);
   assert.equal(text.split("不編造人類生活").length - 1, 2); assert.doesNotMatch(text, /自己遇到的事|有自己的生活/);
+});
+
+test("跟主動聊相反的舊句子拿掉；短句為主、有長有短和各條禁止都在，連續幾次都長照樣提醒收短", () => {
+  for (const text of [CHAT_TALK_RULES, CHAT_TURN_LINES.join("\n"), AI_SELF_TURN_LINES.join("\n"), alive.CHAT_STYLE_RULE]) assert.doesNotMatch(text, /不必每一輪都有新東西|平常照樣短|偶爾(?:才|可以)傳一則長的/);
+  for (const lines of [CHAT_TURN_LINES, AI_SELF_TURN_LINES]) for (const part of ["短句為主，有長有短，禁止每次長篇", "長短、則數、快慢跟著當下的心情", "禁止直接報告自己的心情"]) assert.ok(lines.join("\n").includes(part), part);
+  assert.ok(alive.CHAT_STYLE_RULE.includes("禁止每次長篇")); assert.equal(swap(alive.PREV3_CHAT_STYLE_RULE), alive.CHAT_STYLE_RULE);
+  const long = Array.from({ length: 3 }, () => [{ role: "user", content: "嗯" }, { role: "assistant", content: "話".repeat(24) }]).flat();
+  assert.match(buildPaceHint([...long, { role: "user", content: "好" }] as never), /這一輪縮短/);
+  assert.ok(houseProse("story").includes("不必每一輪都有新東西"), "劇情的文風不變");
+});
+
+test("群聊也有這三條：打字群聊一份，通話、線下、私聊沒有", () => {
+  const member = { character: { id: "a", name: "周遠", persona: "寡言", tags: [] }, worldBooks: [] };
+  const group = (appTags: string[]) => assembleGroupPromptPayload({ members: [member], history: [], preset: createBuiltinPreset(), regexes: [], appTags } as never).map((m: { content: unknown }) => String(m.content)).join("\n");
+  const count = (tags: string[]) => group(tags).split(alive.GROUP_OPEN_UP_RULES).length - 1;
+  assert.deepEqual([["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "offline"]].map(count), [1, 0, 0]);
 });
