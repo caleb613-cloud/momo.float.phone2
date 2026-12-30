@@ -128,10 +128,9 @@ test("跟冷場、定時、說了晚點就會來互相讓開；存的時候也�
 test("App 關著：雲端掛好的當它送了，不補；沒掛上的，全部角色加起來只補一次", () => {
     const { id } = due({ cap: 3 }), [visit] = visitDays(id)[0].visits; markVisitArmed(id, visit.id, visit.at);
     syncRandomVisits(visit.at + 5 * MIN); assert.ok(!pending(id).some(item => item.id === visit.id)); assert.ok(visitUses().some(item => item.id === visit.id)); setRandomVisit(id, { on: false });
-    const people = [due({ cap: 3 }), due({ cap: 3 }), due({ cap: 3 })], late = at("22:00"), today = people.flatMap(x => visitDays(x.id)[0].visits.map(item => item.id));
-    const left = () => people.flatMap(x => visitDays(x.id).filter(item => item.day === dayText(0)).flatMap(item => item.visits)).filter(item => item.at < at("23:00"));
-    for (let i = 0; i < 20; i += 1) syncRandomVisits(late); const kept = left().filter(item => today.includes(item.id) && item.at <= late + 30 * MIN); assert.ok(left().length <= 1 + people.length);
-    assert.ok(kept.every(item => item.at > late), "過去的時間不會馬上連著送"); assert.ok(kept.filter(item => item.at <= late + 28 * MIN).length <= 2);
+    const people = [due({ cap: 3 }), due({ cap: 3 }), due({ cap: 3 })], late = at("22:00"), missed = people.flatMap(x => visitDays(x.id)[0].visits.filter(item => item.at < late - 10 * MIN).map(item => item.id));
+    for (let i = 0; i < 20; i += 1) syncRandomVisits(late);
+    const kept = people.flatMap(x => pending(x.id)).filter(item => missed.includes(item.id)); assert.ok(kept.length <= 1, "錯過的最多只補一次"); assert.ok(kept.every(item => item.at > late), "也不會馬上送");
     syncRandomVisits(at("08:00", 5)); for (const x of people) assert.ok(pending(x.id).every(item => item.at > at("08:00", 5)), "隔了好幾天：之前的都不補");
 });
 
@@ -182,7 +181,7 @@ test("提示詞：由頭在自己這邊、沿用原有規則、沒有例句；�
 test("設定頁那一列：關著、開著、今天可能會來；不算進冷場和定時；有備份", () => {
     const { id } = room(), row = (name = "random") => listAutoApiFeatures().find(item => item.id === name)!;
     assert.deepEqual([row().on, row().status, row().cost, row().note!(id)], [false, "關", "目前不會用", ""]); const before = row("reminder").status;
-    row().setPerson!(id, 1); assert.equal(row().on, true); assert.match(row().cost, /來一次用 1 次 API，一天最多 1 次/); assert.equal(row("reminder").status, before);
+    row().setPerson!(id, 1); assert.equal(row().on, true); assert.match(row().cost, /來一次 1 次 API，一天最多 1 次/); assert.equal(row("reminder").status, before);
     assert.equal(visitHint(id, MORNING), "今天可能會來"); assert.doesNotMatch(visitHint(id, MORNING), /\d/); assert.ok(herTimeZone());
     const alone = newChar(); setRandomVisit(alone.id, { on: true }); assert.ok(typeof visitHint(alone.id) === "string");
     assert.ok(JSON.stringify(DATA_MODULES.find(item => item.id === "chat")).includes(RANDOM_VISITS_KEY));

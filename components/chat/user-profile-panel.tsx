@@ -562,8 +562,8 @@ export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
-                            <span className="menu-label">狀態值欄位名</span>
-                            <span className="menu-desc">用於讀取角色狀態中的焦慮值</span>
+                            <span className="menu-label">看哪個值</span>
+                            <span className="menu-desc">狀態名稱</span>
                         </div>
                         <div className="menu-right">
                             <input
@@ -576,10 +576,10 @@ export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }
                     <ProfileSettingsSliderItem
                         icon={Heart}
                         color={CONTENT_APP_ACCENTS.moments}
-                        label="焦慮閾值"
-                        desc={`低於 ${config.anxietyThreshold} 時不觸發追發`}
+                        label="多高才追"
+                        desc={`到 ${config.anxietyThreshold} 才會追`}
                         value={config.anxietyThreshold}
-                        valueLabel={`${config.anxietyThreshold}%`}
+                        valueLabel={`${config.anxietyThreshold}`}
                         min={0}
                         max={100}
                         step={5}
@@ -589,7 +589,7 @@ export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }
                         icon={Clock}
                         color={CONTENT_APP_ACCENTS.calendar}
                         label="最短等待"
-                        desc="焦慮=100時使用"
+                        desc="到 100 時用"
                         value={config.anxietyMinDelay}
                         valueLabel={`${config.anxietyMinDelay}秒`}
                         min={5}
@@ -601,7 +601,7 @@ export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }
                         icon={Clock}
                         color={BINDING_ACCENTS.voice}
                         label="最長等待"
-                        desc="焦慮=閾值時使用"
+                        desc={`剛到 ${config.anxietyThreshold} 時用`}
                         value={config.anxietyMaxDelay}
                         valueLabel={`${config.anxietyMaxDelay}秒`}
                         min={15}
@@ -609,7 +609,7 @@ export function FollowUpSettingsFields({ onChanged }: { onChanged?: () => void }
                         step={15}
                         onChange={v => updateConfig({ anxietyMaxDelay: Math.max(v, config.anxietyMinDelay) })}
                     />
-                    <p className="menu-group-desc">延遲計算：焦慮值={config.anxietyThreshold} → {config.anxietyMaxDelay}秒，焦慮值=100 → {config.anxietyMinDelay}秒，中間線性插值。焦慮值&lt;{config.anxietyThreshold}時不追發；他在睡覺或行程標「繁忙」時也不追發（照作息和日程）。</p>
+                    <p className="menu-group-desc">他在睡或繁忙時不追。</p>
                 </div>
 
                 {/* Reset button */}
@@ -1448,7 +1448,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
 }
 
 /** 定時主動訊息和已排程的清單：離線推送那一頁、設定 › 主動功能點開的都是這一份 */
-export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boolean; onChanged?: () => void }) {
+export function TimedMessageSettings({ paper = false, embed = false, onChanged }: { paper?: boolean; /** 放在別頁點開的那一塊裡：不重複標題 */ embed?: boolean; onChanged?: () => void }) {
     const [timedSchedules, setTimedSchedules] = useState<TimedWakeSchedule[]>([]);
     const [idleRules, setIdleRules] = useState<IdleReconnectRule[]>([]);
     const [tmMode, setTmMode] = useState<"idle" | "once">("idle");
@@ -1478,9 +1478,9 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
         if (tmBusy) return;
         if (!tmCharId) { setTmHint("請選擇角色。"); return; }
         const amount = Number(tmIdleValue);
-        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的沉默時長。"); return; }
+        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填大於 0 的數字。"); return; }
         const exactMinutes = amount * UNIT_MS[tmIdleUnit] / 60000;
-        if (exactMinutes < 1) { setTmHint("沉默閾值至少 1 分鐘。"); return; }
+        if (exactMinutes < 1) { setTmHint("至少 1 分鐘。"); return; }
         if (exactMinutes > 72 * 60) { setTmHint("最長 72 小時。"); return; }
         const totalMinutes = Math.round(exactMinutes);
         if (loadIdleReconnectRules().filter(item => item.characterId !== tmCharId).length >= IDLE_RECONNECT_MAX_RULES) { setTmHint(`最多 ${IDLE_RECONNECT_MAX_RULES} 條，先刪掉用不到的。`); return; }
@@ -1497,12 +1497,12 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
         };
         for (const old of upsertIdleReconnectRule(rule)) void cancelBailoutPrefix(`idle:${old.id}:`);
         setTmBusy(true);
-        setTmHint("已儲存本機規則，正在預約離線推送...");
+        setTmHint("正在排…");
         const armResult = await armIdleReconnectBailout(rule);
         setTmBusy(false);
         setTmHint(armResult.ok
-            ? `已建立：超過 ${totalMinutes === exactMinutes ? `${amount}${UNIT_LABEL[tmIdleUnit]}` : `${totalMinutes}分鐘`}沒訊息時，角色會主動來找你；伺服器離線推送已預約。`
-            : `已儲存本機規則，目前無法預約離線推送：${armResult.reason}`);
+            ? `排好了：${totalMinutes === exactMinutes ? `${amount} ${UNIT_LABEL[tmIdleUnit]}` : `${totalMinutes} 分鐘`}沒聊就來，關掉 App 也收得到。`
+            : `排好了，但關掉 App 時收不到：${armResult.reason}`);
         refreshTimedSchedules();
     };
 
@@ -1516,10 +1516,10 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
         if (tmBusy) return;
         if (!tmCharId) { setTmHint("請選擇角色。"); return; }
         const amount = Number(tmValue);
-        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填寫有效的時間間隔。"); return; }
+        if (!Number.isFinite(amount) || amount <= 0) { setTmHint("請填大於 0 的數字。"); return; }
         const delayMs = amount * UNIT_MS[tmUnit];
-        if (delayMs < 60_000) { setTmHint("間隔至少 1 分鐘。"); return; }
-        if (delayMs > 7 * 86_400_000) { setTmHint("間隔最長 7 天。"); return; }
+        if (delayMs < 60_000) { setTmHint("至少 1 分鐘。"); return; }
+        if (delayMs > 7 * 86_400_000) { setTmHint("最長 7 天。"); return; }
         addChatContact(tmCharId);
         const session = createOrGetSession(tmCharId);
         const now = Date.now();
@@ -1535,12 +1535,12 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
         };
         for (const old of saveTimedWakeSchedule(schedule)) cancelBailoutKey(`timedwake:${old.id}`);
         setTmBusy(true);
-        setTmHint("已儲存本機定時，正在預約離線推送...");
+        setTmHint("正在排…");
         const armResult = await armTimedWakeBailout(schedule);
         setTmBusy(false);
         setTmHint(armResult.ok
-            ? `已建立：${amount}${UNIT_LABEL[tmUnit]}後角色會主動來找你；伺服器離線推送已預約。`
-            : `已儲存本機定時，目前無法預約離線推送：${armResult.reason}`);
+            ? `排好了：${amount} ${UNIT_LABEL[tmUnit]}後來，關掉 App 也收得到。`
+            : `排好了，但關掉 App 時收不到：${armResult.reason}`);
         refreshTimedSchedules();
     };
 
@@ -1569,12 +1569,12 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
     return (
       <>
                 <Section>
-                <SectionTitle>定時主動訊息</SectionTitle>
+                {!embed && <SectionTitle>定時主動訊息</SectionTitle>}
                 <div className={group}>
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={Send} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
-                            <span className="menu-label">觸發方式</span>
+                            <span className="menu-label">什麼時候來</span>
                         </div>
                         <div className="menu-right">
                             <select
@@ -1582,8 +1582,8 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                                 value={tmMode}
                                 onChange={e => setTmMode(e.target.value as "idle" | "once")}
                             >
-                                <option value="idle">長時間沒訊息時（可重複）</option>
-                                <option value="once">固定時間後（一次）</option>
+                                <option value="idle">太久沒聊時</option>
+                                <option value="once">時間到時</option>
                             </select>
                         </div>
                     </div>
@@ -1598,7 +1598,7 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                                 value={tmCharId}
                                 onChange={e => setTmCharId(e.target.value)}
                             >
-                                <option value="">選擇角色...</option>
+                                <option value="">選一位</option>
                                 {orderCharacters(loadCharacters()).map(character => (
                                     <option key={character.id} value={character.id}>{character.name}</option>
                                 ))}
@@ -1610,7 +1610,7 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                             <ProfileSettingsIcon icon={Clock} color={BINDING_ACCENTS.voice} />
                             <div className="menu-label-group">
                                 <span className="menu-label">多久之後</span>
-                                <span className="menu-desc">1 分鐘到 7 天</span>
+                                <span className="menu-desc">1 分～7 天</span>
                             </div>
                             <div className="menu-right flex items-center gap-1">
                                 <input
@@ -1635,8 +1635,8 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                         <div className="menu-item">
                             <ProfileSettingsIcon icon={Clock} color={BINDING_ACCENTS.voice} />
                             <div className="menu-label-group">
-                                <span className="menu-label">沉默超過</span>
-                                <span className="menu-desc">1 分鐘到 72 小時</span>
+                                <span className="menu-label">多久沒聊</span>
+                                <span className="menu-desc">1 分～72 小時</span>
                             </div>
                             <div className="menu-right flex items-center gap-1 ts-13">
                                 <input
@@ -1666,14 +1666,14 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                 </div>
                 <p className="menu-group-desc mx-2">
                     {tmHint || (tmMode === "idle"
-                        ? `你長時間不發訊息時角色會主動來找你；不回覆最多連發 ${IDLE_RECONNECT_MAX_CONSECUTIVE} 次，回覆後重新開始計。每個角色一條規則。`
-                        : "每個角色同時僅保留一條，新建會替換舊的。關掉 App 後由伺服器接手生成並推送（需開啟離線推送）。")}
+                        ? `沒回最多連來 ${IDLE_RECONNECT_MAX_CONSECUTIVE} 次。`
+                        : "每個角色一條，新的會換掉舊的。")}
                 </p>
                 </Section>
 
                 {(timedSchedules.length > 0 || idleRules.length > 0) && (
                     <Section>
-                        <SectionTitle>已排程</SectionTitle>
+                        <SectionTitle>排好的</SectionTitle>
                         <div className={group}>
                             {idleRules.map(rule => {
                                 const charName = loadCharacters().find(c => c.id === rule.characterId)?.name ?? "未知角色";
@@ -1683,8 +1683,8 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                                 return (
                                     <div key={rule.id} className="menu-item">
                                         <div className="menu-label-group" style={{ minWidth: 0, flex: 1 }}>
-                                            <span className="menu-label">{charName} · 沉默超過 {intervalLabel}（連發 {rule.consecutiveCount}/{IDLE_RECONNECT_MAX_CONSECUTIVE}）</span>
-                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>長時間沒訊息時主動來找你</span>
+                                            <span className="menu-label">{charName} · {intervalLabel}沒聊就來</span>
+                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>連來 {rule.consecutiveCount}／{IDLE_RECONNECT_MAX_CONSECUTIVE} 次</span>
                                         </div>
                                         <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteIdleRule(rule))}>刪除</button>
                                     </div>
@@ -1696,7 +1696,7 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
                                     <div key={schedule.id} className="menu-item">
                                         <div className="menu-label-group" style={{ minWidth: 0, flex: 1, opacity: schedule.cancelled ? 0.5 : undefined }}>
                                             <span className="menu-label">{charName} · {formatFireAt(schedule.fireAt)}</span>
-                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : schedule.said ? `說過「${schedule.said.quote}」` : "固定時間後主動來找你"}</span>
+                                            <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : schedule.said ? `說過「${schedule.said.quote}」` : "來找你一次"}</span>
                                         </div>
                                         <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
                                     </div>
@@ -1708,7 +1708,7 @@ export function TimedMessageSettings({ paper = false, onChanged }: { paper?: boo
         {tmDeleting && (
             <ConfirmDialog
                 title="確認刪除？"
-                message="刪除後角色不會再照這條來找你。是否繼續？"
+                message="刪掉後，他不會再照這條來找你。"
                 variant="danger"
                 confirmLabel="確認刪除"
                 onConfirm={() => { tmDeleting(); setTmDeleting(null); }}
