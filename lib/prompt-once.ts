@@ -3,7 +3,7 @@
 // 這裡只看「這一包真的有什麼」：
 //   - 出廠格式裡的行，整行一字不差才動；使用者改過的對不上，原樣留著。
 //   - 跟內建文風重複的，拿掉外面那句、留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
-//   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES 和每輪那串禁止、感情不是買賣、台灣用語一個字都不動。
+//   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
 import { swapWholeLines } from "./whole-line";
@@ -11,7 +11,7 @@ import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, GROUP_OFFLINE_STYLE_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
   OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_STYLE_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
-import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF, SAID_ONCE_RULE } from "./chat-alive";
+import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
 import { PROSE_LINES } from "./house-prose";
 import { GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_LENGTH_RULE, GROUP_PERSONA_RULE, GROUP_QUESTION_RULE, GROUP_REALISTIC_RULE, GROUP_WHO_SPEAKS_RULE } from "./preset-factory-compat";
 import { PHOTO_SEE_ABOVE } from "./prompt-slim";
@@ -178,7 +178,7 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
 
 // ── 線上打字聊天（私聊、群聊、圍觀群）──
 
-const CHAT_TURN = "這一輪照做", INVITE = "[邀請見面] 是正式可用的標記";
+const INVITE = "[邀請見面] 是正式可用的標記";
 const talkLine = (start: string) => CHAT_TALK_RULES.split("\n").find(line => line.startsWith(start)) ?? "\u0000";
 
 /**
@@ -200,8 +200,6 @@ export function tidyChatMessages(messages: Message[], names: Names, { group = fa
     .replace("禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，第一句就說你自己的反應；帶新內容的反問、調侃可以。安慰也要落在這件事上，情境變了", "第一句就說你自己的反應。情境變了"));
   // 「說法不要連用超過兩輪」和「上一輪用過的說法這一輪禁止再用」打架：留禁止那句
   if (p.has(talkLine("- 禁止照抄對方剛說的話"))) p.line(CHAT_NO_REPEAT_RULE, CHAT_NO_REPEAT_RULE.replace("句式、開頭、結尾和語氣詞不要連著幾輪都一樣；同一個意象或說法不要連用超過兩輪。", "句式、開頭、結尾、語氣詞和意象不要連著幾輪都一樣。"));
-  // 要走、在忙說過一次就好：「此刻」那段講了，這裡留怎麼看得出來
-  if (p.has(SAID_ONCE_RULE)) p.turn(CHAT_TURN, "在忙、要走，說過一次對方就知道了，之後從長短和快慢看得出來，禁止每輪再報。", "在忙、要走，從長短和快慢看得出來。");
   if (p.has("[內心] 寫你這一刻真實在想什麼")) p.line("【邏輯】反映角色在回覆前的真實心理活動、潛臺詞或情緒波動。", null);
   // 邀請卡：什麼時候給、一輪一張，出廠契約第一句講了（她改過契約就照舊）
   if (p.has("當你確實希望與使用者線下見面時，才輸出一張邀請卡片；不要機械邀請，不要頻繁邀請，每輪最多一次。")) {
