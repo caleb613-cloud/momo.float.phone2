@@ -72,17 +72,15 @@ test("寫一場夢：內心和動作給不同的比重與寫法，最後一則�
   const ctx = { name: "夏以晝", userName: "小美", realWorld: "" };
   for (const action of [{ kind: "start" as const }, { kind: "continue" as const }, { kind: "user" as const, text: "「你在想什麼？」" }]) {
     const inner = buildDreamStoryMessages(ctx, action.kind === "start" ? { ...base, turns: [] } : base, action);
-    const sys = inner[0].content;
-    assert.match(sys, /這場夢側重內心/);
-    assert.match(sys, /心理活動要佔全文一半左右/);
-    assert.doesNotMatch(sys, /這場夢側重看得見的/);
     const last = inner[inner.length - 1];
     assert.equal(last.role, "user");
-    assert.match(last.content, /側重夏以晝的內心/);
+    assert.match(last.content, /這場夢側重內心\*\*：鏡頭貼在夏以晝心裡/);
+    assert.match(last.content, /心理活動要佔全文一半左右/);
+    assert.doesNotMatch(inner.map(m => m.content).join("\n"), /側重看得見的/);
 
     const action2 = buildDreamStoryMessages(ctx, { ...(action.kind === "start" ? { ...base, turns: [] } : base), style: "action" }, action);
-    assert.match(action2[0].content, /這場夢側重看得見的/);
-    assert.match(action2[action2.length - 1].content, /內心只用一兩句點到/);
+    assert.match(action2[action2.length - 1].content, /這場夢側重看得見的[^\n]*內心只佔一小部分（大約一兩成），用一兩句點到為止/);
+    assert.doesNotMatch(action2.map(m => m.content).join("\n"), /側重內心|一半左右/);
   }
 });
 

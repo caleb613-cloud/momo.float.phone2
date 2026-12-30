@@ -51,7 +51,7 @@ test("夢境劇場：世界書照小屋綁定帶進提示詞（常駐一律帶�
     t.mock.method(Math, "random", () => 0);
     const dream = await generateDream(c.id);
     assert.ok(systemPrompt.includes("【世界設定（參考）】"), "有世界設定段");
-    assert.match(systemPrompt, /性格、說話方式和對使用者的感情照上面的設定/);
+    assert.match(systemPrompt, /性格、說話方式、情緒反應和對使用者的感情照上面的設定/);
     assert.ok(systemPrompt.includes("【預設書】夏以晝和使用者是青梅竹馬。"), "小屋設成加掛：角色預設的書照讀，{{char}}／{{user}} 換成名字");
     assert.ok(systemPrompt.includes("【常駐】") && systemPrompt.includes("【關鍵字】"));
     assert.ok(systemPrompt.indexOf("【常駐】") < systemPrompt.indexOf("【關鍵字】"), "依 insertion_order");

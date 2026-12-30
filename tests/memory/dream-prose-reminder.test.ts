@@ -36,9 +36,12 @@ test("醒來那段：只留文筆，不提夢裡進行中的事；醒來寫到�
 });
 
 test("提醒本身：通用、簡短、不放可以照抄的例句，自己也不用破折號", () => {
-  const text = dreamProseReminder({ char: "角色甲", user: "使用者乙" });
+  const names = { char: "角色甲", user: "使用者乙" }, text = dreamProseReminder(names, false, true);
   assert.ok(text.split("\n").length <= 6);
-  assert.ok(text.length < 320, String(text.length));
-  assert.doesNotMatch(text, /[「『—]/);
-  assert.doesNotMatch(text, /夏以晝/);
+  assert.ok(text.length < 420, String(text.length));
+  assert.doesNotMatch(text.replace("【內建文風】", "").replace("「個性如此」", ""), /[「『—]/);
+  // 內建文風關掉、改過的：那邊寫的收不到，整條禁止照列
+  const off = dreamProseReminder(names);
+  assert.match(off, /不是……而是……[\s\S]*段尾點題或昇華[\s\S]*同一層意思換句話講[\s\S]*小說套話和 AI 腔[\s\S]*破折號製造停頓/);
+  assert.doesNotMatch(text + off, /夏以晝|——/);
 });

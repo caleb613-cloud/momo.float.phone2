@@ -1,9 +1,9 @@
 // 長文寫法的每一塊現在送出的樣子（文筆整理的對照表用）；名字跟 fixtures/prose-tidy-map.json 的 from、to 一樣
 import * as bridge from "../../../lib/chat-offline-bridge";
 import { PROSE_DEFAULTS } from "../../../lib/house-prose";
-import { LONG_TURN_LINES } from "../../../lib/writing-habits";
+import { dreamTurnLines, LONG_TURN_LINES } from "../../../lib/writing-habits";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES } from "../../../lib/story-storage";
-import { DREAM_STYLE_FOCUS, dreamStyleReminder } from "../../../lib/dream-story";
+import { DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS } from "../../../lib/dream-story";
 import { DREAM_PEEK_STYLE_FOCUS } from "../../../lib/dream-theatre";
 
 const names = { charName: "{{char}}", userName: "{{user}}" };
@@ -17,5 +17,5 @@ export const proseParts = (): Record<string, string> => ({
   "線下格式・動作": bridge.offlineStyleTokenText("action").split("\n").filter(line => /側重|配角/.test(line)).join("\n"),
   "群聊線下": [bridge.GROUP_OFFLINE_CONTENT_RULE_NOVEL, bridge.GROUP_OFFLINE_NOVEL_RULE, ...Object.values(bridge.GROUP_OFFLINE_STYLE_RULES), bridge.GROUP_OFFLINE_PERSON_RULES[0]].join("\n"),
   "劇情文風": STORY_NOVEL_PROSE_STYLE_SCHEMES.map(item => item.prompt).join("\n"),
-  "夢境側重": [...Object.values(DREAM_STYLE_FOCUS), dreamStyleReminder("inner", "{{char}}"), dreamStyleReminder("inner", "{{char}}", true), dreamStyleReminder("action", "{{char}}"), dreamStyleReminder("action", "{{char}}", true), ...DREAM_PEEK_STYLE_FOCUS.inner, ...DREAM_PEEK_STYLE_FOCUS.action].join("\n"),
+  "夢境側重": [...Object.values(DREAM_STYLE_FOCUS), ...Object.values(DREAM_WAKE_STYLE_FOCUS), dreamTurnLines(true).bans, ...DREAM_PEEK_STYLE_FOCUS.inner, ...DREAM_PEEK_STYLE_FOCUS.action].join("\n"),
 });

@@ -165,7 +165,7 @@ test("側重內心：劇情、寫一場夢、偷看一場夢都叫他寫自己�
   for (const mine of [`${base}${last}多寫雨。`, `${base}${last.replace("比重少一些", "少很多")}`, `不要寫成「${last}」這樣。`]) assert.equal(upgradeStoryProsePrompt(mine), mine);
   const parts = proseParts();
   for (const part of ["劇情文風", "夢境側重"]) { assert.doesNotMatch(parts[part], /情緒(?:的|怎麼互相)?拉扯|心裡的拉扯/); assert.match(parts[part], /心裡真的冒出來的念頭[\s\S]*禁止旁白替[他你]解釋是什麼情緒/); }
-  assert.equal(times(parts["夢境側重"], "一半左右"), 3); assert.match(parts["夢境側重"], /約一半的【字幕】/);
+  assert.equal(times(parts["夢境側重"], "一半左右"), 2, "夢裡一條、醒來一條"); assert.match(parts["夢境側重"], /約一半的【字幕】/);
   const dream = textOf(buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "" }, { ...newDreamStory("nobody", ""), style: "inner", turns: [{ role: "char", text: "他推開門。", at: 1 }] }, { kind: "continue" }));
   for (const once of ["輕輕、微微、故意", "看得出是誰的感受", "**不代寫小滿**"]) assert.equal(times(dream, once), 1, once);
 });

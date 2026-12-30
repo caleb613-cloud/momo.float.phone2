@@ -157,7 +157,7 @@ test("334 醒來那段的最後提醒不提對白；夢裡照舊", () => {
   for (const style of ["inner", "action"] as const) {
     assert.match(dreamStyleReminder(style, "阿澈", true), /獨處/); assert.doesNotMatch(dreamStyleReminder(style, "阿澈", true), /對白|語氣/);
   }
-  assert.match(dreamStyleReminder("inner", "阿澈"), /每個動作與對白/);
+  assert.match(dreamStyleReminder("inner", "阿澈"), /每一個動作、每一句對白前後/);
 });
 
 // ── 332、333、335 ──

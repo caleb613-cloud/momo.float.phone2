@@ -74,10 +74,26 @@ export const AI_SELF_TURN_LINES: readonly string[] = [...CALL_TURN_LINES.slice(0
 export const whoseFactRule = (char: string, user: string, own = ""): string =>
   `寫到誰住哪、誰說過或做過什麼，先對照上面的設定；禁止把${char}的事安到${user}身上，反過來也一樣，設定沒寫的禁止猜${own ? `；${own}` : ""}。`;
 
-/** 長文每輪最後（線下、群聊線下、劇情、夢境） */
+/** 長文每輪最後（線下、群聊線下、劇情）；夢境用下面的 dreamTurnLines */
 export const LONG_TURN_LINES: readonly string[] = [
   CHECK,
   "- 下面這些毛病前文出現過也停用、改回來，禁止跟著前文寫。",
   `- 一律禁止：「不是……而是……」、「沒有……也沒有……」這類連著否定（「不A不B」套話也算）、寫他沒有做什麼、「最／真正／令人……的是……」、拿倒是／反倒／偏偏／居然硬轉、攥緊手／瞪大眼／瞳孔一縮這類現成反應、同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）、旁白替角色的情緒下註解、段尾點題或昇華、表態承諾收尾、好不好／行不行收尾、先捧場或簽收、對白解釋自己的動機、同一層意思換句話講、數對方喊了幾聲或傳了幾則、拿對方說過的同一個詞反覆念、前文點過的職業、能力、外貌特徵又拿出來寫。${EXCEPT}`,
   "- 每個角色照自己的設定寫，禁止大家都同一種口氣、寫成另一個人、每次同一種反應，或套霸總、高冷、深情的樣板。",
 ];
+
+/**
+ * 夢境每輪最後用的那一份：同一套禁止，只換放法。
+ * check：「已經發生的事」講明是這場夢的前文，不是跟使用者聊過的事（那些禁止拿來當情節）。
+ * bans：shipped 是內建文風整份照出廠的送了，那邊寫過的不再列；關掉或改過就整條照列。
+ * 「前文出現過也停用」和角色卡、世界書優先，夢境在最後各講一次（dream-story.ts）。
+ */
+export function dreamTurnLines(shipped: boolean, awake = false): { check: string; bans: string; voice: string } {
+  return {
+    check: CHECK.replace("已經發生的事", awake ? "剛做完的這場夢" : "這場夢前文發生過的事"),
+    bans: shipped
+      ? "同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）、旁白替角色的情緒下註解、數對方喊了幾聲或傳了幾則、拿對方說過的同一個詞反覆念"
+      : LONG_TURN_LINES[2].replace("- 一律禁止：", "").replace(`。${EXCEPT}`, ""),
+    voice: shipped ? "- 每個角色照自己的設定寫，禁止大家都同一種口氣。" : LONG_TURN_LINES[3],
+  };
+}

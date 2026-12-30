@@ -81,7 +81,7 @@ function dump(name: string, sent: Msg[]) {
   mkdirSync(out, { recursive: true });
   writeFileSync(`${out}/${name}.txt`, sent.map((m, i) => `===== ${i + 1}. ${m.role} =====\n${m.content}`).join("\n\n"));
 }
-const directionBlock = (d: DreamDirection) => dreamDirectionLines({ direction: d }, { char: "阿澈", user: "使用者" }).join("\n");
+const directionBlock = (direction: DreamDirection, plan: DreamPlan = {}, opened = false) => dreamDirectionLines({ ...plan, direction }, { char: "阿澈", user: "使用者" }, { opened }).join("\n");
 function assertVaried(list: DreamDirection[], message: string) {
   // 最近四次抽過的不抽：任何連續五場都不重複
   for (let i = 1; i < list.length; i += 1) assert.ok(!list.slice(Math.max(0, i - 4), i).includes(list[i]), `${message}：${list.join()}`);
@@ -105,11 +105,11 @@ test("入夢：連開 20 場都換方向，整份提示詞照那個方向，私�
     const memory = dream.direction === "memory";
     const system = s.sent[0].content;
     const [beforeWake, wakePart] = system.split("【醒來後】那段的寫法");
-    assert.ok(beforeWake.includes(directionBlock(dream.direction!)));
+    assert.ok(beforeWake.includes(directionBlock(dream.direction!, dream)));
     assert.doesNotMatch(system, /一律成年|一律是成年人/);
     assert.ok(s.sent[1].content.includes(`方向是「${dreamDirectionLabel(dream.direction!)}」`));
     // 每一種片段都不能把夢拉回聊過的事
-    assert.match(beforeWake, memory ? /【記憶】[^\n]*出自這場夢圍著的那一件事[^\n]*禁止照抄原句/ : /【記憶】[^\n]*照這場夢的方向新編[^\n]*禁止從上面的記憶或你們聊過的事取材/);
+    assert.match(beforeWake, memory ? /禁止照抄聊天裡的原句[\s\S]*【記憶】[^\n]*出自這場夢圍著的那一件事/ : /【記憶】[^\n]*照這場夢的方向新編[^\n]*禁止從上面的記憶或你們聊過的事取材/);
     if (!memory) assert.match(beforeWake, /禁止拿你們聊過的事、記憶裡的事當整場的主題或情節/);
     assert.match(beforeWake, /【醒來】[^\n]*禁止提到你們聊過的內容/);
     assert.match(beforeWake, /【詩】需要才用[^\n]*出自這場夢的方向/);
@@ -191,12 +191,12 @@ for (const plan of [{ direction: "timeline" }, { direction: "future", shadow: tr
   let story: DreamStory = { ...blank, ...plan, createdAt: Date.now() };
   const direction = plan.direction!;
   await sleep();
-  const check = () => {
+  const check = (opened = true) => {
     checkChat(s.sent, plan);
     assert.doesNotMatch(all(s.sent), /後來才聊的/, "夢開始之後的私聊不會中途跑進來");
-    assert.ok(s.sent[0].content.includes(directionBlock(direction)));
-    assert.doesNotMatch(s.sent[0].content, /一律成年|一律是成年人/);
-    assert.ok(s.sent[s.sent.length - 1].content.includes(`（這場夢的方向：${dreamDirectionLabel(direction)}。`));
+    assert.ok(s.sent[s.sent.length - 1].content.includes(directionBlock(direction, {}, opened)), "方向整段在最後一則");
+    assert.equal(all(s.sent).split("【這場夢的方向】").length, 2, "只講一次");
+    assert.doesNotMatch(all(s.sent), /一律成年|一律是成年人/);
     assert.doesNotMatch(all(s.sent), /心情基調|冷下來/);
   };
   for (let round = 1; round <= 10; round += 1) {
@@ -205,7 +205,7 @@ for (const plan of [{ direction: "timeline" }, { direction: "future", shadow: tr
     assert.equal(s.calls, round);
     assert.deepEqual([story.direction, story.shadow], [plan.direction, plan.shadow]);
     if (round === 1) pushChatMessage({ sessionId: createOrGetSession(s.id).id, role: "user", content: "後來才聊的新消息" } as never);
-    check();
+    check(round > 1);
     assert.match(s.sent[0].content, /心裡有數/, "開場選項還在");
     if ([1, 2, 10].includes(round)) dump(`寫一場-同一場-${planName(plan)}-第${String(round).padStart(2, "0")}輪`, s.sent);
   }
@@ -248,7 +248,7 @@ test("有給主題：照她寫的，不抽方向；影子跟其他場同一個�
     dump(`寫一場-有主題${shadow ? "＋白天的影子" : ""}-第01輪`, s.sent);
   }
   assert.match(all(s.sent), /這場夢的主題或開頭：我們在燈塔裡當守夜人/);
-  assert.match(s.sent[0].content, /以使用者寫的主題或開頭為準/);
+  assert.match(s.sent.at(-1)!.content, /以使用者寫的主題或開頭為準/);
   assert.doesNotMatch(s.sent[0].content, /一律成年|一律是成年人/);
   for (const d of DREAM_DIRECTIONS) assert.ok(!all(s.sent).includes(`【這場夢的方向】${dreamDirectionLabel(d)}`));
 });

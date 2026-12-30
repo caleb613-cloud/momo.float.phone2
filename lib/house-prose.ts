@@ -147,11 +147,15 @@ const COMMON = [
   "- 例外：角色固定的稱呼、口頭禪，和使用者要求照唸的話，可以重複。",
 ].join("\n");
 
+/** 寫一場夢在最靠近輸出的地方另外講這兩條，那邊那條比較完整，這裡就不再送一次（houseProse 的 elsewhere） */
+export const PROSE_NOT_FOR_USER = "- 禁止代寫使用者的想法、決定和沒說過的話。";
+export const PROSE_STOP = "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。";
+
 const FICTION = [
   "【貼著人寫】一段只跟著一個人的感受走，人稱照當下指定的。",
   FICTION_LINES.knows,
   FICTION_LINES.others_mind,
-  "- 禁止代寫使用者的想法、決定和沒說過的話。",
+  PROSE_NOT_FOR_USER,
   "- 敘述帶著他的口氣和偏心，讓人認得出是他。他想岔了，也照他相信的寫。",
   FICTION_LINES.mind,
   FICTION_LINES.others,
@@ -181,7 +185,7 @@ const PEOPLE = [
   "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來，禁止說教。",
   PEOPLE_FIGHT,
   "- 禁止用車禍、重病、綁架或突然出現的壞人硬推劇情，除非設定或使用者寫了。",
-  "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。",
+  PROSE_STOP,
 ].join("\n");
 
 const SENSE_REAL = "- 設定裡明寫的特殊能力、科技和世界規則照設定；設定沒寫的，一律照現實。發生過的事禁止當成沒發生，前後說法要一致。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。";
@@ -198,10 +202,10 @@ const SENSE_TALK = [
 ].join("\n");
 /** 只給故事類：夢裡的安排照夢的規矩，日記和信不在當下約定事情 */
 const SENSE_HELP = `- ${HELPER_RULE}`;
-// 夢境的提示詞不能點破這是夢：只說人的話和反應要說得通，場景怎麼變照那邊的規矩
+// 夢境的提示詞不能點破這是夢：人的話和反應要說得通；因果、東西的用途只有那邊寫明可以亂來的才亂來，兩邊各管各的
 const SENSE_DREAM = [
   "【合常理】",
-  "- 場景、地點和身分照這裡的規矩變。人說的話、給的理由和反應要說得通：東西的用途、身體的感覺照平常的道理，禁止編不成立的因果，逗人、撩人時也一樣。",
+  "- 場景、地點、身分、東西的用途和身體的感覺，照這一場寫明的規矩變；沒寫明的照平常的道理。人說的話、給的理由和反應一律要說得通，禁止編不成立的因果，逗人、撩人時也一樣。",
 ].join("\n");
 
 /** 每一種長文都帶 */
@@ -381,6 +385,8 @@ const DEFAULT_BLOCKS = () => new Map([...blocks(PROSE_DEFAULTS.common), ...block
 export function houseProseEnabled(): boolean {
   return loadChatAppSettings().houseProse !== false;
 }
+/** 線下類的內建文風整份照出廠的送：沒關，共用和線下兩段都沒改過 */
+export const houseProseAsShipped = (): boolean => houseProseEnabled() && editedProse("common") === undefined && editedProse("fiction") === undefined;
 
 /** 只用得到這幾欄；有的呼叫端只給 id */
 type Book = { id: string; name?: string; entries?: ReadonlyArray<Pick<WorldBookEntry, "content" | "constant" | "disable" | "scenes" | "useProbability" | "probability">> };
@@ -407,12 +413,13 @@ function withoutBookLines(block: string, book: string): string {
   return left.length ? [head, ...left].join("\n") : own && !inBook(own) ? head : "";
 }
 
-/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合 */
-export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes }: { canReply?: boolean; scenes?: readonly WorldBookScene[] } = {}): string {
+/** 這種長文要帶的內建文風；關掉時是空字串。books：這次請求真的會送出、每個在場角色都綁了的世界書；scenes：這次是哪個場合；elsewhere：這個 App 在別處講得更完整的那幾行，她沒改過那一段才拿掉 */
+export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { canReply = true, scenes, elsewhere = [] }: { canReply?: boolean; scenes?: readonly WorldBookScene[]; elsewhere?: readonly string[] } = {}): string {
   if (!houseProseEnabled()) return "";
   const book = proseBookText(books, scenes);
   const fiction = kind === "story" || kind === "dream", diary = kind === "diary", alone = kind === "first" || diary || kind === "interview";
   const defaults = DEFAULT_BLOCKS();
+  const told = new Set(elsewhere.filter(line => (["common", "fiction"] as const).some(section => editedProse(section) === undefined && PROSE_DEFAULTS[section].split("\n").includes(line))));
   // 某一種 App 只帶半段的，她沒改過才換成那半段；改過就照她寫的整段送
   const variant = (block: { head: string; text: string }): string => {
     if (alone && (block.head === "禁用 AI 腔" || block.head === "敘事與收尾")) return block.text.split("\n").filter(line => !FACE_TO_FACE.has(line)).join("\n");
@@ -436,7 +443,7 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
     ...story.filter(block => block.head === "節奏"),
     ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
-  ].map(variant).map(text => withoutBookLines(text, book)).filter(text => text.trim());
+  ].map(variant).map(text => (told.size ? text.split("\n").filter(line => !told.has(line)).join("\n") : text)).map(text => withoutBookLines(text, book)).filter(text => text.trim());
   return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n") : "";
 }
 
