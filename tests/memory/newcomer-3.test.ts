@@ -43,7 +43,7 @@ test("還原後檔案是空的歌：說檔案不在了，不當成在播；有�
 
 test("見面約定記在自己的日曆：說他平常看不到；一般行程、他的日曆不說", () => {
   const show = (mine: boolean, kind?: string) => texts(mountFile("components/calendar/event-edit-modal.tsx", "CalendarEventEditModal", { "@/lib/calendar-utils": calendarUtils, "@/components/ui/form": {} }).render({ mine, draft: { title: "", date: "2026-12-30", kind }, onChange() { }, onSave() { }, onDelete() { }, onClose() { } }));
-  assert.match(show(true, "meetup"), /他平常看不到你的日曆。想讓他知道，要記在他的日曆。/);
+  assert.match(show(true, "meetup"), /他平常看不到。要讓他知道，記在他的日曆。/);
   assert.doesNotMatch(show(true), /看不到/); assert.doesNotMatch(show(false, "meetup"), /看不到/);
 });
 
