@@ -9,7 +9,7 @@ import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
 import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
 import { buildRelationshipLine, describeMeetMode, meetNoteTail, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
-import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
+import { describeTomorrow, describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
 
@@ -93,11 +93,11 @@ function weatherTip(w: WeatherEntry): string {
   return "";
 }
 
-function weatherText(label: string, who: string, entry: WeatherEntry | null, timeZone: string | undefined): string {
+export function weatherText(label: string, who: string, entry: WeatherEntry | null, timeZone: string | undefined): string {
   if (!entry || !isCurrent(entry.fetchedAt, Date.now())) return "";
   const w = forToday(entry, timeZone, Date.now());
-  const tip = weatherTip(w);
-  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${tip ? `。提示：${tip}` : ""}`;
+  const tip = weatherTip(w), next = describeTomorrow(w);
+  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${next ? `；${next}` : ""}${tip ? `。提示：${tip}` : ""}`;
 }
 
 const WEATHER_MENTION_GUIDE = "天氣怎麼提：只在對方要出門、話題聊到天氣，或天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句；其他時候不要主動提天氣。";

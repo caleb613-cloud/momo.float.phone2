@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { lastRealMessage } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { clipText } from "./clip-text";
@@ -58,6 +59,8 @@ import { isNeteaseConfigured } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
+import { lookupLine } from "./asked-lookup";
+import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
@@ -791,6 +794,13 @@ async function buildGroupChatPromptMessages(
     }
     // 她最新這句就是在更正、取消：全群一份（只寫規則，不寫誰記得什麼）
     if (corrections.size) llmMessages.push({ role: "system", content: `${CORRECTION_TITLE(userName)}\n${[...corrections].map(line => `- ${line}`).join("\n")}` });
+    // 她這次是叫他們上網查：沒真的查就禁止說查完了
+    const lookup = isOfflineMode || session.isSpectator || promptProfile || !activeAppTags.includes("group_chat") ? "" : lookupLine(history, enabledTools, "成員");
+    if (lookup) llmMessages.push({ role: "system", content: lookup });
+    // 越聊越衝的那個成員才提醒
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
+        if (sharpStreak(history, character.id)) llmMessages.push({ role: "system", content: sharpLine(character.name) });
+    }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
     let careLines: string[] = [];
@@ -1015,7 +1025,7 @@ async function runNativeGroupToolLoop(params: {
             ...loaderCalls.map(item => `展開「${item.loader.label}」動作說明`),
             ...realNativeCalls.map(call => nativeBundle.displayNameMap.get(call.name) || nativeBundle.nameMap.get(call.name) || call.name),
         ];
-        if (displayedActionNames.length > 0) callbacks?.onToolNotice?.(`${actorNames}正在${displayedActionNames.join("、")}...`);
+        announceTools(callbacks, displayedActionNames, names => `${actorNames}正在${names.join("、")}...`);
 
         let realResults: Awaited<ReturnType<typeof executeToolCalls>> = [];
         try {
@@ -1037,7 +1047,7 @@ async function runNativeGroupToolLoop(params: {
             }));
         } catch (err) {
             throwIfAborted(signal);
-            callbacks?.onToolNotice?.(`⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`);
+            callbacks?.onToolNotice?.(toolCrashNotice(err));
             break;
         }
 
@@ -1094,9 +1104,7 @@ async function runNativeGroupToolLoop(params: {
             nativeBundle = buildNativeChatTools(enabledTools, expandedSourceIds, nativeToolBuildOptions);
         }
 
-        const notices = outcomes.map(item => (
-            item.result.userNotice || (item.result.success ? `✓ ${item.result.name} 執行成功` : `✗ ${item.result.name}: ${item.result.error}`)
-        )).filter(Boolean).join("；");
+        const notices = toolNotices(outcomes.map(item => item.result));
         throwIfAborted(signal);
         if (notices) callbacks?.onToolNotice?.(notices);
 
@@ -1297,7 +1305,7 @@ export async function generateGroupChatCompletion(
                 throwIfAborted(options?.signal);
                 const actor = resolveGroupToolActor(fetch.actor, nameToId);
                 const actorName = actor.actorName || "未標註角色";
-                callbacks?.onToolNotice?.(`${actorName}正在獲取「${fetch.name}」指令...`);
+                announceTools(callbacks, [fetch.name], ([name]) => `${actorName}正在獲取「${name}」指令...`);
 
                 let schemaContent: string;
                 if ("error" in actor) {
@@ -1329,7 +1337,7 @@ export async function generateGroupChatCompletion(
         // Handle [執行動作:xxx({...})]
         if (toolCalls.length > 0) {
             const actorNames = [...new Set(toolCalls.map(t => t.actor?.trim()).filter(Boolean))].join("、") || "未標註角色";
-            callbacks?.onToolNotice?.(`${actorNames}正在${toolCalls.map(t => t.name).join("、")}...`);
+            announceTools(callbacks, toolCalls.map(t => t.name), names => `${actorNames}正在${names.join("、")}...`);
 
             let results: Awaited<ReturnType<typeof executeToolCalls>>;
             try {
@@ -1350,11 +1358,11 @@ export async function generateGroupChatCompletion(
                     return attachGroupToolActor(result!, actor);
                 }));
                 throwIfAborted(options?.signal);
-                const notices = results.map(r => r.userNotice || (r.success ? `✓ ${r.name} 執行成功` : `✗ ${r.name}: ${r.error}`)).join("；");
-                callbacks?.onToolNotice?.(notices);
+                const notices = toolNotices(results);
+                if (notices) callbacks?.onToolNotice?.(notices);
             } catch (err) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(`⚠️ 動作執行失敗: ${err instanceof Error ? err.message : String(err)}`);
+                callbacks?.onToolNotice?.(toolCrashNotice(err));
                 break;
             }
 

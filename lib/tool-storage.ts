@@ -602,7 +602,7 @@ const BUILTIN_WEB_READER: RestToolConfig = {
 const BUILTIN_WEB_SEARCH: RestToolConfig = {
     id: "builtin_web_search",
     name: "網頁搜尋",
-    description: "依關鍵詞/ID/暱稱搜尋網際網路（免 API Key），返回標題、連結與摘要。當使用者要你去看他/某人的外部帳號（如小紅書、IG、微博）、貼文或任何網頁內容，而你手邊沒有連結時，必須先用本工具搜尋（例如 query 用「平台名稱 帳號ID 暱稱或貼文標題」），再用「檢視網頁」打開相關連結讀取，之後才回覆。禁止沒搜尋沒讀取就假裝看過或編造內容；搜不到或打不開就誠實說看不到，請使用者貼連結或截圖。",
+    description: "依關鍵詞/ID/暱稱搜尋網際網路（免 API Key），返回標題、連結與摘要。當使用者要你去看他/某人的外部帳號（如小紅書、IG、微博）、貼文或任何網頁內容，而你手邊沒有連結時，必須先用本工具搜尋（例如 query 用「平台名稱 帳號ID 暱稱或貼文標題」），再用「檢視網頁」打開相關連結讀取，之後才回覆。禁止沒搜尋沒讀取就假裝看過或編造內容；搜不到或打不開就誠實說看不到，請使用者貼連結或截圖。天氣已經寫在你的資料裡時，禁止再搜；虛擬地名網路上沒有，禁止拿去搜。",
     endpoint: "https://html.duckduckgo.com/html/?q={{query}}",
     method: "GET",
     parameterSchema: JSON.stringify({
