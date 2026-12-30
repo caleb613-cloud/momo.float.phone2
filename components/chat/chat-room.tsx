@@ -16,9 +16,7 @@ import { withHiddenBlocksFolded } from "@/lib/hidden-blocks";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse, type ParsedMessagePart } from "@/lib/rich-message-parser";
-import { buildToneRule, withVoiceTone } from "@/lib/voice-tone";
-import { resolveVoiceConfig } from "@/lib/tts-service";
-import { splitBilingualText } from "@/lib/bilingual-text";
+import { withVoiceTone } from "@/lib/voice-tone";
 import { isKnownStickerLabel } from "@/lib/sticker-data";
 import { translateReasoningText } from "@/lib/reasoning-translate";
 import { isReturningToChatInfo } from "@/lib/chat-info-return";
@@ -3205,84 +3203,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
     };
 
-    // ── #49: 語音條口語重生成 ─────────────────────────────
-    // 語音條原本是在文字聊天回覆裡順手寫出來的（appTags ["chat","text"]，
-    // idx 19 只是 3146 字「文字聊天模式」條目裡 443 字的小節），模型全程
-    // 在「打字聊天」心態，寫出來的句子再長、語氣詞再多，聽起來還是僵。
-    // 這裡另起一通 ["chat","voice"] 生成（與語音通話同一條路，idx 27
-    // 整條都是「正在打語音電話、必須只輸出純口語對話」），讓模型在
-    // 「說話」心態下重新生成口語內容，再當作語音條的 label 去 TTS。
-    // 失敗／超時／被中止時回傳 null，呼叫方沿用原本 [语音条:...] 的文字
-    // 當回落，語音條絕不會因此消失或卡住。
-    const VOICE_REGEN_TIMEOUT_MS = 45_000;
-
-    // 從一次 ["chat","voice"] 生成結果裡抽出乾淨的口語文字：只取純文字段
-    // （排除所有富媒體標籤），雙語取原文；模型若直接回了 [语音条:...]，
-    // 取它的 label；抽不到就回 null。
-    const extractVoiceSpokenText = (result: Awaited<ReturnType<typeof generateChatCompletion>>): string | null => {
-        const flat = flattenCompletionResult(result);
-        if (!flat.trim()) return null;
-        const { parts } = parseAIResponse(flat, []);
-        const texts = parts
-            .filter((p) => !p.mediaType && p.content.trim())
-            .map((p) => p.content
-                .split("\n")
-                .map((line) => splitBilingualText(line)?.original || line)
-                .join("\n")
-                .trim())
-            .filter(Boolean);
-        if (texts.length > 0) return texts.join("\n").trim() || null;
-        const audioLabel = parts.find((p) => p.mediaType === "audio")?.mediaData?.label?.trim();
-        return audioLabel || null;
-    };
-
-    // 另起一通 ["chat","voice"] 生成（與語音通話 voice-call-screen.tsx:414
-    // 完全相同的呼叫），用說話心態重新生成口語內容。歷史取目前已落庫的
-    // 訊息（與本次聊天生成同一份來源）；只處理 1:1 私聊，群聊走另一條
-    // 生成路（processGroupParts），不在此處理。
-    const regenerateVoiceMessageLabel = async (
-        label: string,
-        guard?: GenerationRunGuard,
-    ): Promise<string | null> => {
-        if (session.isGroup) return null;
-        // 帶上這一條原本要說的話：不帶的話他會重新回答一次，兩條語音說成同一件事、或跟文字對不上
-        const now = new Date();
-        const toneRule = buildToneRule(resolveVoiceConfig(session.contactId));
-        const history: ChatMessage[] = [...loadChatMessages(session.id), {
-            id: `_voice_${now.getTime()}`, sessionId: session.id, role: "system", status: "sent", createdAt: now.toISOString(),
-            content: `[你現在不是在通電話，是錄一條語音傳給對方，要說的是：「${label}」。照你講電話的樣子重新說一遍：連著講的口語，語氣詞、停頓、接話照你的個性，不用照原本的字句。長度跟原本差不多，原本短就短短說完；禁止多加鋪陳、調侃，禁止問對方滿不滿意。意思、人和事都不變；禁止改成回答別的，禁止等對方接話，禁止提到這段說明。這次你說的整段就是那條語音。]${toneRule ? `\n\n${toneRule}` : ""}`,
-        }];
-        const regenController = new AbortController();
-        const onGuardAbort = () => regenController.abort();
-        if (guard?.signal) {
-            if (guard.signal.aborted) return null;
-            guard.signal.addEventListener("abort", onGuardAbort, { once: true });
-        }
-        const timeoutId = window.setTimeout(() => regenController.abort(), VOICE_REGEN_TIMEOUT_MS);
-        try {
-            const result = await generateChatCompletion(session, history, {
-                appTags: ["chat", "voice"],
-                signal: regenController.signal,
-            });
-            const spoken = extractVoiceSpokenText(result);
-            if (!spoken) {
-                console.warn("[VoiceMessage] 口語重生成無可用文字，沿用原本語音文字");
-                return null;
-            }
-            return spoken;
-        } catch (error) {
-            // 中止（使用者停止生成／超時／被新一輪頂替）與任何失敗都回落，
-            // 不讓語音條消失或卡住。
-            if (!isAbortLikeError(error)) {
-                console.warn("[VoiceMessage] 口語重生成失敗，沿用原本語音文字:", error);
-            }
-            return null;
-        } finally {
-            window.clearTimeout(timeoutId);
-            guard?.signal?.removeEventListener("abort", onGuardAbort);
-        }
-    };
-
     // Helper: Split AI response by \n\n into multiple messages (online chat mode)
     // Uses shared parseAIResponse for rich-media support.
     // Returns { hasVisible, stateValues, hasDecline } — hasVisible is false if the AI chose [靜默].
@@ -3437,18 +3357,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             pushFilteredPart({ content: "" });
             metaIdx = filteredParts.length - 1;
         }
-        // #49: 語音條口語重生成——解析後立即並行啟動（不擋文字氣泡出版），
-        // 出版到該條語音時再等它完成、把 label 換成說話心態的版本。
-        // 只對 1:1 私聊生效；群聊走另一條生成路，不在此處理。
-        const voiceRegenTasks = new Map<number, Promise<string | null>>();
-        if (!session.isGroup) {
-            for (let pi = 0; pi < filteredParts.length; pi += 1) {
-                const part = filteredParts[pi];
-                if (part.mediaType === "audio" && part.mediaData?.label?.trim()) {
-                    voiceRegenTasks.set(pi, regenerateVoiceMessageLabel(part.mediaData.label.trim(), options));
-                }
-            }
-        }
         for (let idx = 0; idx < filteredParts.length; idx += 1) {
             throwIfGenerationStopped(options);
             const part = filteredParts[idx];
@@ -3458,7 +3366,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 role: "assistant",
                 content: part.content,
                 mediaType,
-                mediaData: part.mediaData,
+                mediaData: withVoiceTone(session.id, mediaType, part.mediaData),
                 responseBatchId,
                 rawResponseText,
                 statusPanel: idx === metaIdx && statusPanel ? statusPanel : undefined,
@@ -3535,32 +3443,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             return msg;
         };
 
-        // #49: 語音條出版前，先等它的口語重生成完成，把 label 換成「說話」
-        // 心態下生成的版本再落庫；重生成失敗／超時時沿用原本文字（已回落）。
-        // 文字氣泡不受影響，仍按原節奏出版。
         const reveal = startReveal(options, options?.instantReveal);
         reveal.batch(responseBatchId);
-        const skipped = new Promise<null>(resolve => {
-            if (reveal.skip.aborted) resolve(null);
-            else reveal.skip.addEventListener("abort", () => resolve(null), { once: true });
-        });
-        const publishVoiceRegenerated = async (
-            entry: { draft: AssistantMessageDraft; afterPublish?: (message: ChatMessage) => void },
-            index: number,
-        ): Promise<void> => {
-            const task = voiceRegenTasks.get(index);
-            if (task && entry.draft.mediaType === "audio") {
-                throwIfGenerationStopped(options);
-                // 使用者先傳了新訊息：不等口語版，用原本的字馬上出現，順序才不會反過來
-                const spoken = await Promise.race([task, skipped]);
-                entry.draft = {
-                    ...entry.draft,
-                    mediaData: withVoiceTone(session.id, "audio", { ...entry.draft.mediaData, label: spoken || entry.draft.mediaData?.label }),
-                };
-            }
-            publishVisibleMessage(entry);
-        };
-
         // Display messages one by one with staggered delays; update preview and notice with the same rhythm.
         // 流式預覽已經按段展示過一遍時（instantReveal）直接全部放出，避免二次「重播」。
         // 每則等多久照打字速度的設定（reveal-queue.ts）；還沒出現的不存，整輪的字在底稿裡。
@@ -3568,7 +3452,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             for (let i = 0; i < messageDrafts.length; i++) {
                 await reveal.wait(messageDrafts[i].draft);
                 throwIfGenerationStopped(options);
-                await publishVoiceRegenerated(messageDrafts[i], i);
+                publishVisibleMessage(messageDrafts[i]);
             }
         } finally {
             reveal.end();
