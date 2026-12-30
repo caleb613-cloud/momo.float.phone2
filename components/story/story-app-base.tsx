@@ -11,6 +11,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { AlertCircle } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { RewriteReason } from "@/components/ui/rewrite-reason";
 import { failureToRetry, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
 import { formatFailureLine } from "@/lib/usage-log";
 import { ErrorText } from "@/components/ui/error-text";
@@ -62,6 +63,7 @@ import { StoryHtmlRenderer, type StoryVoiceSegment } from "@/components/ui/story
 import { senderNameNow } from "@/lib/group-sender-name";
 import { userPronouns } from "@/lib/user-pronouns";
 import { stripStoryAccents } from "@/lib/story-accent";
+import { storyProseOf } from "@/lib/story-continuity";
 import { readStoryVoiceSegments, storySpeechText } from "@/lib/story-voice-groups";
 import { StorySettingsPage, type StorySettingsView, STORY_DEFAULT_STATUS_RENDER, STORY_DEFAULT_THEATER_RENDER } from "@/components/story/story-settings-page";
 import { loadCharacters } from "@/lib/character-storage";
@@ -701,7 +703,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [continueFromId, setContinueFromId] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<{ kind: "one" | "from" | "retry"; id: string; count: number } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: "one" | "from" | "retry"; id: string; count: number; /** 只重寫最後一段 */ last?: boolean } | null>(null);
+  /** 重試時寫的「哪裡不對」：照那段記著，沒重寫成時還在；只放記憶體，不存 */
+  const rewriteDraftsRef = useRef(new Map<string, string>());
+  const [rewriteReason, setRewriteReason] = useState("");
   const [editingContent, setEditingContent] = useState("");
   const [cssModalOpen, setCssModalOpen] = useState(false);
   const [cssFromSettings, setCssFromSettings] = useState(false);
@@ -2109,25 +2114,28 @@ export function StoryApp({ onClose }: StoryAppProps) {
     setStorageVersion(v => v + 1);
   }
   /** 會刪掉段落的先問；重試最後一段不動到別段，直接重寫 */
-  function askStoryDelete(kind: "one" | "from" | "retry", msgId: string) {
+  function askStoryDelete(kind: "one" | "from" | "retry", msgId: string, /** 選了「說哪裡不對」：只重寫最後一段也開視窗 */ why = false) {
     setActiveMessageId(null);
     const from = loadStoryMessagesFrom(activeSessionId, msgId);
     const target = from[0];
     if (!target) return;
     // 後面只剩失敗訊息時，重試不會刪到內容，不用問
     const loses = from.some(m => m.id !== msgId && !isStoryFailureNotice(m));
-    if (kind === "retry" && !loses) { void handleStoryRetry(msgId); return; }
+    if (kind === "retry" && !loses && !why) { void handleStoryRetry(msgId); return; }
+    setRewriteReason(kind === "retry" ? rewriteDraftsRef.current.get(msgId) ?? "" : "");
     // 重試自己寫的那段會留著它，只刪後面的
     const count = kind === "one" ? 1 : from.length - (kind === "retry" && target.role === "user" ? 1 : 0);
-    setPendingDelete({ kind, id: msgId, count });
+    setPendingDelete({ kind, id: msgId, count, ...(kind === "retry" && !loses ? { last: true } : {}) });
   }
   function confirmStoryDelete() {
     if (!pendingDelete) return;
-    const { kind, id } = pendingDelete;
+    const { kind, id } = pendingDelete, reason = rewriteReason.trim();
     setPendingDelete(null);
+    setRewriteReason("");
+    if (kind === "retry") { if (reason) rewriteDraftsRef.current.set(id, reason); else rewriteDraftsRef.current.delete(id); }
     if (kind === "one") handleStoryDelete(id);
     else if (kind === "from") handleStoryDeleteFrom(id);
-    else void handleStoryRetry(id);
+    else void handleStoryRetry(id, false, false, reason);
   }
   function handleStoryEditStart(msg: StoryMessage) {
     setEditingMessageId(msg.id);
@@ -2189,10 +2197,11 @@ export function StoryApp({ onClose }: StoryAppProps) {
     const { msgId, keepSelf, resumeCut } = plan;
     if (keepSelf && resumeCut) void handleStoryRetry(msgId, true, true);
     else if (keepSelf) handleStoryContinueFrom(msgId);
+    else if (rewriteDraftsRef.current.has(msgId)) void handleStoryRetry(msgId, false, false, rewriteDraftsRef.current.get(msgId));
     else if (messages.find(m => m.id === msgId)?.role === "user") void handleStoryRetry(msgId);
     else askStoryDelete("retry", msgId);
   }
-  async function handleStoryRetry(msgId: string, keepSelf = false, resumeCut = false) {
+  async function handleStoryRetry(msgId: string, keepSelf = false, resumeCut = false, reason = "") {
     const msgIndex = messages.findIndex(m => m.id === msgId);
     if (msgIndex === -1) return;
     if (activeStoryGenerationRuns.has(activeSessionId)) return;
@@ -2210,6 +2219,8 @@ export function StoryApp({ onClose }: StoryAppProps) {
       : [];
     const discardedIds = new Set(firstDiscardedMessage ? loadStoryMessagesFrom(sessionId, firstDiscardedMessage.id).map((message) => message.id) : []);
     const keptIds = new Set(loadStoryMessages(sessionId).filter((message) => !discardedIds.has(message.id)).map((message) => message.id));
+    const rejected = discarded.find((message) => message.role === "assistant");
+    const rejectedText = rejected ? storyProseOf(rejected.rawContent) : "";
     let savedRetry = false;
     // 沒重寫成（失敗或按了停止）：原本那幾段放回來，不會兩頭空
     const restoreDiscarded = () => {
@@ -2259,10 +2270,12 @@ export function StoryApp({ onClose }: StoryAppProps) {
           inheritRecentMemory: currentSession?.inheritRecentMemory ?? true,
           startedAt: currentSession?.createdAt,
         },
+        ...(reason ? { rewrite: { reason, rejected: rejectedText } } : {}),
         signal: generationRun.controller.signal,
       });
       if (!isCurrentGeneration() || !storySessionExists(sessionId)) return;
       savedRetry = true;
+      rewriteDraftsRef.current.delete(msgId);
       const assistantMessage = pushStoryMessage({
         sessionId, role: "assistant",
         rawContent: result.rawText, renderedContent: result.renderedText,
@@ -2632,6 +2645,9 @@ export function StoryApp({ onClose }: StoryAppProps) {
                                 {(message.role === "assistant" || message.role === "user") && (
                                   <button onClick={() => askStoryDelete("retry", message.id)} className="story-ctx-btn story-ctx-btn-danger">重試</button>
                                 )}
+                                {message.role === "assistant" && (
+                                  <button onClick={() => askStoryDelete("retry", message.id, true)} className="story-ctx-btn story-ctx-btn-danger">說哪裡不對</button>
+                                )}
                               </div>
                               <div style={{ display: "flex" }}>
                                 {(message.role === "assistant" || message.role === "user") && (
@@ -2820,14 +2836,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
           message={{
             one: "這段會被刪除，無法復原。",
             from: `共 ${pendingDelete.count} 段會被刪除，無法復原。`,
-            retry: `從這裡開始的 ${pendingDelete.count} 段會被刪除再重寫，寫成後無法復原。`,
+            retry: pendingDelete.last ? "寫成後會換掉這一段，沒寫成就放回原本的。" : `從這裡開始的 ${pendingDelete.count} 段會被刪除再重寫，寫成後無法復原。`,
           }[pendingDelete.kind]}
-          icon={AlertCircle}
-          variant="danger"
-          confirmLabel={pendingDelete.kind === "retry" ? "刪除並重寫" : "刪除"}
+          icon={pendingDelete.last ? undefined : AlertCircle}
+          variant={pendingDelete.last ? "default" : "danger"}
+          confirmLabel={pendingDelete.last ? "重寫" : pendingDelete.kind === "retry" ? "刪除並重寫" : "刪除"}
           onConfirm={confirmStoryDelete}
-          onCancel={() => setPendingDelete(null)}
-        />
+          onCancel={() => { setPendingDelete(null); setRewriteReason(""); }}
+        >
+          {pendingDelete.kind === "retry" && <RewriteReason value={rewriteReason} onChange={setRewriteReason} />}
+        </ConfirmDialog>
       )}
 
       {continueFromId && (

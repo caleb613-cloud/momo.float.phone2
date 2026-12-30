@@ -448,6 +448,8 @@ export type GroupChatPromptBuildOptions = {
     disableTools?: boolean;
     /** 收到之後會一則一則出現的線上群聊才帶：請成員標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts） */
     paceMarks?: boolean;
+    /** 重試時她寫了哪裡不對：只用這一次（rewrite-note.ts） */
+    rewriteNote?: string;
     promptProfile?: CustomAppPromptProfile | null;
     /** 這次的回覆撥不出電話（劇情裡的懸浮小手機），別叫他們撥 */
     noCalls?: boolean;
@@ -895,6 +897,7 @@ async function buildGroupChatPromptMessages(
 
     // 用詞和口氣放在整包最後面
     withChatTone(llmMessages);
+    if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages);
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
@@ -1193,6 +1196,7 @@ export async function generateGroupChatCompletion(
         appTags: options?.appTags,
         disableTools: options?.disableTools,
         paceMarks: options?.paceMarks,
+        rewriteNote: options?.rewriteNote,
         promptProfile: options?.promptProfile,
         noCalls: options?.noCalls,
         apiConfigId: options?.apiConfigId,
@@ -1551,7 +1555,7 @@ export type GroupOfflineChatCompletionResult = ParsedOfflineResponse & {
 export async function generateGroupOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; rewriteNote?: string },
 ): Promise<GroupOfflineChatCompletionResult> {
     const { llmMessages, config, preset, regexes, userName } = await buildGroupChatPromptMessages(
         session,
@@ -1560,6 +1564,7 @@ export async function generateGroupOfflineChatCompletion(
             appTags: ["group_chat", "offline"],
             excludeOfflineSessionId: session.id,
             disableTools: true,
+            rewriteNote: options?.rewriteNote,
         },
     );
     noteOfflineFocus(session.id, llmMessages, "角色們", userName);

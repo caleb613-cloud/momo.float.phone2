@@ -25,6 +25,7 @@ import { describeScheduleNow } from "./schedule-now";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
+import { buildRewriteNote } from "./rewrite-note";
 import { STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
@@ -110,6 +111,8 @@ export type StoryGenerationOptions = {
   fileEdits?: StoryFileEdit[];
   /** 這一局有在記世界狀態才給；沒給就跟以前完全一樣 */
   world?: { edits?: StoryWorldEdit[] };
+  /** 重試時她寫了哪裡不對：只用這一次 */
+  rewrite?: { reason: string; rejected: string };
   signal?: AbortSignal;
 };
 
@@ -301,6 +304,8 @@ export async function generateStoryCompletion(
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "使用者");
+  const rewriteNote = options?.rewrite && buildRewriteNote({ ...options.rewrite, user: userIdentity?.name ?? "使用者", kind: "prose" });
+  if (rewriteNote) llmMessages.push({ role: "system", content: rewriteNote });
 
   let finishReason: string | undefined;
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {

@@ -481,6 +481,8 @@ type ChatPromptBuildOptions = {
     paceMarks?: boolean;
     /** 這次的語音條收到後不會再重說一遍、但會真的唸出來（微信）：把「只限語音」的世界書註明用途一起帶 */
     voiceBooks?: boolean;
+    /** 重試時她寫了哪裡不對：這一段放在最後，只用這一次（rewrite-note.ts） */
+    rewriteNote?: string;
     /** 聊天室裡回她訊息的那一次：條件符合時附上「可以寫信」那一小段（見 his-letters） */
     mayWriteLetter?: boolean;
     /** 這次的回覆撥不出電話（轉到 LINE、微信，剛拒接…），別叫他撥 */
@@ -3035,6 +3037,7 @@ export async function buildChatPromptMessages(
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
     withChatTone(llmMessages);
+    if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     measurePromptSplit(llmMessages, character.name);
 
@@ -3124,7 +3127,7 @@ export function closeCutOffline(text: string, finishReason: string | undefined, 
 export async function generateOfflineChatCompletion(
     session: ChatSession,
     history: ChatMessage[],
-    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void },
+    options?: { signal?: AbortSignal; onStreamDelta?: (delta: string) => void; rewriteNote?: string },
 ): Promise<OfflineChatCompletionResult> {
     const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
         session,
@@ -3132,6 +3135,7 @@ export async function generateOfflineChatCompletion(
         {
             appTags: ["chat", "offline"],
             excludeOfflineSessionId: session.id,
+            rewriteNote: options?.rewriteNote,
         },
     );
     notePromptSent(llmMessages);
