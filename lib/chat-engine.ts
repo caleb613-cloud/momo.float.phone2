@@ -103,6 +103,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
+import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
 import { buildRealWorldPromptParts, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
 import { locationForTurn } from "./real-world/location";
@@ -2265,6 +2266,8 @@ export type PrivateChatTailContext = {
     corrections?: string[];
     /** 她這次是叫他上網查（見 asked-lookup）；不是就空字串 */
     lookup?: string;
+    /** 他最近兩輪都在頂回去（見 sharp-turns）；沒有就空字串 */
+    sharp?: string;
 };
 
 type PrivateChatTailState = { llmMessages: LLMMessage[]; realWorldMessage: string };
@@ -2340,7 +2343,7 @@ export function renderPrivateChatTailSection(
     const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
         case "corrections":
-            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : [])];
+            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : []), ...(ctx.sharp ? [ctx.sharp] : [])];
         case "restedTopics": {
             const rested = restedFor(ctx);
             const cooling = coolingFor(ctx);
@@ -2923,6 +2926,7 @@ export async function buildChatPromptMessages(
         proactiveTurn,
         corrections: session.isGroup || proactiveTurn || options?.snapshotForLater || promptProfile ? [] : correctionLines(historyForPrompt, character.id, hitsIn(character.id, [...(memResults ?? []), ...(coreResults ?? [])])),
         lookup: session.isGroup || isOfflineMode || proactiveTurn || options?.snapshotForLater || promptProfile || !toolsEnabled ? "" : lookupLine(history, enabledTools),
+        sharp: !session.isGroup && !isOfflineMode && !promptProfile && !options?.snapshotForLater && sharpStreak(history) ? sharpLine() : "",
         groupAftertalk: Boolean(options?.groupAftertalk),
         saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),

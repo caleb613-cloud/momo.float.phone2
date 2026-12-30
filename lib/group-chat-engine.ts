@@ -60,6 +60,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
+import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
@@ -795,6 +796,10 @@ async function buildGroupChatPromptMessages(
     // 她這次是叫他們上網查：沒真的查就禁止說查完了
     const lookup = isOfflineMode || session.isSpectator || promptProfile || !activeAppTags.includes("group_chat") ? "" : lookupLine(history, enabledTools, "成員");
     if (lookup) llmMessages.push({ role: "system", content: lookup });
+    // 越聊越衝的那個成員才提醒
+    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
+        if (sharpStreak(history, character.id)) llmMessages.push({ role: "system", content: sharpLine(character.name) });
+    }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
     let careLines: string[] = [];
