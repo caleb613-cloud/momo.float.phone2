@@ -1,6 +1,7 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { DEFAULT_NETEASE_API_BASE } from "@/lib/music-api-defaults";
 import { CoverImage } from "./cover-image";
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
@@ -1221,6 +1222,9 @@ function LocalPlayer({ track, index, onPlay, formatTime }: {
     );
 }
 
+/** 放歌時私聊會帶上歌名和歌詞：在音樂這邊先說一聲 */
+const LISTEN_NOTE = "放歌時去私聊，他會知道你在聽哪首";
+
 // ── Song List (local) ──
 function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     tracks: MusicTrack[];
@@ -1235,6 +1239,7 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     return (
         <div className="music-list music-local">
             <LocalPlayer track={tracks[currentIndex] ?? tracks[0]} index={currentIndex} onPlay={onPlay} formatTime={formatTime} />
+            <p className="music-settings-hint music-local-note">{LISTEN_NOTE}</p>
             <h2 className="music-local-heading">全部曲目 <span>{tracks.length} 首</span></h2>
             {tracks.map((track, idx) => {
                 const isCurrent = player.currentTrack?.id === track.id;
@@ -1250,7 +1255,14 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
                         </div>
                         <div className="music-song-info">
                             <button type="button" className="music-song-title" onClick={() => onPlay(track)}>{track.title}</button>
-                            <div className="music-song-artist">{track.artist}</div>
+                            <div className="music-song-artist">
+                                {track.liked && (
+                                    <svg className="music-song-liked" role="img" aria-label="已喜歡" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                                    </svg>
+                                )}
+                                {track.artist}
+                            </div>
                         </div>
                         <div className="music-song-duration">{formatTime(track.duration)}</div>
                         <div className="music-song-actions">
@@ -1810,7 +1822,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
             <div className="music-settings-body">
                 <div className="music-settings-section">
                     <div className="music-settings-label">網易雲 API 網址</div>
-                    <div className="music-settings-hint">預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 地址</div>
+                    <div className="music-settings-hint">{DEFAULT_NETEASE_API_BASE ? "預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 網址" : "填自己的 NeteaseCloudMusicApi 網址，才能搜尋和播放線上音樂；不填就只放裝置上的歌"}</div>
                     <input
                         className="music-settings-input"
                         placeholder="https://your-api.vercel.app"

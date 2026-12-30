@@ -636,7 +636,7 @@ export async function generateWeeklyCalendarSchedule(
     let calls = 0;
     const first = await generateScheduleDates(ownerId, weekStart, dates, { useOutline: !!onlyDate || options.useOutline === true, today });
     calls += first.calls;
-    if (first.items.length === 0 && !first.blocked) return { success: false, error: first.error ?? "日曆生成結果為空，或格式無法解析。", calls };
+    if (first.items.length === 0 && !first.blocked) return { success: false, error: first.error ?? "他這次沒照格式寫，再排一次就好", calls };
     let items = first.items;
     let missing = first.incomplete;
     if (missing.length > 0 && !onlyDate && !isPageClosing() && !isCharacterGone(ownerId)) {

@@ -29,6 +29,7 @@ import {
 import { kvSet } from "@/lib/kv-db";
 import { NameInitial } from "./name-initial";
 import { AddFriendCandidates } from "./add-friend-candidates";
+import { AddFriendCost } from "./add-friend-cost";
 import { OnboardingChecklist } from "./onboarding-checklist";
 import {
     getMascotLastPreview,
@@ -473,6 +474,7 @@ export function ChatMessageList({ initialTab = "all", onCloseApp, activeSession,
                                 </div>
                             </div>
                             <div className="flex flex-col gap-3">
+                                <AddFriendCost characterId={searchResult.id} />
                                 <button
                                     onClick={() => {
                                         const { session: newSession, readded, alreadyFriend } = addFriend(searchResult.id, { greeting: greetingFor(greetings, searchResult.id, identity?.name), fallbackUserName: identity?.name });

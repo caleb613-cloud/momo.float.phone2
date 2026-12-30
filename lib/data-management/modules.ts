@@ -39,6 +39,8 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   ...MEMORY_DEVICE_KEYS,
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",
+  // 公告看過了沒：清快取不能清掉，不然看過的人又跳一次；新手機第一次打開會自己記
+  "offline_push_revamp_notice_2026_08_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
   // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
