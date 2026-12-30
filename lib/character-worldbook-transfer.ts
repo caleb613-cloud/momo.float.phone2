@@ -325,6 +325,7 @@ function bindToCharacter(config: BindingConfig, characterId: string, bookId: str
 /**
  * 把卡裡附的世界書收進來、掛給這個角色，回傳結果裡要寫的那一句。
  * 手機上有同名的：內容一樣就直接用那本，不一樣就問（ask），不自己覆蓋。
+ * batch：同一批匯入已經寫進去的書。再遇到同名、內容不同的，就算勾過「套用到全部」覆蓋也要再問，不然會蓋掉前面那位的。
  */
 export async function importCardOwnBook(
     characterId: string,
@@ -332,6 +333,7 @@ export async function importCardOwnBook(
     fileName: string,
     makeBook: (name: string) => WorldBookConfig,
     ask: (req: ConflictRequest) => Promise<ConflictChoice>,
+    batch: Set<string> = new Set(),
 ): Promise<string> {
     const key = normalizeImportName(card.name), sig = entriesSignature(card.entries);
     const ownIds = () => loadBindingConfig().characterBindings.find(b => b.characterId === characterId)?.defaults?.worldBookIds ?? [];
@@ -343,6 +345,7 @@ export async function importCardOwnBook(
     const count = `${card.entries.length} 條${off > 0 ? `，其中 ${off} 條在卡裡是停用的，照樣停用` : ""}`;
     const done = (book: WorldBookConfig, text: string) => {
         saveBindingConfig(bindToCharacter(loadBindingConfig(), characterId, book.id));
+        batch.add(book.id);
         return `${text}，掛給這個角色${isWorldBookActive(book, loadWorldBookGroups()) ? "" : "；這本現在是關著的，要用得先打開"}`;
     };
     if (same) return done(same, `附的世界書「${same.name}」（${count}）手機上已經有一樣的，直接用那本`);
@@ -354,7 +357,8 @@ export async function importCardOwnBook(
         const usedBy = (id: string) => worldBookPlaces(id).filter(place => place.characterId !== characterId).map(place => place.label);
         choice = await ask({
             fileName, itemName: card.name,
-            overwriteNote: (id = targetId) => { const used = usedBy(id); return used.length > 0 ? `這本也${bindingUsageText(used)}，那裡讀到的也會換` : ""; },
+            overwriteNote: (id = targetId) => { const used = usedBy(id); return `${batch.has(id) ? "這本是剛才這一批收進來的。" : ""}${used.length > 0 ? `這本也${bindingUsageText(used)}，那裡讀到的也會換` : ""}`; },
+            askAgain: twins.some(b => batch.has(b.id)),
             ...(twins.length > 1 ? { candidates: twins.map(b => ({ id: b.id, label: `${b.name}・${b.entries.length} 條・${bindingUsageText(worldBookPlaces(b.id).map(p => p.label)).replace(/，.*$/, "")}` })), onPick: (id: string) => { targetId = id; } } : {}),
         });
     }
@@ -365,7 +369,7 @@ export async function importCardOwnBook(
     if (old) {
         const next: WorldBookConfig = { ...old, description: card.description || old.description, entries: card.entries, updatedAt: Date.now() };
         saveWorldBooks(now.map(b => b.id === old.id ? next : b));
-        return done(next, `附的世界書「${next.name}」（${count}）換成卡裡的內容`);
+        return done(next, `附的世界書「${next.name}」（${count}）換成卡裡的內容${batch.has(old.id) ? "，這一批前面用這本的也一起換了" : ""}`);
     }
     const name = now.some(b => normalizeImportName(b.name) === key) ? uniqueCopyName(card.name, now.map(b => b.name)) : card.name;
     const book: WorldBookConfig = { ...makeBook(name), description: card.description ?? "", ...(card.enabled === false ? { enabled: false } : {}), entries: card.entries };

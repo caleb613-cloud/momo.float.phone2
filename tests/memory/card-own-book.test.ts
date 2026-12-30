@@ -151,6 +151,24 @@ test("一次好幾張：各掛各的；同一批裡同名不同內容也會問�
     assert.equal(rows[3].reason, undefined); assert.equal(slotOf(idOf("丁")), undefined);
 });
 
+test("一次三張、同名不同內容、勾套用到全部選覆蓋：不蓋掉同一批前面那位的，三位各讀到自己的，結果跟實際一致", async () => {
+    saveBook("霧港", ["舊"]);
+    const files = [["甲", "一"], ["乙", "二"], ["丙", "三"]].map(([name, content], i) => json(card(name, book("霧港", [entry(content)])), i));
+    const { rows, asked } = await run(files, { books: [{ choice: "overwrite", applyAll: true }, { choice: "copy", applyAll: true }] });
+    assert.equal(asked.length, 2, "第二張再問一次；選了另存套用到全部，第三張不再問");
+    assert.match(asked[1].note!, /這本是剛才這一批收進來的/); assert.match(asked[1].note!, /甲/);
+    assert.deepEqual(["甲", "乙", "丙"].map(name => shape(booksOf(idOf(name))).map(b => b[1])), [[["一"]], [["二"]], [["三"]]]);
+    assert.match(rows[0].reason!, /「霧港」（1 條）換成卡裡的內容/); assert.match(rows[1].reason!, /另存成「霧港（2）」/); assert.match(rows[2].reason!, /另存成「霧港（3）」/);
+});
+
+test("同一批內容一樣的照舊共用，不多問；她再問時仍選覆蓋，就寫明前面的也換了", async () => {
+    saveBook("霧港", ["舊"]);
+    const files = [["甲", "一"], ["乙", "一"], ["丙", "三"]].map(([name, content], i) => json(card(name, book("霧港", [entry(content)])), i));
+    const { rows, asked } = await run(files, { books: [{ choice: "overwrite", applyAll: true }, { choice: "overwrite", applyAll: true }] });
+    assert.equal(asked.length, 2); assert.equal(settings.loadWorldBooks().length, 1);
+    assert.match(rows[1].reason!, /已經有一樣的，直接用那本/); assert.match(rows[2].reason!, /這一批前面用這本的也一起換了/);
+});
+
 test("壞掉的書：角色照樣進來；全壞的說讀不懂，壞一半的收好的；空的、沒附的不提", async () => {
     const bad = [book("霧港", [null, 3, { content: { a: 1 } }]), book("霧港", "entries 壞了"), "整本是一串字"];
     for (const [i, value] of bad.entries()) {
