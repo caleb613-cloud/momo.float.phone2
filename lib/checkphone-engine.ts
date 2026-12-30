@@ -4048,7 +4048,7 @@ function parseDouyinBlockPayload(text: string): DouyinBlockParseResult {
     bio: profileFields["簡介"] || "",
     likesTotal: parseDouyinNumericField(profileFields["獲贊"]),
     mutualFollowCount: parseDouyinNumericField(profileFields["互關"]),
-    followingCount: parseDouyinNumericField(profileFields["關注"]),
+    followingCount: parseDouyinNumericField(profileFields["追蹤"] || profileFields["追蹤中"] || profileFields["關注"]),
     followerCount: parseDouyinNumericField(profileFields["粉絲"]),
   };
 
@@ -4156,7 +4156,7 @@ function parseDouyinSectionPosts(
     const end = next?.index ?? sectionBody.length;
     const block = sectionBody.slice(start, end).trim();
     const fields = parseDouyinTaggedFields(block);
-    const authorName = fields["博主"] || fields["作者"] || "";
+    const authorName = fields["創作者"] || fields["博主"] || fields["作者"] || "";
     const title = fields["帖子標題"] || "";
     const caption = fields["帖子正文"] || "";
     const videoDescription = fields["影片描述"] || "";

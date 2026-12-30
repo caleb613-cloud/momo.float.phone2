@@ -43,6 +43,16 @@ const WORDING: ReadonlyArray<readonly [RegExp, string]> = [
   [/抖音/g, "Reels"],
 ];
 
+/** 只在自己那個 App 換的用語（別的 App 出廠還在用原本的說法）。 */
+const APP_WORDING: Record<string, ReadonlyArray<readonly [RegExp, string]>> = {
+  douyin: [
+    [/博主/g, "創作者"],
+    [/關注/g, "追蹤"],
+    [/可用網路黑話/g, "寫法像台灣人在 IG 發 Reels、留言的樣子，可用網路用語"],
+    [/蹲後續\/抬槓\/跑題/g, "敲碗後續/抬槓/離題"],
+  ],
+};
+
 export function toCurrentCheckPhoneWording(line: string): string {
   return WORDING.reduce((text, [pattern, word]) => text.replace(pattern, word), line);
 }
@@ -241,7 +251,7 @@ export function adaptCheckPhoneFactoryText(content: string, factoryLines: Readon
     if (!current) return next;
     return next.split("\n").map((line) => {
       if (current.has(line)) return line;
-      const fresh = toCurrentCheckPhoneWording(line);
+      const fresh = (APP_WORDING[id] ?? []).reduce((text, [pattern, word]) => text.replace(pattern, word), toCurrentCheckPhoneWording(line));
       return fresh !== line && current.has(fresh) ? fresh : line;
     }).join("\n");
   });

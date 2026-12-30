@@ -30,7 +30,7 @@ test("角色照以前的對話喊舊的動作名字也認得，別的動作不�
 
 test("Reels 頁：以前存的帳號帶著抖音號也不會重複寫", () => {
   const page = mountFile("components/checkphone/checkphone-douyin-page.tsx", "formatProfileHandle");
-  for (const handle of ["che", "抖音號：che", "抖音號:che", "Reels帳號：che", "帳號：che"]) assert.equal(page.out.formatProfileHandle(handle), "帳號：che", handle);
+  for (const handle of ["che", "抖音號：che", "抖音號:che", "Reels帳號：che", "帳號：che", "@che"]) assert.equal(page.out.formatProfileHandle(handle), "@che", handle);
 });
 
 test("解析 #首頁／#我的：新舊寫法都讀", () => {

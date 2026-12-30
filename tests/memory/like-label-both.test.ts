@@ -43,6 +43,16 @@ for (const [appId, template] of Object.entries(RAW) as [CheckPhoneAppId, string]
     });
 }
 
+test("查手機 Reels：新標籤（創作者、追蹤、Reels帳號）和舊標籤（博主、關注、抖音號）讀出來一樣；獲讚、互關照收", async () => {
+    const { id } = newChar(), old = RAW.douyin!.replaceAll("◎", "贊");
+    const fresh = old.replaceAll("[博主]", "[創作者]").replaceAll("[關注]", "[追蹤]").replaceAll("[抖音號]", "[Reels帳號]").replaceAll("點贊量", "點讚量").replaceAll("評論", "留言").replaceAll("帖子", "貼文");
+    const read = async (raw: string) => { setModel(() => raw); return (await generateCheckPhoneAppBatch(id, ["douyin"])).items[0]?.payload as any; };
+    const [a, b] = [await read(old), await read(fresh)];
+    assert.deepEqual(b, a);
+    assert.deepEqual([b.profile.handle, b.profile.followingCount, b.profile.likesTotal, b.profile.mutualFollowCount], ["che", 10, 888, 1]);
+    assert.deepEqual([b.likedVideos[0].authorName, b.savedVideos.length, b.works.length], ["點讚小隊", 1, 1]);
+});
+
 test("查手機聊天的補充動態：欄位寫法、一行寫法都認，讚數與內文正確", async () => {
     const { id } = newChar();
     const forms = [
