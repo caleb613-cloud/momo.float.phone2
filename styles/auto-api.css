@@ -19,6 +19,12 @@
 .auto-api-number { gap: 6px; font-size: calc(13px * var(--app-text-scale, 1)); }
 
 .auto-api-limit { margin: 0; padding-bottom: 8px; color: var(--c-text); font-size: calc(12px * var(--app-text-scale, 1)); }
-.auto-api-where { margin: 6px 0 2px; font-size: calc(13px * var(--app-text-scale, 1)); opacity: .8; }
+.auto-api-go { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.auto-api-go svg { flex: none; opacity: .5; }
+/* 原本那一頁的設定直接放進來：靠左到跟列上的圖示對齊，裡面不再包一張卡 */
+.auto-api-detail[data-body="followup"], .auto-api-detail[data-body="timed"] { padding: 0 0 14px; }
+.auto-api-embed > .auto-api-go { box-sizing: border-box; padding: 0 18px; }
+.random-visit-fields { padding-bottom: 4px; }
+.random-visit-times input { padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 :root[data-ui-motion="off"] .auto-api-chevron { transition: none; }
 @media (prefers-reduced-motion: reduce) { .auto-api-chevron { transition: none; } }

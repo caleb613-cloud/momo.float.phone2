@@ -29,6 +29,8 @@ import {
 import { wakeIntentText } from "./plan-wakes";
 import { loadTimedWakeSchedules, type TimedWakeSchedule } from "./timed-wake-storage";
 import { buildSaidWakePrompt } from "./said-wake-prompt";
+import { buildRandomVisitPrompt } from "./random-visits-prompt";
+import { markVisitArmed } from "./random-visits-store";
 import {
     IDLE_RECONNECT_MAX_CONSECUTIVE,
     loadIdleReconnectRules,
@@ -132,7 +134,7 @@ function bailoutEnabled(): boolean {
 }
 
 function resolveTimedWakeElapsedMinutes(schedule: TimedWakeSchedule, history: ChatMessage[]): number {
-    if (schedule.source === "user") {
+    if (schedule.source === "user" || schedule.source === "random") {
         const lastUser = [...history].reverse().find(message => message.role === "user");
         const lastUserAt = lastUser ? Date.parse(lastUser.createdAt) : schedule.createdAt;
         return Math.max(1, Math.round((schedule.fireAt - lastUserAt) / 60000));
@@ -585,18 +587,19 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
         const history = loadChatMessages(session.id);
         const elapsedMinutes = resolveTimedWakeElapsedMinutes(schedule, history);
 
-        const said = schedule.source === "said";
-        const wakeTag = said ? "said_wake" : schedule.source === "user" ? "user_timed_wake" : "timed_wake";
+        const said = schedule.source === "said", random = schedule.source === "random";
+        const wakeTag = said ? "said_wake" : random ? "random_visit" : schedule.source === "user" ? "user_timed_wake" : "timed_wake";
         const { llmMessages, character, config, preset, regexes, userIdentity } = await buildChatPromptMessages(
             session,
             history,
-            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, ...(said ? { saidWake: buildSaidWakePrompt(schedule, schedule.fireAt) } : { timedWakeIntent: wakeIntentText(schedule) }), now: schedule.fireAt },
+            { noLiveLocation: true, appTags: ["chat", "text", wakeTag], timedWakeElapsedMinutes: elapsedMinutes, ...(said ? { saidWake: buildSaidWakePrompt(schedule, schedule.fireAt) } : random ? { saidWake: buildRandomVisitPrompt(schedule) } : { timedWakeIntent: wakeIntentText(schedule) }), now: schedule.fireAt },
         );
-        const invited = maybeAppendCallInvite(llmMessages, schedule.characterId);
-        maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });
+        // 隨機找你只傳文字、一次只用 1 次：不帶打電話；快捷動作會讓雲端再生成一次，也不帶
+        const invited = !random && maybeAppendCallInvite(llmMessages, schedule.characterId);
+        if (!random) maybeAppendShortcutCapability(llmMessages, { continuationAvailable: true });
         const weixinBotId = maybeAppendWeixinChannel(llmMessages, schedule.characterId);
         const request = buildProviderRequest(config, preset, toLlmRequestMessages(llmMessages));
-        const shortcutContinuation = buildOfflineShortcutContinuation(llmMessages, messages => {
+        const shortcutContinuation = random ? null : buildOfflineShortcutContinuation(llmMessages, messages => {
             const req = buildProviderRequest(config, preset, toLlmRequestMessages(messages));
             return { url: req.url, headers: req.headers, body: stripPromptCacheControl(req.body), providerKind: req.providerKind };
         }, config.enableImageRecognition === true);
@@ -628,6 +631,7 @@ export async function armTimedWakeBailout(schedule: TimedWakeSchedule): Promise<
             return { ok: false, reason: GONE_REASON };
         }
         if (posted && invited) noteCallInvited(schedule.characterId);
+        if (posted && random) markVisitArmed(schedule.characterId, schedule.id, schedule.fireAt);
         return posted ? { ok: true } : { ok: false, reason: "伺服器預約介面沒有確認成功" };
     } catch (err) {
         console.warn("[PushBailout] timed wake arm failed:", err);

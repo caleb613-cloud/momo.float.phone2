@@ -1,6 +1,7 @@
 "use client";
 
 import { chatApiConfigs, nonChatNote } from "@/lib/chat-api-configs";
+import { goAndComeBack } from "@/lib/mascot-events";
 import { useState, useEffect, useContext, useRef, type CSSProperties } from "react";
 import { consumeBindingPlaceLink, consumeCharacterDeepLink } from "@/lib/character-deeplink";
 import {
@@ -82,6 +83,9 @@ type AppBindingScope = "global" | "character";
 type SingleBindingField = "apiConfigId" | "imageConfigId" | "voiceConfigId" | "presetId" | "userIdentityId";
 type MultiBindingField = "worldBookIds" | "regexIds";
 type BindingField = SingleBindingField | MultiBindingField;
+/** 還沒有東西可選時，去哪一頁建立 */
+const FIELD_PAGE: Record<BindingField, string> = { apiConfigId: "api", imageConfigId: "imageGeneration", voiceConfigId: "voice", presetId: "presets", userIdentityId: "identity", worldBookIds: "worldbook", regexIds: "regex" };
+const goCreate = (field: BindingField) => window.dispatchEvent(new CustomEvent("settings-navigate", { detail: { page: FIELD_PAGE[field] } }));
 type AuxBindingField = "memorySummaryApiConfigId" | "embeddingApiConfigId" | "rerankApiConfigId" | "mascotApiConfigId" | "reasoningTranslateApiConfigId" | "qaApiConfigId";
 /** 選用的小幫手：沒選就不用，不跟著全域預設 */
 // 這些沒選就不用，不跟著全域預設（向量也是：不拿對話 API 代打向量）
@@ -849,7 +853,7 @@ export function BindingManager() {
                                 </button>
                             )}
                             {options.length === 0 ? (
-                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。</div>
+                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。<button type="button" className="error-settings-link" onClick={() => goCreate(field)}>去建立</button></div>
                             ) : (
                                 options.map(option => {
                                     const selected = isMulti ? selectedIds.includes(option.id) : selectedValue === option.id;
@@ -974,7 +978,7 @@ export function BindingManager() {
                                 </button>
                             )}
                             {options.length === 0 ? (
-                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。</div>
+                                <div className="binding-sheet-empty">還沒有可選{label}，請先在對應設定頁面建立。<button type="button" className="error-settings-link" onClick={() => goCreate(field)}>去建立</button></div>
                             ) : (
                                 options.map(option => {
                                     const selected = isMulti ? selectedIds.includes(option.id) : selectedValue === option.id;
@@ -1038,7 +1042,7 @@ export function BindingManager() {
                 >
                     <span className="modal-header-title">選擇角色</span>
                     {characters.length === 0 ? (
-                        <span className="menu-desc">還沒有角色，請先在角色庫中建立角色。</span>
+                        <span className="menu-desc">還沒有角色，請先在角色庫中建立角色。<button type="button" className="error-settings-link" onClick={() => goAndComeBack("characters", undefined, "binding")}>去建角色</button></span>
                     ) : (
                         <div className="chat-contact-list" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
                             {characters.map(char => {

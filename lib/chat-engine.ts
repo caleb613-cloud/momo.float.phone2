@@ -445,7 +445,7 @@ type ChatPromptBuildOptions = {
     periodCareContext?: string;
     /** 群聊剛結束，他私下來找：那一段話接在最後（見 group-aftertalk） */
     groupAftertalk?: string;
-    /** 他說過晚點會來，現在到了：整段說明由 said-wake-prompt 組好 */
+    /** 他說過晚點會來、隨機找你，現在到了：整段說明由 said-wake-prompt、random-visits-prompt 組好 */
     saidWake?: string;
     appId?: string;
     appTags?: string[];
