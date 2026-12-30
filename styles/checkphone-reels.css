@@ -186,3 +186,8 @@
 .cp-douyin-reply-name { color: var(--cph-sub, inherit); }
 .cp-douyin-sheet-note { margin: 6px 0 4px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; text-align: center; }
 .cp-douyin-detail .cp-instagram-comment-input span { display: block; line-height: 34px; } /* 名字長時收成刪節號 */
+/* 展開長文案時，後面的畫面描述退淡，不跟文案疊在一起 */
+.cp-douyin-visual { transition: opacity .18s; }
+.cp-douyin-detail-layer:has(.cp-douyin-caption[data-expanded]) .cp-douyin-visual > * { opacity: .16; }
+/* 帳號很長時不碰到右邊的按鈕（右邊兩顆比左邊寬，標題照樣置中） */
+.cp-douyin-module .cp-instagram-header-stack { max-width: min(168px, calc(100% - 196px)); }
