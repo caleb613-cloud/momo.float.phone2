@@ -5063,3 +5063,12 @@ CH63 在 main 已經是好的，只補測試。CH55 改在比對的地方，`com
 - 撥不出去的地方：她封鎖他、圍觀群、被禁言、LINE／微信、剛拒接的那次回覆、隨機找你、群聊完私下找你、劇情的懸浮小手機。
 - 雲端：`public/ai-phone-push`、`supabase/functions` 沒動。關著就不附撥電話的說明；但雲端仍認得那行標記，模型硬寫出來時雲端照樣會響。雲端撥來的沒有第一句。
 - 測試 `tests/memory/char-calls.test.ts`。沒打真的模型，沒接真的雲端，沒在 iPhone 上試。
+
+## 2026-12-31 設定裡的「更新 Float」（evan/update-button，從 main c2df1102 開，等擁有者看圖）
+- 給 fork 出去自己架的人。平常在進階與關於，有新版時移到設定首頁最上面；來源倉庫自己、上一層不是來源的都不顯示，判斷不出來只留進階與關於那一列。
+- 來源倉庫自己也是別人的 fork，所以看的是「上一層是不是來源」（倉庫編號 1493101377），不是「是不是 fork」。網站從哪個倉庫做的，由 `next.config.mjs` 讀 Vercel／Netlify 建置時給的值；沒有就請她填。
+- 查新版一天最多一次，不帶鑰匙。同步用工坊的 `syncQaForkWithUpstream`（GitHub 的 merge-upstream）；衝突時 GitHub 不會動 fork，這裡也不強推。
+- 等部署只問自己網站的 `/api/version`，提交號變了才說新版好了；15 分鐘沒變就請她去看部署。
+- 鑰匙 `float_update_key_v1` 跟工坊的分開存，不進備份，本地資料工具和工坊工具讀不到。
+- **每次上線要在 `data/whats-new.json` 最上面加一版**（版本寫日期，同一天第二次加 `-2`；白話最多六行）。沒加的話，朋友只會看到「有新版，這次沒有另外寫說明」。
+- 測試 `tests/memory/float-update.test.ts`，全部假網路。沒對真的 GitHub 送過寫入，沒在 iPhone 和真的 Vercel 上看。

@@ -233,19 +233,19 @@ export async function syncQaForkWithUpstream(
     config: QaGithubConfig,
     branch: string,
     signal?: AbortSignal,
-): Promise<{ ok: boolean; conflict: boolean; mergeType?: string; baseBranch?: string; message: string }> {
+): Promise<{ ok: boolean; conflict: boolean; status: number; mergeType?: string; baseBranch?: string; message: string }> {
     const response = await fetch(
         `${apiBase(config)}/repos/${config.owner}/${config.repo}/merge-upstream`,
         { method: "POST", headers: writeHeaders(config), body: JSON.stringify({ branch }), signal },
     );
     const data = await response.json().catch(() => ({})) as { message?: string; merge_type?: string; base_branch?: string };
     if (response.ok) {
-        return { ok: true, conflict: false, mergeType: data.merge_type, baseBranch: data.base_branch, message: data.message || "" };
+        return { ok: true, conflict: false, status: response.status, mergeType: data.merge_type, baseBranch: data.base_branch, message: data.message || "" };
     }
     if (response.status === 409) {
-        return { ok: false, conflict: true, message: data.message || "merge conflict" };
+        return { ok: false, conflict: true, status: response.status, message: data.message || "merge conflict" };
     }
-    return { ok: false, conflict: false, message: `GitHub ${response.status}: ${(data.message || "").slice(0, 200)}` };
+    return { ok: false, conflict: false, status: response.status, message: `GitHub ${response.status}: ${(data.message || "").slice(0, 200)}` };
 }
 
 /** 更新 issue：追加評論和/或開關狀態。 */
