@@ -8,6 +8,7 @@ import { memoryTimeRange } from "./memory-recall-query";
 import { isDateKey, memoryEventDateKey, memoryEventIso } from "./memory-event-time";
 import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
 import { getSystemTimeZone } from "./character-time";
+import { talkedNote } from "./memory-talked";
 import { dayNote } from "./date-anchors";
 import { HOW_KNOWN_RULE, howKnownNote } from "./memory-how-known";
 import { sentNoteOf } from "./memory-sent-notes";
@@ -47,6 +48,10 @@ export function memoryDateLabel(entry: MemoryEntry, now: number, timeZone?: stri
     const a = dateOnly
         ? { y: Number(dateOnly[1]), m: Number(dateOnly[2]), d: Number(dateOnly[3]) }
         : zonedYmd(Math.min(range.end, now), timeZone);
+    return dayLabel(a, b);
+}
+
+function dayLabel(a: { y: number; m: number; d: number }, b: { y: number; m: number; d: number }): string {
     const days = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
     const absolute = a.y === b.y ? `${a.m}/${a.d}` : `${a.y}/${a.m}/${a.d}`;
     // 還沒到的日子只寫日期，不叫今天
@@ -78,7 +83,7 @@ function renamedNote(lines: readonly string[], characterId: string): string[] {
  * The service layer already handles token-budget filtering,
  * so this just formats the selected entries.
  */
-export function formatLongTermMemories(memories: MemoryEntry[], options: { now?: number; timeZone?: string | null } = {}): string {
+export function formatLongTermMemories(memories: MemoryEntry[], options: { now?: number; timeZone?: string | null; /** 群聊不寫哪天聊到的：那可能是私下聊的 */ talked?: boolean } = {}): string {
     if (memories.length === 0) return "";
     const now = options.now ?? Date.now();
     const timeZone = options.timeZone === undefined ? characterTimeZone(memories[0]) : options.timeZone ?? undefined;
@@ -95,7 +100,7 @@ export function formatLongTermMemories(memories: MemoryEntry[], options: { now?:
         const head = [label ? `[${label}]` : "", date].filter(Boolean).join(" ");
         // 記憶裡的「明天」是記下那天的明天：附上真正的日期，免得每天都當成明天。盒是好幾天整合的，不附
         const days = isBox(entry) || entry.metadata?.origin === "import" ? "" : dayNote(entry.content, new Date(memoryEventIso(entry)), new Date(now), timeZone || getSystemTimeZone());
-        return `${head ? `${head} ` : ""}${content}${howKnownNote(entry)}${days}${sentNoteOf(entry)?.text ?? ""}`;
+        return `${head ? `${head} ` : ""}${content}${howKnownNote(entry)}${days}${options.talked === false || isBox(entry) ? "" : talkedNote(entry, timeZone || getSystemTimeZone(), iso => dayLabel(zonedYmd(Date.parse(iso), timeZone), zonedYmd(now, timeZone)))}${sentNoteOf(entry)?.text ?? ""}`;
     };
     const lines: string[] = [];
     for (const group of groupRecalledMemories(memories, timeZone || getSystemTimeZone())) {

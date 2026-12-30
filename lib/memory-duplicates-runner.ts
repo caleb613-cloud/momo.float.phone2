@@ -9,6 +9,7 @@ import { findDuplicateGroups, pairKey, planDuplicateMerge, type DuplicateContext
 import { isHowKnown } from "./memory-how-known";
 import { memorySnapshot } from "./memory-patch";
 import { sourceIds, withSources } from "./memory-revise";
+import { talkedOf, withTalk } from "./memory-talked";
 import { isMemoryMood } from "./memory-rooms";
 import { mergeDuplicateInto, type SummaryItem } from "./memory-scoring";
 import { loadMemoryEntriesByType, saveMemoryBatch } from "./memory-storage";
@@ -88,13 +89,15 @@ export async function mergeDuplicates(characterId: string, members: readonly Mem
 }
 
 async function mergeLocked(characterId: string, members: readonly MemoryEntry[], left: readonly MemoryEntry[]): Promise<DuplicateMergeResult> {
-    const { names, now } = duplicateContext(characterId);
+    const { names, now, timeZone } = duplicateContext(characterId);
     const plan = planDuplicateMerge(members, { names, now });
     if (!plan) return { status: "changed" };
     let result = plan.kept;
+    // 兩條各自是哪幾天聊到的，合在一起
+    const talkOf = (entry: MemoryEntry) => { const talked = talkedOf(entry, timeZone); return talked ? [talked.first, talked.last] : []; };
     const records: TextMergeRecord[] = plan.merged.map(({ entry, added }, i) => {
         const target = result, item = asItem(entry), at = new Date(now + i).toISOString();
-        const merged = withSources(mergeDuplicateInto(target, item, now + i), sourceIds(entry));
+        const merged = withSources(mergeDuplicateInto(withTalk(target, talkOf(entry), timeZone), item, now + i), sourceIds(entry));
         result = added ? { ...merged, content: target.content + added, metadata: { ...merged.metadata, contentEditedAt: at } } : merged;
         return { ...buildTextMergeRecord({ target, mergedTarget: result, item, timeSpan: String(entry.metadata?.timeSpan ?? ""), sourceApp: entry.sourceApp, added, now: now + i }), mergedEntry: entry };
     });

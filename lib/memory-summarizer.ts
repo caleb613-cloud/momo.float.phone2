@@ -16,6 +16,7 @@ import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looks
 import { hopeStateOf } from "./memory-rooms";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
+import { withTalk } from "./memory-talked";
 import { filterActiveWorldBooks } from "./worldbook-groups";
 import { DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES } from "./memory-types";
 import { MEMORY_ITEM_MAX_CHARS, extractJson, findDuplicate, mergeDuplicateInto, normalizeForDedup, countUnreadableItems, splitLongItems, parseSummaryItems, pickRelatedForSummary, type SummaryItem } from "./memory-scoring";
@@ -413,7 +414,7 @@ async function summarizeChunk(
             mergedTarget,
             item,
             timeSpan: String(alone.timeSpan ?? `${earliest} ~ ${latest}`),
-            extra: Object.fromEntries(["eventAt", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
+            extra: Object.fromEntries(["eventAt", "talked", "pinnedUntil", "sourceSessionIds", "sourceMessageIds", "batchId", "proof", "fiction"].filter(key => alone[key] !== undefined).map(key => [key, alone[key]])),
             sourceApp: dominantSource as MemoryEntry["sourceApp"],
             added,
             rewritten,
@@ -492,12 +493,20 @@ async function summarizeChunk(
     };
     // 怎麼知道的：模型標的照出處再核一次，併進舊記憶時也用核過的
     items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: inStory.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
+    /** 這條是哪幾則聊到的：對得上的那幾則；對不上就這批最後一則。只看聊天，別的 App 的事不算聊到 */
+    const talkTimes = (index: number): string[] => {
+        const talk = chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail !== "system");
+        const own = talk.filter(entry => sources[index].includes(entry.id));
+        return (own.length ? own : talk.slice(-1)).map(entry => entry.timestamp);
+    };
+    const joinInto = (base: MemoryEntry, item: SummaryItem, index: number) => withSources(mergeDuplicateInto(withTalk(base, talkTimes(index), context.timeZone), item, Date.parse(now), pinFromOf(item)), sources[index]);
     const buildNew = (index: number, item: SummaryItem, embedding: number[] | undefined): MemoryEntry => {
         const itemDate = resolveItemDate(item.date, earliest, latest, context.timeZone);
         // 模型沒寫日期（或寫的離這批太遠）：當成這批最後發生的，補整理很久以前的聊天才不會變成今天的事
         const eventAt = itemDate?.eventAt ?? latest;
         const pinnedUntil = item.pinDays ? Date.parse(eventAt) + item.pinDays * 86_400_000 : 0;
         const newId = `mem_lt_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`;
+        const talked = withTalk({ metadata: { origin: "new" } } as unknown as MemoryEntry, talkTimes(index), context.timeZone).metadata?.talked;
         return {
             id: newId,
             characterId,
@@ -520,6 +529,7 @@ async function summarizeChunk(
                 ...(item.entities?.length ? { entities: item.entities } : {}),
                 ...(sources[index].length ? { sourceMessageIds: sources[index] } : {}),
                 ...(item.howKnown ? { howKnown: item.howKnown } : {}),
+                ...(talked ? { talked } : {}),
                 ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                 sourceSessionIds,
                 batchId,
@@ -624,7 +634,7 @@ async function summarizeChunk(
             let vector = old.embedding;
             if (canEmbed && edited && textFor.get(index) === content) try { vector = (await generateEmbedding(content, embeddingApiConfig!)) ?? vector; } catch { /* 沿用舊向量 */ }
             const change = (current: MemoryEntry): MemoryEntry => {
-                const merged = withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]);
+                const merged = joinInto(current, item, index);
                 return edited ? { ...merged, content, ...(vector ? { embedding: vector } : {}), metadata: { ...merged.metadata, contentEditedAt: now } } : merged;
             };
             const recordId = keepMerged(old, change(old), item, index, added, edited && !added ? content : undefined);
@@ -661,7 +671,7 @@ async function summarizeChunk(
         if (dupExisting >= 0) {
             const base = touched.get(pool[dupExisting].id) ?? pool[dupExisting];
             keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-            touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+            touch(base, current => joinInto(current, item, index));
             batchIds.set(index, base.id);
             continue;
         }
@@ -670,7 +680,7 @@ async function summarizeChunk(
         if (topicDup >= 0) {
             const base = touched.get(pool[topicDup].id) ?? pool[topicDup];
             keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-            touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+            touch(base, current => joinInto(current, item, index));
             batchIds.set(index, base.id);
             continue;
         }
@@ -680,7 +690,7 @@ async function summarizeChunk(
             if (near >= 0) {
                 const base = touched.get(pool[near].id) ?? pool[near];
                 keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
-                touch(base, current => withSources(mergeDuplicateInto(current, item, Date.parse(now), pinFromOf(item)), sources[index]));
+                touch(base, current => joinInto(current, item, index));
                 batchIds.set(index, base.id);
                 continue;
             }
