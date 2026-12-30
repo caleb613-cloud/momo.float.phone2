@@ -59,6 +59,10 @@ const paceLine = (busy: boolean) => [
 export const CHAT_TURN_LINES: readonly string[] = [...CALL_TURN_LINES.slice(0, -1), paceLine(true)];
 export const AI_SELF_TURN_LINES: readonly string[] = [...CALL_TURN_LINES.slice(0, -1), paceLine(false)];
 
+/** 誰的事就是誰的：線下、群聊線下、劇情、夢境、攻略本共用這一句。own：這個 App 自己另外定的以什麼為準 */
+export const whoseFactRule = (char: string, user: string, own = ""): string =>
+  `寫到誰住哪、誰說過或做過什麼，先對照上面的設定；禁止把${char}的事安到${user}身上，反過來也一樣，設定沒寫的禁止猜${own ? `；${own}` : ""}。`;
+
 /** 長文每輪最後（線下、群聊線下、劇情、夢境） */
 export const LONG_TURN_LINES: readonly string[] = [
   CHECK,

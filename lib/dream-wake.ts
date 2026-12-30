@@ -62,7 +62,7 @@ function toMinutes(t: string): number {
 export function dreamWakeRules(names: { char: string; user: string }, aware: boolean, cast?: DreamCast, lengthByUser = false, lastWake = ""): string[] {
   const { char, user } = names;
   return [
-    `- 這一段寫的是夢結束後，${char}在現實裡醒來，第三人稱。${lengthByUser ? `長短先照${user}的：主題或夢裡寫明醒來要多長、幾句，就照那個寫，禁止湊到下面的字數，短到一句就不用分段；沒有寫明才是 ${dreamWakeLengthText()}` : PEEK_WAKE_LENGTH}，分成幾段。`,
+    `- 這一段寫的是夢結束後，${char}在現實裡醒來，第三人稱。${lengthByUser ? `長短先照${user}的：主題或夢裡寫明醒來要多長、幾句，就照那個寫，禁止湊到下面的字數，短到一句就不用分段；沒有寫明${lengthLimitText("dream") ? "就照最後那段寫的字數" : `才是 ${dreamWakeLengthText()}`}` : PEEK_WAKE_LENGTH}，分成幾段。`,
     `- 醒來只有${char}一個人：這一段不套用對白句數的要求，可以完全沒有對白；禁止為了湊句數編出旁人、電話或對話。`,
     `- 醒來的地點、時間、狀態照上面「你醒來的此刻」與現實世界的設定：在自己平常會在的地方、這個時間該做的事（例如快遲到、該去上班、還能再賴一下）；不要另編地點。`,
     `- ${user}不在身邊：${char}是一個人在自己的世界醒來；如果你們隔著世界，就更不可能在身邊。不要寫${user}出現、說話或做任何事，也不要替${user}編造現實裡的言行。`,
