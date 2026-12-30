@@ -78,16 +78,16 @@ function peopleIn(text: string, known: readonly string[], names: RepeatNames): S
 }
 const escape = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** 標成同一件事，但日期、金額、人、否定、取消對不上：要分開存 */
-export function repeatClash(fresh: RepeatSide, old: RepeatSide, names: RepeatNames): boolean {
+/** 標成同一件事，但日期、金額、人、否定、取消對不上：要分開存。retold：只是回想以前那件事，多說一句「不後悔」是補充，不算意思相反 */
+export function repeatClash(fresh: RepeatSide, old: RepeatSide, names: RepeatNames, retold = false): boolean {
     const a = { ...fresh, content: tidy(fresh.content) }, b = { ...old, content: tidy(old.content) };
     // 「還有五天」和三天後說的「還有兩天」是同一天：看算出來的日子，不看數字
     const plain = (text: string) => text.replace(COUNTDOWN, " ");
     if (otherDay(a, b) || factsConflict(plain(a.content), plain(b.content))) return true;
     const marks = [meaningMarks(a.content), meaningMarks(b.content)];
-    if (marks[0].join() !== marks[1].join()) return true;
+    if (!retold && marks[0].join() !== marks[1].join()) return true;
     const why = conflictWith(canon(a.content), { text: canon(b.content), speaker: "him" }, { user: names.user, she: names.she });
-    if (why.startsWith("誰對誰") || (marks[0].length > 0 && why.includes("意思相反"))) return true;
+    if (why.startsWith("誰對誰") || (!retold && marks[0].length > 0 && why.includes("意思相反"))) return true;
     const known = [...new Set([...(a.entities ?? []), ...(b.entities ?? [])])];
     const mine = peopleIn(a.content, known, names), theirs = peopleIn(b.content, known, names);
     if (mine.size && theirs.size) return ![...mine].some(name => theirs.has(name));
@@ -110,3 +110,41 @@ export function newDetails(content: string, old: string, names: RepeatNames): st
         .filter(clause => loose(clause).some(word => !old.includes(word)) || words(strip(clause)).some(word => Array.from(word).length < 2 ? !whole.includes(word) : !seen.has(word)))
         .join("").replace(/[，；,;\s]+$/, "").trim();
 }
+
+/** 又提起、回想以前的事 */
+const RECALL = /(?:又|再|還|再次|重新|突然|忽然)*(?:跟[她他]|和[她他]|對[她他])?(?:提起|提到|重提|想起|回想起?|回憶起?|說起|聊起|講起|談起|聊到|說到|講到|翻出)(?:了|過)?/;
+/** 這一小句講的是剛發生的事，不是在回想 */
+const HAPPENED = /(?:今天|今晚|今早|昨天|昨晚|剛剛|剛才|這次|後來|終於|真的|總算)[^，。！？；]*(?:了|完|過)|又(?:一起)?(?:去|吃|做|買|來|見|看|玩|喝|打|搭|發生|吵)/;
+/** 只是應了一聲：不算新的內容 */
+const NODDED = /^(?:她|他|對方|\|)?(?:只|就|也|還)*(?:是)?(?:輕輕|小聲|靜靜|淡淡)*(?:地|的)?(?:嗯|應了?|回了?我?一?[聲個句]?嗯|點了?點?頭|附和|沒(?:有)?(?:多說|說話|說什麼)|聽著|聽我說|笑了?笑)/;
+const clausesOf = (text: string) => text.match(/[^，。！？；,!?;\n]+[，。！？；,!?;\n]*/g) ?? [text];
+const bareOf = (text: string, names: RepeatNames) => [names.user, names.character].filter(Boolean).reduce((out, name) => out.split(name).join("|"), tidy(text));
+
+/** 整條只是在回想以前那件事；裡面有剛發生的新事就不是 */
+export function isRetelling(content: string): boolean {
+    const clauses = clausesOf(content);
+    return RECALL.test(clauses[0]) && !clauses.some(clause => HAPPENED.test(clause.replace(RECALL, "")));
+}
+
+/** 沒有特別意思的字：只多了這些不算新內容 */
+const PLAIN = new Set("我你妳您她他它們的地得了著過呢啊吧呀喔哦嗎嘛是在有就都也又還再才很太那這個一件次天時候事跟和與對把被給讓說講提起到想回聊談記得以前之前當初上來去會要能可".split(""));
+const matter = (text: string) => Array.from(text.replace(RECALL, "").toLowerCase()).filter(char => /[\p{L}\p{N}]/u.test(char) && !PLAIN.has(char));
+/** 回想裡，原本那條沒寫過的那幾小句（原字照抄）；字原本都有的、只是應聲的不算 */
+export function retoldDetails(content: string, old: string, names: RepeatNames): string {
+    const had = new Set(Array.from(tidy(old).toLowerCase()));
+    return clausesOf(content)
+        .filter(clause => { const bare = bareOf(clause, names); return !NODDED.test(bare.trim()) && matter(bare).some(char => !had.has(char)); })
+        .join("").replace(/[，；,;\s]+$/, "").trim();
+}
+
+/** 模型沒標、內容看得出在回想的：找回想的是哪一條。至少一小句的字那條全都有，而且夠具體；找不到或分不出是哪條回 -1 */
+export function findRetold(content: string, olds: readonly string[], names: RepeatNames): number {
+    if (!isRetelling(content)) return -1;
+    const scores = olds.map(old => {
+        const had = new Set(Array.from(tidy(old).toLowerCase()));
+        return Math.max(0, ...clausesOf(content).map(clause => { const chars = new Set(matter(bareOf(clause, names))); return [...chars].every(char => had.has(char)) ? chars.size : 0; }));
+    });
+    const best = Math.max(0, ...scores);
+    return best >= RETOLD_MIN && scores.filter(score => score === best).length === 1 ? scores.indexOf(best) : -1;
+}
+const RETOLD_MIN = 6;

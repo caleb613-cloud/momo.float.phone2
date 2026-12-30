@@ -13,6 +13,7 @@ import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { extractJson, normalizeForDedup, parseCognitionBlocks, parseCognitionSources } from "./memory-scoring";
 import { canon, conflictWith, sharedLength } from "./memory-stance";
+import { newDetails, repeatClash } from "./memory-repeat";
 import { buildCognitionRecord, buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, type ReviseRecord } from "./memory-revise";
 
 export type CognitionItem = {
@@ -215,6 +216,28 @@ const CONCRETE_BLOCKS: ReadonlySet<string> = new Set(["user_now", "user_likes", 
 const alike = (a: string, b: string) => Math.min(coverage(a, b), coverage(b, a)) >= SAME_ITEM_COVERAGE;
 const wordsOf = (text: string) => new Set([...canon(text)].filter(char => /[\p{L}\p{N}]/u.test(char) && !COMMON_CHARS.has(char)));
 
+/** 名字、你、妳、對方都是她 */
+const sameWho = (text: string, people: People) => [people.user, "使用者", "對方", "你", "妳", "您"].filter(Boolean).reduce((out, name) => out.split(name).join(people.she), text);
+/** 短到看不出是哪件事的不比 */
+const REPEAT_MIN_CHARS = 5;
+/**
+ * text 是不是把 old 那件事又寫一次（稱呼不同算同一個人）：不是回 null；是的話回 old 沒寫到的那幾小句，沒有就是空的。
+ * 只認字面看得出來的；換了整句說法的認不出來，照留。日期、數量、否定、誰對誰對不上的都不算。
+ */
+export function repeatedOf(text: string, old: string, people: People = ANYONE): string | null {
+    const mine = sameWho(text, people), theirs = sameWho(old, people), names = { user: people.she, she: people.she, character: "" };
+    if (normalizeForDedup(mine) === normalizeForDedup(theirs)) return "";
+    if (Math.min(normalizeForDedup(mine).length, normalizeForDedup(theirs).length) < REPEAT_MIN_CHARS) return null;
+    const isNew = (clause: string) => newDetails(clause, theirs, names) !== "";
+    const clauses = mine.match(/[^，。！？；,!?;\n]+[，。！？；,!?;\n]*/g) ?? [mine];
+    const told = clauses.filter(clause => !isNew(clause)).join(""), extra = clauses.filter(isNew).join("");
+    // 舊的那句大部分都在裡面；只有一小句碰巧一樣的不算。沒有新東西的，反過來在舊的裡面也算
+    if (!told || (coverage(theirs, told) < REPEAT_COVERAGE && !(extra === "" && coverage(told, theirs) >= REPEAT_COVERAGE && coverage(theirs, told) >= SAME_ITEM_COVERAGE / 2))) return null;
+    if (opposed(told, theirs, people) || repeatClash({ content: told, day: "" }, { content: theirs, day: "" }, names)) return null;
+    return extra.replace(/^(?:也|又|還|而且|並且|並|且)+/, "").replace(/[，；,;\s]+$/, "");
+}
+const REPEAT_COVERAGE = 0.8;
+
 /**
  * 這句是不是她改掉的那句錯的（或意思一樣的說法）：
  * 字一樣、比較像舊的那句、意思跟她改的相反；或帶著被改掉的那幾個字、又沒有她改上去的字。
@@ -330,9 +353,13 @@ export const USER_BLOCKS: ReadonlySet<string> = new Set(["user_now", "user_likes
 const COGNITION_SOURCE_RULE = `
 
 【來源】
-- 新增的記憶每條前面的 [N1] 是代號。user_now、user_likes、promises、relationship、impression 和 profile 裡，新寫的或改過意思的，寫成 {"text":"…","from":["N1"]}，from 填它根據的代號；照舊留著的直接寫原本那句。
+- 新增的記憶每條前面的 [N1] 是代號。user_now、user_likes、promises、relationship、impression、self_view、my_craft 和 profile 裡，新寫的或改過意思的，寫成 {"text":"…","from":["N1"]}，from 填它根據的代號；照舊留著的直接寫原本那句。
 - 指不出來自哪一條的，禁止寫進去。禁止新增材料裡沒有的、關於使用者的事實。
-- 標了「改過」的要更新時，不管在哪一塊都要寫 from。`;
+- 標了「改過」的要更新時，不管在哪一塊都要寫 from。
+
+【不要重複】
+- 同一件事在整份清單裡只能留一條，同一塊和不同塊都算：寫在最合適的那一塊，禁止換句話再寫一次，禁止拆到別塊再寫。
+- 新增的記憶只是又提到清單上已經有的事，就照抄原本那句；有新的發展，補進原本那句，禁止另外寫一條。`;
 
 function cleanProfile(raw: unknown): ImpressionProfile {
     const record = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
@@ -489,6 +516,15 @@ const NOT_SETTLED = /(?:沒有?|不要|不會|不用|不能|不可以|(?<!得)�
 const settled = (promise: string, line: string) => line.split(/[，。；！？,;!?\n]/)
     .some(part => related(promise, part) && /了|過|完|取消|沒去/.test(part) && !/約|說好|答應|決定|想|期待|打算|還沒/.test(part) && !NOT_SETTLED.test(part));
 
+const dayMarks = (text: string) => [...text.matchAll(/(\d{1,2})\s*[月\/]\s*(\d{1,2})/g)].map(hit => `${Number(hit[1])}/${Number(hit[2])}`);
+const matters = (text: string, people: People) => { const plain = canon(sameWho(text, people)).replace(/\d+/g, " ").match(/[\p{Script=Han}]+/gu) ?? []; return new Set(plain.flatMap(part => Array.from(part).slice(1).map((char, i) => part[i] + char)).filter(pair => ![...pair].every(char => COMMON_CHARS.has(char)))); };
+/** 寫了日期的約定，新記憶寫明同一天那件事做了：「12月29日等她抽到卡」和「她 12/29 抽到了」 */
+const doneThatDay = (promise: string, line: string, people: People) => {
+    const days = dayMarks(promise), key = matters(promise, people);
+    if (!days.length || !dayMarks(line).some(day => days.includes(day))) return false;
+    return line.split(/[，。；！？,;!?\n]/).some(part => /了|過|完成/.test(part) && !/約|說好|答應|決定|想|期待|打算|還沒|沒有?|不|如果|會|要/.test(part) && !NOT_SETTLED.test(part) && [...matters(part, people)].some(pair => key.has(pair)));
+};
+
 /** 模型這次的清單裡，哪幾句是要更新她改過的條目；其他的照一般規則 */
 function settleEdits(
     block: CognitionBlockId,
@@ -518,7 +554,72 @@ function settleEdits(
     if (block === "promises") for (const item of missing) {
         if (!replace.has(item) && evidence.some(line => settled(item.text, line))) replace.set(item, null);
     }
+    // 模型照抄著沒拿掉的也看：日期和那件事都對得上才算
+    if (block === "promises") for (const item of seen) {
+        if (!replace.has(item) && evidence.some(line => doneThatDay(item.text, line, people))) replace.set(item, null);
+    }
     return { replace, others };
+}
+
+/** 「我是怎樣的人」「我會的事」：沒有新記憶當根據的句子不收，原本那句留著；一句都沒根據時，被它換掉的也留著 */
+function keepSelf(lines: string[], plain: CognitionItem[], grounded: (text: string) => boolean, people: People): string[] {
+    const mine = plain.filter(item => !item.manual), key = normalizeForDedup;
+    // 還沒有別的句子，不會是換句話說
+    if (mine.length === 0) return lines;
+    let refused = 0;
+    const out = lines.flatMap(text => {
+        if (plain.some(item => key(item.text) === key(text)) || grounded(text)) return [text];
+        refused += 1;
+        const old = mine.find(item => alike(item.text, text) && !opposed(item.text, text, people));
+        return old ? [old.text] : [];
+    });
+    const kept = new Set(out.map(key));
+    const left = mine.filter(item => !kept.has(key(item.text)) && !out.some(text => alike(item.text, text)));
+    return Array.from(new Set([...out, ...left.slice(0, refused).map(item => item.text)]));
+}
+
+type Placed = { block: CognitionBlockId; items: CognitionItem[] };
+/**
+ * 同一件事只留一條。只動模型寫的：她加的、改過的、復原回來的（kept）不動。
+ * 同一塊：跟她的那條或前面那條講同一件事的收掉，多出來的那幾小句留著；不同塊：這次新寫的跟別塊已有的講同一件事就不收。
+ * 拿掉已經存著的那條，由 dropped 回報，先留底再拿。
+ */
+export function dropRepeats(blocks: Placed[], now: string, people: People, dropped: (block: CognitionBlockId, item: CognitionItem, left: string | null) => void = () => undefined): Placed[] {
+    const free = (item: CognitionItem) => !isHers(item) && !item.kept;
+    const isNew = (item: CognitionItem) => item.since === now;
+    const within = blocks.map(({ block, items }): Placed => {
+        const out: CognitionItem[] = [];
+        // 先放她的，再照原本的順序；已經存著的排在新寫的前面比
+        const order = [...items.filter(item => !free(item)), ...items.filter(item => free(item) && !isNew(item)), ...items.filter(item => free(item) && isNew(item))];
+        const place = new Map<CognitionItem, CognitionItem | null>();
+        for (const item of order) {
+            if (!free(item)) { out.push(item); place.set(item, item); continue; }
+            let text: string | null = item.text, into: CognitionItem | undefined;
+            for (const other of out) {
+                const extra: string | null = repeatedOf(text, other.text, people);
+                if (extra === null) continue;
+                into = other; text = extra; break;
+            }
+            if (!into) { out.push(item); place.set(item, item); continue; }
+            const own = !free(into);
+            const joined = `${into.text.replace(/[，。；,;\s]+$/, "")}，${text}`;
+            if (text && !own && joined.length > ITEM_MAX_CHARS) { out.push(item); place.set(item, item); continue; }
+            let result: CognitionItem | null = null;
+            // 補進模型自己寫的那條；她寫的不動，多出來的自己成一條
+            if (text && !own) Object.assign(into, { text: joined });
+            else if (text && normalizeForDedup(text).length >= REPEAT_MIN_CHARS) { result = { ...item, text }; out.push(result); }
+            if (!isNew(item)) dropped(block, item, text ? (own ? text : joined) : null);
+            place.set(item, result);
+        }
+        return { block, items: items.flatMap(item => place.get(item) ?? []) };
+    });
+    // 別塊：只擋這次新寫的
+    const gone = new Set<CognitionItem>();
+    for (const { block, items } of within) for (const item of items) {
+        if (!free(item) || !isNew(item)) continue;
+        if (within.some(other => other.block !== block && other.items.some(old => old !== item && !gone.has(old) && repeatedOf(item.text, old.text, people) === ""))) gone.add(item);
+    }
+    return within.map(({ block, items }) => ({ block, items: items.filter(item => !gone.has(item)) }));
 }
 
 /**
@@ -633,7 +734,7 @@ export async function rewriteCognition(
         const { replace, others } = edits.length ? settleEdits(block.id, edits, edits.filter(item => shown.has(item.text)), rewritten, { grounded, evidence: newLines, people }) : { replace: new Map<CognitionItem, string | null>(), others: rewritten };
         const plain = latest[block.id].filter(item => !item.edited);
         // 關於使用者、又指不出根據的新句子不收；它要取代的舊句子留著
-        const accepted = !USER_BLOCKS.has(block.id) ? others : Array.from(new Set(others.flatMap(text => {
+        const accepted = !USER_BLOCKS.has(block.id) ? keepSelf(others, plain, grounded, people) : Array.from(new Set(others.flatMap(text => {
             const reversed = plain.filter(item => alike(item.text, text) && opposed(item.text, text, people));
             if (plain.some(item => keyOf(item) === normalizeForDedup(text) || (alike(item.text, text) && !reversed.includes(item)))) return [text];
             const fits = (source: string) => (!CONCRETE_BLOCKS.has(block.id) || touches(text, source, people))
@@ -688,6 +789,12 @@ export async function rewriteCognition(
         if (nextProfile || touched) nextProfile = clean;
     }
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
+    // 整份一起看，同一件事只留一條；沒有要寫的那幾塊拿來比，不改它們
+    const tidy = dropRepeats(COGNITION_BLOCKS.map(({ id }) => writes.find(write => write.block === id) ?? { block: id, items: latest[id].map(item => ({ ...item, kept: true })) }), now, people, (block, item, left) => {
+        const source = blockEntries.find(entry => entry.metadata?.block === block);
+        if (source) records.push(buildCognitionRecord(source, block, item, "doubled", left, now, records.length));
+    });
+    for (const write of writes) write.items = tidy.find(one => one.block === write.block)!.items;
     // 先留底再動
     await saveReviseRecords(characterId, records);
     for (const { block, items } of writes) await saveCognitionBlock(characterId, block, items);

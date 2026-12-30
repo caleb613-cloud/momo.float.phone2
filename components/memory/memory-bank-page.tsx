@@ -64,7 +64,7 @@ import { runCoreMemoryPipeline } from "@/lib/core-memory-builder";
 import { CORE_VERSIONS_TO_KEEP } from "@/lib/core-memory-versions";
 import { runDigest, undoLastDigest, lastDigestRun, describeDigestRun, isDigestEntry, loadDigestReports, type DigestRun, type DigestReport } from "@/lib/memory-digest";
 import { MEMORY_ROOMS, HOPE_STATE_LABEL, UNRESOLVED_STATE_LABEL, hopeStateOf, isDormant, isMisanchoredLegacyPromise, isPinned, memoryRoomLabel, pinnedUntilOf, roomInEditor, roomOf, unresolvedStateOf, type MemoryRoom } from "@/lib/memory-rooms";
-import { boxMemberIds, isBox } from "@/lib/memory-boxes";
+import { boxesEmptiedBy, boxMemberIds, isBox, withoutEmptyBoxes } from "@/lib/memory-boxes";
 import { userEditMeta } from "@/lib/memory-patch";
 import { compareByMemoryTime, isDateKey, memoryDateKey, memoryShortDateRange, refreshBoxTimeSpan, withMemoryDate } from "@/lib/memory-date-edit";
 import { getSystemTimeZone, normalizeTimeZone } from "@/lib/character-time";
@@ -325,7 +325,8 @@ export function MemoryBankPage({
     const [characters, setCharacters] = useState<CharacterMemoryInfo[]>([]);
     const [activeTab, setActiveTab] = useState<MemoryTab>("short");
     const [coreEntries, setCoreEntries] = useState<MemoryEntry[]>([]);
-    const [longTermEntries, setLongTermEntries] = useState<MemoryEntry[]>([]);
+    const [allLongTerm, setLongTermEntries] = useState<MemoryEntry[]>([]);
+    const longTermEntries = useMemo(() => withoutEmptyBoxes(allLongTerm), [allLongTerm]);
     const [shortTermEvents, setShortTermEvents] = useState<NativeTimelineEntry[]>([]);
     const [sharedEvents, setSharedEvents] = useState<NativeTimelineEntry[]>([]);
     const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -608,15 +609,17 @@ export function MemoryBankPage({
     };
 
     const handleDeleteEntry = async (id: string) => {
+        // 盒裡最後一條刪掉了，空的盒一起收
+        const gone = new Set([id, ...boxesEmptiedBy(new Set([id]), longTermEntries).map(box => box.id)]);
         try {
-            await deleteMemoryEntry(id);
+            await deleteMemoryEntries([...gone]);
         } catch (error) {
             console.error("[MemoryBank] Delete failed:", error);
             showNotice("沒有刪除成功，請再試一次");
             return;
         }
         setCoreEntries(prev => prev.filter(e => e.id !== id));
-        setLongTermEntries(prev => prev.filter(e => e.id !== id));
+        setLongTermEntries(prev => prev.filter(e => !gone.has(e.id)));
         setEntryMenuId(null);
         loadCharacterList();
     };
@@ -636,7 +639,9 @@ export function MemoryBankPage({
     const handleBatchDelete = async () => {
         setConfirmBatchDelete(false);
         if (!selectedCharId || selectedIds.size === 0) return;
-        const targets = [...longTermEntries, ...coreEntries].filter(entry => selectedIds.has(entry.id));
+        const picked = [...longTermEntries, ...coreEntries].filter(entry => selectedIds.has(entry.id));
+        // 變空的盒一起收，也一起進備份：復原時盒接得回來
+        const targets = [...picked, ...boxesEmptiedBy(new Set(picked.map(entry => entry.id)), longTermEntries)];
         try {
             await deleteWithBackup(selectedCharId, targets, { remove: deleteMemoryEntry, removeAll: deleteMemoryEntries, save: saveMemoryEntry });
             const removed = new Set(targets.map(entry => entry.id));
@@ -646,7 +651,7 @@ export function MemoryBankPage({
             exitSelectMode();
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
             loadCharacterList();
-            showNotice(`已刪除 ${targets.length} 條，可以復原`);
+            showNotice(`已刪除 ${picked.length} 條，可以復原`);
         } catch (error) {
             console.error("[MemoryBank] Batch delete failed:", error);
             showNotice("沒有刪除成功，請再試一次");
@@ -659,7 +664,7 @@ export function MemoryBankPage({
         try {
             const result = await restoreDeleted(selectedCharId, { remove: deleteMemoryEntry, save: saveMemoryEntry }, lastDelete?.id);
             setLastDelete(lastDeleteRecord(selectedCharId) ?? null);
-            showNotice(result.restored ? `已復原 ${result.restored} 條` : "沒有可以復原的刪除");
+            showNotice(result.restored ? `已復原 ${result.entries.filter(entry => !isBox(entry) || entry.content.trim()).length || result.restored} 條` : "沒有可以復原的刪除");
             if (result.restored) {
                 void loadDetailData(selectedCharId);
                 loadCharacterList();
@@ -1437,7 +1442,10 @@ export function MemoryBankPage({
                                         })()}
                                         {howKnownOf(entry) && <span className="mem-origin-badge">{howKnownLabel(howKnownOf(entry))}</span>}
                                         {isMemoryCategory(entry.category) && <span className="mem-origin-badge">{memoryCategoryLabel(entry.category)}</span>}
-                                        {isBox(entry) && <span className="mem-origin-badge is-manual">事件盒 · {boxMemberIds(entry).filter(id => longTermEntries.some(item => item.id === id)).length} 條{entry.metadata?.sealed ? "（已封盒）" : ""}</span>}
+                                        {isBox(entry) && (() => {
+                                            const count = boxMemberIds(entry).filter(id => longTermEntries.some(item => item.id === id)).length;
+                                            return <span className="mem-origin-badge is-manual">事件盒 · {count ? `${count} 條` : "只剩這段經過"}{entry.metadata?.sealed ? "（已封盒）" : ""}</span>;
+                                        })()}
                                         {!isBox(entry) && entry.metadata?.boxId && longTermEntries.some(item => item.id === entry.metadata?.boxId) ? <span className="mem-origin-badge">在事件盒裡</span> : null}
                                         {isDigestEntry(entry) && <span className="mem-origin-badge is-manual">心得</span>}
                                         {entry.metadata?.digestedInto || entry.metadata?.digestedAt ? <span className="mem-origin-badge">已消化</span> : null}

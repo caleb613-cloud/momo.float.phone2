@@ -2380,7 +2380,9 @@ input[type="checkbox"].float-check.float-check:checked {
   border-radius: 14px;
   color: var(--qa-soft);
   background: none;
+  position: relative;
 }
+.quick-action-icon-btn::after { content: ""; position: absolute; inset: -3px; }
 
 .quick-action-body {
   min-height: 0;
@@ -2411,7 +2413,7 @@ input[type="checkbox"].float-check.float-check:checked {
   font-weight: var(--float-weight, 400);
   transition: background 160ms ease, color 160ms ease, transform 120ms ease;
 }
-.quick-action-tabs button::after { content: ""; position: absolute; inset: -5px 0; }
+.quick-action-tabs button::after { content: ""; position: absolute; inset: -6px 0; }
 
 .quick-action-tabs button[data-active="true"] {
   color: var(--c-text-title);
@@ -2447,12 +2449,15 @@ input[type="checkbox"].float-check.float-check:checked {
   color: var(--c-text-title);
 }
 
+/* 「角色」「API」跟「世界書」同一個大小 */
+.quick-action-select-wrap > span { font-size: calc(16px*var(--app-text-scale,1)); }
+
 .quick-action-select-shell {
   min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 11px;
+  padding: 0 2px;
   border-bottom: 1px solid var(--qa-line);
 }
 
@@ -2467,6 +2472,29 @@ input[type="checkbox"].float-check.float-check:checked {
   font-weight: var(--float-weight, 400);
   appearance: none;
 }
+
+/* 按了展開清單的一列，樣子跟角色那列一樣。這幾個 class 不綁懸浮球，別的面板有 --qa-line、--qa-soft 就能用 */
+button.quick-action-select-shell {
+  width: 100%;
+  padding-block: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+  color: var(--c-text-title);
+  text-align: left;
+  font-size: calc(13px*var(--app-text-scale,1));
+  font-weight: var(--float-weight, 400);
+}
+button.quick-action-select-shell > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-action-select-shell > svg { flex: 0 0 auto; }
+:is(.quick-action-select-shell, .quick-action-group) > svg { transition: transform 160ms ease; }
+:is(.quick-action-select-shell, .quick-action-group)[aria-expanded="true"] > svg { transform: rotate(180deg); }
 
 .quick-action-section {
   display: flex;
@@ -2501,7 +2529,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .quick-action-option {
-  min-height: 42px;
+  min-height: 44px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -2530,6 +2558,18 @@ input[type="checkbox"].float-check.float-check:checked {
   color: var(--c-icon-active);
 }
 
+/* 分組列：組名在左，選了幾本在右 */
+.quick-action-group > span { flex: 1 1 auto; }
+.quick-action-group small {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  color: var(--qa-soft);
+  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-weight: var(--float-weight, 400);
+}
+.quick-action-group > svg { color: inherit; }
+
 .quick-action-option[data-selected="true"] { color: var(--c-icon-active); }
 .quick-action-chip[data-selected="true"] {
   color: var(--c-icon-active);
@@ -2537,6 +2577,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .quick-action-clear-btn {
+  position: relative;
   min-height: 30px;
   padding: 0 10px;
   border: none;
@@ -2547,6 +2588,8 @@ input[type="checkbox"].float-check.float-check:checked {
   font-weight: var(--float-weight, 400);
 }
 
+.quick-action-clear-btn::after { content: ""; position: absolute; inset: -7px -2px; }
+
 .quick-action-clear-btn:disabled {
   opacity: 0.38;
 }
@@ -2554,14 +2597,17 @@ input[type="checkbox"].float-check.float-check:checked {
 .quick-action-inherit-option {
   margin-top: -2px;
 }
+.quick-action-inherit-option:active { transform: none; }
 
 .quick-action-chip-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px 7px;
+  padding: 10px 0;
 }
 
 .quick-action-chip {
+  position: relative;
   min-height: 36px;
   max-width: 100%;
   display: inline-flex;
@@ -2576,6 +2622,8 @@ input[type="checkbox"].float-check.float-check:checked {
   font-weight: var(--float-weight, 400);
   transition: transform 120ms ease, background 160ms ease, color 160ms ease;
 }
+
+.quick-action-chip::after { content: ""; position: absolute; inset: -5px -1px; }
 
 .quick-action-chip span {
   min-width: 0;

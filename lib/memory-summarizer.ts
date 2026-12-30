@@ -12,7 +12,7 @@ import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
-import { newDetails, repeatClash } from "./memory-repeat";
+import { findRetold, isRetelling, newDetails, repeatClash, retoldDetails } from "./memory-repeat";
 import { hopeStateOf } from "./memory-rooms";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
 import { isUserMemory } from "./memory-patch";
@@ -165,7 +165,7 @@ export function buildSummaryAppendix(promptTemplate: string, relatedText: string
     if (!/\{\{moods\}\}|\bmood\b/i.test(promptTemplate)) fields.push(`- mood：記下這件事時的心情，只能從這些選一個：${MEMORY_MOODS.join("、")}`);
     if (!/pin_days/i.test(promptTemplate)) fields.push("- pin_days：接下來幾天到一個月內要記得的事（考試、約會、出差、生病、等結果、截止日）填要記得的天數 1-30，其他填 0");
     if (!/same_event/i.test(promptTemplate)) fields.push("- same_event：這條跟上面某條舊記憶明確是同一件事（同一次約會、同一場吵架、同一個計畫的後續）才填那條的代號（例如 \"M2\"）；跟這次輸出裡前面某一條是同一件事，填 \"#\" 加那條的序號（從 1 數，例如 \"#1\"）；並在 event 寫這件事的名稱（12 字內）；只是相似或提到同一個人不算，不確定就不要填");
-    if (!/repeat_of/i.test(promptTemplate)) fields.push("- repeat_of：這條講的事上面某條舊記憶已經記過（同一次約定、同一天的同一件事，只是換個說法或多了細節），填那條的代號；跟這次輸出裡前面某一條重複，填 \"#\" 加那條的序號。新的細節照樣寫在 content，禁止省略。日期、金額、人不一樣，或是取消、改期、後來的發展，都不算重複，禁止填；不確定就不要填。只是期待或想念已經記過的那件事、沒有新的細節，就不要另外寫一條");
+    if (!/repeat_of/i.test(promptTemplate)) fields.push("- repeat_of：這條講的事上面某條舊記憶已經記過（同一次約定、同一天的同一件事，只是換個說法或多了細節），填那條的代號；跟這次輸出裡前面某一條重複，填 \"#\" 加那條的序號。新的細節照樣寫在 content，禁止省略。日期、金額、人不一樣，或是取消、改期、後來的發展，都不算重複，禁止填；不確定就不要填。只是期待或想念已經記過的那件事、沒有新的細節，就不要另外寫一條。我自己又提起、回想以前的事，對方只是應聲或附和：不是又發生一次，禁止另外寫一條；填 repeat_of，date 寫原本那天。聊出新的內容、態度變了或有進展，只把新的那部分寫進 content，一樣填 repeat_of");
     if (!/\bdate\b/i.test(promptTemplate)) fields.push("- date：這件事是哪一天發生的（YYYY-MM-DD，照事件記錄裡的時間；跨好幾天寫最後那天；看不出來就不填）");
     if (!/entities/i.test(promptTemplate)) fields.push("- entities：這條提到的人名、寵物名、地名、作品名等專有名稱，原樣照寫，最多 12 個；沒有就不填");
     if (!/\bsource\b/i.test(promptTemplate)) fields.push(howKnownField(context.userName ?? "使用者"));
@@ -424,6 +424,12 @@ async function summarizeChunk(
     const repeatNames = { user: context.userName, she: context.she, character: characterName };
     const dayOf = (item: SummaryItem) => zonedDateKey(resolveItemDate(item.date, earliest, latest, context.timeZone)?.eventAt ?? latest, context.timeZone);
     const isFictionItem = (index: number) => onlyFromStory(items[index].content, Array.from(new Set([...sourceMessagesOf(items[index].content, chunk), ...proofOf(index).map(ref => ref.id)])), chunk);
+    // 他又提起以前的事：只標同一件事、或什麼都沒標的，也當成標了「記過了」；真的有後續、又發生一次的不算
+    items.forEach((item, index) => {
+        if (item.correct || item.repeatOf || item.repeatOfNew || !isRetelling(item.content)) return;
+        const found = item.sameEvent ? Number(item.sameEvent.replace(/^M/i, "")) - 1 : findRetold(item.content, related.map(entry => entry.content), repeatNames);
+        if (related[found]) items[index] = { ...item, repeatOf: `M${found + 1}` };
+    });
     /** 模型標了「已經記過」而且對得上的：回要補進去的字（沒有新的細節是空的）；對不上回 null，照原本存 */
     const detailsFor = (index: number, base: MemoryEntry): string | null => {
         const item = items[index], day = dayOf(item), fiction = story ? story.has(index) : isFictionItem(index);
@@ -431,9 +437,12 @@ async function summarizeChunk(
         if (base.metadata?.room === "hopes" && !["active", "anchor"].includes(hopeStateOf(base))) return null;
         // 還沒到的事隔幾天再提是同一件；已經做過的事隔幾天又做一次不是
         const upcoming = Boolean(item.pinDays) || item.room === "hopes" || item.category === "promise";
-        if (!upcoming && isAnotherTime(item, day, base, context.timeZone)) return null;
-        if (repeatClash({ content: item.content, day, entities: item.entities }, { content: base.content, day: memoryEventDateKey(base, context.timeZone), entities: Array.isArray(base.metadata?.entities) ? base.metadata.entities as string[] : [] }, repeatNames)) return null;
-        const details = newDetails(item.content, base.content, repeatNames);
+        const baseDay = memoryEventDateKey(base, context.timeZone);
+        // 在回想：字看得出來，或日期寫的就是原本那天（比這批聊天早）
+        const retold = isRetelling(item.content) || (item.date === baseDay && baseDay < zonedDateKey(earliest, context.timeZone));
+        if (!upcoming && !retold && isAnotherTime(item, day, base, context.timeZone)) return null;
+        if (repeatClash({ content: item.content, day: retold ? baseDay : day, entities: item.entities }, { content: base.content, day: baseDay, entities: Array.isArray(base.metadata?.entities) ? base.metadata.entities as string[] : [] }, repeatNames, retold)) return null;
+        const details = (retold ? retoldDetails : newDetails)(item.content, base.content, repeatNames);
         // 她親手寫的不改字：有新的細節就另外存
         if (!details) return "";
         const added = `\n補充：${details}`;
