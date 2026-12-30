@@ -649,7 +649,8 @@ export function MomentsFeed({ onCloseApp, onAddFriend }: MomentsFeedProps) {
                 {/* Posts list */}
                 {noFriends && (
                     <div className="feed-empty-state feed-no-friends px-6 py-10 text-center text-[var(--c-icon)] ts-14">
-                        <p>還沒有好友，所以沒有人發文，你發的也不會有人按讚或留言。建立角色之後，還要到「聯絡人」按右上角加好友。</p>
+                        <p className="text-balance">還沒有好友，所以沒有人發文，你發的也不會有人按讚或留言。</p>
+                        <p className="text-balance mt-2">角色建好後，還要到「聯絡人」加好友。</p>
                         <button type="button" className="system-primary" onClick={onAddFriend}>去加好友</button>
                     </div>
                 )}

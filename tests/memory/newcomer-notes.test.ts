@@ -33,7 +33,7 @@ async function moments(contacts: string[], posts: Any[] = []) {
 
 test("朋友圈沒有好友：說原因、說去哪裡加、按了會帶去；重新整理也講明白", async () => {
     const page = await moments([]);
-    assert.match(words(page.draw()), /還沒有好友，所以沒有人發文，你發的也不會有人按讚或留言。.*「聯絡人」按右上角加好友/);
+    assert.match(words(page.draw()), /還沒有好友，所以沒有人發文，你發的也不會有人按讚或留言。\n角色建好後，還要到「聯絡人」加好友/);
     assert.doesNotMatch(words(page.draw()), /還沒有貼文，發一則吧/);
     page.press("去加好友"); assert.equal(page.went(), 1);
     page.press("發文與更多"); page.press("重新整理");
@@ -98,6 +98,6 @@ test("劇本開局頁：先說不進記憶，也說之後怎麼讓他記得；�
     for (const book of scripts.STORY_SCRIPT_BOOKS) {
         const page = mountFile("components/story/story-script-pages.tsx", "StoryScriptPages", { "@/lib/story-file": file, "@/lib/story-scripts": scripts, "@/lib/story-world": world });
         const said = words(page.render({ sheet: { kind: "script", bookId: book.id }, onSheet() { }, messages: [], theme: "paper", showArt: true }));
-        assert.match(said, /不看他的記憶，寫的也不會進他的記憶.*「目錄」按「結束並加入記憶」/, book.id);
+        assert.match(said, /不看也不進他的記憶.*「目錄」按「結束並加入記憶」/, book.id);
     }
 });

@@ -696,7 +696,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
               <strong>{activeCharacter.name || "未命名"}</strong>
               <p>還沒有他的手機畫面</p>
               <small>這一步用 1 次 API，只產生桌面。裡面的 App 還是空的，要點進去各自生成。</small>
-              <small>看過有內容的 App，他會知道，之後聊天可能提起。</small>
+              <small>看過有內容的 App，他會知道，聊天時可能提起。</small>
               <button className="cp-inline-btn" onClick={handleGenerate}>
                 開始查看
               </button>
