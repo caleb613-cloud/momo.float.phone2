@@ -31,6 +31,7 @@ import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActi
 import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
 import { isPhoneTranscript, storyHistoryForSend } from "./story-phone-transcript";
 import { MacroEngine } from "./macro-engine";
+import { mergeTurnProse } from "./house-prose";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
@@ -516,7 +517,7 @@ async function buildStoryPromptMessages(
   // 每輪貼在最後的寫法提醒：所有文風都套（第三人稱、稱呼、分段對白、配角、換詞、只寫發生過的）
   messages.push({
     role: "system",
-    content: buildStoryTurnReminder({
+    content: mergeTurnProse(buildStoryTurnReminder({
       charName: character.name,
       userName: userIdentity?.name ?? "使用者",
       userGender: userIdentity?.gender,
@@ -524,7 +525,7 @@ async function buildStoryPromptMessages(
       allowInner,
       multi: participantCharacters.length > 1,
       length: storyLength(settings),
-    }),
+    })),
   });
   return messages;
 }

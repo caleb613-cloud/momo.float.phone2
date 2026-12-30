@@ -89,6 +89,17 @@ export const GROUP_OFFLINE_PERSON_RULES = [
 /** {{user}}寫的內容：引號內才是說出口的話，引號外是她寫的動作、神情、場景（線下、群聊線下、劇情、寫一場夢共用） */
 export const USER_SPEECH_RULE = "- **分清{{user}}說的和寫的**：{{user}}寫的內容裡，「」或引號內的才是{{user}}說出口的話；引號外是{{user}}寫的劇情，可能是動作、神情或場景描寫，整段沒有引號就全當描寫。角色只回應說出口的話；對動作和場景可以用看到、聽到、感覺到的自然反應，但不當成{{user}}說過的話來引用或回答，也不知道{{user}}沒說出口的心裡想法。{{user}}寫的動作照原樣，不改寫、不替{{user}}補台詞。";
 
+const HAPPENED_RULE = "- **只寫發生過的**：{{user}}的言行只照{{user}}實際寫的，不替{{user}}編台詞、動作、處境或沒發生過的事。";
+/** 出廠的「不代寫」和「只寫發生過的」併成一條；以前那條寫「只寫{{char}}自己的」，跟配角可以說話、行動打架 */
+export const NOT_FOR_USER_RULE = "- **不代寫{{user}}**：只寫發生過的，{{user}}的言行和內心只採用{{user}}明寫的；禁止替{{user}}寫台詞、動作、表情、想法或決定，禁止編{{user}}的處境或沒發生過的事。只寫{{char}}和場上配角的話、行動和內心；場景停在{{user}}可以接話或行動的地方。";
+/** 「不代寫」那行仍是出廠原文才併；她改過就兩條照舊 */
+export function foldUserRules(content: string): string {
+  const next = swapWholeLines(content, OFFLINE_WRITING_RULES[1], NOT_FOR_USER_RULE);
+  return next === content ? content : swapWholeLines(next, HAPPENED_RULE, null);
+}
+/** 線下、劇情每輪提醒共用；內建文風有寫，有送時不再送這條（house-prose 的 mergeTurnProse） */
+export const TURN_SMALL_WORDS_RULE = "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。";
+
 /** 分段、對白、配角、換詞、只寫發生過的；配角的心思「內心」寫法多寫、「動作」寫法點到為止 */
 export function offlineProseRules(style: OfflineStyle = DEFAULT_OFFLINE_STYLE, dialogue = DIALOGUE_BY_LENGTH): string[] {
   const inner = normalizeOfflineStyle(style) === "inner";
@@ -96,7 +107,7 @@ export function offlineProseRules(style: OfflineStyle = DEFAULT_OFFLINE_STYLE, d
     `- **分段與對白**：段落分明、標點正確；對白另起一段、用「」，${dialogue}，穿插在動作和場景之間。`,
     `- **配角**：場上{{user}}以外的配角可以說話、行動${inner ? "，也可以寫出他們的心思（換到誰就另起一段、看得出是誰的感受；{{char}}禁止知道別人沒說出口的心思）" : "，心思點到為止"}。`,
     "- **換著寫**：輕輕、微微、故意這類形容詞一輪最多用一次，句型和前幾輪錯開，多寫這個場景才有的細節。",
-    "- **只寫發生過的**：{{user}}的言行只照{{user}}實際寫的，不替{{user}}編台詞、動作、處境或沒發生過的事。",
+    HAPPENED_RULE,
     USER_SPEECH_RULE,
   ];
 }
@@ -218,7 +229,7 @@ export const LEGACY_OFFLINE_EXAMPLE_CONTENT =
 export const OFFLINE_EXAMPLE_CONTENT_NOVEL = [
   "<content>{{char}}把手機扣在桌面上，螢幕的光跟著暗下去，房裡只剩檯燈那一圈暖黃。",
   "",
-  "窗外的雨打在遮雨棚上，一陣密一陣疏。他沒急著開口，指腹沿著杯緣繞了一圈，茶早就涼了。",
+  "窗外的雨打在遮雨棚上，一陣密一陣疏。他的指腹沿著杯緣繞了一圈，茶早就涼了。",
   "",
   "「剛才那件事，」他抬眼看向{{user}}，「我想好好講清楚。」",
   "",
@@ -328,7 +339,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
         : input.factoryLength === false
         ? "- 篇幅照上面的規定，分成幾個段落；對白另起一段、用「」。"
         : `- 篇幅照世界書寫明的；世界書沒寫，${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
-      "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
+      TURN_SMALL_WORDS_RULE,
     );
   }
   lines.push(absent
@@ -378,6 +389,7 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
     }
     if (next.includes(LEGACY_OFFLINE_EXAMPLE_CONTENT)) next = next.replace(LEGACY_OFFLINE_EXAMPLE_CONTENT, () => OFFLINE_EXAMPLE_CONTENT_NOVEL);
   }
+  if (!aiSelf) next = foldUserRules(next);
   // 關係與能不能見面：每次組裝時帶上（沒設定就不加），插在結尾標籤前
   if (characterId) {
     try {
@@ -426,7 +438,7 @@ export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
     userRef,
     "- 段落分明、標點正確；對白另起一段、用「」，穿插在動作和場景之間。",
     `- 場上${userName}以外的配角可以說話、行動${allowInner ? "，也可以寫出他們的心思（換到誰就另起一段、看得出是誰的感受；角色禁止知道別人沒說出口的心思）" : "，同樣只寫看得見的"}。`,
-    "- 輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開，多寫此刻場景裡的細節。",
+    TURN_SMALL_WORDS_RULE,
     `- ${userName}的言行只照${userName}實際寫的，不編${userName}沒說、沒做、沒遇到的事；${noReplay(userName)}。`,
     USER_SPEECH_RULE.split("{{user}}").join(userName),
     ...LONG_TURN_LINES,
@@ -471,6 +483,7 @@ export function adaptStoryFormatRules(identifier: string, content: string, chara
   if (next.includes(LEGACY_STORY_TONE_RULE) && !next.includes("**不代寫{{user}}**")) {
     next = next.replace(LEGACY_STORY_TONE_RULE, () => [LEGACY_STORY_TONE_RULE, ...STORY_WRITING_RULES].join("\n"));
   }
+  next = foldUserRules(next);
   if (characterId) {
     try {
       // 劇情是一起寫的故事：只寫關係，不帶「能不能見面」（以前寫「不能實際見面…場景要符合這點」，跟見面劇情互相拉扯）

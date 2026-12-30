@@ -60,7 +60,8 @@ test("跟現有寫法整理成一套：重複的套話、節奏只留內建那�
     assert.doesNotMatch(text, /\*\*少套話\*\*|\*\*寫具體的\*\*|動作用短句推/);
     assert.match(text, /動作急的時候用短句/);
   }
-  assert.match(one(["chat", "offline"]), /\*\*場面連貫\*\*：對白另起一段[^\n]*前文放下的杯子/);
+  assert.match(one(["chat", "offline"]), /\*\*場面連貫\*\*：對白不必每句都配動作[^\n]*前文放下的杯子/);
+  assert.match(one(["chat", "offline"]), /\*\*分段與對白\*\*[^\n]*對白另起一段、用「」/, "對白另起一段只留這一處");
   assert.match(one(["chat", "offline"]), /固定用第三人稱|整段用第三人稱/);
   turn(false);
   assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);

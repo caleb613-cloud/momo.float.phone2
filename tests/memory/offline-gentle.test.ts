@@ -19,7 +19,7 @@ test("線下每輪提醒：私聊、群聊都有；她不在場的圍觀群不�
 
 test("不數喊了幾聲：線上、通話、長文都有；大概率算大陸用語，舊的內建文風會換成新的那行", () => {
   for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES, LONG_TURN_LINES]) assert.match(lines.join("\n"), /數對方喊了幾聲或傳了幾則/);
-  assert.match(LONG_TURN_LINES.join("\n"), /發熱或火氣這類身體反應一段寫超過一次、旁白替角色的情緒下註解.*拿對方說過的同一個詞反覆念/);
+  assert.match(LONG_TURN_LINES.join("\n"), /同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）、旁白替角色的情緒下註解.*拿對方說過的同一個詞反覆念/);
   assert.match(TONE_RULE, /實打實、大概率；/);
 const [section, now] = (Object.entries(PROSE_DEFAULTS) as Array<[ProseSection, string]>).find(([, text]) => text.includes("實打實、大概率。"))!;
   saveProse(section, `${now.replace("、大概率。", "。")}\n- 我自己加的一條`);

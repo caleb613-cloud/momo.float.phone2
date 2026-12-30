@@ -74,14 +74,14 @@ export type Dream = {
 /** 偷看一場夢的內心／動作：片段怎麼分配，醒來那段怎麼寫 */
 export const DREAM_PEEK_STYLE_FOCUS: Record<"inner" | "action", string[]> = {
   inner: [
-    "- **這場夢側重內心**：故事照樣往前走，約一半的【字幕】寫你當下的念頭、想說又吞回去的話、兩種情緒的拉扯，用（ ）包住。動作和對白已經看得出來的心思，禁止再用內心話說一遍。",
+    "- **這場夢側重內心**：故事照樣往前走，約一半的【字幕】寫你心裡真的冒出來的念頭、想說又吞回去的話，用你自己的想法和口氣，用（ ）包住，禁止旁白替你解釋是什麼情緒。動作和對白已經看得出來的心思，禁止再用內心話說一遍。",
   ],
   action: [
     "- **這場夢側重看得見的**：片段以畫面、動作、場景和夢裡的對白為主，內心獨白只佔一兩個片段，點到為止。",
   ],
 };
 const DREAM_PEEK_WAKE_FOCUS: Record<"inner" | "action", string> = {
-  inner: "- 醒來這段側重內心：心理活動約佔一半，寫他剛醒的念頭、沒說出口的話、情緒的拉扯。",
+  inner: "- 醒來這段側重內心：心理活動約佔一半，寫他剛醒時心裡真的冒出來的念頭、沒說出口的話，用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒。",
   action: "- 醒來這段側重看得見的：起床的動作、房間裡的東西、天色和聲音為主，內心一兩句點到。",
 };
 
@@ -472,7 +472,7 @@ async function buildDreamRequest(characterId: string, style: "inner" | "action",
 
   const messages = [
       { role: "system" as const, content: systemPrompt },
-      { role: "user" as const, content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他沒說出口的念頭和情緒拉扯，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}${whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準")}`) },
+      { role: "user" as const, content: toneAfter(`請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向；${dreamOddnessShort(oddness)}；${remembering ? "只圍著一件事，禁止把聊天重演一遍" : "禁止拿你們聊過的事當主題"}。${style === "inner" ? "這場夢側重他的內心：約一半的字幕是他心裡真的冒出來的念頭和沒說出口的話，禁止旁白替他解釋是什麼情緒，故事照樣往前走。" : "這場夢側重看得見的畫面、動作與對白，內心只點到。"}${whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準")}`) },
   ];
   return { ctx, messages, wakeRules, planLines, house, names };
 }
