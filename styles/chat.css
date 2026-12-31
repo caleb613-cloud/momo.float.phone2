@@ -1342,7 +1342,7 @@
 /* 按得到的範圍往外多一點，不超過上下的間距，才不會蓋到訊息 */
 .chat-notice-line > button::after { content: ""; position: absolute; inset: -11px -2px; }
 .chat-notice-line > button.chat-notice-action { text-decoration: underline; text-underline-offset: 3px; }
-.chat-notice-raw { width: 100%; text-align: left; font-size: calc(12px * var(--app-text-scale, 1)); color: var(--c-text); }
+.chat-notice-raw { width: 100%; text-align: left; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: var(--c-text); }
 .chat-notice-raw > summary { text-align: center; cursor: pointer; padding: 4px 0; }
 .chat-notice-raw > pre { max-height: 30vh; overflow: auto; margin: 6px 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .chat-sys-msg[data-active] {
