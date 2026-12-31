@@ -2536,8 +2536,8 @@ export function renderPrivateChatTailSection(
             return rhythm ? [rhythm] : [];
         }
         case "opener": {
-            // 他最近幾輪都用同一句起頭時，點出來請他換一個（沒重複就不帶）
-            const opener = buildOpenerHint(historyForPrompt);
+            // 他最近幾輪一直用同一個說法、同一句起頭時，點出來請他別再用（沒重複就不帶）
+            const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode });
             // 每輪都一樣幾則、每則都是工整長句：他會照自己前面的樣子接，有犯才點（通話另外有句數規則）
             const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session);
             const pace = ctx.isCall ? "" : buildPaceHint(withoutUnseenRetractions(historyForPrompt), { fixedCount: count.limited && count.min === count.max });

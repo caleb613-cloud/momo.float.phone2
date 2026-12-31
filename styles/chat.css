@@ -283,21 +283,16 @@
   background: transparent;
   transition: none;
 }
-.chat-inbox-pin {
-  position: absolute;
-  inset-inline-start: 51px;
-  top: calc(50% + 7px);
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  border: 2px solid var(--c-header-bg);
-  border-radius: 50%;
-  background: var(--c-action-blue, #246bfd);
-  color: white;
-  transform: rotate(45deg);
+/* 置頂的釘子：接在時間左邊，顏色、大小都跟時間；中心對齊數字的中心 */
+.chat-inbox-pin { margin-inline-end: 3.6px; }
+.chat-inbox-pin svg {
+  display: inline-block;
+  width: 1.03em;
+  height: 1.03em;
+  vertical-align: calc(.36em - .515em);
+  vertical-align: calc(.5cap - .515em);
+  transform: translateY(.07em) rotate(45deg);
 }
-.chat-inbox-pin svg { fill: currentColor; }
 .chat-inbox-rows .minimal-avatar-wrapper.grid { border-radius: 50%; background: var(--ui-hairline); }
 .chat-inbox-copy { min-height: 48px; gap: 0; }
 .chat-inbox-copy > div { gap: 8px; }
