@@ -1,5 +1,6 @@
 // 生圖、語音、角色電腦的設定：等結果的時候改過、取消過、換過的，不能被舊結果蓋回去；金鑰不會跑到別家
 import "./helpers/env";
+import * as cloneLock from "../../lib/voice-clone-lock";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
@@ -104,7 +105,7 @@ function voicePage(list: any[] = [profile]) {
     class Audio { onended?: () => void; onerror?: () => void; playing = false; constructor() { players.push(this); } async play() { this.playing = true; } pause() { this.playing = false; } }
     const page = mountFile("components/settings/voice-settings.tsx", "VoiceSettings", {
         "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" },
-        "@/lib/voice-models": { ...voiceModels, fetchVoiceModels: () => models.promise }, "@/lib/tts-service": { synthesizeSpeech: (_: string, config: unknown) => { sent.push(config); return speech.promise; } },
+        "@/lib/voice-clone-lock": cloneLock, "@/lib/voice-models": { ...voiceModels, fetchVoiceModels: () => models.promise }, "@/lib/tts-service": { synthesizeSpeech: (_: string, config: unknown) => { sent.push(config); return speech.promise; } },
         "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } },
     }, { Audio, alert: (text: string) => alerts.push(text), URL: { createObjectURL: () => { urls.add("blob:x"); return "blob:x"; }, revokeObjectURL: (url: string) => urls.delete(url) }, fetch: async (url: string) => { posts.push(url); return url.endsWith("files/upload") ? Response.json({ file_id: 1 }) : reply.promise; } });
     const draw = () => page.render(), press = (label: string) => button(draw(), label)!.props.onClick();
@@ -114,7 +115,7 @@ function voicePage(list: any[] = [profile]) {
         key: (value: string) => input(draw(), "輸入金鑰…").onChange(typed(value)), keyNow: () => input(draw(), "輸入金鑰…").value,
         provider: (value: string) => draw().find(node => node.type === "select" || (node.props.onChange && ["OpenAI", "MinimaxCN"].includes(node.props.value)))!.props.onChange(typed(value)),
         preview: () => draw().find(node => node.type === "button" && typeof node.props["data-active"] === "boolean")!.props.onClick(),
-        clone(size = 1) { press("上傳音訊複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.type === "file")!.props.onChange({ target: { files: [new File([new Uint8Array(size)], "t.mp3")] } }); return press("開始複製並寫入 Voice ID"); },
+        clone(size = 1) { press("上傳音訊複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.onPick)!.props.onPick(new File([new Uint8Array(size)], "t.mp3")); return press("開始複製並寫入 Voice ID"); },
     };
 }
 const cloud = () => Response.json({ voices: [{ id: "new", name: "新音色" }] });
@@ -141,6 +142,13 @@ test("複製音色：回應讀不懂不換成預設，空檔不送出；成功�
     const bad = voicePage(); bad.reply.done(new Response("不是 JSON")); await bad.clone(); bad.press("儲存"); assert.equal(bad.read()[0].defaultVoice, profile.defaultVoice);
     const empty = voicePage(); empty.reply.done(Response.json({})); await empty.clone(0); assert.equal(empty.posts.length, 0);
     const good = voicePage(); good.reply.done(Response.json({ base_resp: { status_code: 0 } })); await good.clone(); good.press("儲存"); assert.equal(good.read()[0].defaultVoice, "my_test_voice");
+});
+
+test("複製音色：送出途中連按、離開再回來都只送一次；人不在時複製好的，回來會提醒", async () => {
+    const first = voicePage(), wait = first.clone(); await first.press("正在複製…"); first.leave();
+    const back = voicePage(); assert.throws(() => back.clone()); await back.press("正在複製…"); assert.equal(back.posts.length, 0);
+    first.reply.done(Response.json({ base_resp: { status_code: 0 } })); await wait; assert.equal(first.posts.length, 2, "上傳一次、複製一次");
+    const again = voicePage(); again.press("上傳音訊複製音色"); assert.ok(shows(again.draw(), "已經複製好了"));
 });
 
 test("打開語音頁、存方案：這一頁不認得的舊類型都還在", () => {
