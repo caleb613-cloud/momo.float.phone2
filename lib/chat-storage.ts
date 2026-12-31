@@ -23,6 +23,7 @@ import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { TypingSpeedSettings } from "./typing-speed";
 import type { ReplyCountSettings } from "./reply-count";
+import { storedIdOf, withVoiceAudio } from "./rescued-voice";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -166,6 +167,12 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天外掛自定義訊息型別（由註冊該 kind 的外掛渲染氣泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background" | "story_floating_phone";
     mediaUrl?: string;
+    /** 只在組提示詞的那份副本上：這輪剛傳的照片用大張；長截圖切開後，第二塊起放 visionMore。不存 */
+    visionLarge?: boolean;
+    visionMore?: string[];
+    /** 同上，也不存：她這輪傳的影片，抽出來的畫面（data URL）；visionPast＝之前傳的影片 */
+    visionFrames?: string[];
+    visionPast?: boolean;
     mediaData?: {
         amount?: number;          // 紅包/轉賬金額
         count?: number;           // 紅包個數
@@ -248,6 +255,7 @@ export type ChatMessage = {
         callDuration?: string;    // 通話時長（如 05:23）
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
+        rescuedVoices?: Record<string, string>; // 從原文補救出來的語音條：要唸的字 → 合成好的音訊（rescued-voice.ts）
         voiceTone?: string; // 他標了怎麼唸的那份字（只在合成時用，見 voice-tone.ts）
         synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
@@ -272,6 +280,12 @@ export type ChatMessage = {
         fileType?: "audio" | "image" | "video" | "file";
         fileName?: string;
         fileDuration?: number;
+        /** 使用者傳的影片：封面（media-store）。有這欄才用影片泡泡，工具給的影片照舊 */
+        videoCover?: string;
+        /** 抽出來給他看的畫面（media-store），照時間先後；重新生成還要用，所以留著 */
+        videoFrames?: string[];
+        videoCoverOnly?: boolean;
+        videoLive?: boolean;
         useReferenceImage?: boolean; // AI photo tag: whether to send the character reference image to the generator
         imageGenerationMediaRef?: string;
         imageGenerationPrompt?: string;
@@ -607,7 +621,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     xiaohongshu_note_share: "[小紅書分享]",
     app_card: "[應用卡片]",
     tool_notice: "[執行動作]",
-    system_instruction: "[系統指令]",
+    system_instruction: "[旁白]",
     media_file: "[檔案]",
 };
 
@@ -663,7 +677,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (isSystemInstructionMessage(msg)) {
         const content = getSystemInstructionDisplayContent(msg.content);
         if (msg.mediaData?.compactSystemInstruction) return content;
-        return content ? `[系統指令] ${content}` : "[系統指令]";
+        return content ? `[旁白] ${content}` : "[旁白]";
     }
 
     // Action notifications: show natural language with user name → "你"
@@ -705,6 +719,10 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const dSender = (userName && sender === userName) ? "你" : sender;
         const dTarget = (userName && target === userName) ? "你" : target;
         return `${dSender} 拍了拍 ${dTarget}`;
+    }
+    if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video") {
+        const note = msg.role === "user" && (msg.mediaData.videoCover || msg.mediaData.mediaDeletedAt) ? msg.content.trim() : "";
+        return note ? `[影片] ${note}` : "[影片]";
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image") {
         return msg.mediaData.label ? `[圖片] ${msg.mediaData.label}` : "[圖片]";
@@ -1604,6 +1622,14 @@ export function existingChatMessageIds(ids: Iterable<string>): Set<string> {
 export function chatMessageTexts(ids: Iterable<string>): Map<string, string | null> {
     const wanted = new Set(ids);
     return new Map(_messagesCache.filter(message => wanted.has(message.id)).map(message => [message.id, message.isRetracted ? null : message.content ?? ""]));
+}
+
+/** 這幾則是誰說的、說了什麼（收回的、系統的不列）；群聊裡別的成員算 other */
+export function chatMessageLines(ids: Iterable<string>): Map<string, { by: "user" | "me" | "other"; text: string }> {
+    const wanted = new Set(ids);
+    if (wanted.size === 0) return new Map();
+    return new Map(_messagesCache.filter(message => wanted.has(message.id) && !message.isRetracted && (message.role === "user" || message.role === "assistant"))
+        .map(message => [message.id, { by: message.role === "user" ? "user" as const : message.senderCharacterId ? "other" as const : "me" as const, text: message.content ?? "" }]));
 }
 
 export function deleteChatSession(sessionId: string) {
@@ -2569,27 +2595,19 @@ export async function persistMessageVoiceAudio(
     mediaUrl: string,
     synthesizedFromText: string,
 ): Promise<void> {
-    const idx = _messagesCache.findIndex(m => m.id === messageId);
+    // 從原文補救出來的泡泡（編號帶 __display_）：記在它原本那一則上，不然下次進來又要扣一次
+    const storedId = storedIdOf(messageId);
+    const idx = _messagesCache.findIndex(m => m.id === storedId);
     if (idx !== -1) {
-        const next = {
-            ..._messagesCache[idx],
-            mediaUrl,
-            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText },
-        };
+        const next = withVoiceAudio(_messagesCache[idx], mediaUrl, synthesizedFromText);
         _messagesCache[idx] = next;
         markMessagesChanged();
         dbPutMessage(next);
         return;
     }
     try {
-        const stored = await chatDb.messages.get(messageId);
-        if (stored) {
-            await dbWriteMessage({
-                ...stored,
-                mediaUrl,
-                mediaData: { ...stored.mediaData, synthesizedFromText },
-            });
-        }
+        const stored = await chatDb.messages.get(storedId);
+        if (stored) await dbWriteMessage(withVoiceAudio(stored, mediaUrl, synthesizedFromText));
     } catch (err) {
         console.warn("[ChatDB] persist voice audio failed:", err);
     }

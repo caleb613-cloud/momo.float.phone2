@@ -85,6 +85,13 @@ beforeEach(async () => {
 
 /** 帶參考圖時，描述後面接參考圖說明 */
 const checkGuide = (prompt: string) => assert.ok(prompt.startsWith("窗邊的貓\n\n【參考圖】\n第 1 張："), prompt);
+/** 不帶圖：只送文字，沒有 inlineData */
+const checkTextOnly = (call: Call, from: Call["from"], prompt = "窗邊的貓") => {
+    assert.equal(call.from, from);
+    assert.equal(call.url, NATIVE);
+    assert.deepEqual(call.headers, { "x-goog-api-key": KEY, "Content-Type": "application/json" });
+    assert.deepEqual(json(call), { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "2:3" } } });
+};
 const checkNative = (call: Call, from: Call["from"]) => {
     assert.equal(call.from, from);
     assert.equal(call.url, NATIVE);
@@ -112,21 +119,22 @@ test("Google 帶參考圖：直連和伺服器轉發都走原生端點，一次�
     checkNative(calls[2], "server");
 });
 
-test("Google 不帶圖、其他服務商帶圖不帶圖都照舊", async () => {
+test("Google 不帶圖也走原生，只送文字；其他服務商帶圖不帶圖都照舊", async () => {
     for (const mode of ["direct", "server"] as const) {
         corsBlocked = mode === "server";
         calls = [];
         use({ requestMode: mode });
-        await draw(false);
+        assert.equal((await draw(false))?.usedReferenceImage, false);
         use({ requestMode: mode, baseUrl: `https://other-${mode}.fake.local/v1`, model: "gpt-image-2" });
         await draw(false);
         assert.equal((await draw())?.usedReferenceImage, true);
         assert.deepEqual(calls.map(call => call.url), [
-            "https://generativelanguage.googleapis.com/v1beta/openai/images/generations",
+            NATIVE,
             `https://other-${mode}.fake.local/v1/images/generations`,
             `https://other-${mode}.fake.local/v1/images/edits`,
         ]);
-        for (const call of calls) assert.equal(call.headers.Authorization, `Bearer ${KEY}`);
+        checkTextOnly(calls[0], mode === "server" ? "server" : "browser");
+        for (const call of calls.slice(1)) assert.equal(call.headers.Authorization, `Bearer ${KEY}`);
         assert.deepEqual(json(calls[1]), { model: "gpt-image-2", prompt: "窗邊的貓", size: "1024x1536", quality: "high" });
         const form = calls[2].body as FormData;
         assert.deepEqual([...form.keys()], ["model", "prompt", "size", "quality", "image"]);
@@ -167,8 +175,19 @@ test("404：帶圖說不支援參考圖，不帶圖才說 Base URL；不重送�
         assert.equal(calls.length, 2);
     }
     corsBlocked = false;
-    use();
+    // Google 原生：網址是固定的，404 就是模型名稱不對；帶不帶圖、直連和伺服器都一樣，不重送
+    for (const mode of ["direct", "server"] as const) for (const reference of [false, true]) {
+        corsBlocked = mode === "server";
+        calls = [];
+        use({ requestMode: mode });
+        assert.equal(await say(() => draw(reference)), "「OpenAI · 夏以晝」生圖失敗：找不到這個模型，到「影像生成 API」檢查模型名稱（404）");
+        assert.equal(calls.length, 1);
+    }
+    corsBlocked = false;
+    // Imagen 走的是相容端點，照舊說 Base URL
+    use({ model: "imagen-4.0-generate-001" });
     assert.match(await say(() => draw(false)), /Base URL 不對.*Google 的結尾是 \/v1beta\/openai（404）/);
+    use();
     // 服務商說得出是模型的問題，就說模型
     respond = () => Response.json({ error: { code: 404, message: "models/gemini-9 is not found for API version v1beta, or is not supported for generateContent." } }, { status: 404 });
     assert.match(await say(() => draw()), /生圖失敗：找不到這個模型，到「影像生成 API」檢查模型名稱（404）/);
@@ -200,6 +219,28 @@ test("Imagen 不收參考圖：先說清楚，不送出去", async () => {
         assert.equal(await say(() => draw()), "「OpenAI · 夏以晝」生圖失敗：「imagen-4.0-generate-001」不收參考圖，到「影像生成 API」換成 Gemini 的生圖模型，或關掉這個角色的參考圖");
     }
     assert.equal(calls.length, 0);
+});
+
+test("Imagen 不帶圖照舊走 /images/generations；模型名前面有沒有 models/ 都認得", async () => {
+    for (const mode of ["direct", "server"] as const) for (const model of ["imagen-4.0-generate-001", "models/imagen-4.0-generate-001", " models/Imagen-4.0-generate-001"]) {
+        corsBlocked = mode === "server";
+        calls = [];
+        use({ requestMode: mode, model });
+        assert.equal((await draw(false))?.usedReferenceImage, false);
+        assert.deepEqual(calls.map(call => call.url), ["https://generativelanguage.googleapis.com/v1beta/openai/images/generations"]);
+        assert.equal(calls[0].headers.Authorization, `Bearer ${KEY}`);
+        assert.equal(json(calls[0]).size, "1024x1536");
+    }
+});
+
+test("設定頁的「測試生圖」：照存檔送，Google 不帶圖走原生；auto 不送比例", async () => {
+    use({ model: "gemini-3.1-flash-image", size: "auto" });
+    // 跟設定頁按下去時送的一樣：直接帶存檔、沒有角色
+    const settings = { ...loadImageGenerationSettings(), enabled: true };
+    const result = await generateImageFromConfiguredApi({ description: "一張放在桌面上的白色咖啡杯", useReferenceImage: false, settings });
+    assert.equal(result?.usedReferenceImage, false);
+    assert.deepEqual(calls.map(call => call.url), [NATIVE.replace("gemini-2.5-flash-image", "gemini-3.1-flash-image")]);
+    assert.deepEqual(json(calls[0]), { contents: [{ role: "user", parts: [{ text: "一張放在桌面上的白色咖啡杯" }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } });
 });
 
 test("金鑰不出現在網址和錯誤訊息；直連不通時說得出改成伺服器轉發", async () => {
@@ -243,9 +284,10 @@ test("每個入口：私聊、群聊、重新生成、朋友圈、日記，Googl
         saveDiaryEntries([diary]);
         assert.equal(await generateDiaryPhoto(diary), null);
         const kind = calls.map(call => call.url.includes(":generateContent") ? "native" : call.url.split("/").at(-1));
-        const ref = google ? "native" : "edits";
+        const ref = google ? "native" : "edits", plain = google ? "native" : "generations";
+        if (google) assert.deepEqual(calls.map(call => json(call).contents[0].parts.length), [2, 2, 1, 2, 2, 2, 1]);
         // 日記本來就不帶參考圖
-        assert.deepEqual(kind, [ref, ref, "generations", ref, ref, ref, "generations"]);
+        assert.deepEqual(kind, [ref, ref, plain, ref, ref, ref, plain]);
         assert.ok(calls.every(call => call.from === (mode === "server" ? "server" : "browser")));
     }
 });

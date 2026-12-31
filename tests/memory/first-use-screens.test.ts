@@ -40,7 +40,7 @@ test("26 只有圖示的按鈕都有名稱", () => {
 
 test("53、80 文字放得下：加號面板一行內、圍觀和禁言固定兩行小字，框高不變", () => {
     const room = read("components/chat/chat-room.tsx");
-    assert.ok(room.includes('label: "番外指令", active'));
+    assert.ok(room.includes('label: "番外模式", active'));
     const hint = /"(只圍觀[^"]+)"/.exec(room)![1].split("\\n");
     assert.equal(hint.length, 2);
     for (const line of hint) assert.ok(line.length * 11.5 <= 72, `${line}（320 寬的框內只有 72px）`);

@@ -93,7 +93,7 @@
   box-shadow: none;
 }
 :is(.phone-shell, .chat-info-root) .chat-list-page .page-header :is(.page-title, .page-back-btn) { color: var(--sky-ink); }
-.phone-shell .chat-app .chat-list-page:not(.chat-sky-inner) .page-header .page-title.page-title.page-title { font-size: calc(21px * var(--app-text-scale, 1)); letter-spacing: .9px; }
+.phone-shell .chat-app .chat-list-page:not(.chat-sky-inner) .page-header .page-title.page-title.page-title { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); letter-spacing: .9px; }
 
 .phone-shell .chat-app .chat-list-page[data-searching] .page-header-content.page-header-content { grid-template-columns: 44px minmax(0, 1fr) 92px; }
 .chat-list-search {
@@ -128,10 +128,10 @@
 .chat-list-me { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--sky-line); }
 .chat-list-me-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; }
 .chat-list-me-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.chat-list-me-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sky-paper); font-size: var(--art-body); }
-.chat-list-me-status { flex: none; margin-inline-start: auto; color: var(--sky-muted); font-size: var(--art-small); }
+.chat-list-me-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sky-paper); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+.chat-list-me-status { flex: none; margin-inline-start: auto; color: var(--sky-muted); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .chat-list-me-status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%; background: #7fd6a4; vertical-align: 1px; }
-.phone-shell .chat-list-menu .menu-option-border { width: 100%; min-height: 46px; border: 0; font-size: var(--art-body); }
+.phone-shell .chat-list-menu .menu-option-border { width: 100%; min-height: 46px; border: 0; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 
 /* 選單疊在亮天空上：淡白玻璃、深藍字、細亮邊（和聊天室天空段的對方泡泡同一種）；深色照舊用夜藍玻璃 */
 :where(:root:not([data-float-theme="dark"])) :is(.phone-shell, .chat-info-root) .chat-list-page .chat-list-menu {
@@ -179,7 +179,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--sky-paper);
-  font: 400 calc(13px * var(--app-text-scale, 1))/1 var(--float-art-serif);
+  font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1 var(--float-art-serif);
   letter-spacing: .06em;
   opacity: .88;
 }
@@ -227,28 +227,28 @@
   height: 100%;
   background: linear-gradient(160deg, #8fa9d3, #5c6c9c);
   color: #fff;
-  font: 400 20px/1 var(--float-art-serif);
+  font: 400 var(--type-large)/1 var(--float-art-serif);
 }
 .chat-list-group-avatar:not([data-count="0"], [data-count="1"]) .chat-list-initial,
-.chat-list-me-avatar .chat-list-initial { font-size: 13px; }
+.chat-list-me-avatar .chat-list-initial { font-size: var(--type-help); }
 
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-copy { position: relative; top: -.6px; min-height: 48px; gap: 3.6px; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-copy .ts-16 {
   color: var(--sky-paper);
-  font: var(--float-weight, 400) calc(16.8px * var(--app-text-scale, 1))/1.35 var(--sky-name-font, var(--sky-serif));
+  font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.35 var(--sky-name-font, var(--sky-serif));
   -webkit-text-stroke: .06px currentColor;
   letter-spacing: .02em;
 }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-copy .ts-13,
-:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-rows [data-unread] .ts-13 { color: var(--sky-soft); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--sky-text); letter-spacing: .02em; -webkit-text-stroke: var(--sky-text-stroke) currentColor; }
+:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-rows [data-unread] .ts-13 { color: var(--sky-soft); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--sky-text); letter-spacing: .02em; -webkit-text-stroke: var(--sky-text-stroke) currentColor; }
 .phone-shell[data-font-weight="700"] .chat-list-page .chat-inbox-copy .ts-13 { font-weight: var(--float-weight, 400); }
-:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox .chat-inbox-rows .chat-inbox-time { color: var(--sky-muted); font: var(--float-weight, 400) calc(11.7px * var(--app-text-scale, 1))/1.4 var(--sky-num); position: relative; top: -2.1px; }
+:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox .chat-inbox-rows .chat-inbox-time { color: var(--sky-muted); font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.4 var(--sky-num); position: relative; top: -2.1px; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox .chat-inbox-unread {
   min-width: calc(18px * var(--app-text-scale, 1));
   padding-inline: 5px;
   background: var(--sky-dot);
   color: #1c2745;
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.64;
 }
@@ -266,13 +266,6 @@
   overflow: hidden;
   text-indent: 20px;
 }
-:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-pin {
-  inset-inline-start: 55px;
-  top: calc(50% + 8px);
-  border: 0;
-  background: var(--sky-paper);
-  color: var(--sky-solid);
-}
 
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-list-empty {
   display: grid;
@@ -281,7 +274,7 @@
   gap: 18px;
   min-height: 176px;
   color: var(--sky-paper);
-  font: 400 var(--art-body)/1.5 var(--float-art-serif);
+  font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.5 var(--float-art-serif);
   letter-spacing: .04em;
 }
 /* 上面還有新手三步時收短，「發起聊天」一進來就在懸浮分頁上面，不用捲 */
@@ -307,6 +300,7 @@
    使用者自己的背景圖不走這裡（styles/chat-photo-art.css）。 */
 :root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page {
   --sky-paper: var(--mist-ink);
+  --sky-solid: var(--mist-solid);
   --sky-muted: var(--mist-soft);
   --sky-soft: var(--mist-soft);
   --sky-line: var(--mist-line);
@@ -479,11 +473,11 @@
 .phone-shell .chat-contacts-page .chat-inbox .chat-search-input::placeholder { color: color-mix(in srgb, var(--sky-paper) var(--sky-hint, 72%), transparent); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .chat-contacts-page .chat-search-bar { border-color: var(--sky-rim); background: rgb(255 255 255 / 8%); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-contacts-body > .chat-inbox-rows { margin-top: 14px; }
-:is(.phone-shell, .chat-info-root) .chat-list-page .contact-letter-header { padding: 14px 20px 7px; color: var(--sky-muted); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.3 var(--sky-serif); }
+:is(.phone-shell, .chat-info-root) .chat-list-page .contact-letter-header { padding: 14px 20px 7px; color: var(--sky-muted); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--sky-serif); }
 .chat-contacts-new { display: grid; place-items: center; border: 1px solid var(--sky-rim); background: rgb(255 255 255 / 9%) !important; color: var(--sky-paper); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .minimal-unread-count { background: var(--sky-dot); color: #1c2745; font-weight: var(--float-weight, 400); }
 .phone-shell .chat-contacts-page .contact-alpha-index { right: 0; }
-.phone-shell .chat-contacts-page .contact-alpha-letter { width: 14px; color: var(--sky-muted); font-size: calc(10px * var(--app-text-scale, 1)); position: relative; }
+.phone-shell .chat-contacts-page .contact-alpha-letter { width: 14px; color: var(--sky-muted); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); position: relative; }
 .phone-shell .chat-contacts-page .contact-alpha-letter::after { content: ""; position: absolute; inset: -1px -2px -1px -10px; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .ui-empty { margin-top: 14px; padding: 28px 24px; border: 1px solid var(--sky-rim); border-radius: 24px; background: var(--sky-glass); }
 
@@ -494,7 +488,7 @@
 .user-profile-head .ts-22 { padding-block: 4px; font-family: var(--sky-serif); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .user-profile-card { margin-inline: 14px; border: 1px solid var(--sky-rim); border-radius: 26px; background: var(--sky-glass); box-shadow: none; }
 .user-profile-card :is(.font-semibold, .ts-14) { font-weight: var(--float-weight, 400); }
-.user-profile-card .ts-14 { font-family: var(--sky-serif); font-size: calc(15px * var(--app-text-scale, 1)); letter-spacing: .02em; }
+.user-profile-card .ts-14 { font-family: var(--sky-serif); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); letter-spacing: .02em; }
 .user-profile-card :is(.ts-11, .ts-12) { font-family: var(--sky-sans); letter-spacing: .01em; }
 .user-profile-card :is(.opacity-70, .opacity-75) { opacity: 1; }
 .user-profile-card span.rounded-full { border-color: var(--sky-rim); background: rgb(255 255 255 / 8%); }
@@ -507,7 +501,7 @@
 :is(.phone-shell, .chat-info-root) .chat-sky-inner :is(.menu-desc, .menu-group-desc) { color: var(--sky-muted); font-family: var(--sky-sans); }
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .menu-label-danger { color: #ffb3a8; }
 /* 小標題、說明都收在卡片裡，跟設定內頁一樣（styles/home-glass.css 的 .settings-section） */
-:is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-title { padding-inline: 18px; color: var(--sky-paper); font: var(--float-weight, 400) calc(13px * var(--app-text-scale, 1))/1.4 var(--sky-serif); letter-spacing: .08em; }
+:is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-title { padding-inline: 18px; color: var(--sky-paper); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--sky-serif); letter-spacing: .08em; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-field .menu-group-title { padding-inline: 4px; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group > .menu-group-desc { margin: 0; padding: 4px 18px 14px; line-height: 1.5; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group > .menu-group-title + .menu-group-desc { padding-bottom: 6px; }

@@ -1396,6 +1396,7 @@ export async function parseAndSaveResponse(
         || (part.mediaType === "image" && part.mediaData?.label ? `發了一張照片: ${part.mediaData.label}` : "發來一條訊息"));
     const { sendBrowserNotification } = silent ? { sendBrowserNotification: null } : await import("./browser-notification");
     const reveal = silent ? undefined : beginReveal(sessionId, { startedAt: options?.startedAt, instant: kept?.saved === false });
+    reveal?.batch(responseBatchId);
     try {
     for (let i = 0; i < filteredParts.length; i++) {
         await reveal?.wait(filteredParts[i], isGroup ? options?.senderName : undefined);

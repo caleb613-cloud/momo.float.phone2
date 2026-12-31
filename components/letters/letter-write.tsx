@@ -14,7 +14,7 @@ import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 import { takePageDraft, useDraftOnHide } from "@/lib/use-page-draft";
 
 /** 封好的那封：誰寫的、哪天到 */
-export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; cut?: boolean };
+export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; /** 他寫的那封 */ letterId?: string };
 
 /** 選好的天數跟沒寄出的字一起留著：切到別人再回來不會變回預設 */
 const keptDays = new Map<string, number>();
@@ -77,7 +77,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       setNote("");
       typed.current.note = "";
       // 切去寫自己的信了：也不拉走
-      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
+      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), letterId: result.letter.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }

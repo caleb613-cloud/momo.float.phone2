@@ -3,6 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { isSentVideo, sentVideoMemoryText } from "./video-clip";
 import { compareTime } from "./time-order";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
@@ -67,6 +68,9 @@ export type NativeTimelineEntry = {
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     byUser?: true; // 私聊、群聊：這則是使用者自己說的
+    authorId?: string; // 群聊：說這則的是哪個角色（名字會改、會重複，認編號）
+    /** 這則紀錄裡使用者親手寫的字（從原始資料看作者）；空的＝整則都不是使用者寫的。沒有這欄的照來源判斷 */
+    herWords?: string[];
     reading?: true; // 一起看書：陪讀時說的話、共讀紀錄（有自己的來源開關）
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
@@ -134,6 +138,7 @@ export function directMessageBody(msg: ChatMessage): string {
     else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
     else if (msg.mediaType === "decline_payment_request") content = "[拒絕代付]";
     else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+    else if (isSentVideo(msg)) content = sentVideoMemoryText(msg);
     // Represent rich media as text when content is empty
     else if (!content && msg.mediaType) {
         if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "貼紙"}]`;
@@ -202,6 +207,13 @@ export function isPromptHiddenChatMessage(
 function renderCharacterMacro(text: string, charName?: string | null): string {
     const resolvedName = charName?.trim() || "角色";
     return String(text ?? "").replace(/\{\{\s*char\s*\}\}/gi, resolvedName);
+}
+
+/** 信件那一則裡使用者寫的字：只有她寄來、已經送到的那封才有 */
+function herLetterWords(msg: ChatMessage): string[] {
+    if (msg.mediaData?.letterEvent !== "arrived") return [];
+    const body = /在信裡寫：\n「([\s\S]*)」\n你會/.exec(msg.content || "")?.[1]?.trim();
+    return body ? [body, `${/([^\n]*寫給你的慢信)/.exec(msg.content || "")?.[1] ?? ""}`].filter(Boolean) : [];
 }
 
 function clipTimelineText(value: string, maxLength: number): string {
@@ -408,6 +420,7 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "accept_payment_request") content = `[${msg.mediaData?.claimer || ""}接受了${msg.mediaData?.owner || ""}的代付]`;
             else if (msg.mediaType === "decline_payment_request") content = `[${msg.mediaData?.claimer || ""}拒絕了${msg.mediaData?.owner || ""}的代付]`;
             else if (msg.mediaType === "poke") content = `[${msg.mediaData?.pokeSender || ""}拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+            else if (isSentVideo(msg)) content = sentVideoMemoryText(msg);
             else if (msg.mediaType === "group_admin_notice" && msg.mediaData?.adminAction) {
                 content = buildGroupAdminBracketText(
                     msg.mediaData.adminAction,
@@ -468,7 +481,7 @@ export function loadNativeTimeline(
                 sourceDetail: "group",
                 groupSessionId: gs.id,
                 groupName: gs.groupName || "群聊",
-                ...(msg.role === "user" ? { byUser: true as const } : {}),
+                ...(msg.role === "user" ? { byUser: true as const } : msg.senderCharacterId ? { authorId: msg.senderCharacterId } : {}),
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });
@@ -505,6 +518,7 @@ export function loadNativeTimeline(
                         // 內部備註/頭像等事件明確進入私聊短期記憶；普通手動系統指令
                         // 仍保留 system 分類，避免改變已有記憶行為。
                         sourceDetail: msg.mediaData?.shortTermMemoryEvent ? "direct" : "system",
+                        ...(msg.mediaData?.letterEvent ? { herWords: herLetterWords(msg) } : {}),
                         timestamp: msg.createdAt,
                         content: `${msgLabel} ${msg.mediaData?.shortTermMemoryEvent ? "[私聊事件]" : "[系統指令]"} ${instructionContent}`,
                     });
@@ -873,6 +887,7 @@ export function loadNativeTimeline(
             sourceApp: "diary",
             sourceDetail: "diary_entry",
             authorType: "character",
+            herWords: [],
             timestamp: diaryEntry.createdAt,
             content: formatDiaryEntryForTimeline(diaryEntry, timeAware, timestampOptions),
         });
@@ -888,6 +903,7 @@ export function loadNativeTimeline(
             sourceApp: "diary",
             sourceDetail: "notewall",
             authorType: "character",
+            herWords: [],
             timestamp: noteWallEntry.timestamp,
             content: formatStoredPromptEventContent(noteWallEntry.content, {
                 label: "便籤牆",

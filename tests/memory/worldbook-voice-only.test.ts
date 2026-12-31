@@ -35,7 +35,7 @@ const book = (id: string, entries: any[], over = {}): any => ({ id, name: id, en
 const who = (name: string): any => ({ id: name, name, persona: "寡言", tags: [] });
 const history: any[] = [{ id: "1", sessionId: "s", role: "user", content: "今天下雨", status: "sent", createdAt: "2026-12-30T00:00:00Z" }];
 
-test("真的組出來的提示詞：打字、線下、劇情沒有；通話和重說語音條有一份，外加不准拉長那句", () => {
+test("真的組出來的提示詞：打字、線下、劇情沒有；通話有一份，外加不准拉長那句", () => {
     const text = (tags: string[]) => assemblePromptPayload({ character: who("周遠"), history, preset: createBuiltinPreset(), worldBooks: [book("v", [entry("{{char}}換氣輕一點。")])], regexes: [], userIdentity: null, appId: tags[0], appTags: tags } as never).map((m: any) => String(m.content)).join("\n");
     const count = (all: string, part: string) => all.split(part).length - 1;
     for (const name of ["私聊", "主動", "線下", "劇情"]) { const all = text(TAGS[name]); assert.deepEqual([count(all, "換氣輕一點"), count(all, "禁止因此把話拉長")], [0, 0], name); }

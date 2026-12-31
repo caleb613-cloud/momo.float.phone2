@@ -14,7 +14,7 @@
   border: 0;
   background: none;
   color: var(--sky-ink, var(--c-text-title));
-  font: 400 calc(14px * var(--app-text-scale, 1))/1.4 var(--sky-sans, inherit);
+  font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--sky-sans, inherit);
   font-weight: var(--float-weight, 400);
   text-align: right;
   white-space: nowrap;
@@ -34,7 +34,7 @@
   background: none;
   color: var(--sky-muted, var(--c-text));
   font: inherit;
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   white-space: nowrap;
 }
@@ -42,7 +42,7 @@
 .chat-album-filter button[aria-pressed="true"] { color: var(--sky-paper, var(--c-text-title)); }
 .chat-album-filter button[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 1.5px; border-radius: 1px; background: var(--info-on); }
 
-.chat-album-notice { flex-shrink: 0; margin: 6px 16px 0; color: var(--sky-muted, var(--c-text)); font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.6; text-wrap: pretty; }
+.chat-album-notice { flex-shrink: 0; margin: 6px 16px 0; color: var(--sky-muted, var(--c-text)); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; text-wrap: pretty; }
 
 .chat-album-month { flex-shrink: 0; }
 .chat-album-month > h3 {
@@ -50,7 +50,7 @@
   padding: 14px 16px 8px;
   color: var(--sky-paper, var(--c-text-title));
   font-family: var(--float-art-serif, inherit);
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
   letter-spacing: .04em;
 }
@@ -85,7 +85,7 @@
   padding: 16px 7px 5px;
   background: linear-gradient(transparent, rgb(0 0 0 / 46%));
   color: rgb(255 255 255);
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
   pointer-events: none;

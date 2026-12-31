@@ -10,7 +10,7 @@ import { CHAT_APP_SETTINGS_UPDATED_EVENT, findChatSessionById, isChatSessionGone
 type Part = Parameters<typeof planTyping>[0];
 /** 頂欄用：現在有沒有在打字、群聊是誰 */
 export type RevealState = { typing: boolean; who?: string };
-type Run = { skip: AbortController; done: Promise<void>; state: RevealState; dropped: boolean };
+type Run = { skip: AbortController; done: Promise<void>; state: RevealState; dropped: boolean; batches: Set<string> };
 
 const runs = new Map<string, Set<Run>>();
 const shown = new Map<string, RevealState>();
@@ -28,6 +28,8 @@ export function subscribeReveal(listener: () => void): () => void {
     return () => { listeners.delete(listener); };
 }
 export const getRevealState = (sessionId: string): RevealState | undefined => shown.get(sessionId);
+/** 還在出現的是哪幾批回覆（一行一個編號）：這幾批畫面只畫已經存進去的 */
+export const getRevealingBatches = (sessionId: string): string => [...(runs.get(sessionId) ?? [])].flatMap(run => [...run.batches]).join("\n");
 export const isRevealing = (sessionId: string): boolean => runs.has(sessionId);
 
 /** 不等了，剩下的現在全部出現；都存好才回來 */
@@ -47,6 +49,8 @@ export type Reveal = {
     wait: (part: Part, who?: string) => Promise<void>;
     /** 使用者傳了新訊息之類，要剩下的馬上出現 */
     skip: AbortSignal;
+    /** 接下來存的是這一批 */
+    batch: (responseBatchId: string) => void;
     end: () => void;
 };
 
@@ -57,7 +61,7 @@ export type Reveal = {
 export function beginReveal(sessionId: string, options: { startedAt?: number; signal?: AbortSignal; instant?: boolean } = {}): Reveal {
     const skip = new AbortController();
     let finish = () => {};
-    const run: Run = { skip, done: new Promise<void>(resolve => { finish = resolve; }), state: { typing: true }, dropped: false };
+    const run: Run = { skip, done: new Promise<void>(resolve => { finish = resolve; }), state: { typing: true }, dropped: false, batches: new Set() };
     const set = runs.get(sessionId) ?? new Set<Run>();
     runs.set(sessionId, set.add(run));
     update(sessionId);
@@ -73,6 +77,7 @@ export function beginReveal(sessionId: string, options: { startedAt?: number; si
     let first = options.startedAt !== undefined, opening = true;
     return {
         skip: skip.signal,
+        batch: responseBatchId => { run.batches.add(responseBatchId); update(sessionId); },
         wait: async (part, who) => {
             alive();
             const pace = paceFor(sessionId, part);

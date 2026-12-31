@@ -145,7 +145,7 @@ export function QaFileCard({ file }: { file: QaFileCardInfo }) {
                                     style={{ border: 0, width: "100%", height: "56vh", flex: 1, background: "#fff", borderRadius: 8 }}
                                 />
                             ) : (
-                                <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: 14, lineHeight: 1.8, margin: 0 }}>
+                                <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "inherit", fontSize: "var(--type-help)", lineHeight: 1.8, margin: 0 }}>
                                     {preview.content}{preview.truncated ? "\n…（檔案較長，完整內容請儲存後檢視）" : ""}
                                 </pre>
                             )}

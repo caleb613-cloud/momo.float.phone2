@@ -104,7 +104,7 @@ export default function MapTextStream({
         <div style={{ textAlign: "center", padding: "12px 0" }}>
           <div className="adv-quill" aria-hidden="true">{[Feather, ScrollText, Sparkles].map((Icon, i) => <Icon key={i} size={16} strokeWidth={1.2} />)}</div>
           <div style={{
-            fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-adv-accent)",
+            fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-adv-accent)",
             fontFamily: "inherit", letterSpacing: "0.15em",
           }}>
             {loadingText || "DM 正在書寫命運..."}
@@ -170,7 +170,7 @@ function MessageItem({
           }}>
             <SpeakerAvatar src={avatar} fallback={Array.from(msg.speaker ?? "")[0]} size={24} />
             <span style={{
-              fontSize: "calc(13px*var(--app-text-scale,1))", letterSpacing: "0.05em",
+              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", letterSpacing: "0.05em",
               color: "var(--c-adv-npc-name)",
             }}>
               {msg.speaker}
@@ -193,7 +193,7 @@ function MessageItem({
           }}>
             <SpeakerAvatar src={avatar} fallback="你" size={24} />
             <span style={{
-              fontSize: "calc(13px*var(--app-text-scale,1))", letterSpacing: "0.05em",
+              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", letterSpacing: "0.05em",
               color: "var(--c-adv-player-name)",
             }}>
               {msg.speaker || "你"}
@@ -221,14 +221,14 @@ function MessageItem({
           }}>
             <SpeakerAvatar src={avatar} fallback={Array.from(msg.speaker ?? "")[0]} size={24} />
             <span style={{
-              fontSize: "calc(13px*var(--app-text-scale,1))", letterSpacing: "0.05em",
+              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", letterSpacing: "0.05em",
               // 表情色混進主題字色，淺底深底都讀得到
               color: `var(--c-adv-mood-name, ${color.startsWith("#") ? `color-mix(in srgb, ${color} 45%, var(--c-adv-text))` : color})`,
             }}>
               {msg.speaker}
             </span>
             {msg.emotion && emotionLabel[msg.emotion] && (
-              <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)" }}>{emotionLabel[msg.emotion]}</span>
+              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)" }}>{emotionLabel[msg.emotion]}</span>
             )}
           </div>
           <div style={{ fontSize: scaled(fontSize), lineHeight, color: "var(--c-adv-body)", whiteSpace: "pre-wrap" }}>
@@ -250,7 +250,7 @@ function MessageItem({
       return (
         <div style={{
           textAlign: "center", padding: "2px 0",
-          fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-adv-system)",
+          fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-adv-system)",
           letterSpacing: "0.04em", lineHeight: 1.6,
           overflowWrap: "break-word", wordBreak: "break-word",
         }}>
@@ -267,7 +267,7 @@ function MessageItem({
           margin: "4px 0",
         }}>
           <span style={{
-            fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-location)", letterSpacing: "0.1em",
+            fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-location)", letterSpacing: "0.1em",
           }}>
             {msg.text}
           </span>
@@ -277,11 +277,11 @@ function MessageItem({
     case "roll":
       return (
         <div style={{ textAlign: "center", padding: "8px 0" }}>
-          <div style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", marginBottom: 4 }}>
+          <div style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", marginBottom: 4 }}>
             {msg.speaker}
           </div>
           <div style={{
-            fontSize: "calc(19px*var(--app-text-scale,1))", letterSpacing: "0.15em",
+            fontSize: "calc(var(--type-title) * var(--app-text-scale, 1))", letterSpacing: "0.15em",
             color: msg.emotion === "success" ? "var(--c-adv-success)" : "var(--c-adv-danger)",
           }}>
             {msg.text}

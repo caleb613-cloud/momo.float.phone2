@@ -1,3 +1,5 @@
+import { banSpeakingForUser } from "./not-for-user";
+import { dropStoryDraft } from "./story-tail";
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { foldDroppedTurns, keptWords, storyProseOf, storyTail, usedPhrasesNote } from "./story-continuity";
@@ -61,7 +63,7 @@ function toHistoryMessage(message: VnMessage): ChatMessage {
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: message.rawContent,
+    content: message.role === "assistant" ? dropStoryDraft(message.rawContent) : message.rawContent,
     status: "sent",
     createdAt: message.createdAt,
   };
@@ -278,6 +280,7 @@ async function buildVnPromptMessages(
   messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
   const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
   if (ownLength) messages.push({ role: "system", content: ownLength });
+  banSpeakingForUser(messages, { char: character.name, user: userName });
   return messages.map(message => typeof message.content !== "string" || !message.content.includes("⟦vn-opt-") ? message : {
     ...message,
     content: message.content.replace(/⟦vn-opt-(\d+)⟧/g, (found, index: string) => hiddenOptions[Number(index)] ?? found),
@@ -409,7 +412,7 @@ export async function summarizeVnChapter(
   // Build conversation text
   const lines = messages.map((m) => {
     const role = m.role === "user" ? userName : m.role === "assistant" ? charName : "system";
-    return `${role}: ${plainVnText(m.rawContent)}`;
+    return `${role}: ${plainVnText(m.role === "assistant" ? dropStoryDraft(m.rawContent) : m.rawContent)}`;
   });
 
   const prompt = [

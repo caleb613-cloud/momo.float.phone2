@@ -1609,7 +1609,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       {pickerOverlay && (
         <div className="adv-scrim">
           <div className="adv-paper adv-roll">
-            <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.2em" }}>
+            <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.2em" }}>
               誰來擲骰子？
             </div>
             <div style={{
@@ -1632,7 +1632,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               ))}
             </div>
             {pickerOverlay.settled && (
-              <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-accent)", letterSpacing: "0.15em" }}>
+              <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-accent)", letterSpacing: "0.15em" }}>
                 就是你了！
               </div>
             )}
@@ -1680,13 +1680,13 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
             `}</style>
 
             {/* Who is rolling */}
-            <div style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em" }}>
+            <div style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em" }}>
               {diceOverlay.name}
             </div>
 
             {/* Stat info */}
             <div style={{
-              fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
+              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
               background: "var(--c-adv-input-bg)", padding: "6px 16px", borderRadius: 20,
               border: "1px solid var(--c-adv-input-border)",
             }}>
@@ -1719,7 +1719,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 {diceNumber}
               </div>
             ) : !diceRolling && diceNumber === 0 ? (
-              <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.25em" }}>
+              <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.25em" }}>
                 D100
               </div>
             ) : null}
@@ -1736,7 +1736,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Character: auto-roll indicator */}
               {!diceOverlay.isPlayer && !diceRolling && diceNumber === 0 && (
                 <div style={{
-                  fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-accent)",
+                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-accent)",
                   letterSpacing: "0.1em", textAlign: "center", padding: "10px 0",
                 }}>
                   {diceOverlay.name} 投擲中...
@@ -1746,7 +1746,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Rolling status */}
               {diceRolling && (
                 <div style={{
-                  fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
+                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
                   padding: "10px 0", textAlign: "center",
                   background: "var(--c-adv-input-bg)", borderRadius: 100,
                   border: "1px solid var(--c-adv-input-border)", width: "100%",
@@ -2059,8 +2059,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 fontFamily: "inherit",
               }}
             >
-              <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 700)" as "bold", lineHeight: 1.2 }}>{label}</span>
-              <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: active ? "var(--c-adv-accent)" : "var(--c-adv-text-muted)", lineHeight: 1.2 }}>
+              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 700)" as "bold", lineHeight: 1.2 }}>{label}</span>
+              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: active ? "var(--c-adv-accent)" : "var(--c-adv-text-muted)", lineHeight: 1.2 }}>
                 {filterCounts[val]} 條
               </span>
             </button>
@@ -2101,8 +2101,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               <div style={{ padding: "var(--adv-debug-pad, 16px 16px 12px)", borderBottom: "1px solid var(--c-adv-input-border)", background: "var(--c-adv-debug-header-bg)", flexShrink: 0 }}>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "calc(18px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
-                    <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
+                    <div style={{ fontSize: "calc(var(--type-title) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
+                    <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
                       {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 AI 互動記錄"}
                     </div>
                   </div>
@@ -2119,7 +2119,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                         border: "1px solid var(--c-adv-input-border)",
                         background: "var(--c-adv-input-bg)",
                         color: debugLog.length === 0 ? "var(--c-adv-text-muted)" : "var(--c-adv-text)",
-                        fontSize: "calc(13px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                         fontWeight: "var(--adv-debug-weight, 700)" as "bold",
                         cursor: debugLog.length === 0 ? "default" : "pointer",
                         fontFamily: "inherit",
@@ -2154,7 +2154,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
               <div style={{ flex: 1, overflow: "auto", padding: "14px 14px 18px" }}>
                 {filteredLog.length === 0 ? (
-                  <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(13px*var(--app-text-scale,1))", textAlign: "center", padding: "64px 18px" }}>
+                  <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", textAlign: "center", padding: "64px 18px" }}>
                     {debugLog.length === 0 ? "目前頁面暫無 AI 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
                   </div>
                 ) : filteredLog.map((log, i) => {
@@ -2188,13 +2188,13 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                       }}
                     >
                       <div style={{ padding: "10px 12px", background: bg, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, borderBottom: "1px solid var(--c-adv-input-border)" }}>
-                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color, lineHeight: 1.25, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color, lineHeight: 1.25, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {log.type}
                         </span>
-                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", flexShrink: 0 }}>{log.time}</span>
+                        <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", flexShrink: 0 }}>{log.time}</span>
                       </div>
                       <pre style={{
-                        fontSize: "calc(12px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                         color: "var(--c-adv-text)",
                         margin: 0,
                         padding: "12px",

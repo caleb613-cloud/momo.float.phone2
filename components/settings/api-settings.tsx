@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { withoutSecrets } from "@/lib/plain-error";
 import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
@@ -174,13 +175,7 @@ export function ApiSettings() {
 
     useEffect(() => {
         setSubpageRightAction("api",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增 API 方案</span>
-            </button>
+            <HeaderAction label="新增 API 方案" items={[{ label: "新增 API 方案", icon: Plus, onSelect: addConfig }]} />
         );
         return () => setSubpageRightAction("api", null);
     }, [addConfig, setSubpageRightAction]);
@@ -419,10 +414,6 @@ export function ApiSettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
-            </div>
-
             <div className="flex flex-col gap-3">
             <section className="ui-config-card api-zone" style={{ padding: "12px" }}>
             <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
@@ -459,7 +450,7 @@ export function ApiSettings() {
             </div>
 
             <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-                <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
+                <span className="text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
                 <span className="menu-desc">小手機查網頁用的搜尋 API。免費方案每月 $5 額度，約 1000 次搜尋，到 brave.com/search/api 註冊後把 Key 貼在下面，儲存後立即生效。沒填時會改用免費網頁搜尋（常被搜尋引擎擋下）。</span>
                 <div className="flex flex-col gap-1">
                     <label className="menu-desc ml-1">Brave Search API Key</label>
@@ -492,8 +483,7 @@ export function ApiSettings() {
                                     <>
                                         {draftHint && (
                                             <Alert variant="danger">
-                                                <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                                <span className="leading-[1.5]">{draftHint}</span>
+                                                {draftHint}
                                             </Alert>
                                         )}
                                         <div className="flex flex-col gap-1">
@@ -619,10 +609,7 @@ export function ApiSettings() {
 
                                         {testResult[config.id] && testResult[config.id].message && (
                                             <Alert variant={testResult[config.id].notice ? "warning" : testResult[config.id].success ? "success" : "danger"}>
-                                                {testResult[config.id].success && !testResult[config.id].notice
-                                                    ? <Check size={16} className="mt-[2px] shrink-0" />
-                                                    : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
-                                                <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>
+                                                {testResult[config.id].message}
                                             </Alert>
                                         )}
 

@@ -13,7 +13,7 @@ import {
   normalizeNovelAiScale,
   normalizeNovelAiSteps,
 } from "@/lib/novelai-image-config";
-import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse } from "@/lib/google-image-api";
+import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, parseGoogleImageResponse, usesGoogleNativeImage } from "@/lib/google-image-api";
 
 export const maxDuration = 120;
 
@@ -321,7 +321,7 @@ async function runImageGeneration(input: ImageGenerationRequest): Promise<{ stat
     let url = buildImageUrl(baseUrl, hasReference ? "edits" : "generations");
     let headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
     let body: BodyInit;
-    const google = hasReference && isGoogleImageBaseUrl(baseUrl)
+    const google = usesGoogleNativeImage(baseUrl, model, hasReference)
       ? buildGoogleImageRequest({ apiKey, model, prompt, size: input.size, referenceImageDataUrls: references })
       : null;
 

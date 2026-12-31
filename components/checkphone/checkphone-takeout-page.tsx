@@ -213,7 +213,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
             alignItems: "center",
             padding: "0 12px",
             color: "var(--cph-text, #999)",
-            fontSize: "calc(14px*var(--app-text-scale,1))",
+            fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
             gap: "6px",
           }}
         >
@@ -235,7 +235,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
               flexDirection: "column",
               alignItems: "center",
               gap: "2px",
-              fontSize: "calc(10px*var(--app-text-scale,1))",
+              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
             }}
           >
             <RotateCcw size={18} strokeWidth={2} className={loading ? "cp-spin" : ""} />
@@ -255,7 +255,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
               flexDirection: "column",
               alignItems: "center",
               gap: "2px",
-              fontSize: "calc(10px*var(--app-text-scale,1))",
+              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
             }}
           >
             <Eraser size={18} strokeWidth={2} />
@@ -354,7 +354,7 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
                   <div className="cp-takeout-order-shop">
                     <div className="cp-takeout-order-icon">{order.icon}</div>
                     <strong><CheckPhoneBilingualText text={order.shopName} tone="takeout" /></strong>
-                    <span style={{ fontSize: 'calc(13px*var(--app-text-scale,1))', color: 'var(--cph-text, #999)', marginLeft: '2px' }}>&gt;</span>
+                    <span style={{ fontSize: 'calc(var(--type-help) * var(--app-text-scale, 1))', color: 'var(--cph-text, #999)', marginLeft: '2px' }}>&gt;</span>
                   </div>
                   <span className="cp-takeout-order-status">{order.status}</span>
                 </div>
@@ -384,30 +384,30 @@ export function CheckPhoneTakeoutPage({ character, onBack }: CheckPhoneTakeoutPa
                   <ChevronLeft size={24} strokeWidth={2.5} />
                 </button>
                 <div style={{ display: 'flex', gap: '16px' }}>
-                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ fontSize: 'calc(14px*var(--app-text-scale,1))', fontWeight: "var(--float-weight, 400)" }}>聯絡客服</button>
+                  <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" style={{ fontSize: 'calc(var(--type-help) * var(--app-text-scale, 1))', fontWeight: "var(--float-weight, 400)" }}>聯絡客服</button>
                 </div>
               </div>
 
               <div className="cp-takeout-detail-status-header">
                 {activeOrder.status === "已完成" ? "訂單已完成" :
                  activeOrder.status === "已取消" ? "訂單已取消" : activeOrder.status}
-                <div style={{ fontSize: 'calc(13px*var(--app-text-scale,1))', color: 'var(--cph-text, #666)', marginTop: '4px', fontWeight: 'normal' }}>
+                <div style={{ fontSize: 'calc(var(--type-help) * var(--app-text-scale, 1))', color: 'var(--cph-text, #666)', marginTop: '4px', fontWeight: 'normal' }}>
                   感謝您對我們的信任，期待再次光臨。
                 </div>
               </div>
 
               <div className="cp-takeout-detail-actions">
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>更多</button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>申請售後</button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>聯絡商家</button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>致電騎手</button>
-                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn cp-takeout-btn-primary" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>再來一單</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>更多</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>申請售後</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>聯絡商家</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>致電騎手</button>
+                <button aria-hidden="true" tabIndex={-1} data-cp-deco="" type="button" className="cp-takeout-btn cp-takeout-btn-primary" style={{ whiteSpace: "nowrap", padding: "6px 8px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>再來一單</button>
               </div>
 
               <div className="cp-takeout-detail-card">
                 <div className="cp-takeout-detail-shop">
-                  <div className="cp-takeout-order-icon" style={{ width: 24, height: 24, fontSize: "calc(14px*var(--app-text-scale,1))" }}>{activeOrder.icon}</div>
-                  <h3><CheckPhoneBilingualText text={activeOrder.shopName} tone="takeout" /> <span style={{ color: '#ccc', fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 'normal', marginLeft: 4 }}>&gt;</span></h3>
+                  <div className="cp-takeout-order-icon" style={{ width: 24, height: 24, fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))" }}>{activeOrder.icon}</div>
+                  <h3><CheckPhoneBilingualText text={activeOrder.shopName} tone="takeout" /> <span style={{ color: '#ccc', fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", fontWeight: 'normal', marginLeft: 4 }}>&gt;</span></h3>
                 </div>
 
                 <div>

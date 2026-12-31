@@ -76,7 +76,7 @@ function identities(list: any[]) {
         { window, FileReader, Image, document: { createElement: (tag: string) => tag === "input" ? inputs[inputs.push({ click() {} }) - 1] : { getContext: () => ({ drawImage() {} }) } } });
     const draw = (): Node[] => page.render(); draw(); draw();
     const press = (label: string) => { draw().find(node => node.props["aria-label"] === label)!.props.onClick(); draw(); };
-    return { draw, press, notices, readers, add: () => { add.props.onClick(); draw(); }, pick: () => { draw().find(node => node.props.className === "ui-avatar-upload")!.props.onClick(); const input = inputs.at(-1); input.files = [{}]; return input.onchange() as Promise<void>; } };
+    return { draw, press, notices, readers, add: () => { add.props.items[0].onSelect(); draw(); }, pick: () => { draw().find(node => node.props.className === "ui-avatar-upload")!.props.onClick(); const input = inputs.at(-1); input.files = [{}]; return input.onchange() as Promise<void>; } };
 }
 
 test("多建一張身份不會把正在用的那張換掉；選圖取消後重開，舊圖不跑進來；讀不出來會說", async () => {

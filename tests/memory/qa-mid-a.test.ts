@@ -62,9 +62,11 @@ test("線下帶私聊：補進來得晚、還沒整理的那則也帶得到，�
 
 test("圖片名額：他還沒看到就收回的那張不占；看過的照算", () => {
     const { sid } = newChar();
-    for (const mediaUrl of ["a", "b"]) chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl });
-    const [, b] = chat.loadChatMessages(sid);
-    assert.deepEqual(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1).map(m => m.mediaUrl), [undefined, "b"]);
+    // 分兩輪傳：同一輪的會全部看（vision-size.test.ts）
+    chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl: "a" });
+    chat.pushChatMessage({ role: "assistant", sessionId: sid, content: "看到了" });
+    const b = chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl: "b" });
+    assert.deepEqual(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1).filter(m => m.mediaType === "image").map(m => m.mediaUrl), [undefined, "b"]);
     chat.retractChatMessage(b.id);
     assert.equal(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1)[0].mediaUrl, "a");
 });
@@ -157,16 +159,6 @@ test("查網頁：只開一個工具時不叫他用沒開的；兩個都開一�
     assert.doesNotMatch(view, /用「網頁搜尋」|去搜尋|先搜尋/); assert.doesNotMatch(search, /「檢視網頁」/);
     for (const text of [view, search]) assert.match(text, /禁止沒搜尋、沒讀取就假裝看過，禁止編造/);
     assert.doesNotMatch(say("別的"), /查網頁規則/);
-});
-
-test("語音條重寫口語：帶上那一條原本要說的話", async () => {
-    const sent: any[] = [];
-    const run = localFn("components/chat/chat-room.tsx", "regenerateVoiceMessageLabel", {
-        session: { id: "s", isGroup: false }, loadChatMessages: () => [{ id: "m", role: "user", content: "嗨" }], window: { setTimeout, clearTimeout }, VOICE_REGEN_TIMEOUT_MS: 1000,
-        generateChatCompletion: async (_: unknown, history: unknown[]) => { sent.push(history); return "說"; }, extractVoiceSpokenText: (x: string) => x, isAbortLikeError: () => false, buildToneRule: () => "", resolveVoiceConfig: () => null,
-    });
-    assert.deepEqual([await run("早上買花"), await run("晚上看海")], ["說", "說"]);
-    assert.deepEqual(sent.map(h => [h.length, h.at(-1).role, /「(.+?)」/.exec(h.at(-1).content)![1]]), [[2, "system", "早上買花"], [2, "system", "晚上看海"]]);
 });
 
 test("外掛擋下傳送：字放回空的輸入框；她又打了新的就不動；沒擋的照送", async () => {

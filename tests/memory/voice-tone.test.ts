@@ -94,7 +94,7 @@ test("長短：存著上一版原文的換成新版，改過的不動", () => {
     }
 });
 
-test("通話、重說語音條：字幕乾淨，唸的時候一行一行放回去；兩種停頓碰在一起只停一次", () => {
+test("通話：字幕乾淨，唸的時候一行一行放回去；兩種停頓碰在一起只停一次", () => {
     const call = { debugSessionId: "c1", appId: "chat", appTags: ["chat", "voice"] };
     assert.equal(takeToneMarks("[周遠]: (sighs)今天好累\n\n妳先睡{停}<#0.8#>吧\n\n晚安", call, false), "[周遠]: 今天好累\n\n妳先睡{停}吧\n\n晚安", "沒請他標大括號就不動大括號");
     assert.equal(toneFor("c1", "今天好累\n晚安"), "(sighs)今天好累\n晚安"); assert.equal(toneFor("c1", "今天好累"), undefined);

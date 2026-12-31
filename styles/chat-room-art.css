@@ -368,8 +368,8 @@ html:root:root .chat-room-wrapper[data-room-art] {
     & .page-back-btn svg.lucide-ellipsis { width: 26.4px; height: 26.4px; stroke-width: 1.3; fill: currentColor; }
     & .page-header-right svg.lucide-clock { width: 21.2px; height: 21.2px; stroke-width: 1.7; translate: 5.2px .6px; }
     & .chat-thread-title { gap: 11.5px; translate: -1.4px 0; }
-    & .chat-thread-name { font-size: calc(17px * var(--app-text-scale, 1)); line-height: 1.3; }
-    & .chat-typing-indicator.chat-presence.chat-presence.chat-presence.chat-presence { font-size: calc(11.2px * var(--app-text-scale, 1)) !important; font-weight: 400; }
+    & .chat-thread-name { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); line-height: 1.3; }
+    & .chat-typing-indicator.chat-presence.chat-presence.chat-presence.chat-presence { font-size: calc(var(--type-note) * var(--app-text-scale, 1)) !important; font-weight: 400; }
     & .chat-presence:is([data-status="online"], [data-status="rest"], [data-status="sleep"]) .chat-presence-dot { background: var(--room-title-sub); opacity: .92; }
     & .chat-presence-dot { width: 5px; height: 5px; margin-right: 4.5px; translate: 0 0; }
     & .chat-thread-title .chat-typing-indicator { translate: -1.6px -2px; }
@@ -398,6 +398,9 @@ html:root:root .chat-room-wrapper[data-room-art] {
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }
+    /* 語音條的高度跟著這裡的文字泡泡 */
+    & [data-media="audio"] { --voice-line: calc(14.85px * 1.4 * var(--app-text-scale, 1)); --voice-edge: 15.2px; }
+    & .chat-bubble-role-user[data-media="audio"] { --voice-edge: 15.4px; }
     & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(9.5px * var(--app-text-scale, 1)); line-height: calc(11.5px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {

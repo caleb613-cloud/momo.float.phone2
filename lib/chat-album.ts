@@ -83,7 +83,7 @@ export function countWords(items: readonly Pick<AlbumItem, "kind">[]): string {
 }
 
 const refsOf = (message: ChatMessage): string[] =>
-  [message.mediaUrl, message.mediaData?.imageGenerationMediaRef, chatVideoCover(message)].filter((ref): ref is string => Boolean(ref));
+  [message.mediaUrl, message.mediaData?.imageGenerationMediaRef, chatVideoCover(message), ...(message.mediaData?.videoFrames ?? [])].filter((ref): ref is string => Boolean(ref));
 
 /** 選起來的大約多大；同一個檔案只算一次 */
 export async function albumBytes(sessionId: string, ids: ReadonlySet<string>): Promise<number> {
@@ -110,6 +110,7 @@ function withoutMedia(message: ChatMessage): ChatMessage {
   const mediaData = { ...message.mediaData } as NonNullable<ChatMessage["mediaData"]> & { videoCover?: string };
   delete mediaData.imageGenerationMediaRef;
   delete mediaData.videoCover;
+  delete mediaData.videoFrames;
   return { ...message, mediaUrl: undefined, mediaData };
 }
 

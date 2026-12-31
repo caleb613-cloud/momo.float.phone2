@@ -580,7 +580,7 @@ function CheckPhoneMomentMedia({
         <div
           style={{
             width: "100%",
-            fontSize: "calc(12px*var(--app-text-scale,1))",
+            fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
             fontStyle: "italic",
             lineHeight: 1.6,
             color: "var(--cph-text)",
@@ -625,7 +625,7 @@ function CheckPhoneBubbleAvatar({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        fontSize: "calc(13px*var(--app-text-scale,1))",
+        fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
         fontWeight: "var(--float-weight, 400)",
         flexShrink: 0,
         visibility: visible ? "visible" : "hidden",
@@ -683,7 +683,7 @@ function CheckPhoneChatComposer() {
           justifyContent: "space-between",
           gap: "10px",
           color: "var(--cph-text)",
-          fontSize: "calc(12px*var(--app-text-scale,1))",
+          fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
           border: "1px solid var(--cph-rule)",
         }}
       >
@@ -940,7 +940,7 @@ export function CheckPhoneChatPage({
                       alignItems: "center",
                       justifyContent: "center",
                       color: "var(--chat-accent)",
-                      fontSize: "calc(15px*var(--app-text-scale,1))",
+                      fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))",
                       fontWeight: "var(--float-weight, 400)",
                       flexShrink: 0,
                     }}
@@ -957,7 +957,7 @@ export function CheckPhoneChatPage({
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
-                      fontSize: "calc(15px*var(--app-text-scale,1))",
+                      fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))",
                       fontWeight: "var(--float-weight, 400)",
                       color: "var(--cph-ink)",
                       letterSpacing: "-0.02em",
@@ -974,7 +974,7 @@ export function CheckPhoneChatPage({
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    fontSize: "calc(16px*var(--app-text-scale,1))",
+                    fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))",
                     color: "var(--cph-ink)",
                     letterSpacing: "-0.02em",
                   }}
@@ -1161,7 +1161,7 @@ export function CheckPhoneChatPage({
                     style={{
                       margin: "12px 0 0",
                       maxWidth: "100%",
-                      fontSize: "calc(11px*var(--app-text-scale,1))",
+                      fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                       lineHeight: 1.45,
                       letterSpacing: "0.04em",
                       textTransform: "uppercase",
@@ -1189,7 +1189,7 @@ export function CheckPhoneChatPage({
                       alignItems: "center",
                       gap: "10px",
                       color: "var(--cph-text)",
-                      fontSize: "calc(13px*var(--app-text-scale,1))",
+                      fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                       flexShrink: 0,
                     }}
                   >
@@ -1235,7 +1235,7 @@ export function CheckPhoneChatPage({
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            fontSize: "calc(18px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-title) * var(--app-text-scale, 1))",
                             color: "var(--chat-accent)",
                             fontWeight: "var(--float-weight, 400)",
                             flexShrink: 0,
@@ -1273,7 +1273,7 @@ export function CheckPhoneChatPage({
                           >
                             <strong
                               style={{
-                                  fontSize: "calc(14px*var(--app-text-scale,1))",
+                                  fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                                   color: "var(--cph-ink)",
                                   fontWeight: "var(--float-weight, 400)",
                                 flex: "1 1 auto",
@@ -1293,7 +1293,7 @@ export function CheckPhoneChatPage({
                                 style={{
                                     background: "var(--chat-soft)",
                                     color: "var(--chat-accent)",
-                                  fontSize: "calc(9px*var(--app-text-scale,1))",
+                                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                   padding: "2px 6px",
                                   borderRadius: "8px",
                                     fontWeight: "bold",
@@ -1308,7 +1308,7 @@ export function CheckPhoneChatPage({
                                 style={{
                                     background: "var(--chat-soft)",
                                     color: "var(--cph-text)",
-                                  fontSize: "calc(9px*var(--app-text-scale,1))",
+                                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                   padding: "2px 6px",
                                   borderRadius: "8px",
                                   fontWeight: "bold",
@@ -1321,7 +1321,7 @@ export function CheckPhoneChatPage({
                           </div>
                           <time
                             style={{
-                                fontSize: "calc(10px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 color: "var(--cph-text)",
                               flexShrink: 0,
                               marginLeft: "12px",
@@ -1333,7 +1333,7 @@ export function CheckPhoneChatPage({
                         <p
                           style={{
                             margin: 0,
-                              fontSize: "calc(11px*var(--app-text-scale,1))",
+                              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                               color: "var(--cph-text)",
                             display: "-webkit-box",
                             WebkitLineClamp: 1,
@@ -1415,7 +1415,7 @@ export function CheckPhoneChatPage({
                         >
                           <strong
                             style={{
-                                fontSize: "calc(14px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                                 color: "var(--cph-ink)",
                                 fontWeight: "var(--float-weight, 400)",
                               flex: "1 1 auto",
@@ -1432,7 +1432,7 @@ export function CheckPhoneChatPage({
                           </strong>
                           <time
                             style={{
-                                fontSize: "calc(10px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 color: "var(--cph-text)",
                               flexShrink: 0,
                               marginLeft: "12px",
@@ -1444,7 +1444,7 @@ export function CheckPhoneChatPage({
                         <p
                           style={{
                             margin: 0,
-                              fontSize: "calc(11px*var(--app-text-scale,1))",
+                              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                               color: "var(--cph-text)",
                             display: "-webkit-box",
                             WebkitLineClamp: 1,
@@ -1465,7 +1465,7 @@ export function CheckPhoneChatPage({
                             marginTop: "8px",
                           }}
                         >
-                            <span style={{ fontSize: "calc(10px*var(--app-text-scale,1))", color: "var(--cph-text)" }}>
+                            <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--cph-text)" }}>
                             {formatGroupMemberCountWithUnit(item.memberCountLabel)}
                           </span>
                           <span
@@ -1478,7 +1478,7 @@ export function CheckPhoneChatPage({
                           />
                           <span
                             style={{
-                                fontSize: "calc(10px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 color: "var(--cph-text)",
                               fontStyle: "italic",
                             }}
@@ -1531,7 +1531,7 @@ export function CheckPhoneChatPage({
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                              fontSize: "calc(14px*var(--app-text-scale,1))",
+                              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                               color: "var(--chat-accent)",
                               fontWeight: "var(--float-weight, 400)",
                           }}
@@ -1547,7 +1547,7 @@ export function CheckPhoneChatPage({
                         >
                           <strong
                             style={{
-                                fontSize: "calc(14px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                                 color: "var(--cph-ink)",
                                 fontWeight: "var(--float-weight, 400)",
                             }}
@@ -1556,7 +1556,7 @@ export function CheckPhoneChatPage({
                           </strong>
                           <time
                             style={{
-                                fontSize: "calc(10px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 color: "var(--cph-text)",
                                 marginTop: "2px",
                             }}
@@ -1581,7 +1581,7 @@ export function CheckPhoneChatPage({
                         <p
                           style={{
                             margin: "2px 0 18px",
-                            fontSize: "calc(13px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                             color: "var(--cph-ink)",
                             lineHeight: 1.75,
                             letterSpacing: "0.01em",
@@ -1601,7 +1601,7 @@ export function CheckPhoneChatPage({
                         {item.mediaLabel && !getMomentMediaDescription(item) && (
                           <span
                             style={{
-                              fontSize: "calc(10px*var(--app-text-scale,1))",
+                              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                               color: "var(--cph-text)",
                               background: "var(--cp-surface)",
                               padding: "4px 8px",
@@ -1618,7 +1618,7 @@ export function CheckPhoneChatPage({
                               gap: "11px",
                               marginLeft: "auto",
                               color: "var(--chat-accent)",
-                              fontSize: "calc(13px*var(--app-text-scale,1))",
+                              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                               fontWeight: "var(--float-weight, 400)",
                               lineHeight: 1,
                             }}
@@ -1684,7 +1684,7 @@ export function CheckPhoneChatPage({
                             <div
                               key={comment.id}
                               style={{
-                                fontSize: "calc(11px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 color: "var(--cph-ink)",
                                 lineHeight: 1.5,
                               }}
@@ -1742,7 +1742,7 @@ export function CheckPhoneChatPage({
                         padding: "0 17px",
                         height: "44px",
                         color: "var(--cph-text)",
-                        fontSize: "calc(13px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                         gap: "10px",
                         margin: "0 0 8px",
                       }}
@@ -1775,7 +1775,7 @@ export function CheckPhoneChatPage({
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                            fontSize: "calc(16px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))",
                             color: "var(--chat-accent)",
                             fontWeight: "var(--float-weight, 400)",
                           flexShrink: 0,
@@ -1803,7 +1803,7 @@ export function CheckPhoneChatPage({
                         >
                           <strong
                             style={{
-                                fontSize: "calc(14px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                                 color: "var(--cph-ink)",
                                 fontWeight: "var(--float-weight, 400)",
                               whiteSpace: "normal",
@@ -1822,7 +1822,7 @@ export function CheckPhoneChatPage({
                           }}
                         >
                           {item.relationLabel && (
-                              <span style={{ fontSize: "calc(10px*var(--app-text-scale,1))", color: "var(--cph-text)" }}>
+                              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--cph-text)" }}>
                               {item.relationLabel}
                             </span>
                           )}
@@ -1838,7 +1838,7 @@ export function CheckPhoneChatPage({
                               />
                               <span
                                 style={{
-                                    fontSize: "calc(10px*var(--app-text-scale,1))",
+                                    fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                     color: "var(--cph-text)",
                                   fontStyle: "italic",
                                 }}
@@ -1852,7 +1852,7 @@ export function CheckPhoneChatPage({
                           <p
                             style={{
                               margin: "7px 0 0",
-                                fontSize: "calc(11px*var(--app-text-scale,1))",
+                                fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                                 lineHeight: 1.55,
                                 color: "var(--cph-text)",
                               whiteSpace: "pre-wrap",
@@ -1911,7 +1911,7 @@ export function CheckPhoneChatPage({
                     </div>
                     <span
                       style={{
-                          fontSize: "calc(11px*var(--app-text-scale,1))",
+                          fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                           fontWeight: active ? 700 : 500,
                         letterSpacing: "0.02em",
                       }}
@@ -2005,7 +2005,7 @@ export function CheckPhoneChatPage({
                             color: stickerOnly && !imageStickerOnly ? "var(--cph-text)" : "var(--cph-ink)",
                             padding: imageStickerOnly ? 0 : "8px 13px",
                             borderRadius: getMergedBubbleRadius(),
-                            fontSize: "calc(13px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                             lineHeight: 1.55,
                             border: imageStickerOnly ? "none" : "1px solid var(--chat-soft)",
                             boxSizing: "border-box",
@@ -2037,7 +2037,7 @@ export function CheckPhoneChatPage({
                       {!groupedWithNext ? (
                         <time
                           style={{
-                            fontSize: "calc(10px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                             color: "var(--cph-text)",
                             marginTop: "4px",
                             marginLeft: outgoing ? 0 : "46px",
@@ -2138,7 +2138,7 @@ export function CheckPhoneChatPage({
                             color: stickerOnly && !imageStickerOnly ? "var(--cph-text)" : "var(--cph-ink)",
                             padding: imageStickerOnly ? 0 : "8px 13px",
                             borderRadius: getMergedBubbleRadius(),
-                            fontSize: "calc(13px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                             lineHeight: 1.55,
                             border: imageStickerOnly ? "none" : "1px solid var(--chat-soft)",
                             boxSizing: "border-box",
@@ -2173,7 +2173,7 @@ export function CheckPhoneChatPage({
                             display: "flex",
                             alignItems: "center",
                             gap: "6px",
-                            fontSize: "calc(10px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                             color: "var(--cph-text)",
                             marginTop: "4px",
                             marginLeft: outgoing ? 0 : "46px",
