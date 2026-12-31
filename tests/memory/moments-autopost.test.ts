@@ -194,3 +194,14 @@ test("遷移：loadMomentsConfig 依角色的「配角」標籤認出生成配�
     assert.equal(isAutoPostEnabled(managed, friend.id), false);
     assert.equal(isAutoPostEnabled(managed, "someone_else"), true);
 });
+
+test("兩個設定頁同時開著：在主動功能改的天數，朋友圈設定那頁存別的東西時不會蓋回去", async () => {
+    const { loadMomentsConfig, saveAutoPostDays, saveMomentsConfig } = await import("../../lib/moments-storage");
+    const { readFileSync } = await import("node:fs");
+    saveAutoPostDays(["x"], { min: 7, max: 30 });
+    const stale = loadMomentsConfig(); // 朋友圈設定打開時讀的
+    saveAutoPostDays(["x"], { min: 2, max: 7 });
+    saveMomentsConfig({ ...stale, likeProb: 0.3 }); assert.deepEqual(loadMomentsConfig().autoPostDays?.x, { min: 7, max: 30 }, "以前：照畫面上的舊資料存，天數被蓋回去");
+    saveAutoPostDays(["x"], { min: 2, max: 7 }); saveMomentsConfig({ ...loadMomentsConfig(), likeProb: 0.4 }); assert.deepEqual(loadMomentsConfig().autoPostDays?.x, { min: 2, max: 7 });
+    assert.match(readFileSync(new URL("../../components/chat/user-profile-panel.tsx", import.meta.url), "utf8"), /const next = \{ \.\.\.loadMomentsConfig\(\), \.\.\.patch \}/);
+});

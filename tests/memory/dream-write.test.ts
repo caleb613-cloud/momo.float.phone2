@@ -15,8 +15,8 @@ test("寫一場夢：提示詞有線下寫法、世界書與她這輪的動作�
     const { createCharacter, saveCharacters, loadCharacters } = await import("../../lib/character-storage");
     const { saveApiConfigs, saveBindingConfig, loadBindingConfig, saveWorldBooks } = await import("../../lib/settings-storage");
     const { createOrGetSession, loadChatMessages, loadChatSessions, pushChatMessage } = await import("../../lib/chat-storage");
-    const { OFFLINE_STYLE_RULES, OFFLINE_NOVEL_RULES } = await import("../../lib/chat-offline-bridge");
-    const { generateDreamStoryTurn, newDreamStory, loadDreamStories, DREAM_STORIES_KEY } = await import("../../lib/dream-story");
+    const { OFFLINE_NOVEL_RULES } = await import("../../lib/chat-offline-bridge");
+    const { DREAM_STYLE_FOCUS, generateDreamStoryTurn, newDreamStory, loadDreamStories, DREAM_STORIES_KEY } = await import("../../lib/dream-story");
 
     const c = createCharacter({ name: "夏以晝", persona: "艦長。", avatar: null, tags: [] } as never);
     saveCharacters([...loadCharacters(), c]);
@@ -47,9 +47,10 @@ test("寫一場夢：提示詞有線下寫法、世界書與她這輪的動作�
     assert.ok(sys.includes("第三人稱"), "人稱規則");
     assert.ok(sys.includes("1000 字"), "篇幅照線下小說筆法");
     assert.ok(sys.includes(mergeHouseProse(OFFLINE_NOVEL_RULES[1]).slice(0, 12)), "小說筆法節奏（和內建文風合併後）");
-    assert.ok(sys.includes(OFFLINE_STYLE_RULES.action.replace(/\{\{char\}\}/g, "夏以晝").slice(0, 20)), "選了動作寫法");
-    assert.ok(!sys.includes("{{char}}") && !sys.includes("{{user}}"), "佔位都換成名字");
-    assert.ok(sys.includes("不替") && sys.includes("只寫發生過的"), "不代寫、不編她的言行");
+    const last = () => sent[sent.length - 1].content;
+    assert.ok(last().includes(DREAM_STYLE_FOCUS.action.replace(/\{\{char\}\}/g, "夏以晝")), "選了動作寫法");
+    assert.doesNotMatch(sent.map(m => m.content).join("\n"), /\{\{(?:char|user)\}\}/, "佔位都換成名字");
+    assert.match(last(), /只寫發生過的[^\n]*禁止替使用者寫台詞、動作、表情、想法或決定/, "不代寫、不編她的言行");
     assert.ok(sys.includes("【預設書】夏以晝和使用者是青梅竹馬。") && sys.includes("【加掛】"), "世界書含小屋加掛");
     assert.ok(sys.includes("你要寫的是一場夢"));
     assert.ok(sent[sent.length - 1].content.includes("在海底的艦橋"), "主題帶進去");
@@ -65,7 +66,7 @@ test("寫一場夢：提示詞有線下寫法、世界書與她這輪的動作�
 
     // 繼續
     story = await generateDreamStoryTurn({ ...story, style: "inner" }, { kind: "continue" });
-    assert.ok(sent[0].content.includes(OFFLINE_STYLE_RULES.inner.replace(/\{\{char\}\}/g, "夏以晝").slice(0, 20)), "中途換成內心寫法");
+    assert.ok(last().includes(DREAM_STYLE_FOCUS.inner.replace(/\{\{char\}\}/g, "夏以晝").slice(0, 20)), "中途換成內心寫法");
     assert.match(sent[sent.length - 1].content, /繼續/);
     assert.equal(story.turns.length, 4);
 

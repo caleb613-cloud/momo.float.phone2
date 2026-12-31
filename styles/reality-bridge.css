@@ -356,6 +356,7 @@
   margin-bottom: 8px;
 }
 .rb-empty > p {
+  text-wrap: balance;
   font-size: var(--type-help);
   color: var(--rb-sub);
   line-height: 1.8;

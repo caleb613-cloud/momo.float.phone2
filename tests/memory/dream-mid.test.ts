@@ -5,6 +5,7 @@ import { mountFile } from "./helpers/mount-file";
 import { readPageDraft, writePageDraft } from "../../lib/use-page-draft";
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as styleTexts from "../../lib/style-texts";
 import * as bridge from "../../lib/chat-offline-bridge";
 import * as chat from "../../lib/chat-storage";
 import * as journal from "../../lib/generation-journal";
@@ -92,7 +93,7 @@ const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 function writer(characterId: string, story: dream.DreamStory | null, write: () => Promise<dream.DreamStory> = async () => { throw Error("不該送"); }) {
     const drafts: Record<string, string> = {};
     const ui = mountFile("components/dreams/dream-writer.tsx", "DreamWriter", {
-        "@/lib/chat-offline-bridge": bridge, "@/lib/generation-runs": runs, "@/lib/generation-journal": journal, "@/lib/dream-read-position": position,
+        "@/lib/style-texts": styleTexts, "@/lib/generation-runs": runs, "@/lib/generation-journal": journal, "@/lib/dream-read-position": position,
         "@/lib/dream-story": { ...dream, generateDreamStoryTurn: write },
         "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts[key] ?? empty, (next: string) => { drafts[key] = next; }], readPageDraft, writePageDraft, useDraftOnHide: () => {} },
         "@/lib/use-generation-running": { useGenerationRunning: (key: string) => runs.isGenerationRunning(key) },
@@ -127,7 +128,7 @@ test("偷看的夢晚到：正在寫別場或看別場就不換掉，沒開別�
     const made = { id: "late", characterId: id, createdAt: 1, fragments: [], wake: { label: "靜", line: "風" } };
     dream.saveDreamStory(sample(id, "other")); dream.saveDreamStyle("inner");
     const ui = mountFile("components/dreams/dream-theatre.tsx", "DreamTheatre", {
-        "@/lib/chat-offline-bridge": bridge, "@/lib/generation-runs": runs, "@/lib/dream-story": dream, "@/lib/dream-theatre": { ...theatre, generateDream: () => reply.wait },
+        "@/lib/style-texts": styleTexts, "@/lib/generation-runs": runs, "@/lib/dream-story": dream, "@/lib/dream-theatre": { ...theatre, generateDream: () => reply.wait },
         "@/lib/use-generation-running": { useGenerationRunning: () => false }, "./dream-writer": { DreamWriter: "writer" },
     }, { document: new EventTarget() });
     const draw = () => { ui.render({ characterId: id, characterName: "阿澈" }); return ui.render({ characterId: id, characterName: "阿澈" }); };

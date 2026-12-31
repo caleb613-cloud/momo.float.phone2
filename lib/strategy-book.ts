@@ -13,6 +13,7 @@ import { recentPrivateChatLines } from "./app-character-context";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { houseProse } from "./house-prose";
+import { tidyStrategyMessages } from "./prompt-once";
 import { appStyle, appStyleRule } from "./app-styles";
 import { lengthDemandText, lengthTokenCap } from "./length-limits";
 import { whoseFactRule } from "./writing-habits";
@@ -517,10 +518,12 @@ type Ask = { brief: Brief; system: string; user: string; maxTokens?: number; pro
 function askMessages({ brief, system, user, prose = "scene" }: Ask) {
     // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
     const house = prose === "none" ? "" : houseProse("story", [], { canReply: prose === "scene" });
-    return [
+    const messages = [
         { role: "system" as const, content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
         { role: "user" as const, content: toneAfter(user) },
     ];
+    tidyStrategyMessages(messages, { char: brief.character.name, user: brief.userName });
+    return messages;
 }
 
 async function call(ask: Ask): Promise<Reply> {
@@ -702,7 +705,7 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
         `開始第一段。這局共 ${game.totalRounds} 段，心動值從 0/100 開始。`,
         [
             "【這一局的相遇】",
-            `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成打電話、傳訊息、視訊、投影、只聞其聲或夢裡相見。`,
+            `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成投影、只聞其聲或夢裡相見。`, // 隔著手機、螢幕的，【兩人見得到面】已經禁止
             `- 地點：${place}。時段：${time}。遇上的起因：${cause}。`,
             `- 地點和${c}的身分${game.mode === "world" ? "或世界觀" : ""}對不上時，換成他會去、性質最接近的地方，時段和起因照舊。`,
             isCustomWorld(game) ? "- 世界觀寫了時段時，時段照世界觀，不用上面抽到的；起因需要說話才成立而世界觀不能說話時，改成看得見的動作。" : "",
@@ -747,7 +750,7 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
         ...strategyNarrationRules(brief),
         // 自己寫的世界觀可能不能說話、不能寫字，或限定時段；內建的幾種照原本
         customWorld ? "- 這個世界觀先決定兩人能怎麼溝通、現在是什麼時段。世界觀寫了不能說話、不能出聲或不能寫字時，劇情和三個選項都照它，改用動作、表情、手勢，禁止寫出對白，下面的對白句數和「一句話」這時不適用。" : "",
-        `- ${strategyLength(u) || "每段約 500～800 字"}，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
+        `- ${strategyLength(u) || "每段約 500～800 字"}；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
         game.afterFrom !== undefined ? "" : "- 每一段結束時，兩人的處境或關係要有看得見的變化。上一段的場景寫完就往前走，可以直接到隔天、幾天後或下一次見面，用一句帶過。",
         "- 禁止整段停在同一個瞬間，禁止重講上一段，禁止用大段風景或心理拖時間。",
         ...choiceRules(brief, customWorld),
@@ -762,7 +765,7 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
         "B. 第二個",
         "C. 第三個",
         `【以為】一到兩句，${c}現在相信、但不完全對的事；只寫他相信的，禁止寫出真相，沒有就寫「無」`,
-        "【他那邊】照上面的規則寫，沒有就寫「無」",
+        "【他那邊】照上面的規則寫",
     ].filter(Boolean).join("\n");
 }
 
@@ -1203,7 +1206,8 @@ async function endingAsk(game: StrategyGame, recall?: RecallMemories): Promise<A
                 game.mode === "quiz" ? "" : refusalEnding(brief),
             ]),
             game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
-            ...strategyNarrationRules(brief),
+            // 她的言行：結局那條寫得更完整，不送兩次
+            ...strategyNarrationRules(brief).filter(rule => !rule.startsWith(`- ${u}的言行只照`)),
             ...endingSceneRules(brief, game),
             game.mode === "quiz" ? "" : styleRule(game),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",

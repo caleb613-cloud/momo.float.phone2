@@ -27,7 +27,8 @@ import { ChatPluginManager } from "./chat-plugin-manager";
 import { ChatPluginPageBoundary } from "./chat-plugin-page-boundary";
 import { GlobalChatInfoSettings } from "./global-chat-info-settings";
 import { WalletPanel } from "./wallet-panel";
-import { loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
+import { AllDays } from "@/components/settings/all-days";
+import { MOMENTS_CONFIG_EVENT, loadMomentsConfig, saveAutoPostDays, saveAutoPostEnabled, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderByCharacter, orderCharacters } from "@/lib/character-view";
@@ -420,7 +421,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <Keyboard size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">Enter 傳送</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">開啟後 Enter 傳送，Shift+Enter 換行</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70 text-balance">開啟後 Enter 傳送，Shift+Enter 換行</span>
                             </div>
                             <Toggle checked={enterToSendEnabled} onChange={handleEnterToSendToggle} label="Enter 傳送" />
                         </div>
@@ -429,7 +430,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <Vibrate size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">語音／視訊來電震動</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70 text-balance">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
                             </div>
                             <Toggle checked={callVibrationEnabled} onChange={handleCallVibrationToggle} label="語音／視訊來電震動" />
                         </div>
@@ -880,10 +881,17 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
     const listed = orderByCharacter(enriched, c => c.characterId);
 
     const update = (patch: Partial<MomentsInteractionConfig>) => {
-        const next = { ...config, ...patch };
+        // 拿最新的存檔來改：這頁開著時，天數可能在「主動功能」改過，用畫面上的舊資料存會蓋回去
+        const next = { ...loadMomentsConfig(), ...patch };
         setConfig(next);
         saveMomentsConfig(next);
     };
+    // 切去別頁改過再回來：畫面跟著最新的
+    useEffect(() => {
+        const sync = () => setConfig(loadMomentsConfig());
+        window.addEventListener(MOMENTS_CONFIG_EVENT, sync);
+        return () => window.removeEventListener(MOMENTS_CONFIG_EVENT, sync);
+    }, []);
 
     // 自動發帖角色開關：預設關閉，只攔排程發帖；評論/點贊/手動立即發帖不受影響
     // 徽標只統計好友範圍內開啟的——生成配角會進名單但未必是好友
@@ -951,8 +959,8 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                     {showAutoPostList && enriched.length > 1 && (
                         <div className="menu-item moments-autopost-row" style={{ cursor: "default" }}>
                             <ProfileSettingsIcon icon={Users} color={CONTENT_APP_ACCENTS.moments} />
-                            <div className="menu-label-group"><span className="menu-label">全部角色</span><span className="menu-desc">改這裡，每一位都一起改</span></div>
-                            <div className="moments-days-row"><DayRange value={allDays} limit={MOMENTS_POST_DAYS_MAX} onCommit={days => changeAutoPostDays(enriched.map(c => c.characterId), days)} /></div>
+                            <div className="menu-label-group"><span className="menu-label">全部角色</span></div>
+                            <div className="moments-days-row"><AllDays name="自動發文" people={enriched.map(c => ({ id: c.characterId, name: c.char.name, days: getAutoPostDays(config, c.characterId) }))} common={allDays} limit={MOMENTS_POST_DAYS_MAX} onApply={changeAutoPostDays} /></div>
                         </div>
                     )}
                     {showAutoPostList && listed.map(c => {

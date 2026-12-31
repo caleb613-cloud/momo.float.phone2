@@ -1,4 +1,6 @@
 // 劇情書架的清單、設定的五個內頁、故事檔案的三個分頁：每個設定都還找得到，入口到對的頁。
+import * as promptTags from "../../lib/prompt-tags";
+import * as brandLines from "../../lib/preset-brand-lines";
 import { newChar } from "./helpers/memory-kit";
 import { mountFile } from "./helpers/mount-file";
 import test from "node:test";
@@ -52,9 +54,9 @@ test("上次寫到哪一句：最後一段的結尾；思考、標籤、失敗�
 // ── 劇情設定 ──
 function settings(view?: string, over: Any = {}) {
     const box: Any = { ui: {}, settings: {}, tags: [], css: 0, redo: 0, spoil: [], repo: 0, closed: 0 };
-    const page = mountFile("components/story/story-settings-page.tsx", "StorySettingsPage", { "@/lib/story-storage": story, "@/lib/user-pronouns": { userPronouns }, "@/components/ui/char-limit-input": { CharLimitInput: "limit" }, "@/components/story/story-pagination-manager": { StoryPaginationManager: "catalog" }, "@heroicons/react/24/outline": new Proxy({}, { get: (_, k) => k }), "lucide-react": new Proxy({}, { get: (_, k) => k }) }, { window: {}, document: { querySelector: () => null } });
+    const page = mountFile("components/story/story-settings-page.tsx", "StorySettingsPage", { "@/lib/story-storage": story, "@/lib/user-pronouns": { userPronouns }, "@/lib/prompt-tags": promptTags, "@/lib/preset-brand-lines": brandLines, "@/components/ui/char-limit-input": { CharLimitInput: "limit" }, "@/components/story/story-pagination-manager": { StoryPaginationManager: "catalog" }, "@heroicons/react/24/outline": new Proxy({}, { get: (_, k) => k }), "lucide-react": new Proxy({}, { get: (_, k) => k }) }, { window: {}, document: { querySelector: () => null } });
     const flat = (node: Any): Any[] => Array.isArray(node) ? node.flatMap(flat) : node && typeof node === "object" && "props" in node ? typeof node.type === "function" ? (/^(SettingCard|ToggleRow)$/.test(node.type.name) ? flat(node.type(node.props)) : [node]) : [node, ...flat(node.props.children)] : [];
-    const draw = () => (page.render({ view, characters: [], groups: [], ownerSessions: [], activeSessionId: "s", activeCharacterId: "a", activeGroupId: "", userName: "小雨", userGender: over.userGender, uiPrefs: { quickInputEnabled: true, autoReadingEnabled: true, ...over.uiPrefs }, hideSpoilers: false, settings: {}, schemeRepo: story.loadStorySchemeRepository(), boundPreset: { name: "我的預設", prompts: [{ identifier: "p", name: "條目甲", content: "內容", enabled: true }] }, foldTags: "think", contextExcludedTags: "x",
+    const draw = () => (page.render({ view, characters: [], groups: [], ownerSessions: [], activeSessionId: "s", activeCharacterId: "a", activeGroupId: "", userName: "小雨", userGender: over.userGender, uiPrefs: { quickInputEnabled: true, autoReadingEnabled: true, ...over.uiPrefs }, hideSpoilers: false, settings: over.settings ?? {}, schemeRepo: story.loadStorySchemeRepository(), boundPreset: { name: "我的預設", prompts: over.prompts ?? [{ identifier: "p", name: "條目甲", content: "內容", enabled: true }] }, foldTags: "think", contextExcludedTags: "x",
         onClose: () => { box.closed++; }, onUiPrefsChange: (v: Any) => { box.ui = v; }, onSettingsChange: (v: Any) => { box.settings = v; }, onHideSpoilersChange: (v: Any) => box.spoil.push(v), onTagsChange: (...v: Any[]) => { box.tags = v; }, onOpenCss: () => { box.css++; }, onRebuildCache: () => { box.redo++; }, onSchemeRepoChange: () => { box.repo++; } }) as Any[]).slice(0, 1).flatMap(flat);
     const words = (node: Any): string => Array.isArray(node) ? node.map(words).join("") : node == null || typeof node === "boolean" ? "" : typeof node === "object" ? words(node.props?.children) : String(node);
     return { box, draw, words, title: () => words(draw().find(n => n.type === "strong")), text: () => draw().flatMap(n => [n.props.children].flat(3).filter(x => typeof x === "string" || typeof x === "number").concat(n.type === "catalog" ? [] : n.props.label ?? "", "\n")).join(""),
@@ -67,6 +69,16 @@ const PLACES: [string, string[]][] = [
     ["狀態列和小劇場", ["狀態列", "小劇場"]],
     ["進階", ["頁面樣式", "重新整理劇情顯示", "專屬條目", "我的預設", "條目甲", "收起來的標籤", "不送給他看的標籤"]],
 ];
+
+test("設定・進階：只列劇情會送的條目、用現在的名字、不露內容；存著的選擇不動", () => {
+    const one = (identifier: string, name: string, over: Any = {}) => ({ identifier, name, content: `<${identifier}> 原始碼`, enabled: true, ...over });
+    const prompts = [one("c", "▸ 微信體沉浸指令", { tags: ["chat", "text"] }), one("v", "漫卷格式", { tags: ["vn"] }), one("s", "劇情格式", { tags: ["story"] }), one("old", "舊標籤", { featureTag: "chat" }), one("all", "沒標籤"), one("wx", "▸ 微信體沉浸指令")];
+    const open = (saved?: string[]) => { const page = settings("advanced", { prompts, settings: saved ? { enabledPresetPromptIds: saved } : {} }); return { page, rows: () => [page.draw().find(n => n.props.className === "story-preset-prompt-list").props.children].flat(2) }; };
+    const { page, rows } = open(); assert.deepEqual(rows().map(page.words), ["劇情格式", "沒標籤", "▸ LINE 聊天沉浸指令"]); assert.ok(!page.text().includes("原始碼"));
+    const tick = (at: Any, checked: boolean) => at.page.draw().filter((n: Any) => n.type === "input" && n.props.type === "checkbox" && !n.props.value)[0].props.onChange({ target: { checked } });
+    tick({ page }, false); assert.deepEqual(page.box.settings.enabledPresetPromptIds, ["c", "v", "old", "all", "wx"], "沒列出來的照原本留著");
+    const saved = open(["c", "all"]); tick(saved, true); assert.deepEqual(saved.page.box.settings.enabledPresetPromptIds, ["c", "all", "s"]);
+});
 
 test("設定：第一頁五列；原本每一項都在對的內頁，只出現一次；返回先回第一頁再回劇情", () => {
     for (const [name, items] of PLACES) {

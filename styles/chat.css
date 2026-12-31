@@ -1098,8 +1098,8 @@
 
 .chat-offline-summary-content {
   padding: 2px 10px 10px;
-  color: var(--c-text-title);
-  font-size: calc(13px*var(--app-text-scale,1));
+  color: var(--c-text);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
@@ -5093,6 +5093,7 @@
   color: var(--reading-warm-ink, #111);
 }
 .reading-settings-inline-note {
+  text-wrap: balance;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5211,6 +5212,7 @@
   color: var(--reading-warm-ink, #111);
 }
 .reading-option-card-desc {
+  text-wrap: balance;
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: var(--reading-warm-ink-tertiary, #999);

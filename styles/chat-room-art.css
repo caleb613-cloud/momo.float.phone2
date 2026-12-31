@@ -159,6 +159,8 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
     & .chat-offline-turn { background: var(--room-card); border-color: var(--room-line); }
     & .chat-offline-summary-fold > summary { background: var(--room-tile); color: var(--room-ink); }
+    & .chat-offline-summary-fold { background: transparent; } /* 底色照外面那張卡片，不再疊一層深色 */
+    & .chat-offline-summary-content { color: var(--room-ink); }
 
     & .chat-msg-wrapper[data-multi-select][data-selected] { background: rgb(180 210 255 / 26%); }
     & .chat-multi-select-check { border-color: rgb(255 255 255 / 80%); background: var(--room-shade); }

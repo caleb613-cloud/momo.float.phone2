@@ -59,7 +59,8 @@ test("別處的舊預設名字：身份、語音、劇情、主題、錢包", ()
     assert.equal(loadVoiceConfigs()[0].name, "新語音配置");
     kvSet("ai_phone_story_scheme_repo_v1", JSON.stringify({ proseStyleSchemes: [{ id: "style-natural", name: "自然文风", prompt: "她改过的" }], statusSchemes: [{ id: "s", name: "关系温度卡" }] }));
     const repo = loadStorySchemeRepository();
-    assert.equal(repo.proseStyleSchemes[0].name, "自然文風"); assert.equal(repo.proseStyleSchemes[0].prompt, "她改过的", "內容不轉");
+    const natural = repo.proseStyleSchemes.find(item => item.id === "style-natural")!;
+    assert.equal(natural.name, "自然文風"); assert.equal(natural.prompt, "她改过的", "內容不轉");
     assert.equal(repo.statusSchemes[0].name, "關係溫度卡");
     kvSet("ai_phone_story_groups_v1", JSON.stringify([{ id: "g", name: "多人剧情", characterIds: ["a", "b"] }]));
     assert.equal(loadStoryGroups()[0]?.name, "多人劇情");

@@ -63,6 +63,8 @@ export type MixAssembledPrompt = {
     postHistory: string;
     /** 開場白（已替換宏），作為首條 assistant 訊息；角色卡沒寫開場時為空串 */
     opening: string;
+    /** 這一杯裡兩個人的名字，送出前整理官方材料的重複用 */
+    names: { char: string; user: string };
     /** 本局是否帶小票（執行時據此決定是否剝取小票塊） */
     hasTicket: boolean;
     /** 本局尾調是否為 AI 小劇場（有契約且有渲染程式碼） */
@@ -258,9 +260,14 @@ export function assembleMixPrompt(input: MixAssembleInput): MixAssembledPrompt {
     // 核對：輸出格式檢查，疊多件按順序拼；與序言同規則——槽裡沒裝就沒有這一段（官方出廠件可選）
     // 官方核對裡點名的段落要跟著序言改的標題走；使用者自己寫的核對不動
     const factoryChecklist = createBuiltinChecklist().content;
+    // 這一杯沒裝狀態列或小劇場，就不送核對它的那行（不然會叫模型輸出一塊沒有格式的東西）；裝了的，「任何一輪都不能缺」格式那段講過
+    const checks = ([["ticket", "- 回覆最開頭已按", tickets], ["encore", "- 回覆最末尾已按", encores]] as const).reduce((text, [key, start, items]) => {
+        const told = items.some((item) => item.contract?.trim()), hangs = (input.sections ?? []).some((item) => item.at === key);
+        return text.split("\n").flatMap((line) => !line.startsWith(start) ? [line] : told ? [line.replace("——任何一輪都不能缺。", "。")] : hangs ? [line] : []).join("\n");
+    }, factoryChecklist);
     const checklist = (m.checklist ?? []).map((item) => {
         if ((item as MixTextMaterial).content !== factoryChecklist) return item;
-        const content = factoryChecklist.replace(/「(正文輸出要求|狀態列|小劇場)」/g, (all, name: string) => {
+        const content = checks.replace(/「(正文輸出要求|狀態列|小劇場)」/g, (all, name: string) => {
             const key = (["glass", "ticket", "encore"] as const).find((k) => MIX_SECTION_TITLE_DEFAULTS[k] === name);
             return key && sectionTitle(key) !== name ? `「${sectionTitle(key)}」` : all;
         });
@@ -324,6 +331,7 @@ export function assembleMixPrompt(input: MixAssembleInput): MixAssembledPrompt {
             ? `【最高優先順序要求】\n${strengthText}`
             : "",
         opening,
+        names: { char: charName, user: userName },
         hasTicket: tickets.some((t) => t.contract?.trim() && t.renderHtml?.trim()),
         hasEncore: encores.some((e) => e.contract?.trim() && mixEncoreRenderHtml(e).trim()),
     };

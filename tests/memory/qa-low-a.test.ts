@@ -179,7 +179,7 @@ test("從第二則重來、等的時候刪掉第一則：換版本不會把它�
     }
 });
 
-const retryWith = (id: string, sid: string, over: Record<string, unknown>) => localFn("components/chat/chat-room.tsx", "handleRetry", {
+const retryWith = (id: string, sid: string, over: Record<string, unknown>) => localFn("components/chat/chat-room.tsx", "handleRetry", { buildRewriteNote: () => "", rejectedReply: () => "", rewriteUserName: () => "", rewriteDraftsRef: { current: new Map() }, openRetryDialog() {},
     ...letters, ...versions, ...chat, withdrawHisLetters, retryNeedsConfirm: () => false, messages: chat.loadChatMessages(sid), session: chat.loadChatSessions().find(item => item.id === sid),
     flushReveal: async () => { }, activeGenerationRuns: new Set(), isBackgroundReplyGenerating: () => false, setActiveMessageId: nothing, syncMessagesFromStorage: nothing, cancelFollowUp: nothing, triggerReply: nothing,
     openReplyFailures: () => [], failedRetryRef: { current: null }, runManagedGeneration: async () => { }, ...over,

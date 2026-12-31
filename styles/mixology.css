@@ -250,7 +250,7 @@
 .mix-bar-name { position: relative; display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: 34px; color: var(--mix-text); text-align: left; cursor: pointer; }
 .mix-bar-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; }
 .mix-bar-name svg { flex: none; color: var(--mix-off); }
-.mix-bar-parts { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .12em; }
+.mix-bar-parts { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .12em; }
 .mix-bar-drop { min-height: 44px; padding-right: 12px; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-decoration: underline; text-underline-offset: 3px; }
 .mix-mix-btn {
     flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 18px 0 22px;

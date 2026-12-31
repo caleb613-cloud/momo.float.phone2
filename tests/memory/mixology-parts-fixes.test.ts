@@ -31,7 +31,8 @@ test("組裝：名字照原樣；空的角色名標題補卡名；官方核對�
     assert.equal(free("## 角色名\n阿甲").includes("小滿"), false);
     const checklist = createBuiltinChecklist();
     const plain = system({ materials: { checklist: [checklist] } });
-    assert.ok(plain.includes(checklist.content));
+    // 沒裝狀態列、小劇場的杯，只核對正文
+    assert.ok(plain.includes("每輪回覆發出前逐項核對：\n- 正文符合「正文輸出要求」。")); assert.ok(!plain.includes("[狀態列]") && !plain.includes("[小劇場]"));
     const renamed = system({ materials: { checklist: [checklist], preface: [{ ...createBuiltinPreface(), sectionTitles: { glass: "回答規則" } }] } });
     assert.ok(renamed.includes("正文符合「回答規則」"));
     const own = mat("checklist", "own", { content: "正文符合「正文輸出要求」。" });

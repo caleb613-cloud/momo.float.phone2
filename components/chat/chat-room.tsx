@@ -61,7 +61,7 @@ import { explainRequestFailure, formatFailureLine, formatMetaLine, takeResponseM
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { meetsOnlyInImagination } from "@/lib/real-world/relationship";
 import { REAL_WORLD_UPDATED_EVENT } from "@/lib/real-world/types";
-import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, OFFLINE_STYLE_NOTES, OFFLINE_STYLES, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { recordAiSelfActualModel } from "@/lib/real-world/ai-self-model";
 import { splitProseLines } from "@/lib/prose-segments";
 import { formatOfflineTurnXml as formatOfflineTurnXmlShared, buildOfflinePromptHistory as buildOfflinePromptHistoryShared } from "@/lib/offline-prompt-builder";
@@ -97,11 +97,13 @@ import { GroupCallScreen } from "./group-call-screen";
 import { TransferTargetModal } from "./transfer-target-modal";
 import { GiftPickerModal } from "./gift-picker-modal";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { RewriteReason } from "@/components/ui/rewrite-reason";
+import { buildRewriteNote, rejectedReply } from "@/lib/rewrite-note";
 import { usePhotoTone } from "./use-photo-tone";
 import { useOwnInk } from "@/components/ui/own-css";
 import { ROOM_SPOTS, RoomStyleTags, useRoomBack, useRoomStyles } from "./room-own-css";
 import { RoomSheet } from "./room-sheet";
-import { describeChatDelete, retryNeedsConfirm, type ChatDeleteKind } from "@/lib/chat-delete-confirm";
+import { describeChatDelete, describeLastRetry, retryNeedsConfirm, type ChatDeleteKind } from "@/lib/chat-delete-confirm";
 import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinBotRuntimesToCloud } from "@/lib/weixin-cloud-sync";
 import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
@@ -117,7 +119,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, MessageSquareWarning, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -435,6 +437,8 @@ type AssistantMessageDraft = Omit<ChatMessage, "id" | "createdAt" | "status"> & 
 type ManagedGenerationOptions = {
     history: ChatMessage[];
     errorPrefix?: string;
+    /** 重試時她寫的「哪裡不對」，只用這一次 */
+    rewriteNote?: string;
     onDecline?: () => void | Promise<void>;
 };
 
@@ -1147,6 +1151,37 @@ function onRealWorldChange(changed: () => void) {
     return () => window.removeEventListener(REAL_WORLD_UPDATED_EVENT, changed);
 }
 
+/** 線下寫法：按了跳出小選單。選了不收，看得到那句說明；點外面、按 Esc 或再按一次才收 */
+function OfflineStyleMenu({ value, disabled, onPick }: { value: OfflineStyle; disabled: boolean; onPick: (style: OfflineStyle) => void }) {
+    const [open, setOpen] = useState(false);
+    const boxRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const outside = (event: PointerEvent) => { if (!boxRef.current?.contains(event.target as Node)) setOpen(false); };
+        const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("keydown", escape);
+        return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape); };
+    }, [open]);
+    const shown = open && !disabled;
+    return (
+        <div className="chat-offline-style" ref={boxRef}>
+            <button type="button" className="chat-offline-style-toggle" onClick={() => setOpen(shown ? false : true)} disabled={disabled}
+                aria-haspopup="menu" aria-expanded={shown} aria-label={`線下寫法：${OFFLINE_STYLE_LABELS[value]}`} title="線下寫法">
+                {OFFLINE_STYLE_LABELS[value]}
+            </button>
+            {shown && (
+                <div className="chat-offline-style-menu" role="menu" aria-label="線下寫法">
+                    {OFFLINE_STYLES.map(id => (
+                        <button key={id} type="button" role="menuitemradio" aria-checked={id === value} onClick={() => onPick(id)}>{OFFLINE_STYLE_LABELS[id]}</button>
+                    ))}
+                    <p className="style-note" aria-live="polite">{OFFLINE_STYLE_NOTES[value]}</p>
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** 還沒寫過線下的空白畫面：可以寫什麼、下面那兩顆是什麼。寫了就不在 */
 function OfflineIntro({ characterId, group, spectator, style }: { characterId: string; group: boolean; spectator: boolean; style: OfflineStyle | null }) {
     const who = group ? "他們" : "他";
@@ -1155,7 +1190,7 @@ function OfflineIntro({ characterId, group, spectator, style }: { characterId: s
     return (
         <div className="chat-offline-intro">
             {!spectator && <p>寫你在做什麼、說了什麼，{who}會接著寫</p>}
-            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{style === "inner" ? `多寫${who}的心思，按一下換成多寫動作` : `多寫${who}的動作，按一下換成多寫心思`}</p>}
+            {style && <p>「{OFFLINE_STYLE_LABELS[style]}」{OFFLINE_STYLE_NOTES[style]}，按一下可以換</p>}
             <p>
                 按
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1183,12 +1218,12 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onStopGeneration: () => void;
     /** 線下寫法；本體私聊不顯示切換（傳 null） */
     offlineStyle: OfflineStyle | null;
-    onToggleOfflineStyle: () => void;
+    onPickOfflineStyle: (style: OfflineStyle) => void;
     draftRef: RefObject<string>;
 }>(function OfflineTextInputBar({
     draftRef,
     offlineStyle,
-    onToggleOfflineStyle,
+    onPickOfflineStyle,
     isOfflineGenerating,
     isSpectator,
     showEmojiPanel,
@@ -1334,18 +1369,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                         <path d="M8 13h5" />
                     </svg>
                 </button>
-                {offlineStyle && (
-                    <button
-                        type="button"
-                        onClick={onToggleOfflineStyle}
-                        disabled={isOfflineGenerating}
-                        className="chat-offline-style-toggle"
-                        aria-label={`線下寫法：${OFFLINE_STYLE_LABELS[offlineStyle]}，點一下換成${OFFLINE_STYLE_LABELS[offlineStyle === "inner" ? "action" : "inner"]}`}
-                        title="線下寫法"
-                    >
-                        {OFFLINE_STYLE_LABELS[offlineStyle]}
-                    </button>
-                )}
+                {offlineStyle && <OfflineStyleMenu value={offlineStyle} disabled={isOfflineGenerating} onPick={onPickOfflineStyle} />}
                 <button
                     data-key="emoji"
                     onClick={onToggleEmojiPanel}
@@ -1634,6 +1658,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     // 刪除／刪除以下／重試以下：先記著要刪哪則，確認視窗按下去才真的刪
     /** 刪除確認裡勾了「相關的記憶也一起忘掉」；每次都從不勾開始 */
     const [forgetToo, setForgetToo] = useState(false);
+    /** 重試時寫的「哪裡不對」：照那則記著，沒重寫成時還在；只放記憶體，不存 */
+    const rewriteDraftsRef = useRef(new Map<string, string>());
+    const [rewriteReason, setRewriteReason] = useState("");
     const [deleteRequest, setDeleteRequest] = useState<{ kind: ChatDeleteKind; id: string; callMessages?: ChatMessage[] } | null>(null);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
     // 最下面那則按愛心展開時，卡片會整張長在輸入列後面，看起來像按了沒反應：往上帶到看得見
@@ -3779,6 +3806,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const runManagedGeneration = async ({
         history,
         errorPrefix = "傳送失敗",
+        rewriteNote,
         onDecline,
     }: ManagedGenerationOptions) => {
         // 這個聊天室正在回（前景，或背景的追問、定時訊息）：不重複送
@@ -3853,6 +3881,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         signal: generationRun.controller.signal,
                         appTags: theaterMode ? ["group_chat"] : undefined,
                         paceMarks: !theaterMode,
+                        rewriteNote,
                     },
                 );
                 if (!isCurrentGeneration()) return;
@@ -3869,6 +3898,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         signal: generationRun.controller.signal,
                         mayWriteLetter: !theaterMode,
                         paceMarks: !theaterMode,
+                        rewriteNote,
                     },
                     {
                         onReasoning: (t) => { capturedReasoning = t; },
@@ -4925,10 +4955,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
     };
 
-    // 線下寫法（內心／動作）：存在會話上，下一輪生成就照新的寫
+    // 線下寫法：存在會話上，下一輪生成就照新的寫
     const [, bumpOfflineStyle] = useState(0);
-    const toggleOfflineStyle = () => {
-        const next = normalizeOfflineStyle(session.offlineStyle) === "inner" ? "action" : "inner";
+    const pickOfflineStyle = (next: OfflineStyle) => {
         const sessions = loadChatSessions();
         const idx = sessions.findIndex(item => item.id === session.id);
         if (idx !== -1) {
@@ -4937,7 +4966,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         Object.assign(session, { offlineStyle: next });
         bumpOfflineStyle(n => n + 1);
-        showChatToast(`線下寫法：${OFFLINE_STYLE_LABELS[next]}`);
     };
 
     const toggleTheaterMode = () => {
@@ -5115,7 +5143,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setDeleteRequest({ kind: "offline-below", id: turnId });
     };
 
-    const handleOfflineRetryFrom = async (turnId: string, confirmed = false) => {
+    /** 打開重試的確認視窗；ask＝她從選單選「說哪裡不對」，後面沒有別的也要開 */
+    const openRetryDialog = (kind: "retry" | "offline-retry", id: string) => {
+        setRewriteReason(rewriteDraftsRef.current.get(id) ?? "");
+        setDeleteRequest({ kind, id });
+    };
+    const rewriteUserName = () => resolveUserIdentity(session.isGroup ? undefined : session.contactId, "chat")?.name?.trim() || "對方";
+
+    const handleOfflineRetryFrom = async (turnId: string, confirmed = false, ask = false, reason = "") => {
         if (isOfflineGenerating) {
             showChatToast("線下回覆產生中");
             return;
@@ -5129,9 +5164,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             showChatToast("這一輪沒有可重試的使用者輸入");
             return;
         }
-        if (!confirmed && idx < offlineTurns.length - 1) {
+        if (!confirmed && (ask || idx < offlineTurns.length - 1)) {
             setActiveOfflineTarget(null);
-            setDeleteRequest({ kind: "offline-retry", id: turnId });
+            openRetryDialog("offline-retry", turnId);
             return;
         }
 
@@ -5181,9 +5216,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     setOfflineStreamPreview({ content: previewContent, summary: parsed.summary });
                 });
             };
+            const rewriteNote = buildRewriteNote({ reason, rejected: targetTurn.assistantContent, user: rewriteUserName(), kind: "prose" });
             const result = session.isGroup
-                ? await generateGroupOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta })
-                : await generateOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta });
+                ? await generateGroupOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta, rewriteNote })
+                : await generateOfflineChatCompletion(session, history, { signal: offlineRun.controller.signal, onStreamDelta: onOfflineDelta, rewriteNote });
             if (!isCurrentOfflineRun()) return;
             const assistantContent = result.content.trim() || result.rawText.trim();
             if (!assistantContent) throw new Error("AI 沒有返回線下正文");
@@ -5191,6 +5227,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
             else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
             savedRetry = true;
+            rewriteDraftsRef.current.delete(turnId);
             const saved = appendChatOfflineTurn({
                 sessionId: session.id,
                 userContent: retryInput,
@@ -5235,13 +5272,13 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     /** 「重試失敗」那行是重試哪一則 */
-    const failedRetryRef = useRef<{ lineId: string; msgId: string } | null>(null);
-    const handleRetry = async (msgId: string, confirmed = false) => {
+    const failedRetryRef = useRef<{ lineId: string; msgId: string; reason: string } | null>(null);
+    const handleRetry = async (msgId: string, confirmed = false, ask = false, reason = "") => {
         const msgIndex = messages.findIndex(m => m.id === msgId);
         if (msgIndex === -1 || messages[msgIndex].role !== "assistant") return;
-        if (!confirmed && retryNeedsConfirm(messages, msgId)) {
+        if (!confirmed && (ask || retryNeedsConfirm(messages, msgId))) {
             setActiveMessageId(null);
-            setDeleteRequest({ kind: "retry", id: msgId });
+            openRetryDialog("retry", msgId);
             return;
         }
         // 還在一則則出現：先全部放完、收好尾再重來
@@ -5269,11 +5306,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         await runManagedGeneration({
             history: started.history,
             errorPrefix: "重試失敗",
+            rewriteNote: buildRewriteNote({ reason, rejected: rejectedReply(started.removed, session.isGroup), user: rewriteUserName(), kind: session.isGroup ? "group" : "chat" }),
             onDecline: triggerReply,
         });
         // 沒有拿到新的回覆（斷線、沒設定 API、按了停止）：原本那則放回來
         const ended = finishRegenerate(session.id);
-        if (ended === "new") returnDeletedMoney(started.removed);
+        if (ended === "new") { rewriteDraftsRef.current.delete(msgId); returnDeletedMoney(started.removed); }
         if (ended !== "restored") return;
         // 只放回這次撤下的；等的時候她自己刪掉的別封不動
         const letters = loadFutureLetters(), kept = new Set(letters.map(l => l.id)), lost = withdrawn.filter(l => !kept.has(l.id));
@@ -5281,7 +5319,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 跟著放回來的舊失敗說明不留，只留這次的；它的「重新生成」是再重試這一則
         const failures = openReplyFailures(session.id), latest = failures.pop();
         if (failures.length) deleteChatMessagesByIds(session.id, failures);
-        failedRetryRef.current = latest && !started.removed.some(item => item.id === latest) ? { lineId: latest, msgId } : null;
+        failedRetryRef.current = latest && !started.removed.some(item => item.id === latest) ? { lineId: latest, msgId, reason } : null;
         syncMessagesFromStorage();
     };
 
@@ -5804,16 +5842,19 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const handleDeleteConfirmed = () => {
         if (!deleteRequest) return;
         const { kind, id, callMessages = [] } = deleteRequest;
+        const reason = rewriteReason.trim();
         setDeleteRequest(null);
+        setRewriteReason("");
+        if (kind === "retry" || kind === "offline-retry") { if (reason) rewriteDraftsRef.current.set(id, reason); else rewriteDraftsRef.current.delete(id); }
         const forget = forgetToo;
         setForgetToo(false);
         switch (kind) {
             case "one": runDeleteMessage(id, forget); break;
             case "below": runDeleteMessagesFrom(id, forget); break;
-            case "retry": void handleRetry(id, true); break;
+            case "retry": void handleRetry(id, true, false, reason); break;
             case "offline-one": setOfflineTurns(deleteChatOfflineTurn(session.id, id)); break;
             case "offline-below": setOfflineTurns(deleteChatOfflineTurnsFrom(session.id, id)); break;
-            case "offline-retry": void handleOfflineRetryFrom(id, true); break;
+            case "offline-retry": void handleOfflineRetryFrom(id, true, false, reason); break;
             case "call": {
                 const ids = callMessages.map(m => m.id);
                 void deleteWeixinCloudBeforeLocal(callMessages, () => {
@@ -5830,6 +5871,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             { key: "copy", label: "複製", icon: <Copy />, onSelect: () => { copyTextToClipboard(getOfflineCopyText(turn, role)); setActiveOfflineTarget(null); } },
             { key: "edit", label: "編輯", icon: <PencilLine />, onSelect: () => handleOfflineEditStart(turn, role) },
             { key: "retry", label: "重試以下", icon: <RotateCcw />, danger: true, onSelect: () => void handleOfflineRetryFrom(turn.id) },
+            { key: "retry-why", label: "說哪裡不對", icon: <MessageSquareWarning />, danger: true, onSelect: () => void handleOfflineRetryFrom(turn.id, false, true) },
             { key: "delete", label: "刪除", icon: <Trash2 />, danger: true, onSelect: () => handleOfflineDeleteTurn(turn.id) },
             { key: "delete-from", label: "刪除以下", icon: <ListX />, danger: true, onSelect: () => handleOfflineDeleteTurnsFrom(turn.id) },
         ]} />
@@ -5880,7 +5922,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             key: `${action.pluginId}:${action.id}`, label: action.label, icon: <Blocks />,
             onSelect: () => { getChatPluginRuntime().runMessageAction(action, m); close(); },
         });
-        if (m.role === "assistant") items.push({ key: "retry", label: "重試以下", icon: <RotateCcw />, danger: true, onSelect: () => handleRetry(storedMessageId) });
+        if (m.role === "assistant") items.push({ key: "retry", label: "重試以下", icon: <RotateCcw />, danger: true, onSelect: () => handleRetry(storedMessageId) }, { key: "retry-why", label: "說哪裡不對", icon: <MessageSquareWarning />, danger: true, onSelect: () => handleRetry(storedMessageId, false, true) });
         items.push(
             { key: "delete", label: "刪除", icon: <Trash2 />, danger: true, onSelect: () => handleDeleteMessage(storedMessageId) },
             { key: "delete-from", label: "刪除以下", icon: <ListX />, danger: true, onSelect: () => handleDeleteMessagesFrom(storedMessageId) },
@@ -6116,7 +6158,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     /** 失敗那行的「重新生成」：跟按「請對方回覆」一樣；重試某一則沒成的，再重試那一則 */
     const regenerateFailed = (lineId: string) => {
         const retry = failedRetryRef.current;
-        if (retry?.lineId === lineId) { void handleRetry(retry.msgId); return; }
+        if (retry?.lineId === lineId) { void handleRetry(retry.msgId, Boolean(retry.reason), false, retry.reason); return; }
         if (!session.isGroup) bypassReplyHoldOnce(session.id);
         void triggerAIResponse();
     };
@@ -6237,10 +6279,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (kind === "call") return describeChatDelete(kind, deleteRequest.callMessages?.length ?? 0);
         if (kind === "offline-one" || kind === "offline-below" || kind === "offline-retry") {
             const index = offlineTurns.findIndex(turn => turn.id === id);
+            if (kind === "offline-retry" && index === offlineTurns.length - 1) return describeLastRetry();
             return index < 0 ? null : describeChatDelete(kind, offlineTurns.length - index);
         }
         const targets = listChatMessagesToDelete(id, kind !== "one");
         if (targets.length === 0) return null;
+        if (kind === "retry" && !retryNeedsConfirm(messages, id)) return describeLastRetry();
         // 通話裡的訊息收在通話列，不在可選清單裡，但畫面上展開看得到
         const visibleIds = new Set(visibleSelectableMessageIds);
         voiceCallGroups.memberSet.forEach(index => visibleIds.add(getStoredActionMessageId(projectedMessages[index])));
@@ -7335,7 +7379,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     onSendText={handleOfflineSend}
                     onStopGeneration={clearOfflineGeneration}
                     offlineStyle={!session.isGroup && isAiSelfCharacter(session.contactId) ? null : normalizeOfflineStyle(session.offlineStyle)}
-                    onToggleOfflineStyle={toggleOfflineStyle}
+                    onPickOfflineStyle={pickOfflineStyle}
                 />
             ) : (
             <ChatTextInputBar
@@ -7399,14 +7443,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <RoomSheet>
                 <ConfirmDialog
                     title={deletePrompt.title}
+                    dialogClassName={deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry" ? "rewrite-dialog" : undefined} overlayClassName={deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry" ? "rewrite-overlay" : undefined}
                     message={deletePrompt.message}
-                    icon={AlertCircle}
-                    variant="danger"
+                    icon={deletePrompt.safe ? undefined : AlertCircle}
+                    variant={deletePrompt.safe ? "default" : "danger"}
                     confirmLabel={deletePrompt.confirmLabel}
                     cancelLabel="取消"
                     onConfirm={handleDeleteConfirmed}
-                    onCancel={() => { setDeleteRequest(null); setForgetToo(false); }}
+                    onCancel={() => { setDeleteRequest(null); setForgetToo(false); setRewriteReason(""); }}
                 >
+                    {(deleteRequest.kind === "retry" || deleteRequest.kind === "offline-retry") && <RewriteReason value={rewriteReason} onChange={setRewriteReason} persona={loadCharacters().find(c => c.id === (session.isGroup ? messages.find(m => m.id === deleteRequest.id)?.senderCharacterId : session.contactId))?.persona} />}
                     {(deleteRequest.kind === "one" || deleteRequest.kind === "below") && (
                         <ForgetMemoriesOption characterIds={memoryOwnerIds} messageIds={listChatMessagesToDelete(deleteRequest.id, deleteRequest.kind === "below").map(m => m.id)} checked={forgetToo} onChange={setForgetToo} />
                     )}

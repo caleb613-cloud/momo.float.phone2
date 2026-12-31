@@ -781,7 +781,7 @@
         .story-custom-entry-title > input[type="text"], .story-custom-entry-title > input:not([type]) { min-width: 0; border: 0; background: transparent; color: var(--c-story-text); font: var(--float-weight, 400) var(--art-small)/1.4 var(--story-font); }
         .story-custom-entry-title button { width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--story-caption); display: flex; align-items: center; justify-content: center; }
         .story-custom-entry-list textarea { width: 100%; min-height: 62px; box-sizing: border-box; margin-top: 7px; padding: 8px 9px; border: 1px solid var(--story-rule); border-radius: 10px; background: color-mix(in srgb,var(--c-story-panel) 90%,transparent); color: var(--c-story-text); font: var(--float-weight, 400) var(--art-small)/1.5 var(--story-font); resize: vertical; }
-        .story-preset-prompt-list { max-height: 220px; overflow-y: auto; border-radius: 14px; background: var(--story-cloth); }
+        .story-preset-prompt-list { border-radius: 14px; background: var(--story-cloth); }
         .story-preset-prompt-list label { display: flex; gap: 9px; align-items: flex-start; padding: 10px 11px; border-bottom: 1px solid var(--story-rule); }
         .story-preset-prompt-list label:last-child { border-bottom: 0; }
         .story-preset-prompt-list input { margin-top: 3px; }
@@ -1569,7 +1569,8 @@
 .story-app-shell :is(.story-settings-field, .story-scheme-editor, .story-tail-editor-modal, .story-custom-entry-list) textarea { border: 1px solid var(--story-rule); border-radius: 14px; background: transparent; }
 .story-app-shell :is(input, textarea, select):focus { outline: none; border-color: var(--story-foil); }
 .story-app-shell :is(.story-settings-inline, .story-tail-scheme-row) button { border: 0; border-radius: 0; color: var(--story-caption); }
-.story-app-shell .story-preset-prompt-list { border: 0; border-radius: 0; border-block: 1px solid var(--story-rule); }
+.story-app-shell .story-preset-prompt-list { border: 0; border-radius: 0; border-top: 1px solid var(--story-rule); }
+.story-app-shell .story-settings-card:has(> .story-preset-prompt-list) { padding-bottom: 0; }
 .story-app-shell .story-preset-prompt-list label { padding: 11px 2px; }
 .story-app-shell .story-font-upload-button { padding: 10px 0; border: 0; border-bottom: 1px solid var(--story-rule); border-radius: 0; }
 .story-app-shell .story-prompt-expand { background: transparent; box-shadow: none; }
@@ -1789,6 +1790,11 @@ button.story-book-cover { display: block; border: 0; }
 .story-book-cover-pick { width: 84px; min-height: 44px; margin-bottom: -14px; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) var(--art-small)/1.3 var(--story-font); }
 .story-book-group { display: flex; gap: 20px; }
 .story-book-group button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.3 var(--story-font); }
+/* 標題右邊的小按鈕：跟標題同一排 */
+.story-settings-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.story-settings-card-head > div { min-width: 0; }
+.story-app-shell .story-settings-card-head .story-settings-mini-add { flex: none; min-height: 28px; padding: 0 10px; }
+.story-app-shell .story-custom-entry-list > .story-settings-empty { margin: 0; }
 /* 劇情設定：只有一列的那一段，上下的線不要重複 */
 .story-settings-scroll > .story-settings-entry:first-child, .story-app-shell .story-settings-card > .story-settings-row-button:first-child { border-top: 0; }
 .story-app-shell .story-settings-card:has(> .story-settings-row-button:first-child) { padding: 8px 0; }
@@ -1866,6 +1872,8 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-art="on"][d
 .story-app-shell[data-art="on"][data-story-theme="night"] .story-floating-phone-ball { right: 24px; background: var(--story-page); box-shadow: 0 0 0 1px var(--story-line), 0 4px 12px rgb(24 12 8 / 22%); }
 /* 選單直接壓在正文上，底色要看不出後面的字 */
 .story-app-shell.story-app-shell :is(.story-ctx-menu, .story-more-menu) { background: color-mix(in srgb, var(--story-page) 97%, transparent); }
+/* 確認視窗也直接壓在正文上：邊和影子照下面那條，底色蓋乾淨 */
+.story-app-shell.story-app-shell .modal-dialog.confirm-dialog { background: color-mix(in srgb, var(--story-page) 95%, var(--story-ink)); }
 /* 彈窗、選單：半透明的霧面玻璃加一圈細亮邊，看得出後面還是那一頁書 */
 .story-app-shell :is(.story-dialog, .story-tail-editor-modal, .modal-dialog, .modal-expand, .story-mini-phone, .story-more-menu, .story-ctx-menu, .story-voice-notice) {
   border: 0; background: color-mix(in srgb, var(--story-page) 72%, transparent);
@@ -1908,12 +1916,14 @@ html[data-float-theme="dark"][data-float-dark] .story-app-shell[data-story-theme
 .story-sheet[data-foot] .story-stage-inner { padding-bottom: 36px; }
 .story-sheet-body { display: flex; flex-direction: column; flex: 1; }
 .story-sheet button { font-family: var(--story-font); font-weight: var(--float-weight, 400); }
-.story-sheet-lead { margin: 0 0 16px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .04em; color: var(--story-caption); }
+.story-sheet-lead { margin: 0 0 16px; text-wrap: balance; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .04em; color: var(--story-caption); }
 .story-script-shelf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 22px; }
 .story-script-shelf .story-script-cover { width: min(120px, 100%); }
 .story-script-shelf button { min-width: 0; padding: 0; border: 0; background: none; color: var(--story-narration); display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; }
 .story-script-shelf button:active { opacity: .7; }
-.story-script-shelf small { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.55; letter-spacing: .03em; }
+.story-script-shelf small { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.55; letter-spacing: .03em; text-wrap: balance; }
+/* 窄手機兩欄很窄：書名下的兩句用註解那一級，每句才排得成一行 */
+@media (max-width: 350px) { .story-script-shelf small { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); } }
 .story-script-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px; }
 .story-script-top .story-sheet-lead { margin: 0; }
 .story-script-top .story-script-cover { width: 50px; margin-right: 12px; }

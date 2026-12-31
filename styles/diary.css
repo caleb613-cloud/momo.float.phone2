@@ -2827,7 +2827,7 @@
 .diary-sheet { width: 100%; max-height: 72%; display: flex; flex-direction: column; padding: 18px 20px 0; border-radius: 18px 18px 0 0; }
 :is(.diary-sheet, .diary-font-panel, .diary-entry-settings) > header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 :is(.diary-sheet, .diary-font-panel, .diary-entry-settings) h2 { margin: 0; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; line-height: 1.4; }
-:is(.diary-sheet, .diary-font-panel, .diary-entry-settings) p { margin: 2px 0 0; font-family: var(--dy-sans); color: var(--dy-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
+:is(.diary-sheet, .diary-font-panel, .diary-entry-settings) p { margin: 2px 0 0; text-wrap: balance; font-family: var(--dy-sans); color: var(--dy-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
 .diary-icon-btn { width: 44px; height: 44px; flex: none; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; touch-action: manipulation; }
 .diary-icon-btn:disabled { opacity: .5; cursor: default; }
 :is(.diary-sheet, .diary-font-panel, .diary-entry-settings) > header .diary-icon-btn { margin: -8px -12px 0 0; }

@@ -3,6 +3,7 @@
 // 資源集市：社群資源市場（GitHub 倉庫當後端，瀏覽走 CDN）。
 import "./market.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { currentPresetName } from "@/lib/preset-brand-lines";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderByCharacter } from "@/lib/character-view";
@@ -1672,7 +1673,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 <button className="rh-tb-btn" aria-label="關閉" disabled={entryBusy} onClick={() => setEntryImport(null)}><X size={17} aria-hidden="true" /></button>
                             </span>
                         </div>
-                        <div className="rh-import-filename">條目：{entryImport.prompt.name || entryImport.prompt.identifier}</div>
+                        <div className="rh-import-filename">條目：{currentPresetName(entryImport.prompt.name) || entryImport.prompt.identifier}</div>
 
                         {/* 第一步：新增還是覆蓋 */}
                         {!entryImport.mode && (
@@ -1713,7 +1714,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                         onClick={() => void runEntryImport(p.identifier)}>
                                         <span className="rh-dest-label">
                                             {entryBusy && <><BusyHourglass size={13} /> </>}
-                                            {p.name || p.identifier}
+                                            {currentPresetName(p.name) || p.identifier}
                                         </span>
                                         <span className="rh-dest-hint">{p.marker ? "佔位條目" : p.role}</span>
                                     </button>

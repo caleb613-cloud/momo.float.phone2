@@ -473,9 +473,12 @@ export function loadMomentsConfig(): MomentsInteractionConfig {
     } catch { return DEFAULT_MOMENTS_CONFIG; }
 }
 
+/** 朋友圈設定存好了：兩個設定頁同時開著時，另一頁照最新的顯示 */
+export const MOMENTS_CONFIG_EVENT = "float-moments-config-changed";
 export function saveMomentsConfig(config: MomentsInteractionConfig): void {
     if (typeof window === "undefined") return;
     kvSet(MOMENTS_CONFIG_KEY, JSON.stringify(config));
+    window.dispatchEvent?.(new Event(MOMENTS_CONFIG_EVENT));
 }
 
 // ── Moments Notification (unread comments/replies) ──────────

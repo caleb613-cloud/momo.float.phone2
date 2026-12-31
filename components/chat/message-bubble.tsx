@@ -116,6 +116,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "app_card":
             return <AppCardBubble msg={msg} characterId={characterId} characterName={senderName || msg.senderName || charName} />;
         case "image":
+            if (isMediaGone(msg)) return <MediaGoneCard msg={msg} />;
             return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "location":
             return <LocationBubble msg={msg} />;
@@ -2070,6 +2071,22 @@ function ensureExtension(name: string, fileType: string): string {
     return `${name}${DEFAULT_EXT[fileType] || ""}`;
 }
 
+/** 檔案清掉或刪掉了、訊息還在 */
+const isMediaGone = (msg: ChatMessage): boolean => !msg.mediaUrl && Boolean(msg.mediaData?.mediaCleanedAt);
+
+function MediaGoneCard({ msg }: { msg: ChatMessage }) {
+    const isImage = msg.mediaType === "image";
+    const title = isImage ? "" : msg.mediaData?.fileName || msg.content || "";
+    const what = isImage || msg.mediaData?.fileType === "image" ? "照片" : msg.mediaData?.fileType === "video" ? "影片" : "檔案";
+    return (
+        <div className="chat-media-file-card chat-media-file-generic">
+            <span className="chat-media-file-title" style={{ opacity: 0.5 }}>
+                {msg.mediaData?.mediaDeletedAt ? `${what}已刪除` : title ? `${title} · 已清理` : `${isImage ? what : "檔案"}已清理`}
+            </span>
+        </div>
+    );
+}
+
 function MediaFileBubble({
     msg,
     onUpdate,
@@ -2198,13 +2215,7 @@ function MediaFileBubble({
     }
 
     // 儲存空間清理會置空 mediaUrl 並打上 mediaCleanedAt：佔位說明而不是一張點不動的檔案卡。
-    if (!rawUrl && msg.mediaData?.mediaCleanedAt) {
-        return (
-            <div className="chat-media-file-card chat-media-file-generic">
-                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{title ? `${title} · 已清理` : "檔案已清理"}</span>
-            </div>
-        );
-    }
+    if (isMediaGone(msg)) return <MediaGoneCard msg={msg} />;
 
     if (!url && isMediaStoreRef(rawUrl)) {
         return (
