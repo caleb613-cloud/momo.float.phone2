@@ -50,7 +50,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
       for (const style of bridge.OFFLINE_STYLES) {
         const own = { ...session, offlineStyle: style }; chat.saveChatSessions(chat.loadChatSessions().map(item => (item.id === sid ? own : item)));
         const sent = proseOf(textOf((await buildChatPromptMessages(own as never, talk as never, { appTags: ["chat", "offline"], noLiveLocation: true } as never)).llmMessages));
-        if (style === "action") { assert.equal(sent.split(ACTION_MIND).length - 1, /出廠|改過/.test(state) ? 1 : 0, state); }
+        if (style === "action" && !/出廠|改過/.test(state)) { assert.equal(sent.split(ACTION_MIND).length - 1, 0, state); }
         // 四種寫法送的內建文風都一樣，跟當時的「內心」同一個指紋
         const print = sent.split(ACTION_MIND).join(MIND); put(`${state}・線下整包的文風・inner`, print);
       }
@@ -64,5 +64,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
   // 沒有重寫存檔：當時的指紋原封不動，只略過已經換成定稿的寫法那幾句，和跟「內心」同一份的「動作」
   const saved = JSON.parse(readFileSync(FILE, "utf8")) as Record<string, string>;
   for (const state of states.map(([name]) => name)) assert.equal(saved[`${state}・線下整包的文風・action`], saved[`${state}・線下整包的文風・inner`]);
-  assert.deepEqual(out, Object.fromEntries(Object.entries(saved).filter(([key]) => !/線下寫法・|整包的文風・action/.test(key))));
+  // 2026-12-31 她要求合併重複：線下、劇情整包裡的內建文風和每輪那段合成一份，逐句還在由 slim-offline-story.test.ts 對；沒送內建文風的照舊一字不差
+  const folded = (key: string) => /^(?:出廠|改過).*整包的文風/.test(key), keep = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).filter(([key]) => !folded(key) && !/線下寫法・|整包的文風・action/.test(key)));
+  assert.deepEqual(keep(out), keep(saved));
 });

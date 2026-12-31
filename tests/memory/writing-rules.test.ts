@@ -1,6 +1,8 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
-import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { newChar, setModel } from "./helpers/memory-kit";
+import { timesSent } from "./helpers/folded";
+import { TURN_BANS_HEAD } from "../../lib/prompt-fold";
+import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as alive from "../../lib/chat-alive";
@@ -136,11 +138,11 @@ test("文風世界書用真的匯入流程認得出來：書裡一字不差的�
   const inBook = HOUSE_RULES().filter((_, i) => i % 2 === 0);
   for (const name of ["20-文風校正", "7. 文風校正", "【３】文風校正", "文風校正"]) {
     const { text } = await withImported(name, [bookEntry(inBook.join("\n"))]);
-    for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
+    for (const rule of HOUSE_RULES()) assert.equal(timesSent(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
     assert.equal(times(text, "【內建文風】角色設定"), 1);
   }
   // 整份都在書裡：內建只剩開頭以外沒有的；書改得只剩一句，內建整份照送
-  for (const content of ["我自己寫的文風。", "禁止"]) { const { text } = await withImported("20-文風校正", [bookEntry(content)]); for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1); }
+  for (const content of ["我自己寫的文風。", "禁止"]) { const { text } = await withImported("20-文風校正", [bookEntry(content)]); for (const rule of HOUSE_RULES()) assert.equal(timesSent(text, rule), 1); }
 });
 
 test("新的文風書（22、23 或以後再改號）條目只勾線下和其他 App：真的匯入、存檔再讀，線下認得出來、各一次", async () => {
@@ -148,7 +150,7 @@ test("新的文風書（22、23 或以後再改號）條目只勾線下和其他
   for (const name of ["22-文風校正", "23-文風校正", "101-文風校正"]) {
     const { text } = await withImported(name, [bookEntry(inBook.join("\n"), { scenes })]);
     assert.deepEqual(settings.loadWorldBooks()[0].entries[0].scenes, scenes, "場合有存下來");
-    for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
+    for (const rule of HOUSE_RULES()) assert.equal(timesSent(text, rule), 1, `${name}：${rule.slice(0, 20)}`);
   }
 });
 
@@ -159,7 +161,7 @@ test("文風世界書不算的情況：書停用、條目停用、沒綁這個�
     ["關鍵字沒觸發", () => withImported("20-文風校正", [bookEntry(all, { constant: false, key: "沒說過的詞" })]), 1], ["機率 0", () => withImported("20-文風校正", [bookEntry(all, { useProbability: true, probability: 0 })]), 1], ["只給私聊", () => withImported("20-文風校正", [bookEntry(all, { scenes: ["private"] })]), 1],
     ["別本書", () => withImported("我的文風校正筆記", [bookEntry(all)]), 2],
   ];
-  for (const [name, build, count] of cases) { const { text } = await build(); for (const rule of HOUSE_RULES()) assert.equal(times(text, rule), count, `${name}：${rule.slice(0, 20)}`); }
+  for (const [name, build, count] of cases) { const { text } = await build(); for (const rule of HOUSE_RULES()) assert.equal(timesSent(text, rule), count, `${name}：${rule.slice(0, 20)}`); }
 });
 
 test("群聊線下：每位都綁了才算；只有一位綁，內建整份照送", () => {
@@ -171,7 +173,7 @@ test("群聊線下：每位都綁了才算；只有一位綁，內建整份照�
 test("文風書插在最新訊息附近（深度 1、2）：順序固定，每輪那段在最後；書和它各一次", async () => {
   const near = [bookEntry("書的深度一。", { position: 4, depth: 1 }), bookEntry("書的深度二，寫長句。", { position: 4, depth: 2 })];
   const orders: number[][] = [];
-  for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】", LONG_TURN_LINES[2]].map(at); })());
+  for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】", TURN_BANS_HEAD].map(at); })());
   assert.deepEqual(orders[0], [...orders[0]].sort((a, b) => a - b)); assert.ok(orders[0].every(at => at >= 0)); assert.deepEqual(orders[0], orders[1]);
   assert.match(LONG_TURN_LINES[2], /世界書明寫了不同說法或做法時，只有那一條照它們/, "兩邊寫法不同時照書");
 });
@@ -202,9 +204,11 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
     for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, `群聊${kind}`);
     for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
-      assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");
-      assert.ok(last(await catching(() => generateGroupOfflineChatCompletion(group, inGroup)), LONG_TURN_LINES) < 1100, "群聊線下");
-      assert.ok(last((await previewStoryPromptPayload(id, rows)).messages, LONG_TURN_LINES) < 1100, "劇情");
+      // 內建文風照出廠送時，跟它重複的合成一條放在最後那段（slim-offline-story.test.ts 逐句對）
+      const long = (messages: ReadonlyArray<{ content: unknown }>) => { const text = textOf(messages); return text.includes(TURN_BANS_HEAD) ? text.length - text.indexOf(TURN_BANS_HEAD) < 3000 : last(messages, LONG_TURN_LINES) < 1100; };
+      assert.ok(long(await priv({ appTags: ["chat", "offline"] })), "線下");
+      assert.ok(long(await catching(() => generateGroupOfflineChatCompletion(group, inGroup))), "群聊線下");
+      assert.ok(long((await previewStoryPromptPayload(id, rows)).messages), "劇情");
     }
   } finally { globalThis.fetch = real; chat.saveChatAppSettings(appSettings); saveProse("common", null); saveProse("fiction", null); }
 });

@@ -2,10 +2,11 @@
 // 整包是好幾塊拼的（輸出格式、內建文風、故事檔案、接續提醒、這一輪的寫法），各寫各的時候會重複或互相打架。
 // 這裡只看「這一包真的有什麼」：
 //   - 出廠格式裡的行，整行一字不差才動；使用者改過的對不上，原樣留著。
-//   - 跟內建文風重複的，拿掉外面那句、留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
-//   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
+//   - 跟內建文風重複的只留一份。線下、劇情：整條搬到最後「這一輪的寫法」（lib/prompt-fold.ts）；攻略本：留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
+//   - CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
+import { foldProseIntoTurn } from "./prompt-fold";
 import { pack, type Message, type Names, type Pack } from "./prompt-pack";
 import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
@@ -39,9 +40,9 @@ function tidyShared(p: Pack, head: string): void {
   if (guarded || p.has(PROSE_LINES.notForUser)) p.turn(JOIN, "禁止替{{user}}決定動作、說話或答應；", "");
   if (p.has(LONG_BANS)) p.turn(JOIN, "禁止只把上一段的描寫換句話再說一次；", "");
   if (p.has(PROSE_LINES.wants)) for (const char of ["{{char}}", "在場的角色", "在場的成員"]) p.turn(JOIN, `先想此刻想要什麼、在意什麼、打算怎麼做，再照${char}的個性、彼此的關係和眼前的情況，主動往那個方向去做、去說、去要。`, "先想打算怎麼做，再照彼此的關係和眼前的情況，主動往那個方向走。");
-  // 開頭怎麼起筆、想法和決定不代寫：內建文風有就留那邊的
+  // 開頭怎麼起筆：內建文風有就用那條完整的（接著由 foldProseIntoTurn 放到最後那段）
   if (p.has(PROSE_LINES.opening)) p.turn(head, "開頭從角色的新反應、動作或直接回話切進去，禁止重播", "禁止重播");
-  if (p.has(PROSE_LINES.notForUser)) p.turn(head, "禁止替{{user}}寫台詞、動作、表情、想法或決定", "禁止替{{user}}寫台詞、動作、表情");
+  foldProseIntoTurn(p, head);
 }
 
 // ── 線下（私聊、群聊、圍觀群）──

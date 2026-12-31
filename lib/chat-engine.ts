@@ -3247,8 +3247,8 @@ export async function buildChatPromptMessages(
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
-    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     withChatTone(llmMessages);
+    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
