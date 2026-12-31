@@ -27,7 +27,7 @@ import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
 import { STORY_PARSER_VERSION } from "./story-parser";
 import { buildRewriteNote } from "./rewrite-note";
-import { STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
+import { STORY_TAIL_TAGS, stripStorySummary, dropStoryDraft } from "./story-tail";
 import { loadStoryMessages, loadStorySessions, replaceStoryMessages, resolveActiveStorySchemes,
   effectiveStorySettings, upgradeStoryProsePrompt, upgradeStoryTailPrompt, type StoryCharacterSettings, type StoryMessage } from "./story-storage";
 import { hydrateChatStorage, type ChatMessage } from "./chat-storage";
@@ -190,7 +190,9 @@ function stripContextExcludedTags(text: string, excludedTags?: string): string {
 
 function toHistoryMessage(message: StoryMessage, contextExcludedTags?: string, summaryTag?: string): ChatMessage {
   // 她改過正文、摘要還是舊版的事：那段摘要不跟著送，不然新舊兩種說法一起進去
-  const raw = message.summaryStale ? stripStorySummary(message.rawContent, summaryTag) : message.rawContent;
+  const current = message.summaryStale ? stripStorySummary(message.rawContent, summaryTag) : message.rawContent;
+  // 跟畫面同一個判斷：<content> 前面的草稿不送進下一輪
+  const raw = message.role === "assistant" ? dropStoryDraft(current) : current;
   return {
     id: message.id,
     sessionId: message.sessionId,
