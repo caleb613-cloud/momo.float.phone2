@@ -18,7 +18,7 @@ test("連三輪同樣則數才點，可以只傳一則；一輪一則、則數�
 
 test("每則都長才點；夾著短的、貼圖不算長的不點", () => {
   const long = buildPaceHint(talk([[LONG], [LONG, LONG], [LONG, LONG, LONG]]));
-  assert.match(long, /每一則都偏長.*這一輪縮短，禁止每則都寫成完整工整的句子/); assert.doesNotMatch(long, /輪都是/);
+  assert.match(long, /每一則都偏長.*這一輪縮短、長短錯開，口氣放輕鬆，禁止每則都寫成完整工整的句子/); assert.doesNotMatch(long, /輪都是/);
   assert.equal(buildPaceHint(talk([[LONG, SHORT], [SHORT], [LONG, SHORT, SHORT]])), "");
   assert.equal(buildPaceHint(talk([["[表情包:貓]"], [SHORT, "[表情包:貓]"], [SHORT]])), "");
 });

@@ -46,7 +46,7 @@ test("漫卷：每一句都還在，收成一條、留在內建文風裡；不�
   for (const { start } of FOLD_TO_TURN) assert.equal(times(text, shippedLine(start)!), 0, start);
   assert.equal(times(text, "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止"), 1);
   assert.equal(times(text, PROSE_NOT_FOR_USER), 1); assert.ok(text.includes(PROSE_LINES.wait), "沒有別處講不代寫，這兩句照舊");
-  assert.doesNotMatch(text, /對方喊了幾聲|也停用、改回來|同一種身體反應換說法|先在心裡對一次/);
+  assert.doesNotMatch(text, /對方喊了幾聲|也停用、改回來|同一種身體反應換說法|下筆前核對/);
 });
 
 test("她改過、關掉的照舊；其他用內建文風的 App 沒動到", () => {

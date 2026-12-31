@@ -856,7 +856,7 @@
         .story-tail-preview-head button { width: 28px; height: 28px; border: 0; border-radius: 9px; background: var(--story-cloth); color: var(--c-story-text); display: grid; place-items: center; }
         .story-tail-preview-frame { margin-top: 9px; padding: 8px; border: 1px solid var(--story-rule); border-radius: 13px; background: color-mix(in srgb,var(--c-story-card) 88%,transparent); overflow: hidden; }
         .story-tail-preview-empty { margin-top: 8px; padding: 13px; border: 1px solid var(--story-rule); border-radius: 11px; color: var(--story-caption); text-align: center; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
-        .story-settings-row-button { width: 100%; border: 0; border-top: 1px solid var(--story-rule); background: transparent; padding: 13px 1px; color: var(--c-story-text); display: flex; justify-content: space-between; align-items: center; text-align: left; }
+        .story-settings-row-button { width: 100%; border: 0; border-top: 1px solid var(--story-rule); background: transparent; padding: 14px 1px 12px; color: var(--c-story-text); display: flex; justify-content: space-between; align-items: center; text-align: left; }
         .story-settings-row-button > span { display: flex; flex-direction: column; gap: 3px; }
         .story-settings-row-button strong { font-size: var(--art-small); }
         .story-settings-row-button small { color: var(--story-caption); font-size: var(--art-small); }
@@ -1780,12 +1780,20 @@ button.story-book-cover { display: block; border: 0; }
 /* 標題右邊的小按鈕：跟標題同一排 */
 .story-settings-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .story-settings-card-head > div { min-width: 0; }
-.story-app-shell .story-settings-card-head .story-settings-mini-add { flex: none; min-height: 28px; padding: 0 10px; }
+.story-app-shell .story-settings-card-head .story-settings-mini-add { flex: none; min-height: 28px; padding: 0 10px 1px; & > svg { margin-inline-start: -2px; } } /* ＋ 的圖自己左右各留一點白 */
 .story-app-shell .story-custom-entry-list > .story-settings-empty { margin: 0; }
 /* 劇情設定：只有一列的那一段，上下的線不要重複 */
 .story-settings-scroll > .story-settings-entry:first-child, .story-app-shell .story-settings-card > .story-settings-row-button:first-child { border-top: 0; }
 .story-app-shell .story-settings-card:has(> .story-settings-row-button:first-child) { padding: 8px 0; }
-.story-app-shell .story-settings-card:has(> .story-settings-toggle-row:first-child) { padding: 14px 0; }
+/* 每張卡第一行字上面、最後一行字下面都是 21：一列一列的把列自己的留白算進去 */
+.story-app-shell .story-settings-card:has(> .story-scheme-editor:first-child > .story-tail-editor-entry) {
+  padding: 8px 0;
+  .story-scheme-editor + .story-scheme-editor { margin-top: 0; padding-top: 0; }
+  .story-tail-editor-entry { padding: 14px 1px 12px; }
+}
+.story-app-shell .story-settings-card:is(:has(> .story-settings-note:last-child), :has(> .story-scheme-editor:last-child > .story-settings-note:last-child), :has(> .story-custom-entry-list > .story-settings-empty)) { padding-bottom: 20px; }
+.story-app-shell .story-settings-card:has(> .story-settings-toggle-row:first-child) { padding: 14px 0 13px; }
+.story-app-shell .story-settings-card:has(> .story-settings-toggle-row:first-child):has(> .story-settings-note:last-child) { padding-bottom: 20px; }
 :is(.story-settings-toggle-row small, .story-settings-row-button small, .story-settings-card-head p, .story-settings-note) { text-wrap: pretty; }
 
 /* 選劇本、開局這些內頁照原本的寬度 */
@@ -1836,7 +1844,7 @@ html[data-float-theme="dark"][data-float-dark] .phone-shell:has(.story-css-page)
   animation: story-leaf-open .95s cubic-bezier(.45, .05, .3, 1) .12s backwards;
 }
 .story-open-leaf .story-meta-cover { width: 84px; margin: 0; }
-.story-open-leaf strong { max-width: 76%; font-size: calc(var(--type-large) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .06em; text-align: center; }
+.story-open-leaf strong { max-width: 76%; font-size: calc(var(--type-large) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .06em; text-indent: .06em; text-align: center; }
 @keyframes story-leaf-open {
   0% { visibility: visible; transform: rotateY(0); opacity: 1; }
   82% { opacity: 1; }
@@ -1998,7 +2006,7 @@ h2 + .story-world-from { padding: 0 0 8px; }
 .story-richtext .story-slip small { display: block; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .05em; margin-bottom: 6px; color: var(--story-slip-sub); }
 .story-richtext .story-slip p { margin: 0; text-indent: 0; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.75; letter-spacing: .06em; color: inherit; }
 /* 場外補充 */
-.story-aside { margin: 14px 0; text-align: center; white-space: pre-wrap; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .08em; color: var(--story-caption); }
+.story-aside { margin: 14px 0; text-align: center; white-space: pre-wrap; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; letter-spacing: .08em; padding-inline-start: .08em; color: var(--story-caption); }
 .story-aside:first-child { margin-top: 0; } .story-aside:last-child { margin-bottom: 0; }
 .story-app-shell .story-row[data-aside], .story-app-shell .story-row[data-aside]::before { border-color: transparent; background: none; box-shadow: none; }
 .story-end-line { width: 100%; min-height: 48px; margin-top: 18px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.4 var(--story-font); letter-spacing: .1em; color: var(--story-ink); }

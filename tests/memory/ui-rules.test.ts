@@ -1,0 +1,54 @@
+// 介面自動檢查：置中又有字距的字不能偏、系統介面的毛玻璃只用共用變數；淺色玻璃不能比以前難讀
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+type Rule = "偏心" | "玻璃";
+type Found = Record<Rule, { line: number; selector: string }[]>;
+const rules = createRequire(import.meta.url)("../../scripts/qa/ui-rules.cjs") as {
+  scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
+  compare(now: Record<string, Record<string, unknown[]>>, allowed: Record<string, Record<string, number>>): { more: string[]; less: string[] }; LIST_FILE: string;
+};
+const off = (css: string) => rules.scanText(css).偏心.length;
+const glass = (css: string, file = "styles/settings.css") => rules.scanText(css, file).玻璃.length;
+
+test("沒有清單以外的；改掉舊的要把清單收小（node scripts/qa/ui-rules.cjs --shrink）", () => {
+  const { more, less } = rules.compare(rules.scanAll(), JSON.parse(readFileSync(rules.LIST_FILE, "utf8")));
+  assert.deepEqual(more, []);
+  assert.deepEqual(less, []);
+});
+
+test("置中的字有字距沒補回來，偏超過 0.5px 就抓到；補過的、很小的、不置中的放行", () => {
+  assert.equal(off(".a { text-align: center; font-size: 13px; letter-spacing: .1em; }"), 1);
+  assert.equal(off(".a { display: flex; justify-content: center; font: 400 calc(var(--type-title) * 1)/1.4 serif; letter-spacing: .08em; }"), 1);
+  assert.equal(off(".p { .a { text-align: center; letter-spacing: 2px; } }"), 1);
+  assert.equal(off(".a { text-align: center; letter-spacing: .1em; text-indent: .1em; }"), 0);
+  assert.equal(off(".a { text-align: center; letter-spacing: .1em; padding-inline-start: .1em; }"), 0);
+  assert.equal(off(".a { text-align: center; letter-spacing: .1em; text-indent: 0; }"), 1);
+  assert.equal(off(".a { text-align: center; font-size: 13px; letter-spacing: .04em; }"), 0);
+  assert.equal(off(".a { letter-spacing: .2em; } .b { text-align: center; }"), 0);
+});
+
+test("系統介面自己寫 blur() 就抓到；共用變數、none、其他 App 放行", () => {
+  assert.equal(glass(".a { backdrop-filter: blur(12px); }"), 1);
+  assert.equal(glass(".a { backdrop-filter: var(--mist-lift); }"), 0);
+  assert.equal(glass(".a { backdrop-filter: var(--x, blur(3px)) !important; }"), 0);
+  assert.equal(glass(".a { backdrop-filter: none; }"), 0);
+  assert.equal(glass(".a { backdrop-filter: blur(12px); }", "styles/letters.css"), 0);
+});
+
+test("淺色玻璃：後面的天空多暗，都不會比以前那組暗，深字才不會變難讀", () => {
+  const css = readFileSync("styles/tokens.css", "utf8");
+  const token = (name: string) => { const [, r, g, b, a] = new RegExp(`${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\)`).exec(css)!; return { ink: [r, g, b].map(Number), a: Number(a) / 100 }; };
+  const over = (ink: number[], a: number, sky: number[]) => ink.map((v, i) => v * a + sky[i] * (1 - a));
+  const light = (rgb: number[]) => { const [r, g, b] = rgb.map(v => (v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+  const thin = token("--mist-glass"), thick = token("--mist-sheet"), panel = token("--mist-panel");
+  // 天空圖（dusk-sky、sky、sky-character）裡最暗的山到最亮的雲
+  for (const sky of [[18, 28, 52], [27, 33, 52], [90, 100, 135], [150, 170, 205], [225, 200, 190], [235, 230, 235]]) {
+    assert.ok(light(over(thin.ink, thin.a, sky)) >= light(over([204, 218, 241], .7, sky)) - .002, `卡片 ${sky}`);
+  }
+  assert.ok(thin.a < panel.a && panel.a < thick.a, "薄、中、厚");
+  assert.ok(thick.a < .88, "彈窗比以前少蓋一點白");
+  assert.match(css, /@supports not \(\(backdrop-filter[^{]+\{\s*:root \{ --mist-panel: rgb\(214 226 246 \/ 88%\); --mist-sheet: rgb\(214 226 246 \/ 88%\); \}/);
+});

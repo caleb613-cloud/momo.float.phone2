@@ -1,9 +1,8 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
+import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { newChar, setModel } from "./helpers/memory-kit";
 import { timesSent } from "./helpers/folded";
 import { TURN_BANS_HEAD } from "../../lib/prompt-fold";
-import { GROUP_TURN_LINES } from "../../lib/group-talk";
-import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as alive from "../../lib/chat-alive";

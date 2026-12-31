@@ -8,11 +8,11 @@ import * as chat from "../../lib/chat-storage";
 import * as settings from "../../lib/settings-storage";
 import * as alive from "../../lib/chat-alive";
 import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
-import { GROUP_TURN_LINES, pickGroupHints, type GroupHint } from "../../lib/group-talk";
+import { pickGroupHints, type GroupHint } from "../../lib/group-talk";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { GROUP_LENGTH_RULE } from "../../lib/preset-factory-compat";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
-import { PRIVATE_LENGTH_LINE } from "../../lib/private-talk";
+import { GROUP_TURN_LINES, PRIVATE_LENGTH_LINE } from "../../lib/private-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
 import { TONE_RULE } from "../../lib/tone-rule-text";
 import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
@@ -46,17 +46,16 @@ type Row = { rule: string; now: string; keys: string[] };
 const rows = (JSON.parse(readFileSync(new URL("./fixtures/slim-talk-map.json", import.meta.url), "utf8")) as Row[]).filter(row => row.now.startsWith("每輪"));
 /** 群聊跟私聊寫法不同的 */
 const GROUP_KEYS: Record<string, string> = {
-  "禁止每次長篇、每輪都差不多幾則、每則都是工整完整的一句": "有長有短，禁止每次長篇",
+  "禁止每個角色都同一種口氣": "每個角色照自己的設定說話，禁止大家都同一種口氣",
   "禁止每輪都報在忙或要走、忙起來永遠同一種反應、不能分心卻聊開、編出跟此刻、作息、日程衝突的忙、拿忙敷衍要緊的事": "忙起來永遠同一種反應、不能分心卻聊開、編出跟此刻、作息、日程衝突的忙、拿忙敷衍要緊的事",
 };
 test("原本每一條禁止都還在，群聊和圍觀群都送到", async () => {
   assert.ok(rows.length >= 38);
   for (const watch of [false, true]) {
     const text = await sent([["在幹嘛"]], { watch });
-    for (const { rule, keys } of rows) for (const key of keys.map(item => GROUP_KEYS[item] ?? item)) if (!/冠封號|大當家/.test(key)) assert.ok(key === "說完就停" ? text.includes(key) : times(text, key) === 1, `${watch ? "圍觀" : "群聊"} ${rule}「${key}」`);
-    assert.equal(times(text, "禁止無故叫大當家、老大、大科學家、大小姐這類頭銜，原本的暱稱除外"), 1);
+    for (const { rule, keys } of rows) for (const key of keys.map(item => GROUP_KEYS[item] ?? item)) assert.ok(key === "說完就停" ? text.includes(key) : times(text, key) === 1, `${watch ? "圍觀" : "群聊"} ${rule}「${key}」`);
     for (const part of [PLAIN_TALK_RULE, TONE_RULE, alive.GROUP_OPEN_UP_RULES, PRIVATE_LENGTH_LINE]) assert.equal(times(text, part), 1, part.slice(0, 20));
-    assert.match(text, /不要生硬做作/); assert.match(text, /口語化；幽默或嚴肅[^\n]*不要每個人都在搞笑接梗/); assert.match(text, /不要用全知視角/);
+    assert.match(text, /不要生硬做作/); assert.match(text, /幽默或嚴肅[^\n]*不要每個人都在搞笑接梗/); assert.match(text, /不要用全知視角/);
     // 忙、要走說過一次：群聊由關心那段講，圍觀群沒有那段就留在每輪那條
     assert.equal(times(text, alive.SAID_ONCE_RULE), watch ? 0 : 1); assert.equal(times(text, "禁止每輪都報在忙或要走"), watch ? 1 : 0);
   }
@@ -69,11 +68,11 @@ test("舊的【聊天怎麼說話】裡「：」後面列的每個例子，群�
   }
 });
 
-test("不再送舊的兩份，長短只有一句；群聊沒有的規則沒有順便帶進來", async () => {
+test("不再送舊的兩份，長短只有一句", async () => {
   for (const watch of [false, true]) {
     const text = await sent([["在幹嘛"]], { watch });
     assert.equal(times(text, "【聊天怎麼說話】"), 0); for (const line of CHAT_TURN_LINES) assert.equal(times(text, line), 0);
-    assert.doesNotMatch(text, /硬拆|刻意湊長|可以碎片化|短訊息常見|大工程師|每輪都差不多幾則|這次是認真的/); assert.equal(times(text, "15 個字"), 1);
+    assert.doesNotMatch(text, /硬拆|刻意湊長|可以碎片化|短訊息常見|這次是認真的/); assert.equal(times(text, "15 個字"), 1);
     assert.ok((text.match(/禁止|不要|不得/g) ?? []).length < (watch ? 110 : 131), String(text.match(/禁止|不要|不得/g)?.length));
   }
 });

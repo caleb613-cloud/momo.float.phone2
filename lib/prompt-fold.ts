@@ -78,7 +78,7 @@ const inProse = (text: string, change: (prose: string) => string): string => {
 };
 
 export const LONG_BANS = LONG_TURN_LINES[2];
-const CHECK_SHORT = "- 先在心裡對一次角色設定和已經發生的事再寫；禁止只順著最近一兩句接龍，或把檢查過程寫出來。";
+const CHECK_SHORT = "- 下筆前核對角色設定、誰先說了什麼和已經發生的事；禁止只順著最近一兩句接龍，或把檢查過程寫出來。";
 const JOIN_STATE = "禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。", JOIN_SHORT = "禁止退回更早的狀態、重寫上一段寫過的動作，或沒有交代就變成另一種狀態。";
 
 type Lifted = { prose: string; /** 要放到最後那段的 */ moved: string[]; /** 簡短版裡還沒被整條取代的 */ left: string; /** 「照自己的設定寫」那條也搬走了 */ voice: boolean };

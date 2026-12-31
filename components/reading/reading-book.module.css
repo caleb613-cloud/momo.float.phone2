@@ -50,6 +50,7 @@
   text-wrap: balance;
   font: var(--float-weight, 400) calc(var(--cover-font, 20px) * var(--app-text-scale, 1))/1.5 var(--float-art-serif-regular);
   letter-spacing: .06em;
+  padding-inline-start: .06em;
 }
 
 /* ── 抽書、翻開 ── */

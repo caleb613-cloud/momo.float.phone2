@@ -64,11 +64,13 @@ function viewLine(view: WorldView, meet: MeetMode): string {
   if (view === "same_far" && meet && meet !== "sometimes") return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差。";
   if (view === "parallel" && meet && meet !== "no") return "世界觀：你在另一個真實世界，平常和對方靠手機相通，你這邊用虛擬地名。";
   if (view === "aware_fiction" && meet && meet !== "no") return "世界觀：你知道自己是遊戲或動漫裡的角色，平常和對方靠手機相通。";
+  // 她自己選了「不能見面」就照她選的；沒選時讓角色卡的寫法優先
+  const card = meet ? "" : "角色卡寫明了怎麼見面的，照角色卡。";
   switch (view) {
     case "same": return "世界觀：你和對方生活在同一個現實世界，可以見面，只是各住各的地方。";
     case "same_far": return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差，理論上能見面但通常見不到，手機是主要聯絡方式。";
-    case "parallel": return "世界觀：你在另一個真實世界，和對方只靠手機相通，無法真的見面，你這邊用虛擬地名；若出現見面情節，視為兩人一起想像的場景，不是真的跨世界見面。";
-    case "aware_fiction": return "世界觀：你知道自己是遊戲或動漫裡的角色，和對方只靠手機相通，無法真的見面；若出現見面情節，視為兩人一起想像的場景。";
+    case "parallel": return `世界觀：你在另一個真實世界，和對方只靠手機相通，無法真的見面，你這邊用虛擬地名；若出現見面情節，視為兩人一起想像的場景，不是真的跨世界見面。${card}`;
+    case "aware_fiction": return `世界觀：你知道自己是遊戲或動漫裡的角色，和對方只靠手機相通，無法真的見面；若出現見面情節，視為兩人一起想像的場景。${card}`;
     case "ai_self": return "";
     default: return "";
   }
@@ -365,7 +367,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     if (viewText) parts.push(`世界觀 ${met ? viewText.replace("平常靠手機", "線上聊天時靠手機") : viewText}`);
     // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
     const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
-    const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
+    const meetDesc = unchosenApart ? `${describeMeetMode({ mode: "no", note: "" })}（角色卡寫明了怎麼見面的，照角色卡）` : chosenMeetDesc(ch);
     if (meetDesc) parts.push(`能不能見面 ${meetDesc}${met ? "" : meetNoteTail(ch)}`);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     // 她寫的補充放這位成員的最後：可能有好幾行，前面幾項才不會被隔開

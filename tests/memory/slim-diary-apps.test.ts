@@ -37,7 +37,7 @@ test("每一句都還在，收成一條、留在內建文風裡；不加原本�
     for (const { start } of FOLD_TO_TURN) assert.equal(times(text, shippedLine(start)!), 0, `${name} ${start}`);
     assert.equal(times(text, "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止"), 1, name); assert.ok(bans(text) <= most, `${name} ${bans(text)}`);
     // 每輪提醒才有的、這個 App 原本沒送的那幾條，都沒有帶進來
-    assert.doesNotMatch(text, /對方喊了幾聲|也停用、改回來|同一種身體反應換說法|先在心裡對一次/, name);
+    assert.doesNotMatch(text, /對方喊了幾聲|也停用、改回來|同一種身體反應換說法|下筆前核對/, name);
     for (const { start, to } of FOLD_TO_TURN) if (!was.includes(shippedLine(start)!)) assert.equal(times(text, to.split("。")[0]), 0, `${name} 多了 ${start}`);
   }
 });

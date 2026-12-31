@@ -1,5 +1,5 @@
-// lib/private-talk.ts — 線上打字私聊怎麼說話：禁止的事只講一次，全部放在最新訊息旁邊（persona-anchor 的「這一輪照做」）。
-// 打字群聊（group-talk）和通話（call-talk）用同一份，改這裡那兩邊也會跟著變。
+// lib/private-talk.ts — 線上打字的私聊、群聊（含圍觀群）怎麼說話：禁止的事只講一次，全部放在最新訊息旁邊（persona-anchor 的「這一輪照做」）。
+// 通話（call-talk）也從這份拿，改這裡那邊會跟著變；借用聊天格式的自訂 App 用的是 writing-habits 的 CHAT_*／CALL_*，跟這份分開。
 // 每一條原本在哪、現在在哪：docs/slim-talk/map.md（測試照同一份對）。
 
 /** 長短只有這一句 */
@@ -32,9 +32,13 @@ const BANS: readonly string[] = [
 ];
 
 const lines = (busy: boolean): readonly string[] => [
-  "- 先在心裡對一次角色設定和已經發生的事，再回應對方剛說的事，不用複述。禁止只順著最近一兩句接龍、為了對得上硬翻舊事、把檢查過程寫出來。",
+  "- 開口前核對角色設定、誰先說了什麼和已經發生的事，再回應對方剛說的事，不用複述。禁止只順著最近一兩句接龍、為了對得上硬翻舊事、把檢查過程寫出來。",
   ...BANS, moodLine(busy), PRIVATE_LENGTH_LINE,
 ];
 export const PRIVATE_TURN_LINES = lines(true);
 /** 本體（AI 本人）沒有忙不忙 */
 export const PRIVATE_TURN_LINES_AI_SELF = lines(false);
+/** 群聊、圍觀群：同一份禁止，忙不忙、個性各看各的 */
+export const GROUP_TURN_LINES: readonly string[] = PRIVATE_TURN_LINES.map(line => line
+  .replace("照自己的設定說話，禁止每個角色都同一種口氣", "每個角色照自己的設定說話，禁止大家都同一種口氣")
+  .replace("則數、快慢照個性跟著", "則數、快慢照各自的個性跟著"));

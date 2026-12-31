@@ -278,7 +278,7 @@ export function paceHints(history: readonly PaceMessage[], options: PaceOptions 
   const enough = turns.length >= PACE_TURNS, count = turns[0]?.length ?? 0;
   if (enough && !options.fixedCount && count > 1 && turns.every(turn => turn.length === count)) lines.push(`${who}最近 ${PACE_TURNS} 輪都是 ${count} 則：這一輪禁止又是 ${count} 則，可以只傳一則。`);
   const sizes = turns.flat().filter(m => !isSticker(m)).map(m => words(m.content ?? ""));
-  if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短，禁止每則都寫成完整工整的句子。`);
+  if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短、長短錯開，口氣放輕鬆，禁止每則都寫成完整工整的句子。`);
   else if (enough && sizes.length >= 5 && alike(sizes)) lines.push(`${who}最近每一則都差不多長：這一輪長短要不一樣，隨口的幾個字就好，有話要說的那則可以長；照平常說話的口氣打，禁止每則都寫成工整的書面句子。`);
   if (voice) lines.push(voice);
   return lines;

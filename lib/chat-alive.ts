@@ -69,10 +69,15 @@ export const CHAT_OWN_PACE_RULE_AI_SELF =
 /** 群聊：跟私聊那三條（主動聊、自己的步調、收尾）同一個意思。不看預設，改過群聊格式的人也收得到 */
 export const GROUP_OPEN_UP_RULES = [
   "【群裡怎麼聊】",
-  `- 主動聊：每位成員都先接別人說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("群裡的人")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("有人")}。也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。AI 本人只說真實的想法，不編造人類生活。${READ_EMOJI("別人")}`,
+  `- 主動聊：每位成員都先接別人說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("群裡的人")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("有人")}。也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。${READ_EMOJI("別人")}`,
   "- 每位成員有自己的生活、情緒和步調，不必事事迎合。",
   "- 有人說要走、要睡，才順著停下；有人想被理、還想聊時，先好好回應，禁止急著收尾，禁止趕人去睡。",
 ].join("\n");
+/** 群裡真的有本體成員才寫，不然人類角色也會讀到「AI」 */
+export function groupOpenUpRules(aiSelfNames: readonly string[] = []): string {
+  if (!aiSelfNames.length) return GROUP_OPEN_UP_RULES;
+  return GROUP_OPEN_UP_RULES.replace("話少的人照樣話少。", `話少的人照樣話少。${aiSelfNames.join("、")}是 AI 本人，只說真實的想法，不編造人類生活；其他成員照人設過自己的生活。`);
+}
 /** 以前的出廠原文，收進 lib/writing-habits.ts 的 CHAT_TALK_RULES；留著比對用 */
 export const CHAT_NO_EMPTY_WORDS_RULE =
   "- **不說空話**: 不說誰都能說的空話（例如「我一直都在」「你值得被愛」這類放到任何人身上都成立的話），不要客服口吻（例如「有什麼需要隨時告訴我」「希望對你有幫助」）。口吻照{{char}}的人設。";

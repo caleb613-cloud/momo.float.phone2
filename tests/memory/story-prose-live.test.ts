@@ -21,11 +21,15 @@ import { LONG_TURN_LINES, notYetRule } from "../../lib/writing-habits";
 const FILE = new URL("./fixtures/story-prose-live.json", import.meta.url);
 const textOf = (messages: ReadonlyArray<{ role?: unknown; content: unknown }>) => messages.map(m => `${String(m.role)}\n${String(m.content)}`).join("\n\n");
 /** 從真正送出的整包挑出文風的段落；多一次、少一次都會對不上 */
-const proseOf = (text: string) => [...text.matchAll(/【內建文風】[\s\S]*?(?=\n\n)|- 先在心裡對一次角色設定[\s\S]*?深情的樣板。|正文文風方案【[^\n]*/g)].map(hit => hit[0]).join("\n\n");
+const proseOf = (text: string) => [...text.matchAll(/【內建文風】[\s\S]*?(?=\n\n)|- 下筆前核對角色設定[\s\S]*?深情的樣板。|正文文風方案【[^\n]*/g)].map(hit => hit[0]).join("\n\n");
 const MIND = PROSE_DEFAULTS.fiction.split("\n").find(line => line.startsWith("- 念頭混在"))!, ACTION_MIND = "- 禁止每隔幾句插一段心理分析，禁止旁白解釋動機。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
 /** 劇情沒選過的現在是「預設」；換回當時的「小說・內心」那一行，其他要一字不差 */
 const OLD_INNER = "側重內心：貼近角色寫，寫他心裡真的冒出來的念頭（可以用 *心聲*），用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒；跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
 const withOldScheme = (text: string) => text.replace(/正文文風方案【預設】[^\n]*/, line => line.replace("【預設】", "【小說・內心】") + OLD_INNER);
+/** 2027-01-01 要改的兩處用字（docs/qa/prompt-tidy/gemini-0101.md）：換回去再比，其他一字不差 */
+const QUIET = /- 角色話少或當下沉默時，對白可以比規定的少，用動作(?:、場景和心情|和場景)把篇幅寫足，禁止為了湊句數逼他開口。\n/g;
+const beforeGemini = (text: string) => text.replaceAll("明寫了不同做法，或使用者在對話中直接提出要求時，", "明寫了不同做法時，")
+  .replaceAll("下筆前核對角色設定、誰先說了什麼和已經發生的事；", "先在心裡對一次角色設定和已經發生的事再寫；").replace(QUIET, "");
 const reset = () => { const { houseProse: _off, houseProseText: _text, ...rest } = chat.loadChatAppSettings(); chat.saveChatAppSettings(rest); };
 
 test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一字不差", async t => {
@@ -37,7 +41,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
   const talk = ["我走過去", "他收起傘。", "我看著他"].map((content, i) => ({ id: `t${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: new Date(now - (9 - i) * 60_000).toISOString() }));
   const names = { charName: "周遠", userName: "小滿", rand: () => 0 };
   const out: Record<string, string> = {};
-  const put = (key: string, raw: string) => { const text = raw.replaceAll(notYetRule("使用者"), "").split(`${BODY_NUMBERS_RULE}\n`).join(""); assert.ok(text.length > 0 || /清空|關掉/.test(key), key); out[key] = `${text.length} ${createHash("sha256").update(text.split(id).join("ID").split(sid).join("SID")).digest("hex").slice(0, 24)}`; };
+  const put = (key: string, raw: string) => { const text = beforeGemini(raw).replaceAll(notYetRule("使用者"), "").split(`${BODY_NUMBERS_RULE}\n`).join(""); assert.ok(text.length > 0 || /清空|關掉/.test(key), key); out[key] = `${text.length} ${createHash("sha256").update(text.split(id).join("ID").split(sid).join("SID")).digest("hex").slice(0, 24)}`; };
   const states: Array<[string, () => void]> = [
     ["出廠", () => {}], ["關掉", () => chat.saveChatAppSettings({ ...chat.loadChatAppSettings(), houseProse: false })], ["清空", () => { saveProse("common", ""); saveProse("fiction", ""); }],
     ["改過共用", () => saveProse("common", `${PROSE_DEFAULTS.common}\n- 我自己加的。`)], ["改過線下", () => saveProse("fiction", `${PROSE_DEFAULTS.fiction}\n- 我自己加的。`)],
