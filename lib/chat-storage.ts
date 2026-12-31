@@ -142,6 +142,8 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     /** 失敗說明背後的原始錯誤（金鑰已遮），只給她在「看完整訊息」看 */
     noticeDetail?: string;
+    /** 「定時訊息沒有送出」那一行：她原本排的那一筆和開始送的時間，重新傳送用（見 timed-wake-failed） */
+    timedWake?: { wake: import("./timed-wake-storage").TimedWakeSchedule; startedAt: number; unsure?: true };
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
     /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */

@@ -111,7 +111,7 @@ import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, resolveBin
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
-import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating } from "@/lib/follow-up-service";
+import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating, resendTimedWake } from "@/lib/follow-up-service";
 import { StarHint } from "@/components/chat/star-hint";
 import { isKeyboardAutoSendEnabled } from "@/lib/keyboard-auto-send-config";
 import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismiss-auto-send";
@@ -176,7 +176,7 @@ import {
     updateStorySession,
 } from "@/lib/story-storage";
 import { ChatNoticeLine } from "./chat-notice-line";
-import { isTechnicalNotice, noticeKind, noticeView, staleNotices } from "@/lib/chat-line-notes";
+import { isTechnicalNotice, isTimedNotice, noticeKind, noticeView, staleNotices } from "@/lib/chat-line-notes";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { failureDetail, failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
 
@@ -5956,6 +5956,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const [openedLetter, setOpenedLetter] = useState<{ letter: FutureLetter; kind: "letter" | "reply" | "sent"; opening: boolean } | null>(null);
     /** 失敗那行的「重新生成」：跟按「請對方回覆」一樣；重試某一則沒成的，再重試那一則 */
     const regenerateFailed = (lineId: string) => {
+        if (messages.some(item => item.id === lineId && isTimedNotice(item))) {
+            void resendTimedWake(session.id, lineId).then(result => {
+                if (result === "waiting") showChatToast("上次那則可能還在路上，等一下再看");
+                else if (result === "busy") showChatToast("他正在回，等一下再按");
+                else if (result === "arrived") showChatToast("上次那則其實有送到");
+            });
+            return;
+        }
         const retry = failedRetryRef.current;
         if (retry?.lineId === lineId) { void handleRetry(retry.msgId, Boolean(retry.reason), false, retry.reason); return; }
         // 下面本來就有那次回覆的（收到一半、動作沒做完、重試沒成）：重試它

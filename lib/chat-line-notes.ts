@@ -20,17 +20,21 @@ const REPLY_FAILED = /^\s*⚠️\s*(?:回覆失敗|沒有收到回覆|傳送失�
 export const isReplyFailureLine = (content: string | undefined): boolean => REPLY_FAILED.test(content ?? "");
 export const isReplyFailure = (msg: Pick<ChatMessage, "role"> & Partial<Pick<ChatMessage, "content" | "mediaType" | "toolExecutionId">>): boolean =>
   msg.role === "system" && (!msg.mediaType || msg.mediaType === "tool_notice") && !msg.toolExecutionId && isReplyFailureLine(msg.content);
+/** 她自己排的定時訊息沒送成（見 timed-wake-failed） */
+export const TIMED_NOTICE_HEAD = "⚠️ 定時訊息沒有送出";
+export const isTimedNotice = (msg: Pick<ChatMessage, "role"> & Partial<Pick<ChatMessage, "content">>): boolean => msg.role === "system" && !!msg.content?.startsWith(TIMED_NOTICE_HEAD);
 /** 沒回成留下的那行不算說過話：判斷她這次有沒有傳新訊息、最後一句是什麼時略過，重新生成才跟第一次一樣 */
 export function lastRealMessage<T extends Parameters<typeof isReplyFailure>[0]>(history: readonly T[]): T | undefined {
-  for (let i = history.length - 1; i >= 0; i -= 1) if (!isReplyFailure(history[i])) return history[i];
+  for (let i = history.length - 1; i >= 0; i -= 1) if (!isReplyFailure(history[i]) && !isTimedNotice(history[i])) return history[i];
   return undefined;
 }
 
 // ── 失敗說明在對話裡只剩一行小字（components/chat/chat-notice-line.tsx），存的字不動 ──
 /** background：她沒按、自己發生的那幾種。現在不再寫進對話，以前留下的也不顯示 */
-export type NoticeKind = "fail" | "partial" | "tool" | "background";
+export type NoticeKind = "fail" | "partial" | "tool" | "background" | "timed";
 const BACKGROUND_FAILED = /^\s*⚠️\s*(?:追發|主動聯絡|經期關心|群聊後私下找你|稍後主動聯絡|晚點來找你|隨機找你|定時主動訊息)失敗/;
 export function noticeKind(content: string): NoticeKind {
+  if (content.startsWith(TIMED_NOTICE_HEAD)) return "timed";
   if (BACKGROUND_FAILED.test(content)) return "background";
   if (CUT_NOTICE.test(content)) return "partial";
   return /^\s*⚠️\s*動作沒有完成/.test(content) ? "tool" : "fail";
@@ -45,13 +49,13 @@ const BLOCKING: Array<[RegExp, string]> = [
   [/找不到這個模型/, "找不到這個模型"],
   [/^(?:Base URL 不對|這個網址回的不是)/, "API 網址不對"],
 ];
-const PLAIN_LABEL = { fail: "沒收到回覆", partial: "只收到一半", tool: "動作沒做完", background: "沒收到回覆" } as const;
+const PLAIN_LABEL = { fail: "沒收到回覆", partial: "只收到一半", tool: "動作沒做完", background: "沒收到回覆", timed: "定時訊息沒有送出" } as const;
 
-export type NoticeView = { label: string; action: "去設定" | "重新生成"; page: ReturnType<typeof settingsPageForMessage>; reason: string; detail: string };
+export type NoticeView = { label: string; action: "去設定" | "重新生成" | "重新傳送"; /** 再來一次的那顆寫什麼 */ redo: "重新生成" | "重新傳送"; page: ReturnType<typeof settingsPageForMessage>; reason: string; detail: string };
 export function noticeView(msg: { content: string; noticeDetail?: string }): NoticeView {
   const kind = noticeKind(msg.content);
   const body = msg.content.replace(/^\s*⚠️\s*/, "").trim();
-  let reason = body.replace(/^(?:回覆失敗|沒有收到回覆|傳送失敗|重試失敗|後臺回覆失敗|動作沒有完成)\s*[:：]\s*/, "");
+  let reason = body.replace(/^(?:回覆失敗|沒有收到回覆|傳送失敗|重試失敗|後臺回覆失敗|動作沒有完成|定時訊息沒有送出)\s*[:：]\s*/, "");
   // 以前留下的可能還是原始代碼
   reason = explainProviderError(reason) ?? reason;
   const blocking = kind === "fail" ? BLOCKING.find(([pattern]) => pattern.test(reason))?.[1] : undefined;
@@ -59,7 +63,8 @@ export function noticeView(msg: { content: string; noticeDetail?: string }): Not
   const plain = /^(?:服務商拒絕了這次請求|請求被拒絕)/.test(reason) ? "模型那邊拒絕了這次請求"
     : !/[\u4e00-\u9fff]/.test(reason) ? "這次沒有成功，再試一次"
     : reason.replace(/（\d{3}）$/, "").replace("長按重試", "重新生成");
-  return { label: blocking ?? PLAIN_LABEL[kind], action: blocking ? "去設定" : "重新生成", page, reason: withoutSecrets(plain), detail: withoutSecrets(msg.noticeDetail || body) };
+  const redo = kind === "timed" ? "重新傳送" : "重新生成";
+  return { label: blocking ?? PLAIN_LABEL[kind], action: blocking ? "去設定" : redo, redo, page, reason: withoutSecrets(plain), detail: withoutSecrets(msg.noticeDetail || body) };
 }
 
 /**
@@ -79,6 +84,7 @@ export function staleNotices(messages: ReadonlyArray<Pick<ChatMessage, "id" | "r
       chattedOn ||= replied;
     } else if (isTechnicalNotice(msg)) {
       const kind = noticeKind(msg.content);
+      if (kind === "timed") continue; // 送成了才拿掉，不跟別的搶那一行
       if (shown || kind === "background" || (kind === "fail" ? replied : chattedOn || turns.size > 1)) stale.add(msg.id);
       else shown = true;
     }

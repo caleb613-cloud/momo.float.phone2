@@ -10,7 +10,7 @@ import { RoomSheetPortal } from "./room-sheet";
 
 export function ChatNoticeLine({ view, onRedo, pressed }: {
     view: NoticeView;
-    /** 不給就是現在按不了重新生成 */
+    /** 不給就是現在按不了再來一次 */
     onRedo?: () => void;
     /** 按著的這一下已經開了長按選單：放開時不算點 */
     pressed?: () => boolean;
@@ -25,7 +25,7 @@ export function ChatNoticeLine({ view, onRedo, pressed }: {
         onPointerUpCapture: () => { held.current = !!pressed?.(); },
         onClick: (event: React.MouseEvent) => { event.stopPropagation(); if (!held.current) run(); held.current = false; },
     });
-    const confirm = view.page ? "去設定" : onRedo ? "重新生成" : "知道了";
+    const confirm = view.page ? "去設定" : onRedo ? view.redo : "知道了";
 
     return (
         <>
@@ -42,7 +42,7 @@ export function ChatNoticeLine({ view, onRedo, pressed }: {
                             message={view.reason}
                             confirmLabel={confirm}
                             cancelLabel={confirm === "知道了" ? "" : "關閉"}
-                            extraAction={view.page && onRedo ? { label: "重新生成", onClick: () => { setOpen(false); onRedo(); } } : undefined}
+                            extraAction={view.page && onRedo ? { label: view.redo, onClick: () => { setOpen(false); onRedo(); } } : undefined}
                             onConfirm={() => { setOpen(false); if (view.page) goSettings(); else onRedo?.(); }}
                             onCancel={() => setOpen(false)}
                         >

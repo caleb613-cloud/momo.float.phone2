@@ -3,7 +3,7 @@
 import { MAX_ROUND_IMAGE_CHARS, VISION_SMALL_SIDE, fitVisionRound, latestPhotoRound, planVisionPieces } from "./vision-size";
 import { isSentVideo, thinFrames, videoFrameLimit } from "./video-clip";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
-import { isReplyFailure } from "./chat-line-notes";
+import { isReplyFailure, isTimedNotice } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { savingBlocked } from "./save-gate";
 import { sawTopic } from "./group-membership";
@@ -759,7 +759,7 @@ export function appendEmptyGenerateGuardMessage(
     // 同一次生成在工具迴圈中的延續，續寫提示反而會干擾模型基於工具結果作答（提示詞裡
     // 明確禁止引用工具結果），同樣不追加。
     // 她收回的那則不算：前面還有一句沒回過的，就是正常回覆
-    const lastHistoryMessage = [...history].reverse().find(message => !(message.role === "user" && message.isRetracted) && !isReplyFailure(message));
+    const lastHistoryMessage = [...history].reverse().find(message => !(message.role === "user" && message.isRetracted) && !isReplyFailure(message) && !isTimedNotice(message));
     if (lastHistoryMessage && (isRealUserHistoryMessage(lastHistoryMessage) || isToolFlowHistoryMessage(lastHistoryMessage))) {
         return;
     }
