@@ -8,7 +8,7 @@ import {
   getMissingImageGenerationFields,
   resolveGlobalImageBindingId,
 } from "./image-generation-binding";
-import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse } from "./google-image-api";
+import { GOOGLE_NATIVE_BASE_URL, buildGoogleImageRequest, isGoogleImageBaseUrl, parseGoogleImageResponse, usesGoogleNativeImage } from "./google-image-api";
 import { buildPhotoPrompt, maxReferenceImages, resolvePhotoCast, type PhotoCast } from "./image-photo-cast";
 import { loadCharacters } from "./character-storage";
 import { explainProviderError } from "./provider-error-text";
@@ -370,7 +370,7 @@ async function generateImageDirect(params: {
   let headers: Record<string, string> = { Authorization: `Bearer ${settings.apiKey}` };
   if (proxyBaseUrl) headers["x-upstream-base-url"] = normalizeBaseUrl(settings.baseUrl);
   let body: BodyInit;
-  const google = hasReference && isGoogleImageBaseUrl(settings.baseUrl)
+  const google = usesGoogleNativeImage(settings.baseUrl, settings.model, hasReference)
     ? buildGoogleImageRequest({ apiKey: settings.apiKey.trim(), model: settings.model, prompt, size: settings.size, referenceImageDataUrls })
     : null;
 
@@ -982,7 +982,13 @@ async function runImageGeneration(
 
   const send = openaiSettings.requestMode === "direct" ? generateImageDirect : generateImageViaServerOrProxy;
   const data = await send({ settings: openaiSettings, prompt, referenceImageDataUrls, signal: params.signal })
-    .catch((error: unknown) => { throw sent.length > 0 ? explainReferenceFailure(error) : error; });
+    .catch((error: unknown) => {
+      // Google 原生的網址是固定的，404 就是模型名稱不對
+      if (usesGoogleNativeImage(openaiSettings.baseUrl, openaiSettings.model, sent.length > 0) && /生圖 API 錯誤 404\b/.test(error instanceof Error ? error.message : String(error))) {
+        throw new Error("找不到這個模型，到「影像生成 API」檢查模型名稱（404）");
+      }
+      throw sent.length > 0 ? explainReferenceFailure(error) : error;
+    });
 
   throwIfAborted(params.signal);
   const mimeType = data.mimeType || "image/png";

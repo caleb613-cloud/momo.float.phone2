@@ -303,8 +303,7 @@
 .shop-choice-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .shop-choice-copy strong { font: var(--shop-weight) calc(14.3px * var(--app-text-scale, 1)) var(--shop-serif); line-height: 1.45; }
 .shop-choices em { flex: none; font-style: normal; font-size: var(--shop-small); color: var(--shop-danger); }
-.shop-error { flex: none; display: flex; gap: 7px; margin: 12px 0 0; color: var(--shop-danger); font-size: var(--shop-small); line-height: 1.5; }
-.shop-error svg { flex: none; margin-top: 1px; }
+.shop-error { flex: none; display: flex; align-items: baseline; gap: 7px; margin: 12px 0 0; color: var(--shop-danger); font-size: var(--shop-small); line-height: 1.5; }
 .shop-settings-tabs { flex: none; margin: 0 0 14px; }
 .shop-store .cp-shopping-translation-sheet .shop-note { margin: 0 0 10px; }
 .shop-store .cp-shopping-settings-prompt + .cp-shopping-settings-prompt { margin-top: 0; }

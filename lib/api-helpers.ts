@@ -8,7 +8,7 @@ import type { ApiConfig } from "./settings-types";
 import { pushApiLog } from "./api-log-store";
 import { withoutSecrets } from "./plain-error";
 import { noteLlmRequest } from "./llm-activity";
-import { withThinkingLevel } from "./thinking-level";
+import { withThinkingLevel, withThinkingRoom } from "./thinking-level";
 import { LlmStreamBrokenError, canStream, notePlainResult, noteStreamRejected, readLlmJson, streamKey } from "./llm-stream-collect";
 import type { LlmProviderKind } from "./llm-provider-adapter";
 import { applyAnthropicSampling, sendWithAnthropicSamplingRetry } from "./anthropic-sampling";
@@ -123,7 +123,7 @@ export async function simpleLLMCall(
 
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;
-    const max_tokens = options?.max_tokens;
+    const max_tokens = withThinkingRoom(options?.max_tokens, config);
     // 沒給中止訊號的（背景整理）：對方一直不回也不能永遠佔著，10 分鐘就算失敗
     const hang = options?.signal ? null : new AbortController();
     const hangTimer = hang ? setTimeout(() => hang.abort(new Error("等太久沒有回應")), SIMPLE_CALL_HANG_TIMEOUT_MS) : null;
