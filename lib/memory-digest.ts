@@ -26,7 +26,7 @@ import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { extractJson, importanceFromLevel, importanceScaleOf, normalizeForDedup } from "./memory-scoring";
 import { generateEmbedding, prefetchEmbeddings, resolveEmbeddingModel } from "./memory-embedding";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvReload, kvSet, kvSetAsync, registerKvMigration } from "./kv-db";
 import { hopeStateOf, isPinned, roomOf, unresolvedStateOf, memoryRoomLabel } from "./memory-rooms";
 import { addLinks, buildAutoLinks, linkKey, loadLinks, loadTemperament, restoreCauseLinks, saveInferredTemperament, saveTemperamentAttempt, type LinkMap } from "./memory-links";
 import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
@@ -91,11 +91,13 @@ export type DigestRun = {
     cognitionMarks?: 2;
     /** 消化後的重要度：之後又被改過的就不退 */
     importanceAfter?: Record<string, number>;
+    /** 消化後放在哪個房間：之後她自己搬過的就不退房間（舊紀錄沒有） */
+    roomAfter?: Record<string, unknown>;
     /** 這次從哪個時間看起（null＝沒消化過）；復原後手動再消化要從同一個時間看（舊紀錄沒有） */
     since?: number | null;
     /** 這次看出前因後果的那幾條連結，原本的樣子（null＝原本沒有） */
     linksBefore?: Record<string, LinkMap[string] | null>;
-    /** 寫到一半失敗、也還沒退回去：下次消化前先退 */
+    /** 還沒寫完：備份時就先標上，記憶和認知都寫好才拿掉。中途被關掉、寫失敗又沒退成的會留著，下次消化前先退 */
     unfinished?: true;
 };
 
@@ -128,6 +130,47 @@ function readStore(): DigestStore {
 
 function writeStore(store: DigestStore): void {
     kvSet(DIGEST_BACKUP_KEY, JSON.stringify(store));
+}
+
+/** 等真的存進資料庫。存不進去、但另外留的那份在（記錄太長時不會有）就算數：下次打開讀得到 */
+async function writeStoreNow(store: DigestStore): Promise<void> {
+    const value = JSON.stringify(store);
+    try {
+        await kvSetAsync(DIGEST_BACKUP_KEY, value);
+    } catch (error) {
+        if (typeof localStorage === "undefined" || localStorage.getItem(DIGEST_BACKUP_KEY) !== value) throw error;
+    }
+}
+
+/** 寫完了：拿掉「還沒寫完」。先試兩次，存不進去就算了（下次開始前 allWritten 會看出其實寫完了，不會退掉） */
+async function markFinished(characterId: string, runId: string): Promise<void> {
+    await kvReload(DIGEST_BACKUP_KEY);
+    for (let tries = 0; tries < 2; tries++) {
+        const latest = readStore();
+        latest.runs[characterId] = (latest.runs[characterId] ?? []).map(item => {
+            if (item.id !== runId) return item;
+            const { unfinished: _done, ...rest } = item;
+            return rest;
+        });
+        try { await writeStoreNow(latest); return; } catch { /* 再試一次 */ }
+    }
+}
+
+/** 標著沒寫完，其實每一條、每一塊認知都寫好了（只差拿掉記號就被關掉，或記號那次沒存進去） */
+async function allWritten(characterId: string, run: DigestRun): Promise<boolean> {
+    if (run.kind !== "state") return false;
+    const entries = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry]));
+    if (!run.digestIds.every(id => entries.has(id))) return false;
+    if (!run.originals.every(entry => entries.get(entry.id)?.metadata?.digestRunId === run.id)) return false;
+    const blocks = Object.entries(run.cognitionAfter ?? {});
+    if (!blocks.length) return true;
+    const now = await loadCognitionState(characterId);
+    return blocks.every(([block, items]) => {
+        const had = new Set((run.cognitionBefore?.[block as CognitionBlockId] ?? []).map(item => normalizeForDedup(item.text)));
+        const has = now[block as CognitionBlockId].map(item => normalizeForDedup(item.text));
+        // 太長的存的時候會剪短：開頭一樣就算
+        return (items ?? []).map(item => normalizeForDedup(item.text)).every(key => had.has(key) || has.some(text => text === key || (text.length > 10 && key.startsWith(text))));
+    });
 }
 
 /** 舊版消化（把零碎記憶寫成心得）留下的心得記憶。新版不再寫心得，但舊的照常保留。 */
@@ -557,9 +600,12 @@ async function runDigestInner(
     markMemoryBusy(characterId);
     try {
         // 上次寫到一半、還沒退回去的：先退完才做這次；還是退不了就先不做，也不打 API
+        // 走到這裡已經拿到鎖，別的分頁沒有正在消化；這邊記得的可能是它寫到一半的樣子，先重讀
+        await kvReload(DIGEST_BACKUP_KEY);
         const stuck = lastDigestRun(characterId);
         if (stuck?.unfinished) try {
-            await undoDigestRun(characterId, stuck.id);
+            if (await allWritten(characterId, stuck)) await markFinished(characterId, stuck.id);
+            else await withCognitionLock(characterId, () => undoDigestRun(characterId, stuck.id));
         } catch (error) {
             return { success: false, error: `上次的消化還沒退回，備份留著，下次會再退（${error instanceof Error ? error.message : String(error)}）` };
         }
@@ -688,7 +734,8 @@ async function runDigestInner(
         };
         const linksNow = causeCount ? loadLinks(characterId) : {};
         // 別的角色可能剛寫過同一份紀錄：重讀最新的，只動自己這格
-        const store = readStore();
+        await kvReload(DIGEST_BACKUP_KEY);
+        const store = readStore(), storedBefore = kvGet(DIGEST_BACKUP_KEY);
         const run: DigestRun = {
             id: runId,
             at: now,
@@ -699,7 +746,9 @@ async function runDigestInner(
             cognitionAfter: Object.fromEntries(cognitionWrites),
             cognitionMarks: 2,
             importanceAfter: Object.fromEntries(plan.updates.map(entry => [entry.id, entry.importance])),
+            roomAfter: Object.fromEntries(plan.updates.map(entry => [entry.id, entry.metadata?.room ?? null])),
             since: since ?? null,
+            unfinished: true,
             ...(causeCount ? { linksBefore: Object.fromEntries(Object.keys(plan.causeLinks).map(key => [key, linksNow[key] ?? null])) } : {}),
         };
         store.runs[characterId] = [...(store.runs[characterId] ?? []), run].slice(-KEEP_RUNS);
@@ -714,8 +763,10 @@ async function runDigestInner(
         };
         store.reports = { ...(store.reports ?? {}), [characterId]: [...(store.reports?.[characterId] ?? []), report].slice(-KEEP_REPORTS) };
         try {
-            writeStore(store);
+            await writeStoreNow(store);
         } catch (error) {
+            // 沒存進去：這邊記得的也換回原本的，不然會以為有一次消化做到一半
+            try { kvSet(DIGEST_BACKUP_KEY, storedBefore ?? JSON.stringify({ runs: {}, lastAt: {}, reports: {} })); } catch { /* 下次重讀 */ }
             return { success: false, error: `備份寫入失敗，記憶沒有變動（${error instanceof Error ? error.message : String(error)}）` };
         }
 
@@ -740,18 +791,14 @@ async function runDigestInner(
             }
             await saveReviseRecords(characterId, pushed);
             for (const [block, items] of cognitionWrites) await saveCognitionBlock(characterId, block, items);
+            await markFinished(characterId, runId);
         } catch (error) {
             // 寫到一半：用剛寫好的備份退回去
             const why = error instanceof Error ? error.message : String(error);
             try {
                 await undoDigestRun(characterId, runId);
             } catch {
-                // 退不回去：備份留著、記下來，下次消化前先退完
-                try {
-                    const latest = readStore();
-                    latest.runs[characterId] = (latest.runs[characterId] ?? []).map(item => item.id === runId ? { ...item, unfinished: true } : item);
-                    writeStore(latest);
-                } catch { /* 備份本身還在，可以按復原 */ }
+                // 退不回去：備份留著，「還沒寫完」的記號也還在，下次消化前先退完
                 return { success: false, error: `記憶寫入失敗，還沒全部退回，備份留著，下次會再退（${why}）` };
             }
             return { success: false, error: `記憶寫入失敗，已退回（${why}）` };
@@ -800,6 +847,8 @@ export function loadDigestReports(characterId: string): DigestReport[] {
 /** 消化（state 版）會寫的 metadata 欄位 */
 const DIGEST_META_KEYS = ["room", "roomFrom", "roomMovedAt", "unresolvedState", "resolvedAt", "digestNote", "hopeState", "fulfilledAt", "disappointedAt", "digestRunId", "deepenCount", "pinDone", "digestedAt"];
 
+const ROOM_META_KEYS = ["room", "roomFrom", "roomMovedAt", "unresolvedState", "resolvedAt", "hopeState", "fulfilledAt", "disappointedAt"];
+
 export function restoreDigestMeta(now: MemoryEntry["metadata"], original: MemoryEntry["metadata"]): MemoryEntry["metadata"] {
     const out: Record<string, unknown> = { ...(now ?? {}) };
     const before = (original ?? {}) as Record<string, unknown>;
@@ -834,11 +883,19 @@ async function undoDigestRun(characterId: string, runId: string): Promise<void> 
         if (run.kind === "state") {
             // 之後被她刪掉的不放回來
             if (!now) continue;
+            // 寫到一半就停的：這條還沒輪到，她中途改了什麼都照舊
+            if (run.unfinished && now.metadata?.digestRunId !== run.id) continue;
             // 新版：退回消化前的房間、狀態與重要度；內容與向量用現在的
             // 只退回消化會動的欄位；之後才加上的（進事件盒、搬房間以外的標記、便利貼）保留
             const after = run.importanceAfter?.[original.id];
             const importance = after === undefined || now.importance === after ? original.importance : now.importance;
-            const base: MemoryEntry = { ...now, importance, metadata: restoreDigestMeta(now.metadata, original.metadata) };
+            const metadata = restoreDigestMeta(now.metadata, original.metadata) ?? {};
+            // 消化完她自己搬過房間的：房間和狀態照她的
+            const room = run.roomAfter?.[original.id];
+            if (room !== undefined && now.metadata?.editedByUser && (now.metadata.room ?? null) !== room) {
+                for (const key of ROOM_META_KEYS) if (key in now.metadata) metadata[key] = now.metadata[key]; else delete metadata[key];
+            }
+            const base: MemoryEntry = { ...now, importance, metadata };
             await put(base);
             continue;
         }
@@ -864,14 +921,20 @@ async function undoDigestRun(characterId: string, runId: string): Promise<void> 
 
 /** 復原最近一次消化：刪掉那次新增的記憶，被改過的記憶與常駐認知退回消化前的樣子。 */
 export async function undoLastDigest(characterId: string): Promise<{ success: boolean; error?: string }> {
-    const run = lastDigestRun(characterId);
-    if (!run) return { success: false, error: "沒有可以復原的消化" };
-    try {
-        await undoDigestRun(characterId, run.id);
-        return { success: true };
-    } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
-    }
+    const busy: { success: boolean; error?: string } = { success: false, error: "正在消化中" };
+    if (digestingSet.has(characterId)) return busy;
+    // 跟消化用同一把鎖：別的分頁正寫到一半時不能退
+    return withTabLock("digest", characterId, () => withCognitionLock(characterId, async () => {
+        await kvReload(DIGEST_BACKUP_KEY);
+        const run = lastDigestRun(characterId);
+        if (!run) return { success: false, error: "沒有可以復原的消化" };
+        try {
+            await undoDigestRun(characterId, run.id);
+            return { success: true };
+        } catch (error) {
+            return { success: false, error: error instanceof Error ? error.message : String(error) };
+        }
+    }), busy);
 }
 
 export function describeDigestRun(run: DigestRun): string {
