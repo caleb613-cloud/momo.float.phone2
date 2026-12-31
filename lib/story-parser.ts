@@ -3,11 +3,12 @@ import { unwrapModelFence } from "./model-wrap";
 import type { RegexConfig } from "./settings-types";
 import { applyAllOutputRegex, applyAllReasoningRegex } from "./llm-prompt-assembler";
 import type { MacroEngine } from "./macro-engine";
-import { isBlankStoryTail, STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
+import { dropStoryDraft, isBlankStoryTail, STORY_TAIL_TAGS, stripStorySummary } from "./story-tail";
 
 // 9：摘要不進正文；空的狀態列／小劇場不顯示
 // 10：外層多包的 ```、寫到一半沒收尾的摘要／狀態列／小劇場
-export const STORY_PARSER_VERSION = 11;
+// 12：<content> 前面沒有標籤的草稿不顯示
+export const STORY_PARSER_VERSION = 12;
 
 export type ParsedStoryResponse = {
   rawText: string;
@@ -92,7 +93,7 @@ export function parseStoryResponse(
   // 注意跳過摘要標籤本身——summary 也可以配進摺疊標籤（預設已包含），
   // 若在此被剝掉，摘要就提取不到了（recent_story/記憶會斷）。
   const effectiveSummaryTag = (options?.summaryTag?.trim() || "summary").toLowerCase();
-  const closed = closeStoryMarkup(unwrapModelFence(trimmed), effectiveSummaryTag);
+  const closed = closeStoryMarkup(unwrapModelFence(dropStoryDraft(trimmed)), effectiveSummaryTag);
   let textForSummary = closed;
   if (options?.foldTags) {
     for (const tag of options.foldTags.split(",").map(t => t.trim()).filter(Boolean)) {
