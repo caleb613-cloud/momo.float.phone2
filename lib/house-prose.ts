@@ -5,6 +5,7 @@ import { swapWholeLines } from "./whole-line";
 import type { WorldBookEntry, WorldBookScene } from "./settings-types";
 import { entryInScenes } from "./worldbook-scenes";
 import { withoutToneLines } from "./tone-rule-text";
+import { BODY_NUMBERS_RULE } from "./plain-talk";
 import { notYetRule, PLAIN_PERSON_LINES } from "./writing-habits";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
@@ -147,6 +148,7 @@ const COMMON = [
   COMMON_LINES.image,
   COMMON_LINES.repeat,
   "- 角色的職業、能力、外貌特徵、過去的創傷，一場最多點到一次，而且要讓事情因此有變化才寫。",
+  BODY_NUMBERS_RULE,
   "- 例外：角色固定的稱呼、口頭禪，和使用者要求照唸的話，可以重複。",
 ].join("\n");
 

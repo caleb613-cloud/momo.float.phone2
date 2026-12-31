@@ -1,5 +1,7 @@
 // lib/prose-segments.ts — 把小說體正文切成段落與「旁白／對白」片段，給沒有 Markdown 管線的畫面（攻略本）上色用。純函式。
 
+import { isQuotedReference } from "./quoted-speech";
+
 export type ProseRun = { text: string; dialogue: boolean };
 
 /**
@@ -26,6 +28,7 @@ export function splitProse(text: string): ProseRun[][] {
       let last = 0;
       for (const m of line.matchAll(DIALOGUE)) {
         const at = m.index ?? 0;
+        if (isQuotedReference(line, at, at + m[0].length)) continue;
         if (at > last) runs.push({ text: line.slice(last, at), dialogue: false });
         runs.push({ text: m[0], dialogue: true });
         last = at + m[0].length;

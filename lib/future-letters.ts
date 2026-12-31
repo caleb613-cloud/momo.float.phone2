@@ -12,6 +12,7 @@ import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, rece
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { halfWidthDigits } from "./number-draft";
+import { withBodyNumbers } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { notYetRule } from "./writing-habits";
 import { speakForUserBanFor } from "./not-for-user";
@@ -270,7 +271,7 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
     letterLengthRule(userName, 150, 500),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(characterId, userName, [userNote ?? ""]),
-    ...proseWithBan(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }), userName),
+    ...proseWithBan(withBodyNumbers(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] })), userName),
     writingMomentRule(at, characterLetterZone(characterId), userName, unfinished?.deliverOn),
     `今天（${userName}那邊）是 ${today}。${unfinished ? "" : "請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。"}`,
     "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
@@ -514,7 +515,7 @@ async function buildReplyLetterRequest(letter: FutureLetter, written = "", recal
     APP_NO_INVENTED_HISTORY_RULE,
     notYetRule(userName),
     plainTalkAndRested(letter.characterId, userName, [letter.body]),
-    ...proseWithBan(houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }), userName),
+    ...proseWithBan(withBodyNumbers(houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] })), userName),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,

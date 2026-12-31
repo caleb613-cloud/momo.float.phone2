@@ -9,6 +9,7 @@ import { neutralCallEnd } from "./call-marker";
 import { isToolFlowMessage } from "./tool-flow-message";
 import { toneAfter } from "./tone-rule";
 import { clipText } from "./clip-text";
+import { BODY_NUMBERS_RULE } from "./plain-talk";
 import { plainTalkAndRested, restedBlock } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { kvGet, kvSet } from "./kv-db";
@@ -359,6 +360,7 @@ export async function getNowMoment(characterId: string, force = false): Promise<
     `輸出兩行，繁體中文（台灣用語）：第一行以「此刻：」開頭，用第三人稱寫他此刻在哪、在做什麼、什麼狀態，一到兩句完整的句子，${NOW_LINE_MAX} 字以內；第二行以「心情：」開頭，用 25 字內描述他現在的心情（例：有點累，但想到對方就心軟；不是台詞）。`,
     "絕對不要引用、轉述或改寫他說過的任何台詞和對話內容，不要引號，不要寫他心裡的對白；只寫看得到的狀態與動作。",
     plainTalkAndRested(characterId, userName),
+    BODY_NUMBERS_RULE,
     "照他的人設與性格，不要寫成卑微討好、低聲下氣。不要寫和當下情境矛盾的悠閒活動。",
     texting || (afterMeet && !holding) ? "" : "線上沒在見面時，不要寫你們正在見面或剛約會的場景。",
     mode,

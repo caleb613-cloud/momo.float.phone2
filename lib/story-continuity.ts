@@ -144,6 +144,16 @@ function repeatedGrams(runs: string[][]): Hit[] {
   return picked.filter(({ text }) => !/^[他她]?在/.test(text) && (bodily(text) || !/的.{1,4}$/.test(text)));
 }
 
+/** 動作開頭的（拉近距離、擋住視線） */
+const ACTS = /^[拉推擋靠湊貼壓抬伸垂移挪攬摟勾扣握牽撫摸蹭傾俯低轉側退逼縮遮攔抵抓收鬆放瞇挑揚]/;
+/** 最近兩段裡，同一段自己一講再講的：動作、神態兩句以上，其他三句以上（東西的名字本來就會重複） */
+function repeatedInside(turns: readonly string[]): Hit[] {
+  return turns.slice(-2).flatMap((text, i, all) => repeatedGrams(text.split(/[。！？!?\n]+/).map(line => line.match(/\p{Script=Han}{2,}/gu) ?? []))
+    .filter(hit => hit.text.length >= 4 && hit.n >= (bodily(hit.text) || ACTS.test(hit.text) ? 2 : 3))
+    .map(hit => ({ ...hit, last: turns.length - all.length + i })))
+    .filter((hit, i, all) => all.findIndex(other => overlaps(other.text, hit.text)) === i);
+}
+
 const SIMILE = /(^|[^好想影圖錄偶雕塑佛])(像(?![話樣素])|彷彿|仿佛|宛如|宛若|如同|猶如|好似)([^，。！？；、：…—\s「」『』（）]{2,14})/gm;
 
 function similes(texts: string[]): Hit[] {
@@ -191,6 +201,8 @@ export type UsedPhraseInput = {
   latest?: string;
   /** 她寫過的每一段：裡面規定要照唸的台詞、暗號、稱呼不列進去 */
   userTexts?: readonly string[];
+  /** 最近兩次小劇場的一小段（lastAsides） */
+  asides?: readonly string[];
 };
 
 type UsedKind = "phrases" | "patterns" | "similes" | "traits";
@@ -250,7 +262,8 @@ export function collectUsedPhrases({ texts, names, others = [], persona = "", la
   // 兩、三個字的詞只看最近幾段：隔一陣子就能再用。佔用同一份清單的名額，不另外加長
   const heard = userTexts.slice(-6).join("\n");
   const words = repeatedShortWords(plain, word => !allowed(word) || heard.includes(word) || held(word) || bodily(word) || jobThing(word) || persona.includes(word));
-  const gramHits = repeatedGrams(runs).filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1));
+  const across = repeatedGrams(runs), inside = repeatedInside(plain).filter(hit => !across.some(other => overlaps(other.text, hit.text)));
+  const gramHits = [...across, ...inside].filter(hit => allowed(hit.text) && !held(hit.text) && !jobThing(hit.text) && !metaphor.some(m => overlaps(m, hit.text)) && !words.some(word => hit.text.includes(word) && hit.text.length <= word.length + 1));
   const grams = pick(gramHits, 14 - words.length);
   const phrases = [...words, ...grams];
 
@@ -293,8 +306,26 @@ const USED_LABELS: ReadonlyArray<readonly [UsedKind, string]> = [["phrases", "�
 /** 只列重複最多的幾個。先每種各留一個，免得全是同一種；有空位再照次數補 */
 const USED_ITEMS = 5;
 
+/** 最近兩次小劇場各取一小段（舊到新）：沒收尾的不取。下一次才不會又寫同樣的旁人議論 */
+const ASIDE_CHARS = 36;
+export function lastAsides(raws: readonly string[]): string[] {
+  const found: string[] = [];
+  for (let i = raws.length - 1; i >= 0 && found.length < 2; i -= 1) {
+    const raw = raws[i];
+    if (!/<(?:story_)?theater\b/i.test(raw)) continue;
+    const inner = /<((?:story_)?theater)\b[^>]*>([\s\S]*?)<\/\1\s*>/i.exec(raw.replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ""))?.[2] ?? "";
+    const text = inner.replace(/<!--[\s\S]*?-->|<(style|script|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#\d]+;/gi, " ").replace(/\s+/g, " ").trim();
+    // 開頭常是固定的標題：有整句的就從第一句開始取
+    const from = text.length > ASIDE_CHARS ? /[^\s。！？!?]{6,}[。！？!?，,]/.exec(text)?.index ?? 0 : 0;
+    const part = Array.from(text.slice(from)).slice(0, ASIDE_CHARS).join("").trim();
+    if (part.length >= 6) found.unshift(part);
+  }
+  return found;
+}
+
 /** 每輪附上的「禁止再用」；前文還沒有重複就回空字串 */
 export function usedPhrasesNote(input: UsedPhraseInput): string {
+  const asides = input.asides?.length ? `- 小劇場寫過的議論和橋段：${input.asides.map(text => `「${text}」`).join("、")}` : "";
   const { ranked } = collectUsedPhrases(input);
   const chosen: UsedItem[] = [];
   const write = (items: readonly UsedItem[]) => [USED_TITLE, ...USED_LABELS.flatMap(([kind, label]) => {
@@ -306,7 +337,7 @@ export function usedPhrasesNote(input: UsedPhraseInput): string {
   };
   for (const item of ranked) if (item.n > 1 && !chosen.some(other => other.group === item.group)) add(item);
   ranked.forEach(add);
-  return chosen.length ? write(chosen) : "";
+  return chosen.length || asides ? [write(chosen), asides].filter(Boolean).join("\n") : "";
 }
 
 // ── 劇情、線下：每輪貼在最後的接續提醒 ──
@@ -347,6 +378,8 @@ export type StoryTurnNotesInput = {
   userTexts?: readonly string[];
   /** 她自己設定的寫法優先的那一句 */
   yieldTo?: string;
+  /** 最近兩次小劇場的一小段：前文送出時拿掉了小劇場，要從原文取 */
+  asides?: readonly string[];
   /** 選了「動作」：推進那段不叫他寫念頭 */
   noThoughts?: boolean;
 };
@@ -366,7 +399,7 @@ export function storyTurnNotes(input: StoryTurnNotesInput): string {
     if (turns[i].role !== "assistant") break;
     streak += 1;
   }
-  const used = usedPhrasesNote({ texts: texts.slice(-40), userTexts: input.userTexts ?? turns.filter(turn => turn.role === "user").map(turn => turn.content), names, others: input.others, persona: input.persona, latest: quiet ? "" : last.content });
+  const used = usedPhrasesNote({ texts: texts.slice(-40), userTexts: input.userTexts ?? turns.filter(turn => turn.role === "user").map(turn => turn.content), names, others: input.others, persona: input.persona, latest: quiet ? "" : last.content, asides: input.asides });
   return [
     used && yieldTo ? `${used}\n${yieldTo}` : used,
     storyJoinNote(texts[texts.length - 1], who),
