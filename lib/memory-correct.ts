@@ -61,6 +61,23 @@ export function firmWords(old: string, next: string, said: readonly string[], hi
 /** 舊的切成一件一件事：「去台中｜順便幫媽媽拿藥」 */
 const piecesOf = (text: string) => text.split(/(?<=[，,。；;！!\n])|(?=順便|順道|然後|並且|還要)|(?<=[\p{Script=Han}]{5})(?=幫|陪)/u).filter(part => part.trim());
 
+/** 沒標點連著寫的兩件事：「週六去看展週六要看牙醫」從第二個日期切開；「週五到週日」「週六晚上」是同一段 */
+const DAYS = /(?<![到至或和跟與、～~\-改上下這])(?=(?:[上下這]個?)?(?:週|周|星期|禮拜)[一二三四五六日天末]|今天|明天|後天)/u;
+const splitDays = (piece: string): string[] => {
+  const out: string[] = [];
+  for (const part of piece.split(DAYS)) {
+    const last = out.at(-1);
+    if (last !== undefined && /[\p{Script=Han}]{3}$/u.test(last.replace(DATE, "|")) && datesOf(last).length && part.replace(DATE, "").replace(/[，,。；;！!\s]/g, "").length >= 3) out.push(part);
+    else out[Math.max(0, out.length - 1)] = (last ?? "") + part;
+  }
+  return out;
+};
+/** 接著上一件說的：「看完要買蛋糕」「之後去散步」。「看完」的看，上一件裡要真的有 */
+const continues = (piece: string, before: string): boolean => {
+  const text = piece.replace(DATE, "").replace(/^[\s早中下晚傍上午]+/, ""), done = /^(\p{Script=Han})完/u.exec(text);
+  return done ? before.includes(done[1]) : /^(?:之後|結束|然後|接著|順便|順道|回來|回程|出來)/.test(text);
+};
+
 /** 回改好的整條；不是同一件事、或看不準的回 null。said：她改口的那幾句 */
 export function correctedText(old: string, next: string, said: readonly string[], names: readonly string[] = [], him?: Him): string | null {
   const plain = (text: string) => names.filter(Boolean).reduce((out, name) => out.split(name).join(""), canon(text).replace(/（[^）]*）/g, ""));
@@ -68,7 +85,7 @@ export function correctedText(old: string, next: string, said: readonly string[]
   // 舊的和新的說的不是同一個人：「阿凱養了一隻狗」換不掉她養的貓
   const [mine, theirs] = [old, next].map(text => otherName(text, names, him?.calls?.others) || (new RegExp(`^(?!我)[^，。]{0,6}?(${RELATIVE.source})(?!$|[，。])`).exec(text)?.[1] ?? ""));
   if ((theirs && !old.includes(theirs) && !RELATIVE.test(old)) || (mine && !next.includes(mine) && !RELATIVE.test(next) && names.some(name => name && next.startsWith(name)))) return null;
-  const olds = piecesOf(old), news = piecesOf(next), cue = CUE.test(next) || said.some(line => CUE.test(line));
+  const olds = piecesOf(old).flatMap(splitDays), news = piecesOf(next), cue = CUE.test(next) || said.some(line => CUE.test(line));
   /** 她改口時自己提到了舊的說法：「是週六去南港，不是週五去北港」 */
   const mentioned = (piece: string) => said.some(line => /不是|不對|[記說搞弄寫]錯|改[成到約去在]/.test(line) && [...chars(bare(piece))].some(char => !next.includes(char) && line.includes(char)));
   const same = (piece: string, one: string): boolean => {
@@ -89,13 +106,18 @@ export function correctedText(old: string, next: string, said: readonly string[]
   if (!replaced.some(Boolean)) return null;
   // 被改掉的說法：留下的小句裡有它，就是還在講錯的
   const wrong = olds.filter((_, i) => replaced[i]).flatMap(piece => bare(piece).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter(word => ![...word].some(char => next.includes(char)));
-  const oldDates = olds.filter((_, i) => replaced[i]).flatMap(datesOf), newDates = datesOf(next);
+  const oldDates = [...new Set(olds.filter((_, i) => replaced[i]).flatMap(datesOf))], newDates = datesOf(next);
   const redate = (piece: string) => oldDates.length === 1 && newDates.length === 1 ? piece.split(oldDates[0]).join(newDates[0]) : piece;
+  // 跟著改日期的只有同一件事：一句接一句往下看，中間換了別件就停。分不出來的不動
+  const together: boolean[] = [];
+  olds.forEach((piece, i) => together.push(replaced[i] || Boolean(together[i - 1] && continues(piece, olds.slice(0, i).reverse().find((_, back) => replaced[i - 1 - back]) ?? ""))));
+  const onlyDate = (piece: string) => [...chars(bare(piece))].some(char => !next.includes(char)) && ![...chars(bare(next))].some(char => !old.includes(char)) && oldDates.length === 1 && newDates.length === 1 && oldDates[0] !== newDates[0];
   const out: string[] = [];
   let put = false;
   olds.forEach((piece, i) => {
     if (replaced[i]) {
-      if (put) return;
+      // 同一件事的第二句，還寫了別的（「週五看完牙醫要買蛋糕」）：留著，只換日期
+      if (put) { if (onlyDate(piece)) out.push(redate(piece)); return; }
       put = true;
       // 「我養的是貓不是狗」：只換掉說錯的那個字，叫什麼名字、別的事都留著
       const not = said.map(flatNot).find(hit => hit && aboutSame(hit.about, canon(old)) && piece.split(hit.wrong).length === 2 && old.split(hit.wrong).length === 2 && next.includes(hit.right));
@@ -111,7 +133,7 @@ export function correctedText(old: string, next: string, said: readonly string[]
     if (wrong.some(word => piece.includes(word))) return;
     const rest = bare(piece);
     if (rest && shared(rest, bare(next)) === chars(rest).size) return;
-    out.push(redate(piece));
+    out.push(together[i] ? redate(piece) : piece);
   });
   const joined = out.map(part => part.trim()).reduce((text, part) => !text ? part : `${text}${/[，,。；;！!\n]$/.test(text) ? "" : "，"}${part}`, "");
   return joined.replace(/[，,；;]$/, "");

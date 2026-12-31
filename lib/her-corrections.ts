@@ -8,7 +8,7 @@ import { zonedDay } from "./letter-post";
 import { sentNoteOf, setSentNote } from "./memory-sent-notes";
 import type { MemoryEntry } from "./memory-types";
 import { isPinned } from "./memory-rooms";
-import { canon, sharedLength, sharesMatter, toldByOthers, withoutDates } from "./memory-stance";
+import { canon, flatNot, sharedLength, sharesMatter, toldByOthers, withoutDates } from "./memory-stance";
 import { callsFor, othersIn } from "./memory-calls";
 import { planWords } from "./plan-cooldown";
 import { getSystemTimeZone } from "./character-time";
@@ -32,6 +32,8 @@ export type HerCorrection = {
   matter: string[];
   /** 以前的說法是哪一句（「不是 A，是 B」的 A、「以前 A，現在 B」的 A、「A 的是我妹」的 A） */
   former?: string;
+  /** 「豆豆是貓啦 不是狗」：說的是哪個、錯的是什麼 */
+  flat?: { about: string; wrong: string };
 };
 
 type Line = Pick<ChatMessage, "role" | "content" | "createdAt"> & Partial<Pick<ChatMessage, "id" | "mediaType" | "mediaData" | "isRetracted">>;
@@ -142,6 +144,17 @@ export function plainlySaid(text: string, content: string): string {
     .filter(clause => !someoneElses(clause) || content.includes((person.exec(clause)?.[0] ?? "").replace(/^我/, "")[0] ?? "\0")).join("，");
 }
 
+/** 「X 是 A 不是 B」裡的 X 和 B；X 只寫「我」「牠」的對不上是哪個，不算 */
+function flatOf(sentence: string): HerCorrection["flat"] | undefined {
+  const hit = flatNot(sentence), about = hit?.about.replace(/其實|應該|明明|才$/g, "") ?? "";
+  return hit && hit.right !== hit.wrong && letters(about).length >= 2 && !/[我你妳他她牠它]|^[這那]/.test(about) ? { about, wrong: hit.wrong } : undefined;
+}
+/** 這條記憶還在說 X 是 B：「豆豆是小滿的狗」「一隻狗叫豆豆」。「豆豆不是狗」「豆豆會跟狗打架」不算 */
+function saysFlat(text: string, { about, wrong }: NonNullable<HerCorrection["flat"]>): boolean {
+  const plain = canon(text), esc = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), a = esc(about), b = esc(wrong);
+  return new RegExp(`${a}(?:就|其實|也|還)?是(?![^，。；！]*(?:不|沒|怕|像|跟|和))[^，。；！]{0,10}(?<!熱|像)${b}(?=$|[，。；！]|了|啦|喔)|(?:隻|條|的|養了?)${b}[，]?(?:名字)?(?:叫做?|名叫|是)?${a}`).test(plain);
+}
+
 /** 她這則在更正或取消什麼；看不出來回 null */
 export function readCorrection(line: Line, before: readonly string[] = []): HerCorrection | null {
   const text = line.content ?? "";
@@ -162,7 +175,9 @@ export function readCorrection(line: Line, before: readonly string[] = []): HerC
     if (past) return { ...base, kind: "change", scope: "now", sure: false, matter: [past[1]], former: past[1] };
     const wrong = WRONG.test(sentence) || /更正/.test(sentence);
     const notThis = /(?<!是)不是([^，,。！!～~]{1,12}?)(?:[，,]\s*(?:而)?是|而是|啦|喔|[。！!～~，,]|$)/.exec(sentence);
-    if (notThis && letters(notThis[1]).length >= 2 && !/^(?:這樣|故意|不|我|[你妳]|因為|只)/.test(notThis[1])) return { ...base, kind: "change", scope: "now", sure: wrong, matter: [notThis[1]], former: notThis[1] };
+    const flat = flatOf(sentence);
+    if (notThis && letters(notThis[1]).length >= 2 && !/^(?:這樣|故意|不|我|[你妳]|因為|只)/.test(notThis[1])) return { ...base, kind: "change", scope: "now", sure: wrong, matter: [notThis[1]], former: notThis[1], ...(flat ? { flat } : {}) };
+    if (flat) return { ...base, kind: "change", scope: "now", sure: wrong, matter: [flat.about], flat };
     if (wrong) return { ...base, kind: "change", scope: "now", sure: true, matter: matterFrom(matterOf(sentence.replace(WRONG, " "))) };
     if (MOVED.test(sentence)) return { ...base, kind: "change", scope: "now", sure: false, matter: matterFrom(matterOf(sentence.replace(MOVED, " "))) };
     if (FROM_NOW.test(sentence) || parts.some(part => TASTE.test(part))) {
@@ -271,6 +286,10 @@ export function matchCorrection<T extends Claim>(item: HerCorrection, claims: re
   const about = saidAbout(item, names), whole = clauses(item.said).join("，"), relayed = item.kind === "cancel" && /說|講|通知/.test(item.said);
   const known = claims.filter(claim => claim.at < item.at && !ALREADY_PAST.test(claim.text));
   const moved = item.kind === "change" && item.former === undefined && MOVED.test(item.said);
+  if (item.kind === "change" && !moved && item.flat) {
+    const still = known.filter(claim => saysFlat(claim.text, item.flat!));
+    return item.former === undefined ? still : [...new Set([...still, ...matchCorrection({ ...item, flat: undefined }, claims, names)])];
+  }
   if (item.kind === "change" && !moved) {
     if (item.former !== undefined) {
       const former = letters(item.former);

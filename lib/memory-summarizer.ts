@@ -53,7 +53,7 @@ import { addLinks, buildAutoLinks, loadTemperament, saveInferredTemperament } fr
 import { consolidateRooms } from "./memory-consolidation";
 import { findTopicOverlap } from "./group-topic-share";
 import { changedMessages, settleChangedMessages, type ChangedMessage } from "./changed-messages";
-import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, spoken, withSources } from "./memory-revise";
+import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, removeReviseRecord, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, spoken, withSources } from "./memory-revise";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { chatMessageTexts, existingChatMessageIds } from "./chat-storage";
 import { tookBack } from "./memory-joke";
@@ -827,6 +827,8 @@ async function summarizeChunk(
     }
     // 重試過了的：上次先存了半句的換成完整的（原本的留底），不然另存；已經有一樣的就不多一條
     const swaps: Array<{ half: MemoryEntry; entry: MemoryEntry }> = [];
+    /** 重試要存的那條 → 是哪一條重試、靠哪幾則 */
+    const retrySaves = new Map<string, { id: string; codes: string[] }>();
     const halves = retried.some(({ old }) => old.half) ? new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry])) : new Map<string, MemoryEntry>();
     for (const { old, entry, codes } of retried) {
         const kept = old.half ? halves.get(old.half) : undefined;
@@ -836,15 +838,26 @@ async function summarizeChunk(
         if (!half && (findDuplicate({ content: entry.content }, [...existingLongTerm, ...toSave], selfNames) >= 0 || findTextNearDuplicate(entry.content, [...existingLongTerm, ...toSave], Date.parse(latest), selfNames) >= 0)) continue;
         let embedding: number[] | undefined;
         if (canEmbed) try { embedding = (await generateEmbedding(entry.content, embeddingApiConfig!)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
+        const id = half?.id ?? `mem_lt_${Date.now()}_r${toSave.length}_${Math.random().toString(36).slice(2, 8)}`;
+        retrySaves.set(id, { id: old.id, codes });
         if (half) swaps.push({ half, entry: { ...entry, embedding } });
-        else toSave.push({ ...entry, id: `mem_lt_${Date.now()}_r${toSave.length}_${Math.random().toString(36).slice(2, 8)}`, embedding, createdAt: now, updatedAt: now });
+        else toSave.push({ ...entry, id, embedding, createdAt: now, updatedAt: now });
     }
     // 寫入失敗時不推進水位線、不重置計數：下次觸發會重新總結這批（重複的會被合併，不會變兩份）。
     try {
         // 文字合併的備份先寫好才寫記憶；備份寫不進去就整批下次重試，不會併了卻沒有備份
         await saveTextMergeRecords(characterId, textMerges);
         const before = new Map(revisions.targets.map(entry => [entry.id, entry]));
-        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => buildReviseRecord(before.get(edit.id)!, edit, now, i)), ...correctedRecords, ...swaps.map(({ half, entry }, i) => buildCorrectedRecord(half, entry.content, now, 100 + i)), ...taken.map(({ entry, content }, i) => buildCorrectedRecord(entry, content, now, 200 + i))]);
+        const swapRecords = swaps.map(({ half, entry }, i) => buildCorrectedRecord(half, entry.content, now, 100 + i));
+        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => buildReviseRecord(before.get(edit.id)!, edit, now, i)), ...correctedRecords, ...swapRecords, ...taken.map(({ entry, content }, i) => buildCorrectedRecord(entry, content, now, 200 + i))]);
+        // 改過的訊息跟她口頭更正一樣記下舊的說法，核心、常駐認知才不會照舊的講；收回的不記（那句不能再留著）
+        const editedFix = (current: MemoryEntry, edit: (typeof revised.edits)[number]) => {
+            if (edit.content === null || edit.changes.some(change => change.after === null) || currentContent(current) === edit.content) return {};
+            const was = Array.isArray(current.metadata?.corrections) ? current.metadata.corrections as Array<{ at?: string; saidAt?: string }> : [];
+            // 用那則訊息的時間，不早於上一次更正：這中間她另外說的更正照樣對得上
+            const saidAt = [was.at(-1)?.saidAt ?? was.at(-1)?.at ?? "", ...edit.changes.map(change => change.createdAt)].sort().at(-1);
+            return { corrections: [...was, { at: now, saidAt, text: edit.content, was: currentContent(current), day: now.slice(0, 10) }] };
+        };
         const revisePatches = await Promise.all(revised.edits.map(async edit => {
             let embedding: number[] | undefined;
             if (canEmbed && edit.content) try { embedding = (await generateEmbedding(edit.content, embeddingApiConfig!)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
@@ -855,10 +868,19 @@ async function summarizeChunk(
                 change: (current: MemoryEntry): MemoryEntry | null | "delete" => current.content !== before.get(edit.id)!.content || isUserMemory(current) ? null
                     : edit.content === null ? "delete" : {
                         ...current, content: edit.content, embedding, updatedAt: now,
-                        metadata: { ...(current.metadata ?? {}), ...reworded(current.metadata, edit.changes), contentEditedAt: now, sourceMessageIds: sourceIds(current).filter(id => !gone.has(id)) },
+                        metadata: { ...(current.metadata ?? {}), ...reworded(current.metadata, edit.changes), contentEditedAt: now, sourceMessageIds: sourceIds(current).filter(id => !gone.has(id)), ...editedFix(current, edit) },
                     },
             };
         }));
+        // 向量都回來了、真的要寫之前再看一次：重試靠的那幾則這時候收回、改掉的不寫，也不算試過
+        const late = new Set([...retrySaves].filter(([, retry]) => outdatedRetry(retry.codes)).map(([id, retry]) => { skippedRetries.add(retry.id); return id; }));
+        if (late.size) {
+            for (let i = toSave.length - 1; i >= 0; i -= 1) if (late.has(toSave[i].id)) toSave.splice(i, 1);
+            for (let i = swaps.length - 1; i >= 0; i -= 1) if (late.has(swaps[i].half.id)) {
+                swaps.splice(i, 1);
+                await removeReviseRecord(characterId, swapRecords[i].id).catch(() => { /* 多一筆紀錄不影響記憶 */ });
+            }
+        }
         // 整批寫成同一筆交易：寫到一半關掉不會只存一半，下次重整理也就不會多一份
         const mark = progress ? { summaryFrom: progress.from, summaryThrough: latest, ...(progress.late.length ? { summaryLate: progress.late } : {}) } : null;
         const marked = (entry: MemoryEntry): MemoryEntry => mark ? { ...entry, metadata: { ...(entry.metadata ?? {}), ...mark } } : entry;

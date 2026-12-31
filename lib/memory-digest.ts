@@ -95,6 +95,8 @@ export type DigestRun = {
     since?: number | null;
     /** 這次看出前因後果的那幾條連結，原本的樣子（null＝原本沒有） */
     linksBefore?: Record<string, LinkMap[string] | null>;
+    /** 寫到一半失敗、也還沒退回去：下次消化前先退 */
+    unfinished?: true;
 };
 
 type DigestStore = {
@@ -554,6 +556,13 @@ async function runDigestInner(
     digestingSet.add(characterId);
     markMemoryBusy(characterId);
     try {
+        // 上次寫到一半、還沒退回去的：先退完才做這次；還是退不了就先不做，也不打 API
+        const stuck = lastDigestRun(characterId);
+        if (stuck?.unfinished) try {
+            await undoDigestRun(characterId, stuck.id);
+        } catch (error) {
+            return { success: false, error: `上次的消化還沒退回，備份留著，下次會再退（${error instanceof Error ? error.message : String(error)}）` };
+        }
         const now = Date.now();
         const storedLastAt = readStore().lastAt[characterId];
         // 上次的時間比現在還晚（手機時間被調回來過）：當成沒消化過，不然要等到那個時間才會再看
@@ -733,8 +742,19 @@ async function runDigestInner(
             for (const [block, items] of cognitionWrites) await saveCognitionBlock(characterId, block, items);
         } catch (error) {
             // 寫到一半：用剛寫好的備份退回去
-            await undoDigestRun(characterId, runId).catch(() => undefined);
-            return { success: false, error: `記憶寫入失敗，已退回（${error instanceof Error ? error.message : String(error)}）` };
+            const why = error instanceof Error ? error.message : String(error);
+            try {
+                await undoDigestRun(characterId, runId);
+            } catch {
+                // 退不回去：備份留著、記下來，下次消化前先退完
+                try {
+                    const latest = readStore();
+                    latest.runs[characterId] = (latest.runs[characterId] ?? []).map(item => item.id === runId ? { ...item, unfinished: true } : item);
+                    writeStore(latest);
+                } catch { /* 備份本身還在，可以按復原 */ }
+                return { success: false, error: `記憶寫入失敗，還沒全部退回，備份留著，下次會再退（${why}）` };
+            }
+            return { success: false, error: `記憶寫入失敗，已退回（${why}）` };
         }
         // 前因後果（消化時看出來的）＋新寫的心得跟舊記憶的時間／心情／人事連結（不呼叫模型）
         try {
@@ -803,12 +823,12 @@ function undoCognitionItems(before: CognitionItem[], after: CognitionItem[] | un
 }
 
 async function undoDigestRun(characterId: string, runId: string): Promise<void> {
-    const store = readStore();
-    const runs = store.runs[characterId] ?? [];
-    const run = runs.find(item => item.id === runId);
+    const run = (readStore().runs[characterId] ?? []).find(item => item.id === runId);
     if (!run) throw new Error("找不到這次消化的備份");
-    const current = new Map((await loadMemoryEntries(characterId)).map(entry => [entry.id, entry]));
+    const current = new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry]));
     await deleteMemoryEntries(run.digestIds);
+    // 有一條沒寫進去就停下來：備份留著，下次從頭再退一遍，結果一樣
+    const put = async (entry: MemoryEntry) => { if (!(await saveMemoryEntry(entry))) throw new Error("記憶資料庫打不開"); };
     for (const original of run.originals) {
         const now = current.get(original.id);
         if (run.kind === "state") {
@@ -819,23 +839,25 @@ async function undoDigestRun(characterId: string, runId: string): Promise<void> 
             const after = run.importanceAfter?.[original.id];
             const importance = after === undefined || now.importance === after ? original.importance : now.importance;
             const base: MemoryEntry = { ...now, importance, metadata: restoreDigestMeta(now.metadata, original.metadata) };
-            await saveMemoryEntry(base);
+            await put(base);
             continue;
         }
         // 舊版：還在的沿用現在的內容（可能後來被改過），只拿掉消化標記；被清掉的照備份放回（沒有向量）
         const base: MemoryEntry = now ?? { ...original };
         const metadata = { ...(base.metadata ?? {}) };
         delete metadata.digestedInto;
-        await saveMemoryEntry({ ...base, metadata });
+        await put({ ...base, metadata });
     }
     const cognitionNow = Object.keys(run.cognitionBefore ?? {}).length ? await loadCognitionState(characterId) : null;
     for (const [key, items] of Object.entries(run.cognitionBefore ?? {})) {
         const block = key as CognitionBlockId;
         await saveCognitionBlock(characterId, block, undoCognitionItems(run.cognitionMarks ? items ?? [] : (items ?? []).map(({ manual, ...item }) => manual ? { ...item, edited: true } : item), run.cognitionAfter?.[block], cognitionNow![block]));
     }
-    if (run.linksBefore) restoreCauseLinks(characterId, run.linksBefore);
+    if (run.linksBefore && !restoreCauseLinks(characterId, run.linksBefore)) throw new Error("前因後果的連結寫不進去");
+    // 全部寫成功才拿掉備份；寫的時候別的角色可能動過同一份紀錄，重讀最新的
+    const store = readStore();
     if (run.since !== undefined) store.redoFrom = { ...(store.redoFrom ?? {}), [characterId]: run.since };
-    store.runs[characterId] = runs.filter(item => item.id !== runId);
+    store.runs[characterId] = (store.runs[characterId] ?? []).filter(item => item.id !== runId);
     if (store.reports?.[characterId]) store.reports[characterId] = store.reports[characterId].filter(report => report.runId !== runId);
     writeStore(store);
 }
