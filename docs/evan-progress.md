@@ -65,7 +65,7 @@
 
 - `<content>` 裡有字時，前面沒有標籤的字不顯示、也不送進下一輪（劇情、線下、漫卷同一個判斷，`lib/story-tail.ts` 的 `dropStoryDraft`）。存的原文不動；舊回覆重開時重算。
 - 出廠的劇情格式那句補上「`<content>` 裡只放故事」，沒改過的舊預設自動換成新句。
-- 驗過：story、vn、offline、preset、prompt、letter、dream、group 相關測試，型別，簡體掃描。信查過沒有這個漏法。整套和打包：FULLRESULT。沒接真的模型。
+- 驗過：story、vn、offline、preset、prompt、letter、dream、group 相關測試，型別，簡體掃描。信查過沒有這個漏法。整套（Node 24）4946 條全過、打包過。沒接真的模型。
 - 限制：使用者自己的正則如果專門處理 `<content>` 前面沒標籤的字，那些字現在不顯示（原文還在，編輯看得到）。寫在 `<content>` 裡的草稿只靠提示詞擋，程式不刪。
 - 退回點 f141df33。
 
