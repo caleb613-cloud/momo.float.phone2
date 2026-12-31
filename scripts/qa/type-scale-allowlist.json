@@ -87,7 +87,7 @@
   "styles/reality-bridge.css": {"30px":1,"22px":1},
   "styles/settings.css": {"25px":1},
   "styles/shopping.css": {"13.5px":1,"12.5px":1,"14px":1},
-  "styles/story.css": {"--story-text-size":2,"7px":1,"--art-small":29,"14px":4,"16px":4,"--art-body":13,"12px":1,"16px+14.5px":1},
+  "styles/story.css": {"--story-text-size":2,"7px":1,"--art-small":27,"14px":4,"16px":4,"--art-body":12,"12px":1,"16px+14.5px":1},
   "styles/strategy.css": {"14px":5,"--art-body":4,"--art-small":7,"--title-size+42px":1,"--title-size+21px":1,"16px":2,"18px":1,"--art-body+16px":3,"19px":1},
   "styles/system-dialog.css": {"13.1px":1},
   "styles/threads.css": {"14px":1},
