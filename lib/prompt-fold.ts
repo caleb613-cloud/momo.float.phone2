@@ -1,5 +1,5 @@
 // lib/prompt-fold.ts — 線下、劇情、夢境送出前：內建文風跟最後那段講同一件事的，合成一條，只留在最後那段（離輸出最近）。
-// 漫卷沒有最後那段，就在內建文風裡收成一條（foldProseInline）。對照表：docs/slim-talk/offline-story.md、dream-vn.md。
+// 漫卷、日記、訪談、共創沒有最後那段，就在內建文風裡收成一條（foldProseInline）。對照表：docs/slim-talk/offline-story.md、dream-vn.md、diary-interview-cocreate.md。
 // 每條禁止和它的改法都整條帶過去，前面那份拿掉；其他只把同一行裡重複的「禁止」收成一個。
 // 出廠整行一字不差才動：她改過、清空、關掉，或世界書裡已經有的那一行對不上，最後那段就照原本的簡短版送。純字串比對，存著的不回寫。
 import { OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
@@ -161,5 +161,5 @@ export function foldDreamProse(house: string, tone: boolean): { prose: string; b
 }
 export const shortJoin = (text: string): string => text.replace(JOIN_STATE, JOIN_SHORT);
 
-/** 漫卷：沒有每輪那段，內建文風本來就在最靠近輸出的地方；同一件事收成一條，不搬走 */
+/** 漫卷、日記、訪談、共創：沒有每輪那段，內建文風本來就在最靠近輸出的地方；同一件事收成一條，不搬走 */
 export const foldProseInline = (house: string, tone: boolean): string => (house ? lift(house, { tone, inline: true }).prose : house);

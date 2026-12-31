@@ -767,7 +767,9 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
     const prose = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
-    const house = activeTags[0] === "vn" ? foldProseInline(prose, Boolean(toneRule())) : prose;
+    // 漫卷、日記、訪談、共創沒有每輪那段提醒：講同一件事的在內建文風裡收成一條（prompt-fold）
+    const foldHere = activeTags[0] === "vn" || houseKind === "diary" || houseKind === "interview" || houseKind === "cocreate";
+    const house = foldHere ? foldProseInline(prose, Boolean(toneRule())) : prose;
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags[0] === "chat" && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
