@@ -84,7 +84,7 @@ test("現實世界訊息：只認自己放的那則；預設或使用者寫了�
 // ── S5：群聊每位成員一行 ──
 
 // 平行、架空沒選見面方式
-const NO_MEET = "不能實際見面，只能透過手機相處；見面情節視為想像或遠端互動";
+const NO_MEET = "不能實際見面，只能透過手機相處；見面情節視為想像或遠端互動（角色卡寫明了怎麼見面的，照角色卡）";
 const REAL_NOW = Date.UTC(2026, 11, 22, 4, 0);
 const weather = (city: string, fetchedAt = REAL_NOW - 3600_000): WeatherEntry => ({
     text: city === "台北" ? "小雨" : "晴", tempC: 18, feelsC: 17, minC: 15, maxC: 20, rainChance: 70, fetchedAt,

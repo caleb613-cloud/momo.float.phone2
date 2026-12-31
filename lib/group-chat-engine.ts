@@ -12,6 +12,7 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
+import { GROUP_TURN_LINES } from "./private-talk";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -113,7 +114,7 @@ import { buildToneRule } from "./voice-tone";
 import { buildVoiceBookNote } from "./voice-books";
 import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
-import { buildOpenerHint, buildPaceHint, needsAnswer } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, needsAnswer, sameHints } from "./chat-rhythm";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
@@ -725,12 +726,15 @@ async function buildGroupChatPromptMessages(
             timeAware: privateTimeAware,
         }),
     }));
+    // 打字群聊：禁止的事收在最新訊息旁邊那一份，前面不再放【聊天怎麼說話】；通話、自訂 App 照舊
+    const groupTyping = !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "offline" || tag === "voice" || tag === "video");
     const llmMessages = assembleGroupPromptPayload({
         members: membersWithPrivate,
         history: promptHistory,
         preset,
         regexes,
         appTags: activeAppTags,
+        rulesNearLatest: groupTyping,
         userIdentity,
         userName,
         groupName: session.groupName,
@@ -832,11 +836,12 @@ async function buildGroupChatPromptMessages(
     // 每輪都一樣幾則、每則都是工整長句的成員：各看各的，有犯才點
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
         const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session), fixedCount = count.limited && count.min === count.max;
-        const pace = members.map(({ character }) => buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })).filter(Boolean);
+        const pace = members.map(({ character }) => [character.name, buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })] as const);
         // 一直用同一個說法、同一句起頭：也是各看各的
         const names = [userName, ...members.map(({ character }) => character.name)];
-        const sayings = members.map(({ character }) => buildOpenerHint(history, { speaker: character.id, who: character.name, user: userName, covered: word => isStateTalk(word, repeatedStates(history, { speaker: character.id, now: now.getTime() })), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(character.id, history).map(item => item.word)] })).filter(Boolean);
-        if (pace.length || sayings.length) llmMessages.push({ role: "system", content: [...sayings, ...pace].join("\n") });
+        const sayings = members.map(({ character }) => [character.name, buildOpenerHint(history, { speaker: character.id, who: character.name, user: userName, covered: word => isStateTalk(word, repeatedStates(history, { speaker: character.id, now: now.getTime() })), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(character.id, history).map(item => item.word)] })] as const);
+        const hints = [...sameHints(sayings), ...sameHints(pace)];
+        if (hints.length) llmMessages.push({ role: "system", content: hints.join("\n") });
     }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
@@ -862,7 +867,7 @@ async function buildGroupChatPromptMessages(
     const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
     const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
         row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : groupTyping ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });

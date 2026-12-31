@@ -1,5 +1,5 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
-import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
+import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -199,7 +199,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
   const appSettings = chat.loadChatAppSettings();
   try {
-    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, `群聊${kind}`);
+    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : GROUP_TURN_LINES) < (kind === "voice" ? 1300 : 2300), `群聊${kind}`);
     for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
       assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");

@@ -329,6 +329,9 @@ export type OfflineTurnReminderInput = {
   focus?: OfflineFocusTurn;
 };
 
+/** 話少的角色：篇幅照舊，不靠逼他說話來湊 */
+const QUIET_LINE = "- 角色話少或當下沉默時，對白可以比規定的少，用動作、場景和心情把篇幅寫足，禁止為了湊句數逼他開口。";
+
 /** 開頭直接寫角色的反應：線下和劇情每輪的提醒共用 */
 const noReplay = (userName: string): string => `開頭從角色的新反應、動作或直接回話切進去，禁止重播${userName}剛做的動作、剛說的話，內心戲也禁止再翻譯一遍`;
 
@@ -357,6 +360,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
         : input.factoryLength === false
         ? "- 篇幅照上面的規定，分成幾個段落；對白另起一段、用「」。"
         : `- 篇幅照世界書寫明的；世界書沒寫，${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
+      style === "action" ? QUIET_LINE.replace("動作、場景和心情", "動作和場景") : QUIET_LINE,
       TURN_SMALL_WORDS_RULE,
     );
   }
@@ -463,6 +467,7 @@ export function buildStoryTurnReminder(input: StoryTurnReminderInput): string {
     USER_SPEECH_RULE.split("{{user}}").join(userName),
     ...LONG_TURN_LINES,
     `- ${whoseFactRule(multi ? "一個角色" : charName, multi ? `別的角色或${userName}` : userName)}`,
+    allowInner ? QUIET_LINE : QUIET_LINE.replace("動作、場景和心情", "動作和場景"),
     // 字數放最後一條，整個請求只講這一次；夾在前面會被「寫到他說完就收」蓋過去，寫一半就停
     storyLengthRule(input.length.minChars, input.length.maxChars, userName),
   ].join("\n");

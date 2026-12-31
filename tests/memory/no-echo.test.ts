@@ -9,7 +9,7 @@ import { generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { savePresets } from "../../lib/settings-storage";
 import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES } from "../../lib/writing-habits";
 
-/** 私聊只講一次，在最新訊息旁邊 */
+/** 私聊、打字群聊只講一次，在最新訊息旁邊 */
 const PRIVATE = /禁止照抄對方的話、把對方說過做過的事換句話重講、原句加個問號丟回去（帶新內容的反問、調侃、看法可以/g;
 const FULL = /禁止照抄對方剛說的話，禁止把對方剛說的話、剛做的事只換句話重講一遍，也禁止把原句加個問號丟回去；[^\n]*帶新內容的反問、調侃和自己的看法可以/, SHORT = /照抄或換句話重講對方剛說剛做的、原句加問號丟回去（帶新內容的反問、調侃、看法可以/;
 const textOf = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
@@ -38,5 +38,5 @@ test("改過聊天格式、存著舊版預設：私聊、追發、通話、群�
     let sent = "", count = 0; const real = globalThis.fetch;
     globalThis.fetch = (async (url: string, init: { body: string }) => { count += 1; sent ||= textOf(JSON.parse(init.body).messages); return real(url, init as never); }) as never;
     try { setModel(() => "[阿澈]: 好"); await generateGroupRawCompletion(group, talk.map(m => ({ ...m, sessionId: gid })) as never, { appTags: ["group_chat", "text"] } as never); } finally { globalThis.fetch = real; }
-    assert.match(sent, FULL); assert.match(sent, SHORT); assert.equal(count, 1); void calls;
+    assert.equal(sent.match(PRIVATE)?.length, 1); assert.doesNotMatch(sent, FULL); assert.doesNotMatch(sent, SHORT); assert.equal(count, 1); void calls;
 });
