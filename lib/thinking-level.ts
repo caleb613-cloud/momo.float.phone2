@@ -1,4 +1,4 @@
-// lib/thinking-level.ts — 每組 API 的推理強度：自動＝什麼都不送，跟以前完全一樣；低、中、高照各家官方的欄位送。
+// lib/thinking-level.ts — 每組 API 的推理強度：自動＝什麼都不送（simpleLLMCall 只把輸出上限放寬，見 withThinkingRoom）；低、中、高照各家官方的欄位送。
 // 官方文件（2026-12-28 查）：
 //   Gemini    https://ai.google.dev/gemini-api/docs/thinking 、 /docs/openai#thinking（2.5 用 token 數，3 之後用等級）
 //   OpenAI    https://platform.openai.com/docs/guides/reasoning
@@ -46,6 +46,16 @@ const widen = (cap: unknown, level: ThinkingLevel, share = 1) => {
   const now = Number(cap);
   return now > 0 && now < OUTPUT_TOP ? Math.min(OUTPUT_TOP, Math.max(now + ROOM[level], Math.ceil(now * share))) : cap;
 };
+
+/**
+ * 自動時模型照樣會想，想的字也算在輸出上限裡：呼叫端給的上限只夠寫正文的，另外加中等的位置。
+ * 真的會送低、中、高時由 withThinkingLevel 放寬，這裡不加；不會想的舊模型不加，認不出來的中轉模型要加。
+ */
+export function withThinkingRoom(cap: number | undefined, config: Target & Pick<ApiConfig, "thinkingLevel">): number | undefined {
+  if (!cap || cap >= OUTPUT_TOP || familyOf(config.defaultModel) === "old") return cap;
+  const level = normalizeThinkingLevel(config.thinkingLevel);
+  return level && !thinkingLevelProblem(config, level) ? cap : Math.min(OUTPUT_TOP, cap + ROOM.medium);
+}
 
 /** 把推理強度加進要送的內容。自動、或這個模型不收：原封不動 */
 export function withThinkingLevel(body: Record<string, unknown>, kind: LlmProviderKind, config: ApiConfig): Record<string, unknown> {

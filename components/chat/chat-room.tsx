@@ -41,6 +41,7 @@ import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
 import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
+import { CLOSE_MESSAGE_MENU_EVENT } from "@/lib/chat-menu-event";
 import { currencyIconFontRatio, resolveSessionCurrency } from "@/lib/currency";
 import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
@@ -1841,6 +1842,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setActiveMessageId(null);
         setActiveOfflineTarget(null);
     };
+
+    useEffect(() => {
+        const close = () => { setActiveMessageId(null); setActiveOfflineTarget(null); };
+        window.addEventListener(CLOSE_MESSAGE_MENU_EVENT, close);
+        return () => window.removeEventListener(CLOSE_MESSAGE_MENU_EVENT, close);
+    }, []);
 
     const openMessageContextMenu = (msgId: string, _anchor?: ContextMenuAnchor) => {
         // 要改、要重試、要刪：先把還沒出現的放完，才不會改完又冒出來

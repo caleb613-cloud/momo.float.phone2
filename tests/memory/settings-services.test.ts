@@ -71,6 +71,28 @@ test("補充提示：刪掉的比例句不加回來；句子裡自己寫的不�
     size("auto"); assert.equal(page.read().extraPrompt, "雪景");
 });
 
+test("補充提示：舊版自動加的那行打開設定就拿掉，每一組都清；她自己寫的一個字都不少", () => {
+    // 舊版是簡體：用現在的字換回去，檔案裡不放簡體
+    const old = (text: string) => [["畫", "\u753b"], ["構", "\u6784"], ["圖", "\u56fe"], ["豎", "\u7ad6"], ["橫", "\u6a2a"]].reduce((out, [from, to]) => out.split(from).join(to), text);
+    const now = "【畫面比例】豎向 2:3 構圖，vertical portrait composition", was = old(now);
+    const square = old("【畫面比例】正方形 1:1 構圖，square 1:1 composition"), wide = old("【畫面比例】橫向 3:2 構圖，horizontal landscape composition");
+    for (const [before, after] of [
+        [`${was}\n${now}`, now], [was, ""], [`雪景\n${was}`, "雪景"], [`${was}\n雪景，不要字`, "雪景，不要字"], [`雪景\n\n${was}\n  不要字\n${now}`, `雪景\n\n  不要字\n${now}`],
+        [`${was}，暖色調`, "暖色調"], [`${square}\n${wide}\n雪景`, "雪景"],
+        // 她自己寫的：不動
+        [`我想要${was}`, `我想要${was}`], [old("【畫面比例】由畫家決定"), old("【畫面比例】由畫家決定")], [old("【畫面比例】豎向 2:3"), old("【畫面比例】豎向 2:3")], [old("豎向 2:3 構圖"), old("豎向 2:3 構圖")], ["雪景 \n", "雪景 \n"],
+    ]) {
+        const base = { id: "a", name: "甲", requestMode: "direct", apiKey: "fixture", baseUrl: "https://x.invalid/v1", model: "m", size: "1024x1536", quality: "auto", extraPrompt: before };
+        const page = picturePage({ size: "1024x1536", extraPrompt: before, openaiPresets: [base, { ...base, id: "b", name: "乙" }], activeOpenAiPresetId: "a" });
+        assert.deepEqual([page.read().extraPrompt, ...page.read().openaiPresets!.map(preset => preset.extraPrompt)], [after, after, after], before);
+        assert.equal(page.read().openaiPresets![1].name, "乙");
+    }
+    // 換尺寸也認得，不會疊兩行
+    const page = picturePage({ size: "1024x1536", extraPrompt: "雪景" });
+    page.draw().find(node => node.props.onChange && node.props.value === "1024x1536")!.props.onChange(typed("1024x1024"));
+    assert.equal(page.read().extraPrompt.split("\n").length, 2);
+});
+
 test("NovelAI 模型名稱不合規則：不拿別的模型去測，說清楚；合規則的照測", () => {
     const page = picturePage({ provider: "novelai" }), box = () => input(page.draw(), "nai-diffusion-4-curated-preview");
     box().onChange(typed("自訂 １２３")); button(page.draw(), "測試生圖")!.props.onClick();
