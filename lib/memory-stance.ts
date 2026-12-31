@@ -36,6 +36,14 @@ export function longestRun(a: string, b: string): Run | null {
   }
   return best;
 }
+/** 她明講「是 A 不是 B」「不是 B 是 A」：說的是什麼、對的是什麼、錯的是什麼 */
+export function flatNot(line: string): { about: string; right: string; wrong: string } | null {
+  const text = canon(line).replace(/[啦喔哦呀啊耶呢]/g, ""), WORD = "[^，。；！？,.;!?\\s是不]";
+  const a = new RegExp(`(?:^|[，。；！？,.;!?\\s])(${WORD}*)是(${WORD}{1,8})[，,\\s]*不是(${WORD}{1,8})(?=$|[，。；！,.;!\\s])`).exec(text);
+  if (a) return { about: a[1], right: a[2], wrong: a[3] };
+  const b = new RegExp(`(?:^|[，。；！？,.;!?\\s])(${WORD}*)不是(${WORD}{1,8})[，,\\s]*(?:而)?是(${WORD}{1,8})(?=$|[，。；！,.;!\\s])`).exec(text);
+  return b ? { about: b[1], right: b[3], wrong: b[2] } : null;
+}
 /** 那一段前後有沒有否定（段裡面的兩邊一樣，不用看） */
 export const negatedAround = (clause: string, at: number, size: number): boolean => {
   const marked = clause.replace(NOT_NEGATION, whole => "\u0001".repeat(whole.length));
@@ -49,7 +57,9 @@ const PERSON = /朋友|同事|同學|媽|爸|哥|弟|姊|姐|妹|老師|老闆|�
 function aboutSomeoneElse(clause: string, at: number, claim: string, names: Names): boolean {
   const before = clause.slice(0, at + 1);
   // 看不出是在叫誰的稱呼：不可能是這條寫的那個人才算別人
-  const who = /[UC]/.exec(asPeople(claim, "him", names))?.[0] as "U" | "C" | undefined;
+  // 「小滿說我煮的湯好好喝」講的是我，不是小滿
+  const plain = asPeople(claim, "him", names);
+  const who = (/^U[^UC，]{0,3}(?:說|講|覺得|誇|稱讚)(?=[^，]*?([UC]))/.exec(plain)?.[1] ?? /[UC]/.exec(plain)?.[0]) as "U" | "C" | undefined;
   for (const hit of before.matchAll(UNKNOWN_CALL)) if (hit.index < at && !claim.includes(hit[0]) && !before.slice(hit.index).includes("我") && !/[跟和陪幫替與找約送給]$/.test(before.slice(0, hit.index)) && !couldBe(hit[0], who)) return true;
   for (const hit of before.matchAll(PERSON)) {
     if (hit.index >= at) continue;
@@ -103,6 +113,9 @@ export function conflictWith(raw: string, heard: Said, names: Names): string {
     if (said.speaker === "her" && best.every(({ run, other }) => aboutSomeoneElse(other, run.b, clause, names))) return "那句說的是別人";
     // 講的是同一件事，星期、日期、時間或數量卻不一樣：「買了一件」撐不起「買了十件」
     if (!said.flip && best.every(({ other }) => factsConflict(clause, other))) return "日期或數量跟你說的不一樣";
+    // 「豆豆不是狗，是貓」寫成「養了一隻貓叫豆豆」：對的那個寫對了
+    const not = flatNot(said.text);
+    if (not && raw.includes(not.right) && !raw.includes(not.wrong)) continue;
     if (best.every(({ run, other }) => negatedAround(clause, run.a, size) !== (negatedAround(other, run.b, size) !== Boolean(said.flip)))) return "跟你說的意思相反";
   }
   return "";

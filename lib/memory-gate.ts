@@ -1,7 +1,7 @@
 // lib/memory-gate.ts — 記憶存進去之前的共用檢查：長期、核心、常駐認知、側寫、事件盒、消化都走這裡。
 // 拿要存的那句跟來源比：誰對誰做、是說定了還是在問、是不是她的喜好、有沒有約成、是不是真的發生過。
 // 三種結果：對得上（ok）、確定反了（wrong）、看不出來（unsure）。只看字，不打 API，不改任何存著的東西。
-import { SPOKE, answerOf, asPeople, canon, clausesOf, directions, longestRun, negatedAround } from "./memory-stance";
+import { SPOKE, answerOf, asPeople, canon, clausesOf, directions, flatNot, longestRun, negatedAround } from "./memory-stance";
 import { currentContent, howKnownOf, type HowKnown } from "./memory-how-known";
 import { inStory } from "./memory-same-thing";
 import { UNKNOWN_CALL, couldBe, withCalls, type Calls } from "./memory-calls";
@@ -140,6 +140,9 @@ function against(claim: string, claimPlain: string, unit: Unit, names: GateNames
     if (other && other !== who && !directions(unit.text, unit.by, names, verbs).length) return "做的人跟原話不一樣";
   }
   const a = claim.indexOf(shared), b = unit.text.indexOf(shared);
+  // 「豆豆不是狗，是貓」寫成「養了一隻貓叫豆豆」：對的那個寫對了，不是相反
+  const not = unit.raw ? flatNot(unit.whole) : null;
+  if (not && claim.includes(not.right) && !claim.includes(not.wrong)) return "";
   if (shared.length >= 2 && a >= 0 && b >= 0 && !(/不能|不可以|不宜/.test(claim) && !/能|可以/.test(unit.text)) && negatedAround(claim, a, shared.length) !== negatedAround(unit.text, b, shared.length)) return "意思跟原話相反";
   if (/[了過]/.test(claim) && !/想|要|打算|希望|準備/.test(claim) && new RegExp(`(?:想要?|希望|打算|如果)[^了過]{0,4}${shared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(unit.text) && !/[了過]/.test(unit.text)) return "原話只是想，還沒做";
   return "";
