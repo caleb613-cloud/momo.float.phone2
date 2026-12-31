@@ -33,6 +33,7 @@ import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { callsFor } from "./memory-calls";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import { countPendingForCore } from "./memory-summary-status";
 import { CORE_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
@@ -217,7 +218,7 @@ async function runCoreMemoryPipelineInner(
     }
     // 模型沒拿乾淨的在這裡拿掉；整份都是收回的內容就只留這次新增的記憶
     // 照長期記憶一句一句比，誰對誰做寫反的、沒約成寫成約好的拿掉；上一版就有的句子不動
-    const checked = dropWrong(scrubRetracted(written, coreBefores, support).text, sourceFinder(allLongTermEntries.map(entry => sourceOf(entry, timeZone))), { user: memoryUserName(characterId), she: "她", char: characterName }, previousText, outdatedSaying);
+    const checked = dropWrong(scrubRetracted(written, coreBefores, support).text, sourceFinder(allLongTermEntries.map(entry => sourceOf(entry, timeZone))), { user: memoryUserName(characterId), she: "她", char: characterName, calls: callsFor(characterId) }, previousText, outdatedSaying);
     if (checked.removed.length) console.info("[CoreMemory] 跟長期記憶對不上，沒有收：", checked.removed.length);
     const summary = checked.text || eventsText;
 

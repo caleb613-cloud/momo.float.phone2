@@ -1,0 +1,67 @@
+// lib/memory-correct.ts — 她改口時怎麼改舊的那條：真的在講同一件事才換，沒被新的取代的小句留著，看不準就兩條都留。
+// 模型指的代號和寫的新句子都不直接信，程式自己核對。只看字，不打 API。
+import { factsConflict } from "./memory-same-thing";
+import { canon, longestRun } from "./memory-stance";
+
+/** 哪一句都會有的字、「改了」「其實」這種只說有變的字、「喜歡」這種說法：一樣也不代表在講同一件事 */
+const COMMON = /不?喜歡|最愛|偏好|想要|覺得|取消|改[到成為約]|換成|記錯|說錯|其實|現在|後來|不用|[的了在是有要去她他我你妳說小把這那個不沒很都也就還跟和會吃喝到上下一好又再想來最愛人怕\s\p{P}]/gu;
+const DATE = /(?:[上下這]個?)?(?:週|周|星期|禮拜)[一二三四五六日天末]|今天|明天|後天|昨天|今晚|明晚|[\d一二三四五六七八九十]+[月日號點](?:[\d一二三四五六七八九十]+[日號分])?(?:半)?/g;
+const CUE = /記錯|說錯|搞錯|弄錯|寫錯|不對|不是|改[成到約去在]|換成|其實|更正|才對|才是|取消|不[去要]了/;
+
+const datesOf = (text: string) => text.match(DATE) ?? [];
+const chars = (text: string) => new Set(text);
+const shared = (a: string, b: string) => { const other = chars(b); return [...chars(a)].filter(char => other.has(char)).length; };
+
+/** 一個人只住一個地方：「住台北」和「現在住高雄」是同一件事。說的是別人、或只是暫時住的不算 */
+const HOME = /住(?!院|宿|[^，。]{0,6}(?:飯店|旅館|民宿|酒店|朋友家|幾天|一晚|[兩三四五]天))/;
+const RELATIVE = /媽|爸|哥|姊|姐|弟|妹|爺|奶|外[婆公]|叔|姨|朋友|同事|同學|室友|鄰居/;
+const bothHome = (a: string, b: string) => { const x = HOME.exec(a), y = HOME.exec(b); return Boolean(x && y && !RELATIVE.test(a.slice(0, x.index)) && !RELATIVE.test(b.slice(0, y.index))); };
+
+/** 舊的切成一件一件事：「去台中｜順便幫媽媽拿藥」 */
+const piecesOf = (text: string) => text.split(/(?<=[，,。；;！!\n])|(?=順便|順道|然後|並且|還要)|(?<=[\p{Script=Han}]{5})(?=幫|陪)/u).filter(part => part.trim());
+
+/** 回改好的整條；不是同一件事、或看不準的回 null。said：她改口的那幾句 */
+export function correctedText(old: string, next: string, said: readonly string[], names: readonly string[] = []): string | null {
+  const plain = (text: string) => names.filter(Boolean).reduce((out, name) => out.split(name).join(""), canon(text).replace(/（[^）]*）/g, ""));
+  const bare = (text: string) => plain(text).replace(DATE, "").replace(COMMON, "");
+  const olds = piecesOf(old), news = piecesOf(next), cue = CUE.test(next) || said.some(line => CUE.test(line));
+  /** 她改口時自己提到了舊的說法：「是週六去南港，不是週五去北港」 */
+  const mentioned = (piece: string) => said.some(line => /不是|不對|[記說搞弄寫]錯|改[成到約去在]/.test(line) && [...chars(bare(piece))].some(char => !next.includes(char) && line.includes(char)));
+  const same = (piece: string, one: string): boolean => {
+    const a = bare(piece), b = bare(one), before = datesOf(piece), after = datesOf(one);
+    // 「改成週六」：只寫了日期，其他都沒提
+    if (!b) return cue && before.length === 1 && after.length === 1 && Boolean(a);
+    if (!a) return cue && factsConflict(plain(piece), plain(one));
+    if (bothHome(piece, one)) return true;
+    const count = shared(a, b), ratio = count / Math.min(chars(a).size, chars(b).size);
+    // 「我是有妹妹 不是弟弟」：舊的、新的她都說到了
+    if (said.some(line => { const not = /不是[^，。；！？\s]*/.exec(canon(line))?.[0]; return Boolean(not && longestRun(a, not) && longestRun(b, canon(line).replace(not, ""))); })) return true;
+    if (count >= 2 && (ratio > 0.5 || (cue && ratio >= 0.4 && longestRun(a, b) !== null))) return true;
+    if (count >= 1 && ratio === 1 && (cue || factsConflict(piece, one))) return true;
+    return count >= 1 && mentioned(piece);
+  };
+  const replaced = olds.map(piece => news.some(one => same(piece, one)));
+  if (!replaced.some(Boolean)) return null;
+  // 被改掉的說法：留下的小句裡有它，就是還在講錯的
+  const wrong = olds.filter((_, i) => replaced[i]).flatMap(piece => bare(piece).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter(word => ![...word].some(char => next.includes(char)));
+  const oldDates = olds.filter((_, i) => replaced[i]).flatMap(datesOf), newDates = datesOf(next);
+  const redate = (piece: string) => oldDates.length === 1 && newDates.length === 1 ? piece.split(oldDates[0]).join(newDates[0]) : piece;
+  const out: string[] = [];
+  let put = false;
+  olds.forEach((piece, i) => {
+    if (replaced[i]) {
+      if (put) return;
+      put = true;
+      // 新的只說改了哪天，舊的那句還寫了別的（跟誰去、去做什麼）：只換日期
+      const lost = [...chars(bare(piece))].some(char => !next.includes(char)), adds = [...chars(bare(next))].some(char => !piece.includes(char));
+      out.push(lost && !adds && oldDates.length === 1 && newDates.length === 1 && oldDates[0] !== newDates[0] ? redate(piece) : next);
+      return;
+    }
+    if (wrong.some(word => piece.includes(word))) return;
+    const rest = bare(piece);
+    if (rest && shared(rest, bare(next)) === chars(rest).size) return;
+    out.push(redate(piece));
+  });
+  const joined = out.map(part => part.trim()).reduce((text, part) => !text ? part : `${text}${/[，,。；;！!\n]$/.test(text) ? "" : "，"}${part}`, "");
+  return joined.replace(/[，,；;]$/, "");
+}

@@ -15,6 +15,7 @@ import { judge, sourceOf } from "./memory-gate";
 import { withSaid } from "./memory-said";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { callsFor } from "./memory-calls";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { localDateKey, memoryEventDateKey, memoryEventTime } from "./memory-event-time";
@@ -592,9 +593,9 @@ async function runDigestInner(
         const runId = `digest_${now}_${Math.random().toString(36).slice(2, 8)}`;
         const plan = planDigest(characterId, material, output, runId, now);
         // 存之前跟聊天整理同一套檢查：寫反的、猜的、沒約成的不收
-        const known = new Map(entries.map(entry => [entry.id, entry])), user = memoryUserName(characterId);
+        const known = new Map(entries.map(entry => [entry.id, entry])), user = memoryUserName(characterId), calls = callsFor(characterId);
         const from = (ids: unknown) => (Array.isArray(ids) ? ids : []).map(id => known.get(String(id))).filter((entry): entry is MemoryEntry => Boolean(entry));
-        const refused = new Set(plan.created.filter(entry => judge(entry.content, withSaid(from(entry.metadata?.digestedFrom)).map(source => sourceOf(source, timeZone)), { user, she: "她" }).kind === "wrong").map(entry => entry.id));
+        const refused = new Set(plan.created.filter(entry => judge(entry.content, withSaid(from(entry.metadata?.digestedFrom)).map(source => sourceOf(source, timeZone)), { user, she: "她", calls }).kind === "wrong").map(entry => entry.id));
         if (refused.size) {
             plan.created = plan.created.filter(entry => !refused.has(entry.id));
             plan.changes = plan.changes.filter((_, i) => !refused.has(plan.changeIds[i]));

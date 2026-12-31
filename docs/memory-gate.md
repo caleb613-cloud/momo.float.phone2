@@ -24,7 +24,16 @@
 | 2.4 的 d1～d3 自動重試 | `lib/memory-retry.ts`，跟下次整理同一次請求，一次最多 3 條，只試一次 |
 | 2.4 的 e | 記憶的彈窗標題置中；「加回去」這類按鈕改成 32 高，按得到的範圍補到 44 |
 
-測試：`tests/memory/memory-gate.test.ts`、`tests/memory/memory-gate-letters.test.ts`。
+測試：`tests/memory/memory-gate.test.ts`、`tests/memory/memory-gate-letters.test.ts`、`tests/memory/memory-calls.test.ts`。
+
+## Even 看過後補的五點
+
+| 點 | 改在哪 |
+|---|---|
+| 1、5 稱呼不是別人 | `lib/memory-calls.ts`：從角色卡、使用者資料、最近 300 則私聊看出兩個人怎麼叫，每個角色各自算，比對前先換成「我、你」。看不出是誰的回分不出來；性別對不上的（女生不會是「哥哥」）才擋。「我哥哥、朋友的妹妹」照舊是別人。`memory-gate.ts` 和 `memory-stance.ts` 都用這一份 |
+| 2 超愛、愛死 | `memory-gate.ts` 的 `LIKING`、`declared`：東西沒寫在同一小句時，只看前一小句（或上一則）；「我愛你」不算 |
+| 3 講故事 | `memory-same-thing.ts` 的 `inStory`：先拿掉聽故事、聊劇情、玩扮演、做惡夢這些真的事，再看是不是虛構；`fiction`、`howKnown` 優先 |
+| 4 糾正不丟事實 | `lib/memory-correct.ts` 的 `correctedText`：程式核對是同一件事才換；沒被取代的小句留著；看不準兩條都留。留下的小句不會被當成舊的錯話濾掉（`correctionsOf`） |
 
 ## 提示詞長度
 

@@ -6,7 +6,8 @@ import { normalizeForDedup, type ProofRef, type SummaryItem } from "./memory-sco
 import { spoken } from "./memory-revise";
 import { quotedText, withoutQuoteHead } from "./chat-line-notes";
 import { AGREED, answerBeforeQuestion, answerOf, canon, changedLater, claimsToKnow, conflictWith, sharesMatter } from "./memory-stance";
-import { DREAM } from "./memory-same-thing";
+import { inStory } from "./memory-same-thing";
+import type { Calls } from "./memory-calls";
 import { isReadingTogetherEntry } from "./reading-together";
 import type { MemoryEntry } from "./memory-types";
 import type { NativeTimelineEntry } from "./short-term-assembler";
@@ -32,7 +33,7 @@ export function proofSection(user: string): string {
 }
 
 const FICTION = /故事情節，不是真的發生/;
-const FICTION_ITEM = new RegExp(`故事|劇情|小劇場|漫卷|冒險|${DREAM}|一起寫|扮演`);
+const FICTION_ITEM = { test: (text: string) => /冒險|一起寫/.test(text) || inStory(text) };
 /** 只有這幾種分得出每一句是誰說的，要真的是使用者說的才算 */
 const isTalk = (entry: Entry) => entry.sourceApp === "moments" || (entry.sourceApp === "chat" && (entry.sourceDetail === "direct" || entry.sourceDetail === "group"));
 
@@ -105,8 +106,8 @@ const STRONG = /喜歡|最愛|愛吃|愛喝|習慣|答應|同意|約好|說好|�
  * 一條裡有好幾件她的事：喜好、答應、害怕這些每一件都要自己有根據，不能靠旁邊那句一起過。
  * 沒根據的那段拿掉（放待核對），其餘照存。
  */
-function splitUnsupported(content: string, supports: readonly Support[], user: string, she: string, same: Same): { keep: string; rest: string } | null {
-  const parts = content.split(/(?<=[，；。])/), names = { user, she };
+function splitUnsupported(content: string, supports: readonly Support[], user: string, she: string, same: Same, calls?: Calls): { keep: string; rest: string } | null {
+  const parts = content.split(/(?<=[，；。])/), names = { user, she, calls };
   let hers = false;
   const bad = parts.map(part => {
     const who = [user, "對方", ...(she ? [she] : [])].map(word => part.indexOf(word)).filter(at => at >= 0), me = part.indexOf("我");
@@ -121,9 +122,9 @@ function splitUnsupported(content: string, supports: readonly Support[], user: s
 }
 
 /** 模型附的出處一筆一筆比對；有一筆站得住就算 */
-function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, same: Same, she = ""): ProofResult {
+function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, content: string, same: Same, she = "", calls?: Calls): ProofResult {
   let reason = "沒有附上你說的話";
-  const good: Array<{ id: string; quote: string }> = [], supports: Support[] = [], names = { user, she };
+  const good: Array<{ id: string; quote: string }> = [], supports: Support[] = [], names = { user, she, calls };
   const claim = same(content);
   for (const { code, quote } of refs) {
     const at = /^T\d+$/.test(code) ? Number(code.slice(1)) - 1 : -1, entry = events[at];
@@ -169,13 +170,13 @@ function checkRefs(refs: ProofRef[], events: readonly Entry[], user: string, con
     supports.push(support);
   }
   if (!good.length) return { ok: false, reason };
-  const split = splitUnsupported(content, supports, user, she, same);
+  const split = splitUnsupported(content, supports, user, she, same, calls);
   return { ok: true, proof: good.slice(0, 4), ...(split ? { ...split, reason: "這一段找不到你說過的話" } : {}) };
 }
 
 /** 模型整批都沒附出處（舊提示詞、看不懂新欄位）：程式自己在聊天裡找，不重跑 */
-function findOwn(content: string, events: readonly Entry[], user: string, same: Same, she = ""): ProofResult {
-  const text = same(content), names = { user, she };
+function findOwn(content: string, events: readonly Entry[], user: string, same: Same, she = "", calls?: Calls): ProofResult {
+  const text = same(content), names = { user, she, calls };
   let reason = "沒有附上你說的話，聊天裡也找不到";
   const near = (words: string) => normalizeForDedup(words).length >= SHORT && (covered(same(words), text) >= 0.35 || shared(same(words), text) >= 3);
   const stands = (support: Support): boolean => {
@@ -186,7 +187,7 @@ function findOwn(content: string, events: readonly Entry[], user: string, same: 
     return !clash;
   };
   const passed = (proof: Array<{ id: string; quote: string }>, support: Support): ProofResult => {
-    const split = splitUnsupported(content, [support, ...events.flatMap((entry, at): Support[] => at === support.at ? [] : ownWords(entry, user).map(words => ({ at, text: words, speaker: "her" })))], user, she, same);
+    const split = splitUnsupported(content, [support, ...events.flatMap((entry, at): Support[] => at === support.at ? [] : ownWords(entry, user).map(words => ({ at, text: words, speaker: "her" })))], user, she, same, calls);
     return { ok: true, proof, ...(split ? { ...split, reason: "這一段找不到你說過的話" } : {}) };
   };
   for (const [at, entry] of events.entries()) {
@@ -232,21 +233,21 @@ export function onlyFromStory(content: string, from: readonly string[], events: 
 /** 已經寫明是故事的不再加；沒寫的補在最前面 */
 export const asStory = (content: string): string => FICTION_ITEM.test(content) ? content : `一起寫的故事裡（不是真的發生）：${content}`;
 
-export type ProofContext = { user: string; /** 使用者的代名詞，沒設性別就空的 */ she?: string; same?: Same };
+export type ProofContext = { user: string; /** 使用者的代名詞，沒設性別就空的 */ she?: string; /** 兩個人平常互相的稱呼 */ calls?: Calls; same?: Same };
 
 /** 每條的結果，跟 items 同順序 */
-export function checkProof(items: readonly SummaryItem[], events: readonly Entry[], { user, she = "", same: script = text => text }: ProofContext): ProofResult[] {
+export function checkProof(items: readonly SummaryItem[], events: readonly Entry[], { user, she = "", calls, same: script = text => text }: ProofContext): ProofResult[] {
   const same: Same = text => canon(script(text));
   const silent = items.every(item => item.aboutUser === undefined && !item.proof?.length);
   const fiction = events.some(entry => FICTION.test(entry.content));
   return items.map(item => {
     if (fiction && FICTION_ITEM.test(item.content)) return { ok: true };
     const strict = strongClaim(item.content, user, she);
-    if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same, she) : { ok: true };
+    if (silent) return strict || mentions(item.content, user, she) ? findOwn(item.content, events, user, same, she, calls) : { ok: true };
     // 模型說沒寫到、其實寫到了：有附就照附的查，沒附就自己在聊天裡找
-    if (item.aboutUser === false && !strict && doesIt(item.content, user, she) && !item.proof?.length) return findOwn(item.content, events, user, same, she);
+    if (item.aboutUser === false && !strict && doesIt(item.content, user, she) && !item.proof?.length) return findOwn(item.content, events, user, same, she, calls);
     const about = item.aboutUser === true || strict || (item.aboutUser === undefined ? mentions : doesIt)(item.content, user, she);
-    return about ? checkRefs(item.proof ?? [], events, user, item.content, same, she) : { ok: true };
+    return about ? checkRefs(item.proof ?? [], events, user, item.content, same, she, calls) : { ok: true };
   });
 }
 

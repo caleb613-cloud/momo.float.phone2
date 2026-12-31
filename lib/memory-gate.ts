@@ -3,7 +3,8 @@
 // 三種結果：對得上（ok）、確定反了（wrong）、看不出來（unsure）。只看字，不打 API，不改任何存著的東西。
 import { SPOKE, answerOf, asPeople, canon, clausesOf, directions, longestRun, negatedAround } from "./memory-stance";
 import { currentContent, howKnownOf, type HowKnown } from "./memory-how-known";
-import { DREAM } from "./memory-same-thing";
+import { inStory } from "./memory-same-thing";
+import { UNKNOWN_CALL, couldBe, withCalls, type Calls } from "./memory-calls";
 import { isRetelling } from "./memory-repeat";
 import { memoryEventDateKey } from "./memory-event-time";
 import { getSystemTimeZone } from "./character-time";
@@ -12,7 +13,7 @@ import type { MemoryEntry } from "./memory-types";
 /** by 由程式照訊息編號判斷，不是模型填的 */
 export type SaidLine = { by: "user" | "me" | "other"; text: string };
 export type GateSource = { id: string; text: string; said: SaidLine[]; day: string; known?: HowKnown; fiction?: boolean; saidAs?: SaidAs; event?: string; entities?: string[] };
-export type GateNames = { user: string; she: string; /** 第三人稱寫的（核心記憶）：角色的名字 */ char?: string };
+export type GateNames = { user: string; she: string; /** 第三人稱寫的（核心記憶）：角色的名字 */ char?: string; /** 兩個人平常互相的稱呼 */ calls?: Calls };
 export type Verdict = { kind: "ok" | "wrong" | "unsure"; reason: string; source?: GateSource };
 
 /** 模型在同一次整理裡標的：事實、提問、猜測、願望、約定 */
@@ -37,12 +38,15 @@ export function sourceOf(entry: MemoryEntry, timeZone?: string): GateSource {
 const ASKING = /[?？]|嗎|(.)[不沒]\1|是不是|好不好|還是[^，。；！？?]{1,12}(?:[?？]|呢$)|[要吃喝去選][^了，。；！？?]{0,6}還是|問(?:了|過|起)?[UC]|在想|考慮/;
 const UNSURE_WORDS = /猜|好像|似乎|也許|可能|說不定|搞不好|應該是|聽說|如果|假如/;
 const SOFT = new RegExp(`${ASKING.source}|${UNSURE_WORDS.source}|還沒|再看看|等[UC]?(?:回|答)`);
-const STORY = new RegExp(`故事|劇情|小劇場|漫卷|扮演|一起寫|${DREAM}`);
-const DREAMT = new RegExp(DREAM);
-const THIRD = /朋友|同事|同學|媽|爸|哥哥|弟弟|姊姊|姐姐|妹妹|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|客戶|有人|別人|人家|他們|她們/g;
+const DREAMT = /夢/;
+const THIRD = /朋友|同事|同學|媽|爸|哥哥|弟弟|姊姊|姐姐|妹妹|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|客戶|有人|別人|人家|他們|她們|(?<=[我你妳他她UC])(?:哥|姊|姐|弟|妹)/g;
+/** 中間又換成我、你在做；「送我回家」的我是被送的，不算 */
+const OWN_SUBJECT = /(?<![接載送陪等帶教借還請找幫給約問跟和對把被讓])[我你妳]/;
+/** 看不出是在說誰：不算對，也不算錯 */
+const CANT_TELL = "?";
 const HEDGED = /再看看|看看再|看情況|再說|不一定|到時|考慮|還不|不確定|再想/;
 
-type Unit = { text: string; plain: string; whole: string; by: "her" | "him" | "other"; raw: boolean; /** 前面那一小句說的是誰 */ before?: "U" | "C"; asked: boolean; open: boolean; source: GateSource };
+type Unit = { text: string; plain: string; whole: string; by: "her" | "him" | "other"; raw: boolean; /** 前面那一小句說的是誰 */ before?: "U" | "C"; /** 整則一小句一小句；earlier：同一段話的上一則，東西常常在那裡 */ parts?: string[]; earlier?: string[]; asked: boolean; open: boolean; source: GateSource };
 
 const people = (text: string, by: Unit["by"], names: GateNames) => by === "other" ? text : asPeople(names.char ? text.split(names.char).join("我") : text, by, names);
 const agreed = (text: string) => !HEDGED.test(text) && (answerOf(text) === "yes" || (answerOf(text) !== "no" && !/[不沒別?？]|嗎/.test(text) && /可以|沒問題|好[啊呀喔的耶]|答應|一言為定/.test(text)));
@@ -52,9 +56,11 @@ function unitsOf(source: GateSource, names: GateNames): Unit[] {
   source.said.forEach((line, i) => {
     const by = line.by === "user" ? "her" as const : line.by === "me" ? "him" as const : "other" as const;
     const reply = source.said.slice(i + 1).find(next => next.by !== line.by && next.by !== "other");
-    const answered = Boolean(reply && agreed(reply.text)), whole = people(canon(line.text), by, names);
+    const answered = Boolean(reply && agreed(reply.text)), heard = by === "other" ? line.text : withCalls(line.text, by, names.calls), whole = people(canon(heard), by, names);
     // 標點留著看是不是在問；「好不好」「可以嗎」問的是前面那一小句
-    const pieces = line.text.split(/(?<=[，。？！；,?!;\n\s])/).filter(piece => piece.trim());
+    const pieces = heard.split(/(?<=[，。？！；,?!;\n\s])/).filter(piece => piece.trim());
+    const last = source.said[i - 1], split = (text: string, who: "her" | "him") => clausesOf(canon(withCalls(text, who, names.calls))).map(part => people(part, who, names));
+    const clauses = by === "other" ? [] : split(line.text, by), earlier = last && last.by !== "other" ? split(last.text, last.by === "user" ? "her" : "him") : [];
     let subject: "U" | "C" | undefined;
     pieces.forEach((piece, at) => {
       const tag = pieces[at + 1]?.trim() ?? "";
@@ -62,16 +68,17 @@ function unitsOf(source: GateSource, names: GateNames): Unit[] {
       for (const part of clausesOf(piece)) {
         const plain = people(canon(part), by, names);
         const last = /[UC](?!.*[UC])/.exec(plain)?.[0] as "U" | "C" | undefined;
-        out.push({ text: canon(part), plain, whole, by, raw: true, asked, open: (asked && !answered) || UNSURE_WORDS.test(part), before: subject, source });
+        out.push({ text: canon(part), plain, whole, by, raw: true, asked, open: (asked && !answered) || UNSURE_WORDS.test(part), before: subject, parts: clauses, earlier, source });
         subject = last ?? subject;
       }
     });
   });
-  const parts = source.text.split(/[，,。；;！!\n]/).map(part => part.trim()).filter(Boolean);
+  const written = withCalls(source.text, "him", names.calls, true);
+  const parts = written.split(/[，,。；;！!\n]/).map(part => part.trim()).filter(Boolean);
   parts.forEach((part, i) => {
     const plain = people(canon(part), "him", names);
     const answered = parts.slice(i + 1, i + 3).some(next => { const said = /^U?(?:說|回|答|點頭|答應|同意)[了說：:「]*(.*)$/.exec(people(next, "him", names)); return said && !HEDGED.test(next) && !/[不沒]/.test(next) && (/點頭|答應|同意/.test(next) || agreed(said[1]) || /[想要]/.test(said[1])); });
-    out.push({ text: canon(part), plain, whole: people(canon(source.text), "him", names), by: "him", raw: false, asked: ASKING.test(plain), open: ((ASKING.test(plain) || UNSURE_WORDS.test(part)) && !answered), source });
+    out.push({ text: canon(part), plain, whole: people(canon(written), "him", names), by: "him", raw: false, asked: ASKING.test(plain), open: ((ASKING.test(plain) || UNSURE_WORDS.test(part)) && !answered), source });
   });
   return out;
 }
@@ -93,7 +100,8 @@ const HELPING = /[幫替給為陪跟和對向把與]$/;
 /** 做那件事的是誰：離那幾個字最近、前面不是「幫、陪、跟」的那個人 */
 function doer(plain: string, words: string, fallback?: "U" | "C"): "U" | "C" | undefined {
   const at = plain.indexOf(words);
-  const before = at < 0 ? plain : plain.slice(0, at);
+  // 「我不在的時候」只是說什麼時候
+  const before = (at < 0 ? plain : plain.slice(0, at)).replace(/(?<=[UC].*)[UC][^UC]*?(?:時候|時(?!間|常)|之前|之後)/, "");
   if (/被|\u0001|[UC][和與][UC]/.test(before)) return undefined;
   for (let i = before.length - 1; i >= 0; i -= 1) if ((before[i] === "U" || before[i] === "C") && !HELPING.test(before.slice(0, i))) return before[i] as "U" | "C";
   return /[UC]/.test(before) ? undefined : fallback;
@@ -114,8 +122,12 @@ function against(claim: string, claimPlain: string, unit: Unit, names: GateNames
   }
   for (const hit of unit.text.matchAll(THIRD)) {
     const at = unit.text.indexOf(shared);
-    if (hit.index < at && !claim.includes(hit[0]) && !HELPING.test(unit.text.slice(0, hit.index)) && !unit.text.slice(hit.index, at).includes("我")) return "原話說的是別人";
+    if (hit.index < at && !claim.includes(hit[0]) && !HELPING.test(unit.text.slice(0, hit.index)) && !OWN_SUBJECT.test(unit.text.slice(hit.index, at))) return "原話說的是別人";
   }
+  // 用稱呼說的、看不出是哪一個：不可能是這條寫的那個人才算錯
+  const claimed = doer(claimPlain, shared), cut = unit.plain.indexOf(shared);
+  const unknown = [...unit.plain.matchAll(UNKNOWN_CALL)].filter(hit => hit.index < cut && !claim.includes(hit[0]) && !HELPING.test(unit.plain.slice(0, hit.index)) && !/[UC]/.test(unit.plain.slice(hit.index, cut)));
+  if (unknown.length) return unknown.every(hit => couldBe(hit[0], claimed)) ? CANT_TELL : "原話說的是別人";
   const asks = /問|約|邀|提議|想|考慮|說|[要叫請]我/.test(claim);
   // 她問、她提議的，寫成「她問、她想」可以；寫成說定了不行
   const said = directions(first(claim), "him", names, new RegExp(SPOKE.source, "g")).find(act => act.verb === "問");
@@ -135,8 +147,10 @@ function against(claim: string, claimPlain: string, unit: Unit, names: GateNames
 
 // ── 喜好 ──
 
-const LIKING = /不(?:太|怎麼|是很)?喜歡|喜歡|最愛|(?<![可親戀])愛(?=吃|喝|聽|看|玩|用|買|逛)|偏好|過敏|(?<![恐哪])怕(?!是)/;
-const TASTE = (word: string) => /不/.test(word) ? "no" : /怕/.test(word) ? "fear" : /過敏/.test(word) ? "allergy" : "yes";
+/** 「我愛你」「超愛哥哥」是在說人，不是喜好；「超愛你做的布丁」才是 */
+const NOT_A_PERSON = "(?![死慘上了]*(?:(?:[UC你妳您他她我們]|[\\uE010-\\uE013])(?!.{0,3}(?:做|煮|送|給|買|寫|唱|拍|的))|情|人|心|意|撒嬌))";
+const LIKING = new RegExp(`[不沒](?:有|是)?(?:太|怎麼|很|那麼|這麼|特別)*喜歡|喜歡|[不沒](?:有|是)?(?:太|怎麼|很|那麼|這麼|特別)*愛${NOT_A_PERSON}|最愛${NOT_A_PERSON}|(?:超級?|好|很|真|太|非常|特別|一直都?|最)愛${NOT_A_PERSON}|(?<![可親戀])愛(?=[死慘上])${NOT_A_PERSON}|(?<![可親戀])愛(?=吃|喝|聽|看|玩|用|買|逛)|偏好|過敏|(?<![恐哪])怕(?!是)`);
+const TASTE = (word: string) => /[不沒]/.test(word) ? "no" : /怕/.test(word) ? "fear" : /過敏/.test(word) ? "allergy" : "yes";
 const PAST = /以前|之前|小時候|本來|原本|曾經/;
 const THIS_TIME = /這次|今天|今晚|現在想|突然想|想[吃喝看玩買]/;
 
@@ -145,21 +159,34 @@ type Taste = { kind: string; object: string };
 function tasteOf(plain: string, fallback?: "U" | "C"): Taste | null {
   const hit = LIKING.exec(plain);
   if (!hit || doer(plain, plain.slice(hit.index), fallback) !== "U") return null;
-  const after = plain.slice(hit.index + hit[0].length).replace(/^[的了過吧啊耶]+/, "");
+  const after = plain.slice(hit.index + hit[0].length).replace(/^[死慘上]?(?:它|(?:這|那)(?:個|家|間|種|款|味|道)?)?[的了過吧啊耶喔哦啦]*(?:它|(?:這|那)(?:個|家|間|種|款|味|道)?$)?/, "");
   return { kind: TASTE(hit[0]), object: segments(after).join("").length ? after : plain.slice(0, hit.index) };
 }
 const sharesObject = (object: string, text: string) => segments(object).length === 0 || overlap(object, text).words.length >= 2 || (segments(object).join("").length <= 2 && segments(object).some(part => text.includes(part)));
+/** 「好好吃」「真的耶」這種沒說是什麼東西的 */
+const bareWords = (text: string) => segments(text).join("").replace(/[超好很真太棒香讚甜可愛漂亮好吃喝看聽玩耶喔哦啊呀欸啦嗯哇天]/g, "");
 
 /** 她自己明講：回 yes／no；沒講過回空的 */
-function declared(taste: Taste, unit: Unit): "yes" | "no" | "" {
+function declared(taste: Taste, unit: Unit): "yes" | "no" | "?" | "" {
   if (unit.by === "other" || (unit.raw && unit.by !== "her")) return "";
-  const parts = unit.raw ? clausesOf(unit.whole) : unit.whole.split(/[，,。；;！!\n]/);
-  if (!sharesObject(taste.object, unit.whole)) return "";
-  let answer: "yes" | "no" | "" = "";
-  for (const part of parts) {
+  const parts = unit.raw ? unit.parts ?? [] : unit.whole.split(/[，,。；;！!\n]/);
+  const near = [...unit.earlier ?? [], ...parts], offset = near.length - parts.length;
+  if (!sharesObject(taste.object, near.join("，"))) return "";
+  let answer: "yes" | "no" | "?" | "" = "";
+  for (const [i, part] of parts.entries()) {
     const theirs = tasteOf(part, unit.raw ? "U" : "U");
     if (!theirs || PAST.test(part) || ASKING.test(part) || UNSURE_WORDS.test(part) || (THIS_TIME.test(part) && !/一直|都|很|最|超/.test(part))) continue;
-    if ([...part.matchAll(THIRD)].some(hit => hit.index < (LIKING.exec(part)?.index ?? 0))) continue;
+    const at = LIKING.exec(part)?.index ?? 0;
+    if ([...part.matchAll(THIRD)].some(hit => hit.index < at && !part.slice(hit.index, at).includes("U"))) continue;
+    if (unit.raw && /(?<![其吉])[他她牠](?![^UC]*[UC])/.test(part.slice(0, at))) continue;
+    const called = [...part.slice(0, at).matchAll(UNKNOWN_CALL)].filter(hit => !/[UC]/.test(part.slice(hit.index, at)));
+    if (called.length) { if (sharesObject(taste.object, part) && called.every(hit => couldBe(hit[0], "U"))) answer ||= "?"; continue; }
+    // 「布丁超好吃 我超愛」：喜歡什麼在前一小句；「好好吃，超愛」再往前一句
+    if (!segments(theirs.object).length) {
+      let back = offset + i - 1;
+      while (back >= 0 && bareWords(near[back]) === "") back -= 1;
+      if (back >= 0 && !sharesObject(taste.object, near[back])) continue;
+    }
     if (parts.length > 1 && segments(theirs.object).length > 0 && !sharesObject(taste.object, theirs.object) && !sharesObject(theirs.object, taste.object)) continue;
     answer = theirs.kind === taste.kind || (theirs.kind !== "yes" && taste.kind !== "yes") ? "yes" : "no";
   }
@@ -185,9 +212,9 @@ export function timesDone(object: string, sources: readonly GateSource[], names:
   return counted.length;
 }
 
-const isReal = (source: GateSource) => !source.fiction && source.known !== "story" && source.known !== "joke" && source.known !== "guess" && source.known !== "other" && !STORY.test(source.text);
+const isReal = (source: GateSource) => !source.fiction && source.known !== "story" && source.known !== "joke" && source.known !== "guess" && source.known !== "other" && !inStory(source.text, source.known === "self" || source.known === "user");
 /** 寫明了是猜的、聽說的、故事裡的，就不算寫成真的 */
-const marked = (claim: string, source: GateSource) => source.known === "guess" ? UNSURE_WORDS.test(claim) : source.known === "other" ? /聽說|有人說|聽.{0,4}說/.test(claim) : source.known === "joke" ? /玩笑|說笑/.test(claim) : STORY.test(claim);
+const marked = (claim: string, source: GateSource) => source.known === "guess" ? UNSURE_WORDS.test(claim) : source.known === "other" ? /聽說|有人說|聽.{0,4}說/.test(claim) : source.known === "joke" ? /玩笑|說笑/.test(claim) : inStory(claim);
 
 const PROMISED = /(?:答應|約好|說好|講好|約定|約了|說定)(?!過?的)/;
 /** 有在約、在打算的字 */
@@ -201,7 +228,7 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
   const units = sources.flatMap(source => unitsOf(source, names));
   const first = (text: string) => names.char ? text.split(names.char).join("我") : text;
   let ok = false, best: { size: number; source: GateSource } | undefined, wrong = "";
-  for (const raw of claim.split(/[，,。；;！!？?\n]/).map(part => part.trim()).filter(Boolean)) {
+  for (const raw of withCalls(claim, "him", names.calls, true).split(/[，,。；;！!？?\n]/).map(part => part.trim()).filter(Boolean)) {
     const text = canon(first(raw)), plain = people(text, "him", { ...names, char: undefined });
     const scored = units.map(unit => ({ unit, size: overlap(plain, unit.plain).size })).filter(item => item.size >= 2).sort((a, b) => b.size - a.size);
     if (scored[0] && scored[0].size > (best?.size ?? 0)) best = { size: scored[0].size, source: scored[0].unit.source };
@@ -210,6 +237,7 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
       const real = units.filter(unit => isReal(unit.source));
       // 後來說的算數
       const answers = real.map(unit => declared(taste, unit)).filter(Boolean), last = answers.at(-1);
+      if (last === "?") continue;
       if (last === "yes") { ok = true; continue; }
       if (last === "no") return { kind: "wrong", reason: "跟你說的喜好相反", source: best?.source };
       // 每天、常常這樣的，或怕、過敏這種一個字都對不上的：程式看不出對不對，不當成錯
@@ -219,24 +247,15 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
     }
     if (!scored.length) continue;
     const top = scored.filter(item => item.size >= scored[0].size * 0.7);
-    const checked = top.map(({ unit }) => ({ unit, reason: (!isReal(unit.source) && !marked(claim, unit.source)) || (unit.raw && DREAMT.test(unit.whole) && !STORY.test(claim)) ? "不是真的發生的事，或不是你說的" : against(text, plain, unit, names) }));
+    const checked = top.map(({ unit }) => ({ unit, reason: (!isReal(unit.source) && !marked(claim, unit.source)) || (unit.raw && DREAMT.test(unit.whole) && inStory(unit.whole) && !inStory(claim)) ? "不是真的發生的事，或不是你說的" : against(text, plain, unit, names) }));
     const fine = checked.find(item => !item.reason);
-    if (!fine) { wrong ||= checked[0].reason; continue; }
+    if (!fine) { if (!checked.some(item => item.reason === CANT_TELL)) wrong ||= checked[0].reason; continue; }
     if (PROMISED.test(raw) && !SOFT.test(plain) && top.every(({ unit }) => unit.open || HEDGED.test(unit.whole))) { wrong ||= "還沒有說好"; continue; }
     ok = true;
   }
   if (wrong) return { kind: "wrong", reason: wrong, source: best?.source };
   if (block === "promises" && best && !PLANNED.test(claim) && !PLANNED.test(best.source.text)) return { kind: "wrong", reason: "不是約定", source: best.source };
   return { kind: ok ? "ok" : "unsure", reason: ok ? "" : "看不出跟來源說的是同一件事", source: best?.source };
-}
-
-/** 哪一句都會有的字、「改了」「取消」這種只說有變的字：一樣也不代表在講同一件事 */
-const COMMON_CHARS = /取消|改[到成為]|換成|記錯|其實|現在|後來|不用|[的了在是有要去她他我你妳說小把這那個不沒很都也就還跟和會吃喝到上下一好又再想來年月日點天次號\d\s\p{P}]/gu;
-/** 糾正的這句跟舊的那條是不是在講同一件事：至少有一個有意思的字一樣 */
-export function sameSubject(old: string, next: string, names: readonly string[] = []): boolean {
-  const bare = (text: string) => names.filter(Boolean).reduce((value, name) => value.split(name).join(""), text.replace(/（[^）]*）/g, "")).replace(COMMON_CHARS, "");
-  const words = new Set(bare(old));
-  return !words.size || !bare(next) || [...bare(next)].some(char => words.has(char));
 }
 
 const pairsOf = (text: string) => { const plain = canon(text).replace(/[^\p{L}\p{N}]/gu, ""); return Array.from({ length: Math.max(0, plain.length - 1) }, (_, i) => plain.slice(i, i + 2)); };

@@ -10,9 +10,12 @@ import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
+import { withoutQuoteHead } from "./chat-line-notes";
+import { callsFor } from "./memory-calls";
+import { correctedText } from "./memory-correct";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, markRetried, removeUnproven, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
-import { isSaidAs, judge, sameSubject, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
+import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
 import { saidAround } from "./memory-said";
 import { pickRetries, retrySection } from "./memory-retry";
 import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looksBack, repeatClash, rewriteHolds, sureDetails, usableFact } from "./memory-repeat";
@@ -342,12 +345,13 @@ async function summarizeChunk(
         return { success: false, error: "記憶總結結果無法解析，已取消入庫，請稍後重試", unusable: true };
     }
     // 核對出處：關於她的事找不到她說的話，就不存成她的事（只剩他自己的事的，存那部分）
-    const proofContext: ProofContext = { user: context.userName, she: context.she };
+    const calls = callsFor(characterId, chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail === "direct").map(entry => ({ by: entry.byUser ? "user" as const : "me" as const, text: withoutQuoteHead(spoken(entry.content)) })));
+    const proofContext: ProofContext = { user: context.userName, she: context.she, calls };
     let proofs = checkProof(items, chunk, proofContext);
     if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
     /** 照原話比：誰對誰做、是在問還是說定、是不是真的喜歡 */
     let past: GateSource[] | undefined;
-    const names = { user: context.userName, she: context.she };
+    const names = { user: context.userName, she: context.she, calls };
     const checkSaid = (item: SummaryItem, ids: readonly string[], from: readonly NativeTimelineEntry[] = chunk) => judge(item.content, [{
         id: "said", text: "", said: saidAround(ids, from, characterName), day: zonedDateKey(latest, context.timeZone), ...(isSaidAs(item.saidAs) ? { saidAs: item.saidAs } : {}),
     }], names, { history: () => past ??= existingLongTerm.map(entry => gateSourceOf(entry, context.timeZone)) });
@@ -639,10 +643,12 @@ async function summarizeChunk(
         if (skippedNow.has(index)) continue;
         // 糾正舊記憶：整條換成正確的，原本的說法記在 correctedFrom、另外留底可以改回去；手動記憶不改，一批最多 2 條
         const target = item.correct ? related[Number(item.correct.replace(/^M/i, "")) - 1] : undefined;
-        // 講的不是同一件事：代號指錯了，兩條都留（整條換掉會把不相干的記憶弄丟）
-        if (target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target) && sameSubject(currentContent(target), item.content, [context.userName, characterName])) {
+        // 講的不是同一件事、看不準：代號可能指錯了，兩條都留。是同一件事的，舊的裡沒被新的取代的小句留著
+        const fixed = target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)
+            ? correctedText(currentContent(touched.get(target.id) ?? target), item.content, saidAround(proofOf(index).map(ref => ref.id), chunk, characterName).filter(line => line.by === "user").map(line => line.text), [context.userName, characterName, context.she]) : null;
+        if (target && fixed) {
             const base = touched.get(target.id) ?? target;
-            const content = item.content;
+            const content = fixed;
             let embedding = base.embedding;
             if (canEmbed) {
                 try { embedding = (await generateEmbedding(content, embeddingApiConfig!)) ?? base.embedding; } catch { /* 沿用舊向量 */ }
@@ -671,7 +677,7 @@ async function summarizeChunk(
                         ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                         // 搬來的記憶被聊天糾正過：整批移除搬家時保留
                         ...(current.metadata?.origin === "import" ? { confirmedOutsideImport: now } : {}),
-                        corrections: [...(Array.isArray(current.metadata?.corrections) ? current.metadata.corrections as unknown[] : []), { at: now, text: item.content, was: currentContent(current), day: zonedDateKey(latest, context.timeZone) || now.slice(0, 10) }],
+                        corrections: [...(Array.isArray(current.metadata?.corrections) ? current.metadata.corrections as unknown[] : []), { at: now, text: content, was: currentContent(current), day: zonedDateKey(latest, context.timeZone) || now.slice(0, 10) }],
                     },
                 }, sources[index]);
             });

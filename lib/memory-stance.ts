@@ -4,9 +4,10 @@
 export type Speaker = "her" | "him";
 /** him＝他的話或記憶裡的句子（「我」是他）；her＝她的話（「我」是她） */
 type Said = { text: string; speaker: Speaker; /** 她回了「不要」這種：那句的意思要反過來 */ flip?: boolean };
-type Names = { user: string; she: string };
+type Names = { user: string; she: string; /** 兩個人平常互相的稱呼 */ calls?: Calls };
 
 import { factsConflict } from "./memory-same-thing";
+import { UNKNOWN_CALL, couldBe, withCalls, type Calls } from "./memory-calls";
 
 /** 同一件事的常見說法：先換成一樣的字再比 */
 const SYNONYMS: Array<[RegExp, string]> = [
@@ -45,8 +46,11 @@ export const negatedAround = (clause: string, at: number, size: number): boolean
 
 const PERSON = /朋友|同事|同學|媽|爸|哥|弟|姊|姐|妹|老師|老闆|主管|室友|鄰居|奶奶|爺爺|外婆|外公|阿姨|叔叔|舅舅|男友|女友|老公|老婆|客戶|家人|大家|別人|人家|他們|她們|他|她|(?:小|阿|老)[\u4e00-\u9fff](?=喜歡|不|很|愛|怕|要|想|說|會|有|在|去|也|最)/g;
 /** 她的話裡，那件事是別人的：「我朋友喜歡抹茶」 */
-function aboutSomeoneElse(clause: string, at: number, claim: string): boolean {
+function aboutSomeoneElse(clause: string, at: number, claim: string, names: Names): boolean {
   const before = clause.slice(0, at + 1);
+  // 看不出是在叫誰的稱呼：不可能是這條寫的那個人才算別人
+  const who = /[UC]/.exec(asPeople(claim, "him", names))?.[0] as "U" | "C" | undefined;
+  for (const hit of before.matchAll(UNKNOWN_CALL)) if (hit.index < at && !claim.includes(hit[0]) && !before.slice(hit.index).includes("我") && !/[跟和陪幫替與找約送給]$/.test(before.slice(0, hit.index)) && !couldBe(hit[0], who)) return true;
   for (const hit of before.matchAll(PERSON)) {
     if (hit.index >= at) continue;
     if (/[跟和陪幫替與找約送給]$/.test(before.slice(0, hit.index)) || before.indexOf("我", hit.index + hit[0].length) >= 0 || claim.includes(hit[0])) continue;
@@ -84,7 +88,8 @@ export function directions(text: string, speaker: Speaker, names: Names, verbs: 
 }
 
 /** 那句話跟這條記憶衝突的原因；沒有衝突回空的 */
-export function conflictWith(claim: string, said: Said, names: Names): string {
+export function conflictWith(raw: string, heard: Said, names: Names): string {
+  const claim = withCalls(raw, "him", names.calls, true), said = names.calls ? { ...heard, text: withCalls(heard.text, heard.speaker, names.calls) } : heard;
   const mine = directions(claim, "him", names), theirs = directions(said.text, said.speaker, names);
   for (const one of mine) {
     const same = theirs.filter(other => other.verb === one.verb);
@@ -95,7 +100,7 @@ export function conflictWith(claim: string, said: Said, names: Names): string {
     const size = Math.max(0, ...runs.map(({ run }) => run.text.length));
     const best = runs.filter(({ run }) => run.text.length === size);
     if (!best.length) continue;
-    if (said.speaker === "her" && best.every(({ run, other }) => aboutSomeoneElse(other, run.b, clause))) return "那句說的是別人";
+    if (said.speaker === "her" && best.every(({ run, other }) => aboutSomeoneElse(other, run.b, clause, names))) return "那句說的是別人";
     // 講的是同一件事，星期、日期、時間或數量卻不一樣：「買了一件」撐不起「買了十件」
     if (!said.flip && best.every(({ other }) => factsConflict(clause, other))) return "日期或數量跟你說的不一樣";
     if (best.every(({ run, other }) => negatedAround(clause, run.a, size) !== (negatedAround(other, run.b, size) !== Boolean(said.flip)))) return "跟你說的意思相反";

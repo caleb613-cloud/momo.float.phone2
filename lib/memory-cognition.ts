@@ -21,6 +21,7 @@ import { resolveAuxiliaryApiConfig } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { extractJson, normalizeForDedup, parseCognitionBlocks, parseCognitionSources } from "./memory-scoring";
 import { canon, conflictWith, sharedLength } from "./memory-stance";
+import { callsFor, type Calls } from "./memory-calls";
 import { newDetails, repeatClash } from "./memory-repeat";
 import { buildCognitionRecord, buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, type ReviseRecord } from "./memory-revise";
 
@@ -206,7 +207,7 @@ const CONFIRM_COVERAGE = 0.5;
 /** 沒標來源時，跟材料裡某一條有這麼多字詞相同才算有根據。 */
 const FALLBACK_COVERAGE = 0.3;
 
-type People = { user: string; she: string };
+type People = { user: string; she: string; calls?: Calls };
 const ANYONE: People = { user: "對方", she: "她" };
 /** 兩句的意思相反：一邊喜歡一邊不喜歡、誰對誰做反過來 */
 const opposed = (a: string, b: string, people: People = ANYONE): boolean =>
@@ -694,11 +695,13 @@ export function correctionsOf(entries: readonly MemoryEntry[]): Fix[] {
     return entries.flatMap(entry => {
         const meta = entry.metadata ?? {}, now = currentContent(entry);
         const was = [meta.correctedFrom, ...(Array.isArray(meta.corrections) ? meta.corrections.map(item => (item as { was?: unknown })?.was) : [])];
-        return Array.from(new Set(was.filter((text): text is string => typeof text === "string" && !!text && text !== now))).map(old => ({ old, now }));
+        return Array.from(new Set(was.filter((text): text is string => typeof text === "string" && !!text && text !== now)))
+            // 糾正時留下來的小句沒有錯：不算舊的說法
+            .map(old => ({ old: old.split(/(?<=[，。；])/).filter(part => { const plain = part.replace(/[，。；\s]+$/, ""); return plain && !now.includes(plain); }).join("").replace(/[，；]$/, ""), now })).filter(fix => fix.old);
     });
 }
 /** 這句還是糾正之前的說法 */
-export const oldSaying = (text: string, fixes: readonly Fix[]): boolean => fixes.some(fix => (coverage(fix.old, text) >= CONFIRM_COVERAGE || coverage(text, fix.old) >= CONFIRM_COVERAGE) && revertsEdit(text, { text: fix.now, was: [fix.old] }));
+export const oldSaying = (text: string, fixes: readonly Fix[]): boolean => fixes.some(fix => normalizeForDedup(text).includes(normalizeForDedup(fix.old)) || (coverage(fix.old, text) >= CONFIRM_COVERAGE || coverage(text, fix.old) >= CONFIRM_COVERAGE) && revertsEdit(text, { text: fix.now, was: [fix.old] }));
 
 /** 只發生過一次的，不是「會的事」 */
 const ONE_NIGHT = /昨[天晚]|今[天晚早]|剛[剛才]|那[天晚次]|這次|上次|上[週周]|\d{1,2}[\/月]\d{1,2}/;
@@ -710,7 +713,7 @@ const alikeEnough = (a: string, b: string) => Math.max(coverage(a, b), coverage(
  */
 export function acceptsInsight(block: CognitionBlockId, text: string, sources: readonly MemoryEntry[], state: CognitionState, fixes: readonly Fix[], user: string, history: () => readonly MemoryEntry[]): boolean {
     if (!sources.length || oldSaying(text, fixes) || (block === "my_craft" && ONE_NIGHT.test(text))) return false;
-    const people: People = { user, she: "她" }, zone = zoneOf(sources[0].characterId), gates = withSaid(sources).map(entry => sourceOf(entry, zone));
+    const people: People = { user, she: "她", calls: callsFor(sources[0].characterId) }, zone = zoneOf(sources[0].characterId), gates = withSaid(sources).map(entry => sourceOf(entry, zone));
     const verdict = judge(text, gates, people, { block, history: () => history().map(entry => sourceOf(entry, zone)) });
     if (verdict.kind === "wrong" || (verdict.kind === "unsure" && CONCRETE_BLOCKS.has(block) && !gates.some(source => touches(text, source.text, people)))) return false;
     if (block === "user_now" && isStale(text, gates.map(source => source.day).sort().at(-1), zonedDateKey(new Date().toISOString(), zone))) return false;
@@ -833,7 +836,7 @@ export async function rewriteCognition(
     const reconfirmed = reconfirmedText.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
     const cited = parseCognitionSources(result.content, stripMark);
     const user = memoryUserName(characterId);
-    const people: People = { user, she: "她" };
+    const people: People = { user, she: "她", calls: callsFor(characterId) };
     // 代號對應的那條記憶（一條可能有好幾行）
     const sources: string[] = [];
     for (const line of newMemoriesText.split("\n")) {
