@@ -2890,7 +2890,7 @@
 .diary-reader .page-header .diary-icon-btn { margin-block: -2px; }
 /* 刪除日記：共用確認窗配霧藍玻璃。淺色用 styles/tokens.css 的 --mist-*，深色跟設定的確認窗同一個顏色，紙面比較亮所以厚一點 */
 .diary-app .modal-dialog.diary-mist-dialog {
-  --dy-glass: var(--mist-sheet);
+  --dy-glass: rgb(214 226 246 / 88%);
   --dy-glass-edge: var(--mist-rim);
   --dy-glass-ink: var(--mist-ink);
   --dy-glass-soft: var(--mist-soft);

@@ -1318,7 +1318,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                     <span className="menu-label flex-1">{personalCloudActive ? "已部署" : "未部署"}</span>
                                     <button
                                         type="button"
-                                        className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[length:var(--type-note)]"
+                                        className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !pt-[11px] !pb-3 !text-[length:var(--type-note)]"
                                         onClick={() => {
                                             sessionStorage.setItem("mascot-settings-mode", "cloud");
                                             window.dispatchEvent(new CustomEvent("mascot-navigate", { detail: { app: "settings", mode: "cloud" } }));

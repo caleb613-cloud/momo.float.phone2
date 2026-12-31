@@ -6494,7 +6494,7 @@ button.chat-call-heart > svg { right: auto; left: 6px; bottom: 8px; }
   text-align: center;
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-icon);
-  letter-spacing: 2px;
+  letter-spacing: 2px; text-indent: 2px;
 }
 
 /* ══════════════════════════════════════════

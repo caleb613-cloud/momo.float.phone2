@@ -3305,7 +3305,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   aspect-ratio: 3 / 4; width: 100%; display: grid; place-items: center; text-align: center;
   padding: 18% 12%; background-color: #f4ede4; background-size: cover; background-position: center;
   font: 400 calc(19px * var(--app-text-scale,1))/1.7 var(--float-art-serif-regular);
-  color: #403e35; letter-spacing: .095em; overflow-wrap: anywhere;
+  color: #403e35; letter-spacing: .095em; text-indent: .095em; overflow-wrap: anywhere;
 }
 .xhs-paper-cover > span {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;

@@ -214,7 +214,7 @@
 .vb-face.is-back { transform: rotateY(180deg); }
 .vb-ghost .vb-face:has(.vb-meaning), .vb-face.is-back { gap: 7px; padding: 40px 24px 44px; }
 .vb-face:has(.vb-meaning) .vb-face:not(.is-back) > .vb-turn { padding-left: 5px; }
-.vb-turn { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: var(--art-small); color: var(--vb-turn); letter-spacing: .1em; line-height: 1.55; }
+.vb-turn { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: var(--art-small); color: var(--vb-turn); letter-spacing: .1em; padding-inline-start: .1em; line-height: 1.55; }
 .vb-corner { position: absolute; top: calc(10.7% - 9px); left: 22px; }
 .vb-app .vb-mark { position: absolute; top: calc(10.7% - 24px); right: 3px; width: 44px; height: 44px; display: grid; place-items: center; color: var(--vb-mark); }
 .vb-app button.vb-mark:not(:disabled) { pointer-events: auto; }
@@ -233,7 +233,7 @@
 .vb-app .vb-speak[data-speaking] { color: var(--vb-ink); }
 .vb-row-ipa { margin-left: 8px; }
 .phone-shell .vb-app :is(.vb-ipa, .vb-row-ipa) { font-family: "Float IPA", "Float Art Digits", var(--float-heading, serif); letter-spacing: .06em; }
-.vb-turn { position: absolute; inset: auto 0 17px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: calc(var(--vb-size-turn) * var(--app-text-scale, 1)); letter-spacing: .1em; }
+.vb-turn { position: absolute; inset: auto 0 17px; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: calc(var(--vb-size-turn) * var(--app-text-scale, 1)); letter-spacing: .1em; padding-inline-start: .1em; }
 .vb-back-word { font-size: calc(17px * var(--app-text-scale, 1)); color: var(--vb-sub); }
 .vb-meaning { font-size: calc(24px * var(--app-text-scale, 1)); line-height: 1.4; letter-spacing: .04em; text-shadow: var(--vb-emboss); }
 .vb-meaning[data-long] { font-size: calc(17px * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: 0; }
@@ -346,7 +346,7 @@
 .vb-app .vb-menu button + button { border-top: 1px solid var(--vb-line); }
 .vb-sheet::after { display: none; }
 .vb-sheet { display: flex; flex-direction: column; gap: 12px; max-height: 72%; padding: 22px 24px calc(20px + var(--home-bar, 0px)); border-radius: 18px 18px 0 0; animation: vb-sheet-in 260ms var(--ease-out, ease-out); }
-.vb-sheet h2 { font-size: calc(17px * var(--app-text-scale, 1)); text-align: center; letter-spacing: .08em; }
+.vb-sheet h2 { font-size: calc(17px * var(--app-text-scale, 1)); text-align: center; letter-spacing: .08em; text-indent: .08em; }
 .vb-people { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .vb-app .vb-people button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 4px; text-align: left; font-size: var(--art-body); }
 .vb-app .vb-people button + button { border-top: 1px solid var(--vb-line); }

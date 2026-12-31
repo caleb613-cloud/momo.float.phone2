@@ -28,8 +28,8 @@
     inset: -41px;
     clip-path: inset(41px round 21px);
     background: var(--menu-glass);
-    -webkit-backdrop-filter: blur(18px) var(--photo-gray,);
-    backdrop-filter: blur(18px) var(--photo-gray,);
+    -webkit-backdrop-filter: var(--menu-back, blur(18px) var(--photo-gray,));
+    backdrop-filter: var(--menu-back, blur(18px) var(--photo-gray,));
     pointer-events: none;
   }
 }
@@ -59,7 +59,8 @@
 /* 淺色的天空：霧藍玻璃配深字 */
 :where(:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-room-art=""]) .msg-menu {
   --menu-ink: var(--mist-ink);
-  --menu-glass: var(--mist-sheet);
+  --menu-glass: var(--mist-panel);
+  --menu-back: var(--mist-lift);
   --menu-rim: var(--mist-rim);
   --menu-danger: var(--mist-danger);
 }

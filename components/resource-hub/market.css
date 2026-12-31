@@ -57,7 +57,7 @@
 .rh-fair[data-market] .rh-masthead { margin-bottom: max(0px, calc(44cqh - var(--page-header-safe-top, 46px) - 48px)); }
 .rh-fair .rh-masthead h1 {
   margin: 0; text-align: center; font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.45 var(--float-art-serif-regular);
-  letter-spacing: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  letter-spacing: .08em; text-indent: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .rh-masthead > div { display: flex; align-items: center; justify-self: end; gap: 2px; }
 .rh-masthead button {

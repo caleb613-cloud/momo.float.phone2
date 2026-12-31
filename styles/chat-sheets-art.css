@@ -153,7 +153,7 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   --sheet-glass: var(--mist-sheet);
   --sheet-shade: none;
   --sheet-dot: #86380e;
-  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: var(--mist-lift); backdrop-filter: var(--mist-lift); }
   & :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: var(--mist-danger); background: rgb(143 31 42 / 11%) !important; }
 }
 
