@@ -137,7 +137,7 @@ import { stripFeelingMark } from "./feeling-mark";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
 import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
-import { asksForTone, readToneMarks, takeToneMarks } from "./voice-tone";
+import { asksForTone, buildToneRule, isToneRule, readToneMarks, takeToneMarks } from "./voice-tone";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
@@ -482,7 +482,7 @@ type ChatPromptBuildOptions = {
     snapshotForLater?: boolean;
     /** 收到之後會一則一則出現的線上聊天才帶：請他標每則快慢（pace-mark.ts）、照設定的則數（reply-count.ts）。沒帶的呼叫收不到標記 */
     paceMarks?: boolean;
-    /** 這次的語音條收到後不會再重說一遍、但會真的唸出來（微信）：把「只限語音」的世界書註明用途一起帶 */
+    /** 沒帶 paceMarks、但語音條會真的唸出來（微信）：把「只限語音」的世界書註明用途一起帶 */
     voiceBooks?: boolean;
     /** 重試時她寫了哪裡不對：這一段放在最後，只用這一次（rewrite-note.ts） */
     rewriteNote?: string;
@@ -3005,8 +3005,12 @@ export async function buildChatPromptMessages(
         const countRule = buildReplyCountRule(session.id);
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
-    // 他主動傳的、微信的語音條不會再重說一遍：「只限語音」的世界書在這裡帶，註明只用在語音條（聊天室回她的在重說那次帶）
-    if ((options?.voiceBooks || (options?.paceMarks && proactiveTurn)) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
+    // 語音條的字就是這次寫的，收到後直接唸：怎麼唸的標記、「只限語音」的世界書都在這裡帶，註明只用在語音條
+    if (options?.paceMarks && !proactiveTurn && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall) {
+        const toneRule = buildToneRule(resolveVoiceConfig(character.id));
+        if (toneRule) llmMessages.push({ role: "system", content: toneRule });
+    }
+    if ((options?.voiceBooks || options?.paceMarks) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
         const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: wbCrossAppContext });
         if (note) llmMessages.push({ role: "system", content: note });
     }
@@ -3594,7 +3598,7 @@ async function generateNativeChatCompletion(
 /** 「可以寫信」那段只給手機上這次回覆：雲端代回、捷徑接續的那份拿掉，那邊收不了信 */
 const isLetterOffer = (message: { role: string; content: unknown }) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(HIS_LETTER_MARK);
 /** 標快慢、記心情那兩段也一樣：雲端收到的回覆沒有人替它拿掉標記 */
-const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isVoiceSometimesRule(message) && !isFeelingRule(message));
+const withoutLetterOffer = <T extends { role: string; content: unknown }>(messages: readonly T[]): T[] => messages.filter(message => !isLetterOffer(message) && !isPaceRule(message) && !isVoiceBookNote(message) && !isToneRule(message) && !isVoiceSometimesRule(message) && !isFeelingRule(message));
 
 /** 這次回覆裡夾著的信：文字一進來就拿掉，整次回完才收進時光信；一次最多一封。 */
 type ReplyLetterBox = { take: <T extends { role: string; content: unknown }>(text: string, messages: T[]) => string; letter: LetterInReply | null };
