@@ -25,6 +25,7 @@ test("置中的字有字距沒補回來，偏超過 0.5px 就抓到；補過的�
   assert.equal(off(".p { .a { text-align: center; letter-spacing: 2px; } }"), 1);
   assert.equal(off(".a { text-align: center; letter-spacing: .1em; text-indent: .1em; }"), 0);
   assert.equal(off(".a { text-align: center; letter-spacing: .1em; padding-inline-start: .1em; }"), 0);
+  assert.equal(off(".a { text-align: center; padding: 0 18px; padding-inline-start: calc(18px + .1em); letter-spacing: .1em; }"), 0);
   assert.equal(off(".a { text-align: center; letter-spacing: .1em; text-indent: 0; }"), 1);
   assert.equal(off(".a { text-align: center; font-size: 13px; letter-spacing: .04em; }"), 0);
   assert.equal(off(".a { letter-spacing: .2em; } .b { text-align: center; }"), 0);

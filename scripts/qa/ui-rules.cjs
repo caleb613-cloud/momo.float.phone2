@@ -51,7 +51,7 @@ const value = (body, name) => [...body.matchAll(new RegExp(`(?:^|[;\\s])${name}\
 function offCenter({ body }, sizes) {
   if (!/(?:text-align|justify-content|place-items|place-content)\s*:\s*center/.test(body)) return false;
   const spacing = /^([\d.]+)(em|px)/.exec(value(body, "letter-spacing") ?? "");
-  if (!spacing || ["text-indent", "padding-inline-start", "padding-left"].some(name => parseFloat(value(body, name) ?? "0") > 0)) return false;
+  if (!spacing || ["text-indent", "padding-inline-start", "padding-left"].some(name => parseFloat((value(body, name) ?? "0").replace("calc(", "")) > 0)) return false;
   const font = value(body, "font-size") ?? value(body, "font") ?? "";
   const named = /--type-([a-z]+)/.exec(font), px = /([\d.]+)px/.exec(font);
   const size = named ? sizes[named[1]] ?? 13 : px ? Number(px[1]) : 13;

@@ -1,9 +1,5 @@
 {
-  "偏心": {
-    "styles/chat.css": 2,
-    "styles/dwelling.css": 5,
-    "styles/mixology.css": 1
-  },
+  "偏心": {},
   "玻璃": {
     "components/desktop-customizer.css": 1,
     "styles/character.css": 1,
