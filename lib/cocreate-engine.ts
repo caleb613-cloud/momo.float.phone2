@@ -59,7 +59,7 @@ const MAX_COCREATE_TOOL_ROUNDS = 3;
 const WRITE_OUTPUT_LIMIT = 30000;
 const DISCUSS_OUTPUT_LIMIT = 30000;
 const STREAM_ACTION_SAFE_TAIL = 24;
-const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計劃穩定。它是你的創作臺賬。當出現會影響後續創作的重要資訊時，你可以主動維護它。";
+const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計畫穩定。它是你的創作紀錄。當出現會影響後續創作的重要資訊時，你可以主動維護它。";
 
 type CoCreateRuntime = {
   character: NonNullable<ReturnType<typeof loadCharacters>[number]>;

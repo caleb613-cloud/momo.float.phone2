@@ -80,3 +80,12 @@ test("照片和梗圖分開看、閒聊不逐點回：打字的私聊、群聊�
   const old = now.npcCommentReplyPrompt.replace("針對對方那句話自然", "接住對方的具體那句話自然");
   assert.notEqual(old, now.npcCommentReplyPrompt); assert.equal(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: old }).npcCommentReplyPrompt, now.npcCommentReplyPrompt);
 });
+
+test("小紅書網友提示詞：存著上一版出廠的換成現在的字，自己加的行不動", async () => {
+  const { normalizeXiaohongshuSettings } = await import("../../lib/xiaohongshu-storage");
+  const now = normalizeXiaohongshuSettings({}).npcCommentReplyPrompt;
+  const before = now.replace("不寫長篇大論", "不寫小作文").replace("、小小吐槽、離題", "、輕懟、跑題").replace("吹捧原PO", "吹捧樓主");
+  assert.notEqual(before, now);
+  assert.equal(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: before }).npcCommentReplyPrompt, now);
+  assert.match(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: `${before}\n我自己寫的跑題` }).npcCommentReplyPrompt, /我自己寫的跑題$/);
+});

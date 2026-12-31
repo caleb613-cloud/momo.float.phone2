@@ -4,7 +4,7 @@ import { HeaderAction } from "@/components/ui/header-action";
 import { currentPresetName } from "@/lib/preset-brand-lines";
 import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
+import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal, ListOrdered } from "lucide-react";
 import {
     loadPresets,
     savePresets,
@@ -37,6 +37,7 @@ import { useListScroll } from "./use-list-scroll";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { parseStripTexts } from "@/lib/line-list";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { useTouchSort } from "@/lib/use-touch-sort";
@@ -643,6 +644,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         return () => window.removeEventListener("mascot-fill-field", onFill);
     }, []);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newPresets: PresetConfig[]) => {
         setPresets(newPresets);
         savePresets(newPresets);
@@ -681,10 +683,11 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             <HeaderAction label="新增或匯入" items={[
                 { label: "新增預設", icon: Plus, onSelect: addPreset },
                 { label: "匯入預設", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+                ...(presets.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : []),
             ]} />
         );
         return () => setSubpageRightAction("presets", null);
-    }, [addPreset, setSubpageRightAction, viewMode]);
+    }, [addPreset, presets.length, setSubpageRightAction, viewMode]);
 
     const updatePreset = (id: string, updates: Partial<PresetConfig>) => {
         // 照最新存著的改：讀檔案、別頁編輯的時候這一份可能已經變了
@@ -2053,6 +2056,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                     />
                 );
             })()}
+
+            {sorting && <SortSheet title="調整預設順序" items={presets.map(item => ({ id: item.id, name: item.name || "未命名" }))} onSort={ids => persist(applySortOrder(loadPresets(), ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

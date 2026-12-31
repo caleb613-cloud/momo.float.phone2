@@ -185,12 +185,21 @@ export function normalizeXiaohongshuProfile(raw: unknown): XiaohongshuUserProfil
   };
 }
 
+/** [現在的字, 上一版出廠的字]：用來把存著的舊出廠行對回現在這行 */
+const NPC_WORDS: ReadonlyArray<readonly [string, string]> = [
+  ["離題", "跑題"], ["硬槓", "抬槓"], ["說到我心坎裡了", "說到我心趴上了"], ["不寫長篇大論", "不寫小作文"], ["、小小吐槽、", "、輕懟、"],
+  ["也不要用「原PO」「樓主」", "也不要用「樓主」"], ["誇原PO", "誇樓主"], ["吹捧原PO", "吹捧樓主"], ["- 私訊也要口語自然", "- 私信也要口語自然"],
+  ["針對對方那句話自然", "接住對方的具體那句話自然"],
+];
+/** 全部退回最早那版的字，兩邊都退了再比：中間哪一版存的都對得上 */
+export const olderNpcLine = (line: string): string => toLegacyXiaohongshuWording(NPC_WORDS.reduce((text, [now, old]) => text.split(now).join(old), line));
+
 /** 存檔裡的提示詞：整行仍是舊出廠用字才換新，使用者改過的行原樣保留 */
 function readNpcPrompt(value: unknown, fallback: string): string {
   const saved = cleanMultiline(value, 8000);
   if (!saved) return fallback;
-  const fixes = new Map(fallback.split("\n").flatMap(line => [[toLegacyXiaohongshuWording(line), line], [line.replace("針對對方那句話自然", "接住對方的具體那句話自然"), line]] as Array<[string, string]>));
-  return saved.split("\n").map(line => XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? fixes.get(line) ?? line).join("\n");
+  const now = new Map(fallback.split("\n").map(line => [olderNpcLine(line), line]));
+  return saved.split("\n").map(line => now.get(olderNpcLine(XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? line)) ?? line).join("\n");
 }
 
 export function normalizeXiaohongshuSettings(raw: unknown): XiaohongshuSettings {

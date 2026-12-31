@@ -7,7 +7,7 @@ import { CHAR, CHAR_NAME, setupStoryMeet, setWorldView, USER_NAME } from "./help
 import { textOf, type Captured } from "./helpers/her-setup";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { adaptPresetFactoryText, toLegacyXiaohongshuWording, XIAOHONGSHU_FACTORY_UPGRADES, XIAOHONGSHU_OLD_LINES } from "../../lib/preset-factory-compat";
-import { normalizeXiaohongshuNote, normalizeXiaohongshuSettings } from "../../lib/xiaohongshu-storage";
+import { normalizeXiaohongshuNote, normalizeXiaohongshuSettings, olderNpcLine } from "../../lib/xiaohongshu-storage";
 import { DEFAULT_XIAOHONGSHU_SETTINGS } from "../../lib/xiaohongshu-types";
 import { kvSet } from "../../lib/kv-db";
 
@@ -31,18 +31,18 @@ test("小紅書用字：新出廠沒有英文句和轉壞的字；每一條舊�
     const entries = createBuiltinPreset().prompts.filter(p => (p.content ?? "").includes("<xiaohongshu_"));
     const now = [...entries.map(p => p.content), ...NPC_KEYS.map(k => DEFAULT_XIAOHONGSHU_SETTINGS[k])];
     for (const text of now) assert.ok(!/釋出|教程|營銷|黑話|裝逼|並回復|對話物件|Xiaohongshu (strangers|comments)|The post author/.test(text));
-    const lines = new Set(now.flatMap(text => text.split("\n")));
+    const lines = new Set(now.flatMap(text => text.split("\n")).map(olderNpcLine));
     for (const old of XIAOHONGSHU_OLD_LINES) {
-        assert.ok(!lines.has(old), old);
-        assert.ok(lines.has(XIAOHONGSHU_FACTORY_UPGRADES.get(old)!), old);
+        assert.ok(!now.some(text => text.split("\n").includes(old)), old);
+        assert.ok(lines.has(olderNpcLine(XIAOHONGSHU_FACTORY_UPGRADES.get(old)!)), old);
     }
     assert.ok(DEFAULT_XIAOHONGSHU_SETTINGS.npcFeedPrompt.includes("推坑、踩雷"), "網友改台灣口吻");
 });
 
 test("小紅書：存著前兩版出廠提示詞的人讀出來是新的，自己改過的行不動", () => {
     const downgradeFrom = (lines: readonly string[]) => (text: string) => {
-        const back = new Map(lines.map(old => [XIAOHONGSHU_FACTORY_UPGRADES.get(old)!, old]));
-        return text.split("\n").map(line => back.get(line) ?? line).join("\n");
+        const back = new Map(lines.map(old => [olderNpcLine(XIAOHONGSHU_FACTORY_UPGRADES.get(old)!), old]));
+        return text.split("\n").map(line => back.get(olderNpcLine(line)) ?? line).join("\n");
     };
     const latest = downgradeFrom(XIAOHONGSHU_OLD_LINES);
     const first = downgradeFrom([...XIAOHONGSHU_OLD_LINES].reverse());

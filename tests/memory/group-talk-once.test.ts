@@ -61,7 +61,7 @@ test("小紅書：留言說話照台灣，標籤不動；她改過的行不動",
   const messages = [{ role: "system", content: `${line}\n${own}\n${tags}` }];
   tidyXiaohongshuMessages(messages as never, { char: "周遠", user: "小滿" });
   const text = messages[0].content;
-  assert.match(text, /台灣的網路用語[^\n]*不寫小作文。禁止大陸網路流行語和網紅腔。/); assert.ok(text.includes(own)); assert.ok(text.includes(tags));
+  assert.match(text, /台灣的網路用語[^\n]*不寫長篇大論。禁止大陸網路流行語和網紅腔。/); assert.ok(text.includes(own)); assert.ok(text.includes(tags));
 });
 
 test("平行、架空：沒選見面方式時角色卡的寫法優先；她選了「不能見面」就照她選的", () => {
