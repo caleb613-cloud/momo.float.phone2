@@ -2,7 +2,7 @@
 // 只做字串比對，不打 API。她說過的記在本機（隨備份走），新的一天、換成通話或主動訊息都還有效，直到她自己再提起。
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { BODY_NUMBERS_RULE, PLAIN_TALK_RULE } from "./plain-talk";
 import { repeatedShortWords } from "./short-repeats";
 import { SHORT_TALK_RULE } from "./writing-habits";
 
@@ -249,5 +249,5 @@ export function restedBlock(who: string | ReadonlyArray<{ id: string; name: stri
 
 /** 自己組提示詞的 App：接在「感情不是買賣」後面，沒有清單就跟原本一樣 */
 /** 角色自己開口、又不走聊天的地方（脆、陪伴、邀約、專注）：多帶一份短的說話規則 */
-export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
+export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [`${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
 export const plainTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
