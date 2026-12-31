@@ -111,6 +111,22 @@ test("升級：用以前的收回留底補一次記號；補失敗就先不給�
     assert.equal((await restoreCoreVersion(id, v(2))).success, false); idbFaults.op = undefined;
     assert.equal((await restoreCoreVersion(id, v(2))).error, BLOCKED); assert.equal((await restoreCoreVersion(id, v(1))).success, true);
 });
+test("還原更早的備份：舊版和留底都回到沒有記號的樣子，再打開會重新補上", async () => {
+    const t = await told(...TWO[0]);
+    await t.settle();
+    const old = loadReviseRecords(t.id).map(({ coreMarked: _, ...record }) => record);
+    const plain = (await cores(t.id)).map(entry => ({ ...entry, metadata: { ...entry.metadata, retractedSources: undefined } }));
+    const restoreBackup = async () => { for (const entry of plain) await saveMemoryEntry(entry); kvSet(reviseBackupKey(t.id), JSON.stringify(old)); };
+    for (let round = 0; round < 2; round++) {
+        await restoreBackup();
+        assert.equal((await restoreCoreVersion(t.id, t.v(2))).error, BLOCKED, `第 ${round + 1} 次還原`);
+    }
+    const saved = JSON.stringify(loadReviseRecords(t.id));
+    assert.equal(loadReviseRecords(t.id).length, old.length);
+    await restoreCoreVersion(t.id, t.v(2));
+    assert.equal(JSON.stringify(loadReviseRecords(t.id)), saved);
+});
+
 test("她按了復原、要留著那條：記號跟著拿掉", async () => {
     const { id, settle, v } = await told(...TWO[1]);
     await settle(); assert.equal((await restoreCoreVersion(id, v(2))).error, BLOCKED);

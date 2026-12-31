@@ -3,14 +3,11 @@
 import type { MemoryEntry } from "./memory-types";
 import { coreVersionOf, isAutoCoreEntry } from "./core-memory-versions";
 import { changedMessages, coreRetracted } from "./changed-messages";
-import { loadReviseRecords, sourceIds } from "./memory-revise";
+import { loadReviseRecords, reviseBackupKey, sourceIds } from "./memory-revise";
 import { loadMemoryEntriesByType, saveMemoryBatch } from "./memory-storage";
-import { kvGet, kvSetAsync, registerKvMigration } from "./kv-db";
+import { kvSetAsync } from "./kv-db";
 
 export const CORE_BLOCKED_MESSAGE = "這版有你收回過的內容，不能換回";
-/** 收回留底補到哪個時間了（每個角色一個） */
-export const CORE_MARKS_KEY = "float_core_marks_v1";
-registerKvMigration(CORE_MARKS_KEY);
 
 /** 因為收回而被改掉或拿掉的長期記憶；at：什麼時候收回的，那之後重新整理出來的核心不算 */
 export type RetractedMemory = { id: string; createdAt: string; at?: string };
@@ -71,24 +68,18 @@ export const marksForNewCore = (core: MemoryEntry, characterId: string, entries:
     return left.size ? Array.from(new Set(heldBy(core, entries.filter(entry => entry.type === "long_term" && sourceIds(entry).some(id => left.has(id))).map(entry => ({ id: entry.id, createdAt: entry.createdAt }))))) : [];
 };
 
-const readMarked = (): Record<string, string> => {
-    try {
-        const saved: unknown = JSON.parse(kvGet(CORE_MARKS_KEY) ?? "{}");
-        return saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Record<string, string> : {};
-    } catch { return {}; }
-};
-
-/** 以前收回時的留底：還沒補過記號的補上。沒存成就丟錯，下次再補；沒有新的留底就什麼都不寫。 */
+/** 以前收回時的留底：還沒補過記號的補上。沒存成就丟錯，下次再補；沒有新的留底就什麼都不寫。
+ *  補過的記在那筆留底上：跟記憶一起備份、一起還原，還原更早的備份會重新補。 */
 export async function markFromRecords(characterId: string): Promise<void> {
-    const done = readMarked()[characterId] ?? "";
-    const records = loadReviseRecords(characterId).filter(record => record.at > done && !record.coreMarked && record.reasons.some(reason => reason.after === null));
+    const records = loadReviseRecords(characterId).filter(record => !record.coreMarked && record.reasons.some(reason => reason.after === null));
     if (!records.length) return;
     const cores = (await loadMemoryEntriesByType(characterId, "core", { strict: true })).filter(isVersion);
     // 從核心拿掉的那筆只知道是哪一版；認知、側寫的不是記憶
     const patches = records.flatMap(record => !record.from ? markPatches(cores, [{ id: record.entry.id, createdAt: record.entry.createdAt, at: record.at }])
         : record.from.kind === "core" ? markPatches(cores.filter(core => core.id === record.entry.id), [{ id: record.id, createdAt: record.entry.createdAt }]) : []);
     if (patches.length && !(await saveMemoryBatch([], patches))) throw new Error("記憶資料庫打不開");
-    await kvSetAsync(CORE_MARKS_KEY, JSON.stringify({ ...readMarked(), [characterId]: records.map(record => record.at).sort().at(-1) }));
+    const done = new Set(records.map(record => record.id));
+    await kvSetAsync(reviseBackupKey(characterId), JSON.stringify(loadReviseRecords(characterId).map(record => done.has(record.id) ? { ...record, coreMarked: true } : record)));
 }
 
 /** 她按了復原、要留著：那條記憶的記號拿掉（同一條還有別的收回就留著） */
