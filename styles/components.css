@@ -2742,8 +2742,9 @@ button.quick-action-select-shell > span {
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 .pv-body .quick-action-chip::after { inset: -8px -1px; }
-.pv-bar { min-height: 44px; }
-.pv-bar > span { flex: 0 0 auto; gap: 8px; }
+/* 窄畫面放不下就讓按鈕自己一行，段數和字數不會被切掉 */
+.pv-bar { flex-wrap: wrap; row-gap: 0; min-height: 44px; }
+.pv-bar > span { flex: 0 0 auto; gap: 8px; margin-left: auto; }
 .pv-bar .quick-action-chip:disabled { opacity: .5; }
 
 .pv-note {

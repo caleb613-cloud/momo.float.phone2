@@ -1,6 +1,7 @@
 "use client";
 
 import { clipText } from "@/lib/clip-text";
+import { copyText } from "@/lib/copy-text";
 import { useState, useEffect, useRef, useSyncExternalStore, useMemo, useCallback, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { getDebugChatState, getDebugPromptSnapshot, subscribeDebugChatState, subscribeDebugPromptSnapshot, type DebugPromptSnapshot } from "@/lib/debug-store";
 import { previewPromptRequestSnapshot, ChatEngineError } from "@/lib/chat-engine";
@@ -178,6 +179,10 @@ function stringifyContent(content: UnifiedMessage["content"]): string {
     return content.map(p => p.type === "text" ? p.text : "[圖片]").join("\n");
 }
 
+/** 整份一起複製：每段前面標第幾段、誰的，順序跟畫面一樣 */
+export const promptCopyText = (messages: readonly UnifiedMessage[]): string => messages
+    .map((message, idx) => `【第 ${idx + 1} 段，共 ${messages.length} 段｜${ROLE_LABELS[message.role] ?? "其他"}】\n${stringifyContent(message.content)}`).join("\n\n");
+
 function isExtraPromptMode(mode: DebugMode): mode is ExtraPromptAppId {
     return EXTRA_PROMPT_APPS.some(app => app.id === mode);
 }
@@ -247,6 +252,8 @@ export function DebugPromptPanel() {
     // Shared
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    /** 按了「複製全部」之後短暫顯示的字 */
+    const [copied, setCopied] = useState("");
     const [expandedIdx, setExpandedIdx] = useState<Set<number>>(new Set());
     const scrollRef = useRef<HTMLDivElement>(null);
     const resultsRef = useRef<HTMLDivElement>(null);
@@ -550,6 +557,11 @@ export function DebugPromptPanel() {
     }
     function expandAll() { setExpandedIdx(new Set(displayMessages.map((_, i) => i))); }
     function collapseAll() { setExpandedIdx(new Set()); }
+    async function copyAll() {
+        const done = await copyText(promptCopyText(displayMessages));
+        setCopied(done ? "已複製" : "沒複製到");
+        setTimeout(() => setCopied(""), 1600);
+    }
     const allMessagesExpanded = displayMessages.length > 0 && expandedIdx.size === displayMessages.length;
 
     function clampFloatingPosition(value: number, max: number): number {
@@ -1019,6 +1031,7 @@ export function DebugPromptPanel() {
                 <div className="quick-action-section-heading pv-bar">
                     <small>{result ? `${displayMessages.length} 段，共 ${totalChars.toLocaleString()} 字` : "只是看，不會送給角色"}</small>
                     <span>
+                        {displayMessages.length > 0 ? <button type="button" className="quick-action-clear-btn" aria-live="polite" onClick={() => void copyAll()}>{copied || "複製全部"}</button> : null}
                         {displayMessages.length > 0 ? <button type="button" className="quick-action-clear-btn" onClick={allMessagesExpanded ? collapseAll : expandAll}>{allMessagesExpanded ? "全部收起" : "全部展開"}</button> : null}
                         <button type="button" className="quick-action-chip" data-selected="true" disabled={loading || !ready} onClick={() => runPreview(look)}>
                             <span>{loading ? "正在整理" : result ? "重新整理" : "看提示詞"}</span>
