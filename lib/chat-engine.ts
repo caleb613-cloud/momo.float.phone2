@@ -1,5 +1,7 @@
 // lib/chat-engine.ts
 
+import { MAX_ROUND_IMAGE_CHARS, VISION_SMALL_SIDE, fitVisionRound, latestPhotoRound, planVisionPieces } from "./vision-size";
+import { isSentVideo, thinFrames, videoFrameLimit } from "./video-clip";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { isReplyFailure } from "./chat-line-notes";
 import { compareTime } from "./time-order";
@@ -129,6 +131,7 @@ import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, norm
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { mergeTurnProse } from "./house-prose";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { tidyCallMessages } from "./prompt-once-more";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
@@ -194,8 +197,9 @@ export class ChatEngineError extends Error {
     }
 }
 
-const LLM_IMAGE_MAX_SIDE = 512;
+const LLM_IMAGE_MAX_SIDE = VISION_SMALL_SIDE;
 const LLM_IMAGE_JPEG_QUALITY = 0.72;
+const LLM_LARGE_IMAGE_JPEG_QUALITY = 0.8;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -366,6 +370,111 @@ async function resolveVisionImageRefForApi(imageRef: string): Promise<VisionImag
     return { url: imageRef };
 }
 
+async function visionBlobOf(ref: string): Promise<Blob | null> {
+    if (isMediaStoreRef(ref)) return (await loadMediaBlob(ref))?.blob ?? null;
+    return ref.startsWith("data:image/") ? dataUrlToBlob(ref) : null;
+}
+
+async function drawVisionPieces(image: HTMLImageElement, side: number, maxPieces: number): Promise<string[]> {
+    const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+    const urls: string[] = [];
+    for (const piece of planVisionPieces(width, height, side, maxPieces)) {
+        const canvas = document.createElement("canvas");
+        canvas.width = piece.outW;
+        canvas.height = piece.outH;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("畫不出圖片");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, piece.outW, piece.outH);
+        context.drawImage(image, 0, piece.y, width, piece.h, 0, 0, piece.outW, piece.outH);
+        const blob = await canvasToBlob(canvas, "image/jpeg", LLM_LARGE_IMAGE_JPEG_QUALITY);
+        if (!blob) throw new Error("畫不出圖片");
+        urls.push(await blobToDataUrl(blob));
+    }
+    return urls;
+}
+
+/** 雲端代回那份最多收 900KB：大張換回小張，長截圖只帶第一塊，還裝不下就只說有圖 */
+const CLOUD_IMAGE_CHARS = 500_000;
+export async function withCloudSizedImages(messages: LLMMessage[]): Promise<LLMMessage[]> {
+    let left = CLOUD_IMAGE_CHARS;
+    const out = [...messages];
+    for (let i = out.length - 1; i >= 0; i -= 1) {
+        const content = out[i].content;
+        if (!Array.isArray(content)) continue;
+        const pictures = content.filter(part => part.type === "image_url");
+        // 影片的畫面：本來就是小張，裝不下才平均挑幾張
+        if (pictures.length > 1 && pictures.every(part => part.type === "image_url" && part.image_url.detail !== "high")) {
+            const total = pictures.reduce((sum, part) => sum + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+            const kept = total <= left ? pictures : thinFrames(pictures, Math.floor(pictures.length * left / total * 0.9));
+            left -= kept.reduce((sum, part) => sum + (part.type === "image_url" ? part.image_url.url.length : 0), 0);
+            out[i] = { ...out[i], content: [...content.filter(part => part.type === "text"), ...(kept.length ? kept : [{ type: "text" as const, text: "[圖片]" }])] };
+            continue;
+        }
+        if (!pictures.some(part => part.type === "image_url" && part.image_url.detail === "high")) continue;
+        const first = content.find(part => part.type === "image_url");
+        const url = first?.type === "image_url" ? await resolveCompressedImageDataUrl(first.image_url.url) : null;
+        const fits = Boolean(url) && url!.length <= left;
+        if (fits) left -= url!.length;
+        out[i] = { ...out[i], content: [
+            ...content.filter(part => part.type === "text"),
+            fits ? { type: "image_url", image_url: { url: url!, detail: "low" } } : { type: "text", text: "[圖片]" },
+        ] };
+    }
+    return out;
+}
+
+/** 整份歷史的圖片準備好：這輪剛傳的照片用大張，其他照舊小張。整包太大會自己縮小，不會送出去才被退 */
+export async function prepareVisionHistory(history: ChatMessage[], options?: { large?: boolean; maxImages?: number }): Promise<void> {
+    const large = new Set<ChatMessage>();
+    const photos = options?.large === false ? 0 : latestPhotoRound(history).length;
+    let framesLeft = (options?.maxImages ?? Number.POSITIVE_INFINITY) - photos;
+    let framesUsed = 0;
+    let answered = false;
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+        const msg = history[i];
+        if (msg.role === "assistant") answered = true;
+        if (!isSentVideo(msg)) continue;
+        if (answered) { msg.visionPast = true; continue; }
+        if (options?.large === false || msg.isRetracted) continue;
+        const refs = thinFrames(msg.mediaData?.videoFrames ?? [], Math.max(0, framesLeft));
+        const urls: string[] = [];
+        for (const ref of refs) {
+            const blob = await visionBlobOf(ref).catch(() => null);
+            if (blob) urls.push(await blobToDataUrl(blob));
+        }
+        if (!urls.length) continue;
+        msg.visionFrames = urls;
+        framesLeft -= urls.length;
+        framesUsed += urls.reduce((sum, url) => sum + url.length, 0);
+    }
+    if (options?.large !== false && typeof document !== "undefined" && typeof Image !== "undefined") {
+        const loaded: { msg: ChatMessage; image: HTMLImageElement }[] = [];
+        for (const msg of latestPhotoRound(history)) {
+            const blob = await visionBlobOf(msg.mediaUrl!).catch(() => null);
+            const image = blob ? await loadImageFromBlob(blob).catch(() => null) : null;
+            if (image && (image.naturalWidth || image.width)) loaded.push({ msg, image });
+        }
+        try {
+            const drawn = await fitVisionRound(async (side, each) => {
+                const out: { msg: ChatMessage; urls: string[]; size: number }[] = [];
+                for (const { msg, image } of loaded) {
+                    const urls = await drawVisionPieces(image, side, each);
+                    out.push({ msg, urls, size: urls.reduce((sum, url) => sum + url.length, 0) });
+                }
+                return out;
+            }, loaded.length, options?.maxImages, Math.max(0, MAX_ROUND_IMAGE_CHARS - framesUsed));
+            for (const { msg, urls } of drawn) {
+                msg.mediaUrl = urls[0];
+                msg.visionLarge = true;
+                if (urls.length > 1) msg.visionMore = urls.slice(1);
+                large.add(msg);
+            }
+        } catch { /* 畫不出大張就照舊用小張 */ }
+    }
+    for (const msg of history) if (!large.has(msg)) await prepareVisionPromptImageMessage(msg);
+}
+
 export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise<void> {
     if (msg.mediaType === "sticker") {
         if (msg.role !== "user") return;
@@ -416,15 +525,19 @@ function stripVisionPromptImageData(msg: ChatMessage): ChatMessage {
 
 export function applyVisionImagePromptLimit(history: ChatMessage[], limitValue: unknown): ChatMessage[] {
     const limit = normalizeVisionImagePromptLimit(limitValue);
+    // 她這一輪一次傳了好幾張：全部都給他看；設成 0 就是都不看
+    const fresh = new Set(limit > 0 ? latestPhotoRound(history) : []);
     let remaining = limit;
     const seen = history.some(msg => msg.isRetracted) ? retractedSeen(history) : null;
 
     for (let index = history.length - 1; index >= 0; index -= 1) {
         const msg = history[index];
+        // 影片不占名額（只在傳的那一輪帶）；設成 0 就連影片畫面也不帶
+        if (limit === 0 && msg.mediaData?.videoFrames) history[index] = { ...msg, mediaData: { ...msg.mediaData, videoFrames: undefined } };
         if (!isVisionPromptImageMessage(msg) || !hasVisionPromptImageData(msg)) continue;
         // 他還沒看到就收回的那張不會送出去，不占名額
         if (msg.isRetracted && !seen?.[index]) continue;
-        if (remaining > 0) {
+        if (remaining > 0 || fresh.has(msg)) {
             remaining -= 1;
             continue;
         }
@@ -2811,9 +2924,7 @@ export async function buildChatPromptMessages(
     );
 
     if (config.enableImageRecognition) {
-        for (const msg of promptHistory) {
-            await prepareVisionPromptImageMessage(msg);
-        }
+        await prepareVisionHistory(promptHistory, { large: !options?.snapshotForLater && !options?.noLiveLocation, maxImages: videoFrameLimit(config) });
     }
 
     // 他先開口的這一輪（冷場重連、追問、稍後聯絡、固定時間、經期關心）：不接「點生成續寫」的防胡言亂語提示，改帶接續她上次說要做的事
@@ -3055,6 +3166,7 @@ export async function buildChatPromptMessages(
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
+    if (!promptProfile && effectiveAppTags?.some(tag => tag === "voice" || tag === "video")) tidyCallMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };
@@ -3757,7 +3869,7 @@ async function generateChatCompletionCore(
                 characterName: character.name,
                 userName: userIdentity?.name,
                 regexes,
-                request: buildProviderRequest(config, preset, toLlmRequestMessages(bailoutMessages)),
+                request: buildProviderRequest(config, preset, toLlmRequestMessages(await withCloudSizedImages(bailoutMessages))),
                 replyAfter: replyAfterMessage
                     ? { localMessageId: replyAfterMessage.id, createdAt: replyAfterMessage.createdAt }
                     : undefined,

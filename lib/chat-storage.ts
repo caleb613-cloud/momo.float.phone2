@@ -169,6 +169,12 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天外掛自定義訊息型別（由註冊該 kind 的外掛渲染氣泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background" | "story_floating_phone";
     mediaUrl?: string;
+    /** 只在組提示詞的那份副本上：這輪剛傳的照片用大張；長截圖切開後，第二塊起放 visionMore。不存 */
+    visionLarge?: boolean;
+    visionMore?: string[];
+    /** 同上，也不存：她這輪傳的影片，抽出來的畫面（data URL）；visionPast＝之前傳的影片 */
+    visionFrames?: string[];
+    visionPast?: boolean;
     mediaData?: {
         amount?: number;          // 紅包/轉賬金額
         count?: number;           // 紅包個數
@@ -276,6 +282,12 @@ export type ChatMessage = {
         fileType?: "audio" | "image" | "video" | "file";
         fileName?: string;
         fileDuration?: number;
+        /** 使用者傳的影片：封面（media-store）。有這欄才用影片泡泡，工具給的影片照舊 */
+        videoCover?: string;
+        /** 抽出來給他看的畫面（media-store），照時間先後；重新生成還要用，所以留著 */
+        videoFrames?: string[];
+        videoCoverOnly?: boolean;
+        videoLive?: boolean;
         useReferenceImage?: boolean; // AI photo tag: whether to send the character reference image to the generator
         imageGenerationMediaRef?: string;
         imageGenerationPrompt?: string;
@@ -611,7 +623,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     xiaohongshu_note_share: "[小紅書分享]",
     app_card: "[應用卡片]",
     tool_notice: "[執行動作]",
-    system_instruction: "[系統指令]",
+    system_instruction: "[旁白]",
     media_file: "[檔案]",
 };
 
@@ -667,7 +679,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (isSystemInstructionMessage(msg)) {
         const content = getSystemInstructionDisplayContent(msg.content);
         if (msg.mediaData?.compactSystemInstruction) return content;
-        return content ? `[系統指令] ${content}` : "[系統指令]";
+        return content ? `[旁白] ${content}` : "[旁白]";
     }
 
     // Action notifications: show natural language with user name → "你"
@@ -709,6 +721,10 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const dSender = (userName && sender === userName) ? "你" : sender;
         const dTarget = (userName && target === userName) ? "你" : target;
         return `${dSender} 拍了拍 ${dTarget}`;
+    }
+    if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video") {
+        const note = msg.role === "user" && (msg.mediaData.videoCover || msg.mediaData.mediaDeletedAt) ? msg.content.trim() : "";
+        return note ? `[影片] ${note}` : "[影片]";
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image") {
         return msg.mediaData.label ? `[圖片] ${msg.mediaData.label}` : "[圖片]";

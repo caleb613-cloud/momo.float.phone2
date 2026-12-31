@@ -39,7 +39,7 @@ import {
     previewMessagesForApi,
     applyVisionImagePromptLimit,
     resolveCompressedImageDataUrl,
-    prepareVisionPromptImageMessage,
+    prepareVisionHistory,
     buildNativeChatTools,
     formatNativeChatToolResult,
     formatNativeLoaderToolResult,
@@ -56,6 +56,7 @@ import {
     type ChatCompletionCallbacks,
     type NativeChatToolBundle,
 } from "./chat-engine";
+import { videoFrameLimit } from "./video-clip";
 import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
@@ -626,9 +627,7 @@ async function buildGroupChatPromptMessages(
         resolveVisionImagePromptLimit(session),
     );
     if (config.enableImageRecognition) {
-        for (const msg of promptHistory) {
-            await prepareVisionPromptImageMessage(msg);
-        }
+        await prepareVisionHistory(promptHistory, { maxImages: videoFrameLimit(config) });
     }
 
     const stickerRows = members.map(m => {

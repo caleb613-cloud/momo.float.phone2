@@ -366,7 +366,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                         <span className="menu-label flex-1">{weixinCloudDeployed ? "已部署" : "未部署"}</span>
                         <button
                             type="button"
-                            className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[12px]"
+                            className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[length:var(--type-note)]"
                             onClick={() => onOpenCloudServices?.()}
                         >
                             <CloudUpload size={14} /> {weixinCloudDeployed ? "重新部署" : "去部署"}
@@ -436,7 +436,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
                     <button
                         type="button"
-                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[13px] text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
+                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[length:var(--type-help)] text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
                         onClick={() => setShowCloudAssistantNotes(v => !v)}
                         aria-expanded={showCloudAssistantNotes}
                     >
