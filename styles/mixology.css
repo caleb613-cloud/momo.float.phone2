@@ -253,14 +253,14 @@
 .mix-bar-parts { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .12em; }
 .mix-bar-drop { min-height: 44px; padding-right: 12px; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-decoration: underline; text-underline-offset: 3px; }
 .mix-mix-btn {
-    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 18px 0 22px;
+    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 19.3px; padding-inline-start: 20.7px;
     border: .75px solid var(--mix-btn-edge); border-radius: 99px; background: var(--mix-btn); box-shadow: 0 3px 10px color-mix(in srgb, var(--mix-shadow) 60%, transparent);
     color: var(--mix-text); font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1 var(--mix-serif); letter-spacing: .1em; cursor: pointer; transition: transform .15s ease;
 }
 .mix-mix-btn::after { content: ""; position: absolute; inset: -4px; }
 .mix-mix-btn:active { transform: scale(.97); }
 .mix-mix-btn:disabled { color: var(--mix-faint); box-shadow: none; }
-@media (max-width: 350px) { .mix-mix-btn { padding: 0 14px; min-width: 0; } }
+@media (max-width: 350px) { .mix-mix-btn { padding: 0 14px; padding-inline-start: 15.4px; min-width: 0; } }
 
 /* ── 我的配方：每款自己的杯子 ── */
 .mix-saved, .mix-recipe-card { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--mix-line); overflow-wrap: anywhere; }

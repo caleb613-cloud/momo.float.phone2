@@ -113,6 +113,7 @@
   font-family: var(--dw-serif);
   font-size: calc(12.5px*var(--app-text-scale,1));
   letter-spacing: 3px;
+  text-indent: 3px; /* 抵掉最後一個字後面的字距 */
   cursor: pointer;
   text-align: center;
 }
@@ -121,6 +122,7 @@
   font-family: var(--dw-latin);
   font-size: 7px;
   letter-spacing: 2px;
+  text-indent: 2px;
   opacity: 0.55;
   margin-top: 3px;
 }
@@ -139,10 +141,11 @@
   gap: 12px;
   color: var(--dw-dim);
   font-size: calc(13px*var(--app-text-scale,1));
-  letter-spacing: 2px;
   padding: 0 32px;
   text-align: center;
 }
+/* 只補字，下面的按鈕不跟著移 */
+.dwelling-empty > span { letter-spacing: 2px; padding-inline-start: 2px; }
 .dwelling-generate-btn {
   display: inline-flex;
   align-items: center;
@@ -196,6 +199,7 @@
   justify-content: center;
   gap: 8px;
   padding: 8px 16px;
+  padding-inline-start: 18px;
   color: var(--dw-dim);
   font-size: calc(11.5px*var(--app-text-scale,1));
   letter-spacing: 2px;
@@ -245,6 +249,7 @@
   font-family: var(--dw-serif);
   font-size: calc(12.5px*var(--app-text-scale,1));
   letter-spacing: 3px;
+  text-indent: 3px;
   cursor: pointer;
   text-align: center;
 }
@@ -253,6 +258,7 @@
   font-family: var(--dw-latin);
   font-size: 7px;
   letter-spacing: 2px;
+  text-indent: 2px;
   opacity: 0.55;
   margin-top: 3px;
 }
@@ -715,6 +721,7 @@
   font-size: calc(11.5px*var(--app-text-scale,1));
   letter-spacing: 2px;
   padding: 6px 0;
+  padding-inline-start: 2px;
 }
 .dw2-serr {
   border: 1px solid rgba(180, 90, 95, 0.45);
