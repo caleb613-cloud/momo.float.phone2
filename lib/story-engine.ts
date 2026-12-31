@@ -36,6 +36,7 @@ import { MacroEngine } from "./macro-engine";
 import { mergeTurnProse } from "./house-prose";
 import { bansThoughts } from "./style-texts";
 import { tidyStoryMessages } from "./prompt-once";
+import { tidyWording } from "./prompt-wording";
 import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
@@ -52,11 +53,11 @@ const DEFAULT_STORY_FOLD_TAGS = "think,thinking,summary,story_status,story_theat
 const DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS = "think,thinking,story_theater";
 const STORY_VOICE_INNER_LINE = "- *心聲*：包裹角色沒有說出口的內心想法。";
 const STORY_VOICE_FORMAT_PROMPT = `# 劇情正文格式
-請使用與“獨家特調”一致的正文語義格式：
+正文語義格式：
 - 「對白」：僅包裹角色真正說出口的人聲；每次說話分別包裹，不要在括號內重複角色名。
 ${STORY_VOICE_INNER_LINE}
 - 【場景】：單獨一行，用於地點、時間或場景過場。
-- ~強調~：只強調需要突出的短語。
+- ~強調~：很少用，真的要加重的短語才標，禁止每段都標。
 - 物品、動作、環境發出的聲音直接寫在敘述裡，禁止用任何引號包起來。
 - 對白標點唯一格式：無論使用者或歷史訊息裡的對話使用什麼標點形式（“”、""、『』、''等），你輸出的角色對白一律使用「」，不要模仿使用者的標點。
 旁白、動作以及使用者的話不得寫進「」；不要解釋這些格式，也不要輸出額外的語音清單。`;
@@ -119,20 +120,25 @@ export type StoryGenerationOptions = {
   signal?: AbortSignal;
 };
 
-/** 有狀態列或小劇場時，把這一局的欄位順序講一次（輸出格式的範本只有兩欄）。自己寫了別的位置的方案照她的，不加 */
-function storyFieldOrder(tails: readonly string[]): string {
+/** 這一局所有欄位的順序，整包只講這一次，放在各欄位都介紹完之後。狀態列、小劇場的方案自己寫了別的位置，就照方案的，這裡不排它 */
+export function storyFieldOrder(tails: readonly string[], { ending = false, world = false }: { ending?: boolean; world?: boolean } = {}): string {
   const on = tails.map((prompt, i) => ({ prompt, tag: STORY_TAIL_TAGS[i] })).filter(({ prompt }) => prompt);
-  if (!on.length || on.some(({ prompt, tag }) => !prompt.startsWith(`在 </content> 之後、<summary> 之前輸出 <${tag}>`))) return "";
-  return `這一局的欄位順序：${["content", ...on.map(({ tag }) => tag), "summary"].map(tag => `<${tag}>`).join(" → ")}，每個都要寫。`;
+  const fits = on.every(({ prompt, tag }) => prompt.startsWith(`在 </content> 之後、<summary> 之前輸出 <${tag}>`));
+  const order = ["<content>", ...(fits ? on.map(({ tag }) => `<${tag}>`) : []), "<summary>", "<his_side>（有不在場的時間才寫）", ...(ending ? ["<story_ending>（寫結局才寫）"] : []), "<story_file>", ...(world ? ["<story_world>"] : [])];
+  return `# 欄位順序\n這一局照這個順序寫完：${order.join(" → ")}。沒註明的每個都要寫，禁止寫到 </summary> 就停。${fits ? "除了 <story_slip>，" : ""}其他欄位都禁止放進 <content> 裡。`;
 }
+const storyTails = (settings: StoryCharacterSettings): string[] => {
+  const { status, theater } = resolveActiveStorySchemes(settings);
+  return [status, theater].map(scheme => upgradeStoryTailPrompt(scheme?.prompt?.trim() || ""));
+};
 
 /** 沒進設定頁按過儲存的，也照畫面顯示的預設送 */
 export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefined): string {
   const settings = effectiveStorySettings(value);
   // 怎麼稱呼使用者（第二／第三人稱、名字）和字數，由貼在最後的「這一輪的寫法」講一次，這裡不重複
   // 方案定義統一存於公用倉庫，角色設定只帶“啟用哪一個”的 id
-  const { proseStyle, status, theater } = resolveActiveStorySchemes(settings);
-  const tails = [status, theater].map(scheme => upgradeStoryTailPrompt(scheme?.prompt?.trim() || ""));
+  const { proseStyle } = resolveActiveStorySchemes(settings);
+  const tails = storyTails(settings);
   const lines = [
     // 新建方案 prompt 留空時不注入（避免出現“文風方案【xxx】：”這樣的空行）
     proseStyle?.prompt?.trim() ? `正文文風方案【${proseStyle.name}】（僅約束寫作風格，不是尾部輸出格式）：${upgradeStoryProsePrompt(proseStyle.prompt.trim())}` : (settings.proseStyle ? `文風：${settings.proseStyle}。` : ""),
@@ -140,7 +146,6 @@ export function buildStorySettingsPrompt(value: StoryCharacterSettings | undefin
     settings.extraPrompt?.trim() || "",
     ...(settings.customPromptEntries || []).filter((item) => item.enabled && item.content.trim()).map((item) => `專屬條目【${item.name || "未命名"}】：${item.content.trim()}`),
     ...tails,
-    storyFieldOrder(tails),
   ].filter(Boolean);
   return lines.length ? ["# 當前劇情 APP 專屬生成設定", ...lines].join("\n") : "";
 }
@@ -504,6 +509,7 @@ async function buildStoryPromptMessages(
     file.world.shown = worldBlock.shown;
     messages.push({ role: "system", content: worldBlock.text });
   }
+  messages.push({ role: "system", content: storyFieldOrder(storyTails(effectiveStorySettings(settings)), { ending: file.canEnd, world: !!file.world }) });
   const continuity = storyTurnNotes({
     turns: truncatedHistory,
     userTexts: historyMessages.filter((message) => message.role === "user").map((message) => message.content),
@@ -531,6 +537,7 @@ async function buildStoryPromptMessages(
     })),
   });
   tidyStoryMessages(messages, { char: character.name, user: names.user }, { multi: participantCharacters.length > 1 });
+  tidyWording(messages, { char: character.name, user: names.user });
   return messages;
 }
 

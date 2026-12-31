@@ -377,5 +377,5 @@ export function restedBlock(who: string | ReadonlyArray<{ id: string; name: stri
 
 /** 自己組提示詞的 App：接在「感情不是買賣」後面，沒有清單就跟原本一樣 */
 /** 角色自己開口、又不走聊天的地方（脆、陪伴、邀約、專注）：多帶一份短的說話規則 */
-export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [`${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
+export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [`${BODY_NUMBERS_RULE}\n${PLAIN_TALK_RULE}`, SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
 export const plainTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");

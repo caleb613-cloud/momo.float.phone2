@@ -1,3 +1,4 @@
+import { tidyWording } from "./prompt-wording";
 import { withChatTone } from "./tone-rule";
 import { serverErrorText } from "./server-error-text";
 import { settleSessionMemory } from "./chat-memory-settle";
@@ -821,6 +822,7 @@ export function buildWeixinCloudPromptMessages(
   });
   dropCallFormats(messages); // 微信那邊撥不了電話
   appendWeixinCloudPrivateChatTail(messages, context, options?.tailMode ?? "inline");
+  tidyWording(messages, { char: snapshot.character.name, user: snapshot.userIdentity?.name || "使用者" });
   if (!options?.skipEmptyGenerateGuard) {
     appendEmptyGenerateGuardMessage(messages, snapshot.apiConfig, history);
   }

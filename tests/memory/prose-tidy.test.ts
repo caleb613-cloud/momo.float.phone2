@@ -10,7 +10,7 @@ import { withBodyNumbers } from "../../lib/plain-talk";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
-import { LONG_TURN_LINES } from "../../lib/writing-habits";
+import { LONG_BANS_ABOVE, LONG_TURN_LINES } from "../../lib/writing-habits";
 import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
 import { proseParts } from "./helpers/prose-parts";
 
@@ -60,7 +60,7 @@ test("禁用詞拆小組：逐詞比對，一個都沒少、沒重複；多的�
   // 只看清單那幾行：套話、不容、副詞、身體反應、網文腔、大陸用語；組名和「改寫……」那半句不算詞
   const wordsOf = (text: string) => { const lines = text.split("\n"), from = lines.findIndex(line => line.startsWith("【禁用套話】")), listed = lines.filter((line, i) => i > from && /^- (?:嘴角勾起|佔有、霸總：|身體反應：|眼神、聲音、外貌：|氣氛、感嘆：|油膩樣板：|極端的深情話：|塑料詞：|貼標籤：|解剖詞：|「不容拒絕」|猛地|禁止用現成的身體反應|禁止網文腔|禁止大陸用語)/.test(line));
     return listed.flatMap(line => line.slice(2).replace(/^(?:佔有、霸總|身體反應|眼神、聲音、外貌|氣氛、感嘆|油膩樣板|極端的深情話|塑料詞|貼標籤|解剖詞)：/, "").replace(/。(?:改寫|要表現|要親近|情緒再重|寫看得到|寫這個人|寫外表)[^。]*。$/, "").replace(/。$/, "").split(/[、；：]/)).map(word => word.trim()).sort(); };
-  const before = wordsOf(textAt(history.versions.at(-1)!, "common")), now = wordsOf(PROSE_DEFAULTS.common);
+  const before = wordsOf(textAt(history.versions.at(-1)!, "common").replace("吞拆入腹", "拆吃入腹")), now = wordsOf(PROSE_DEFAULTS.common);
   assert.ok(before.length > 90, String(before.length)); 
   const left = [...now]; for (const word of before.filter(word => !["不輕不重", "不偏不倚"].includes(word))) { const at = left.indexOf(word); assert.ok(at >= 0, word); left.splice(at, 1); }
   const triple = PROSE_DEFAULTS.common.split("\n").find(line => line.startsWith("- 「不A不B」"))!; assert.match(triple, /不輕不重、不偏不倚、不急不慢、不慌不忙都算/);
@@ -96,7 +96,7 @@ test("每輪那段：內建文風有寫的不送第二次；關掉、清空或�
     for (const build of [offline, story]) {
       reset(); let text = await build();
       assert.equal(times(text, "輕輕、微微、故意"), 1); assert.equal(times(text, see), 1); assert.equal(times(text, "禁止知道別人沒說出口的心思"), 1);
-      assert.ok(text.includes(LONG_TURN_LINES.join("\n")));
+      assert.ok(text.includes(LONG_BANS_ABOVE) && !text.includes(LONG_TURN_LINES[2]));
       for (const change of [() => { reset(); chat.saveChatAppSettings({ ...chat.loadChatAppSettings(), houseProse: false }); }, () => { reset(); saveProse("common", ""); saveProse("fiction", ""); }, () => { reset(); saveProse("common", "【文風】我自己的。"); saveProse("fiction", "我自己的。"); }]) {
         change(); text = await build();
         assert.match(text, /輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開/); assert.match(text, /看得出是誰的感受；[^）]*禁止知道別人沒說出口的心思/); assert.ok(text.includes(LONG_TURN_LINES.join("\n")));

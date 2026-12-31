@@ -1,6 +1,7 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
 import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { newChar, setModel } from "./helpers/memory-kit";
+import { GROUP_CALL_LINES, PRIVATE_CALL_LINES } from "../../lib/private-talk";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as alive from "../../lib/chat-alive";
@@ -16,7 +17,7 @@ import * as settings from "../../lib/settings-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { generateGroupOfflineChatCompletion, generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
-import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
+import { LONG_BANS_ABOVE, CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES, LONG_TURN_LINES, SHORT_TALK_RULE } from "../../lib/writing-habits";
 import { CONFLICT_ANCHOR_LINE } from "../../lib/persona-anchor";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
 import { strategyNarrationRules } from "../../lib/strategy-book";
@@ -171,7 +172,7 @@ test("群聊線下：每位都綁了才算；只有一位綁，內建整份照�
 test("文風書插在最新訊息附近（深度 1、2）：順序固定，每輪那段在最後；書和它各一次", async () => {
   const near = [bookEntry("書的深度一。", { position: 4, depth: 1 }), bookEntry("書的深度二，寫長句。", { position: 4, depth: 2 })];
   const orders: number[][] = [];
-  for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】", LONG_TURN_LINES[2]].map(at); })());
+  for (let round = 0; round < 2; round += 1) orders.push(await (async () => { const { messages, text } = await withImported("20-文風校正", near); const at = (mark: string) => messages.findIndex(m => String(m.content).includes(mark)); assert.equal(times(text, "書的深度一。"), 1); return ["書的深度二", "書的深度一", "我看著他", "【內建文風】角色設定", LONG_BANS_ABOVE].map(at); })());
   assert.deepEqual(orders[0], [...orders[0]].sort((a, b) => a - b)); assert.ok(orders[0].every(at => at >= 0)); assert.deepEqual(orders[0], orders[1]);
   assert.match(LONG_TURN_LINES[2], /世界書明寫了不同說法或做法時，只有那一條照它們/, "兩邊寫法不同時照書");
 });
@@ -190,7 +191,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const talk = ["在嗎", "在", "吃了沒"].map((content, i) => ({ id: `m${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: at(i) }));
   const priv = async (options: object) => (await buildChatPromptMessages(session, talk as never, { noLiveLocation: true, ...options } as never)).llmMessages;
   const last = (messages: ReadonlyArray<{ content: unknown }>, lines: readonly string[]) => { assert.equal(times(textOf(messages), lines.join("\n")), 1); return textOf(messages).length - textOf(messages).indexOf(lines[2]); };
-  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), name === "通話" ? CALL_TURN_LINES : PRIVATE_TURN_LINES) < (name === "通話" ? 1300 : 2200), name);
+  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), name === "通話" ? PRIVATE_CALL_LINES : PRIVATE_TURN_LINES) < 2200, name);
   const gid = chat.createGroupSession("港口群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!;
   const real = globalThis.fetch; let sent: { content: unknown }[] = [];
   globalThis.fetch = (async (url: string, init: { body: string }) => { if (!sent.length) sent = JSON.parse(init.body).messages; return real(url, init as never); }) as never;
@@ -199,12 +200,15 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
   const appSettings = chat.loadChatAppSettings();
   try {
-    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : GROUP_TURN_LINES) < (kind === "voice" ? 1300 : 2300), `群聊${kind}`);
+    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? GROUP_CALL_LINES : GROUP_TURN_LINES) < 2300, `群聊${kind}`);
+    // 內建文風整份有送：禁止那條縮成「照上面的」；關掉、改過就整條照送
+    const above = LONG_TURN_LINES.map((line, i) => (i === 2 ? LONG_BANS_ABOVE : line)); let lines: readonly string[] = above;
     for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
-      assert.ok(last(await priv({ appTags: ["chat", "offline"] }), LONG_TURN_LINES) < 1100, "線下");
-      assert.ok(last(await catching(() => generateGroupOfflineChatCompletion(group, inGroup)), LONG_TURN_LINES) < 1100, "群聊線下");
-      assert.ok(last((await previewStoryPromptPayload(id, rows)).messages, LONG_TURN_LINES) < 1100, "劇情");
+      assert.ok(last(await priv({ appTags: ["chat", "offline"] }), lines) < 1100, "線下");
+      assert.ok(last(await catching(() => generateGroupOfflineChatCompletion(group, inGroup)), lines) < 1100, "群聊線下");
+      assert.ok(last((await previewStoryPromptPayload(id, rows)).messages, lines) < 1100, "劇情");
+      lines = LONG_TURN_LINES;
     }
   } finally { globalThis.fetch = real; chat.saveChatAppSettings(appSettings); saveProse("common", null); saveProse("fiction", null); }
 });
@@ -236,7 +240,7 @@ test("按過「加進去」的、存著出廠小說筆法的：送出時換成�
 });
 
 test("補進來的禁止：長文每種 App 各一次；線上只有「我在」、要命；每輪那段沒變長；舊出廠原文換新，改過的不動", () => {
-  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止接著反省或講道理"];
+  const words = ["囚籠、牢籠", "拆吃入腹", "拿「女人」代稱使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止接著反省或講道理"];
   for (const tags of LONG) { const text = one(tags), story = !/diary|interview|cocreate/.test(tags[0]); for (const word of words) assert.equal(times(text, word), 1, `${tags.join("/")} ${word}`); for (const word of fiction) assert.equal(times(text, word), story ? 1 : 0, `${tags.join("/")} ${word}`); }
   for (const word of ["單獨一句「我在」", "要命"]) assert.equal(times(CHAT_TALK_RULES, word), 1, word);
   assert.doesNotMatch(CHAT_TALK_RULES, /囚籠|女人|五感/); assert.match(SHORT_TALK_RULE, /霸總套話/); assert.doesNotMatch([...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /囚籠|實詞|乖乖/);

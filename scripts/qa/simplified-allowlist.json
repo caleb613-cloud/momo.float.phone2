@@ -218,6 +218,11 @@
       "file": "lib/house-prose.ts",
       "contains": "克制的人",
       "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
+    },
+    {
+      "file": "lib/prompt-wording.ts",
+      "contains": "克制",
+      "reason": "同上：要換掉的出廠原文裡就是「克制」"
     }
   ]
 }

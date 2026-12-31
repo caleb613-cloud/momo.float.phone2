@@ -12,7 +12,8 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
-import { GROUP_TURN_LINES } from "./private-talk";
+import { GROUP_CALL_LINES, GROUP_TURN_LINES } from "./private-talk";
+import { tidyWording } from "./prompt-wording";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -726,15 +727,15 @@ async function buildGroupChatPromptMessages(
             timeAware: privateTimeAware,
         }),
     }));
-    // 打字群聊：禁止的事收在最新訊息旁邊那一份，前面不再放【聊天怎麼說話】；通話、自訂 App 照舊
-    const groupTyping = !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "offline" || tag === "voice" || tag === "video");
+    // 線上群聊（含通話）：禁止的事收在最新訊息旁邊那一份，前面不再放【聊天怎麼說話】；自訂 App 照舊
+    const oneCopy = !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.includes("offline");
     const llmMessages = assembleGroupPromptPayload({
         members: membersWithPrivate,
         history: promptHistory,
         preset,
         regexes,
         appTags: activeAppTags,
-        rulesNearLatest: groupTyping,
+        rulesNearLatest: oneCopy,
         userIdentity,
         userName,
         groupName: session.groupName,
@@ -867,7 +868,7 @@ async function buildGroupChatPromptMessages(
     const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
     const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
         row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : groupTyping ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(oneCopy ? (inCall ? GROUP_CALL_LINES : GROUP_TURN_LINES) : inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });
@@ -921,6 +922,7 @@ async function buildGroupChatPromptMessages(
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages);
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("text")) tidyChatMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
+    tidyWording(llmMessages, { char: "角色們", user: userName });
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

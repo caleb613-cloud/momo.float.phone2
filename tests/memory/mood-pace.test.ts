@@ -1,5 +1,6 @@
 // 打字聊天的長短、則數、快慢跟著心情和忙不忙走；晚回那則知道自己剛忙完。
 import { newChar, setModel } from "./helpers/memory-kit";
+import { CALL_LENGTH_LINE } from "../../lib/private-talk";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adaptChatOutputRules, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF, PREV2_CHAT_STYLE_RULE, PREV_CHAT_STYLE_RULE } from "../../lib/chat-alive";
@@ -12,7 +13,7 @@ import { generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { adaptGroupChatFactoryText, GROUP_LENGTH_RULE, PREV_GROUP_LENGTH_RULE } from "../../lib/preset-factory-compat";
 import { GROUP_TURN_LINES, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "../../lib/private-talk";
 import { bypassReplyHoldOnce, getReplyHold, getWakeStatusLine, holdReplyIfNeeded } from "../../lib/reply-hold";
-import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
+import { AI_SELF_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 const PACE = CHAT_TURN_LINES.at(-1)!;
 /** 私聊自己的那兩句：則數快慢跟著心情和忙不忙、長短 */
@@ -63,7 +64,7 @@ test("設了則數：照她的；沒設就沒有那行。通話不送長短則�
   try { const text = await send(sid, at(14, 31)); assert.match(text, /這次回覆一共傳 2 到 3 則/); assert.equal(times(text, SOLO), 1); } finally { chat.saveChatAppSettings(settings); }
   assert.match(PACE, /字數、則數、文風有設定就照設定/); assert.match(SOLO, /寫明字數、則數、文風的照它們，設定優先/);
   const call = await send(sid, at(14, 31), { appTags: ["chat", "voice"], paceMarks: false });
-  assert.equal(times(call, PACE), 0); assert.equal(times(call, SOLO), 0); assert.equal(times(call, CALL_TURN_LINES.at(-1)!), 1);
+  assert.equal(times(call, PACE), 0); assert.equal(times(call, SOLO), 0); assert.equal(times(call, CALL_LENGTH_LINE), 1);
 });
 
 test("主動和群聊也有；群聊通話沒有", async () => {

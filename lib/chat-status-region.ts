@@ -62,6 +62,11 @@ export const NATIVE_STATUS_REGION_SECTION = [
     "【格式】[內心]在此處填寫內心的潛臺詞[/內心]",
 ].join("\n");
 
+/** 送出的那份：範例數字會把日常的佔有慾、焦慮帶高，拿掉範例，寫明平常就平穩 */
+export const SENT_STATUS_REGION_SECTION = NATIVE_STATUS_REGION_SECTION
+    .replace("，根據本輪對話的情緒起伏進行即時增減（範圍 0-100）。", "（寫「無」就照你們的關係起頭），根據本輪對話真實的情緒微調（範圍 0-100）。普通日常數值平穩就好，禁止無端拉高焦慮或佔有慾。")
+    .replace("\n【示例】[好感度:85][佔有慾:60][焦慮值:45]", "");
+
 /** 群聊「### 狀態值與內心」章節原文——群聊 native 擋的解析值，必須與歷史版本逐字一致。
  *  與單聊那份不同：群聊要求每個發言角色在自己的 [角色名]: 塊內各輸出一份，且互不混用。 */
 export const NATIVE_STATUS_REGION_SECTION_GROUP = [
@@ -191,7 +196,7 @@ export function resolveStatusRegionSection(
             "一律以本契約的 [狀態列]...[/狀態列] 取代。",
         ].join("\n");
     }
-    return variant === "group" ? NATIVE_STATUS_REGION_SECTION_GROUP : NATIVE_STATUS_REGION_SECTION;
+    return variant === "group" ? NATIVE_STATUS_REGION_SECTION_GROUP : SENT_STATUS_REGION_SECTION;
 }
 
 /** {{statusRegionExampleLine}} 的解析值（主動訊息類條目的靜默輸出格式塊） */

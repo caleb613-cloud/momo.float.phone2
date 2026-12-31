@@ -59,7 +59,7 @@ function toMinutes(t: string): number {
 }
 
 /** 醒來段落的寫法。lastWake：上一次醒來寫的（節錄），用來避開同樣的動作。aware：他在夢裡知不知道是夢。lengthByUser：寫一場夢時才是 true，她寫明醒來要多長就照她的，字數只是沒寫明時的預設；入夢是 false，固定短短一段。alone：這次請求前面沒有「禁止照抄聊天」那一條（補寫醒來），這裡自己帶。 */
-export function dreamWakeRules(names: { char: string; user: string }, aware: boolean, cast?: DreamCast, lengthByUser = false, lastWake = "", alone = true): string[] {
+export function dreamWakeRules(names: { char: string; user: string }, aware: boolean, cast?: DreamCast, lengthByUser = false, lastWake = "", alone = true, noThoughts = false): string[] {
   const { char, user } = names;
   // 她填了字數：先照她寫明的、沒寫明照填的，整包最後那段會講，這裡不再講一次
   const length = !lengthByUser
@@ -79,6 +79,6 @@ export function dreamWakeRules(names: { char: string; user: string }, aware: boo
       : `- ${char}在夢裡一直以為是真的：醒來那一刻才發現原來是夢，寫出這個落差。`,
     `- 夢裡換過的身分、世界、年代和兩人怎麼認識，醒來就不算數：${char}是角色設定裡的自己，跟${user}的關係照設定；禁止當成真的發生過，也禁止說成前世或回憶。`,
     ...dreamCastWakeRule(cast, names),
-    "- 現實什麼都沒改變，不要讓夢裡的事延續到現實；結尾停在他自己的一個小動作或念頭上，不要總結、不要說教。",
+    `- 現實什麼都沒改變，不要讓夢裡的事延續到現實；結尾停在他自己的一個小動作${noThoughts ? "" : "或念頭"}上，不要總結、不要說教。`,
   ];
 }

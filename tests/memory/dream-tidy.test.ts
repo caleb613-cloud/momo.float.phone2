@@ -10,7 +10,7 @@ import { buildDreamStoryMessages, newDreamStory, type DreamStory, type DreamStor
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { saveLengthLimit } from "../../lib/length-limits";
 import { loadBindingConfig, saveBindingConfig, saveUserIdentities } from "../../lib/settings-storage";
-import { LONG_TURN_LINES } from "../../lib/writing-habits";
+import { dreamTurnLines, LONG_TURN_LINES } from "../../lib/writing-habits";
 
 type Msg = { role: string; content: string };
 const all = (messages: Msg[]) => messages.map(m => m.content).join("\n");
@@ -85,14 +85,14 @@ test("原本每一條都有去處：對照表的關鍵字真的在送出去的�
 /** 同一件事的各種說法：整份加起來只能出現一次（內建文風開頭那句「不代寫使用者……都照樣有效」是在指路，不算） */
 const ONCE: Record<string, RegExp> = {
   內心: /緊貼他的腦子走/g, 動作: /只寫看得到、聽得到的東西/g, 迷離: /可以忽然跳轉/g, 內心佔一半: /一半左右/g, 真的冒出來的念頭: /冒出來的念頭/g,
-  旁白替情緒下註解: /旁白替角色的情緒下註解/g, 旁白解釋情緒: /旁白替他解釋是什麼情緒/g, 不說破: /不說破/g, 兩邊對比: /兩邊對比/g, 猜是不是夢: /是不是夢/g, 旁白不解說: /旁白不跳出來解說/g,
+  旁白解說心事: /禁止替他解說心事或動機的旁白/g, 旁白解釋情緒: /旁白替他解釋是什麼情緒/g, 不說破: /不說破/g, 兩邊對比: /兩邊對比/g, 猜是不是夢: /是不是夢/g, 旁白不解說: /旁白不跳出來解說/g,
   隱約覺得怪: /隱約覺得/g, 不代寫她: /禁止代寫|不代寫(?!使用者)|不(?:要)?替小滿/g, 禁止替她寫: /禁止替小滿/g, 說停就停: /說停或明顯抗拒|明確說停/g,
   前文寫過也停用: /前文(?:如果)?(?:這樣)?寫錯?過(?:的)?(?:，|也|不|從)[^。\n]{0,12}(?:延續|停用)|毛病前文出現過也停用/g,
   不提聊天紀錄: /「聊天紀錄」/g, 禁止拿聊過的事: /禁止拿你們聊過的事/g, 重演聊天: /把聊天重演/g, 方向: /【這場夢的方向】/g, 中途換掉: /禁止中途換掉/g,
   不合邏輯的事: /禁止(?:硬加)?不合邏輯的事/g, 別的怪事: /別的怪事/g, 文藝腔: /文藝腔/g, 先對一次: /下筆前核對/g, 同一種口氣: /同一種口氣/g, 場景當背景: /只當背景|點綴|退到次要/g, 她的處境: /小滿的處境/g,
 };
 test("同一件事整份只講一次：每一種多怪、內心動作、每一步，知道是夢和不知道", () => {
-  const must = ["猜是不是夢", "不代寫她", "禁止替她寫", "旁白替情緒下註解", "旁白不解說", "說停就停", "前文寫過也停用", "先對一次"];
+  const must = ["猜是不是夢", "不代寫她", "禁止替她寫", "旁白解說心事", "旁白不解說", "說停就停", "前文寫過也停用", "先對一次"];
   for (const filled of [true, false]) for (const aware of [false, true]) {
     limit(filled);
     for (const dream of DREAMS) {
@@ -123,12 +123,10 @@ test("入夢：選的寫法、旁白解釋情緒、不提聊天、方向各一�
   assert.match(all(sent[1]), /第三人稱[\s\S]*不引用聊天原句，也不提聊天紀錄[\s\S]*用他平常說話的口氣[\s\S]*禁止旁白替他解釋是什麼情緒/);
 });
 
-test("聊過的事不當主題：抽了方向的放最後一則，整包只講一次；主題、舊的夢、醒來留在素材那條；最近的回憶不送", () => {
+test("聊過的事不當主題：寫在素材那條，整包只講一次；最近的回憶不送", () => {
   for (const dream of DREAMS) {
-    const messages = dream.make(), text = all(messages), last = messages.at(-1)!.content, short = "- 禁止拿你們聊過的事當主題或情節。", long = "禁止拿你們聊過的事、記憶裡的事當整場的主題或情節（小滿自己寫進夢裡的除外）";
-    const where = dream.plan === "回憶" ? "不送" : ["主題", "舊的"].includes(dream.plan) ? "素材" : "最後";
-    assert.deepEqual([times(text, short), times(last, short), times(text, long)], where === "最後" ? [1, 1, 0] : [0, 0, where === "素材" ? 1 : 0], dream.name);
-    if (where === "最後") assert.ok(messages[0].content.includes("禁止拿記憶裡的事當整場的主題或情節（小滿自己寫進夢裡的除外）"), dream.name);
+    const messages = dream.make(), text = all(messages), long = "禁止拿你們聊過的事、記憶裡的事當整場的主題或情節（小滿自己寫進夢裡的除外）";
+    assert.deepEqual([times(text, long), times(text, "聊過的事當主題或情節")], [dream.plan === "回憶" ? 0 : 1, 0], dream.name);
   }
   assert.equal(times(all(build({}, { kind: "wake" })), "禁止拿你們聊過的事、記憶裡的事當整場的主題或情節"), 1);
 });
@@ -185,7 +183,7 @@ test("關掉、清空、改過內建文風：那邊收不到的整條照送；�
   const bans = LONG_TURN_LINES[2].slice("- 一律禁止：".length, LONG_TURN_LINES[2].indexOf("。角色固定"));
   const own = ["- 禁止代寫使用者的想法、決定和沒說過的話。", "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。"];
   const sent = all(build());
-  assert.equal(times(sent, bans), 1, "文風有送時也整條照列，只在最後講一次"); assert.ok(build().at(-1)!.content.includes(bans));
+  assert.equal(times(sent, bans), 0, "文風整份有送：最後只列那邊沒寫到的"); assert.ok(build().at(-1)!.content.includes(dreamTurnLines(true).bans));
   for (const line of own) { assert.ok(houseProse("story").includes(line) && houseProse("dream").includes(line), "別的地方照送"); assert.ok(!sent.includes(line)); }
   const changes: Array<[string, () => void]> = [
     ["關掉", () => saveChatAppSettings({ ...loadChatAppSettings(), houseProse: false })], ["清空", () => { saveProse("common", ""); saveProse("fiction", ""); }],

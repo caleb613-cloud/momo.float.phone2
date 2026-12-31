@@ -24,7 +24,7 @@ import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dr
 import { dreamTurnLines, whoseFactRule } from "./writing-habits";
 import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, normalizeDreamStyle, withoutThoughts, type DreamStyle } from "./style-texts";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
-import { DREAMS_UPDATED_EVENT, DREAM_NO_CHAT_TOPIC, dreamMemoryOnly, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
+import { DREAMS_UPDATED_EVENT, dreamMaterialLines, dreamKnownPeople, dreamNoQuoteRule, hasRecentPrivateChat, loadDreamContext, type DreamContext } from "./dream-theatre";
 import {
   DREAM_STORIES_KEY,
   dreamChatUse,
@@ -237,8 +237,6 @@ export const dreamStyleReminder = (style: DreamStyle, awake = false): string => 
 
 /** 出廠寫法「少套話」那行列的例子：夢境併進最後的「小說套話和 AI 腔」。用到才讀：兩個檔互相間接引用，一載入就讀會讀不到 */
 const stockExamples = () => /避免(.*)這類/.exec(OFFLINE_WRITING_RULES[2])?.[1] ?? "";
-/** 這場抽了方向、又不是「最近的回憶」：聊過的事不當主題，放最後一則講 */
-const banChatTopic = (basis: DreamBasis, awake: boolean): boolean => !awake && !basis.seed && Boolean(basis.direction) && basis.direction !== "memory";
 
 /**
  * 每輪貼在最後的文筆提醒：前面的規則離動筆的地方太遠，套話和前文的比喻還是會漏出來。
@@ -327,8 +325,7 @@ export function buildDreamStoryMessages(
   const opened = story.turns.some(t => t.role === "char");
   const cast = normalizeDreamCast(story.cast);
   const basis: DreamBasis = { seed: story.seed, direction: normalizeDreamDirection(story.direction), oddness: normalizeDreamOddness(story.oddness), cast };
-  const noChat = banChatTopic(basis, awake), told = (line: string) => (noChat ? dreamMemoryOnly(line) : line);
-  const material = ctx.character ? dreamMaterialLines(ctx as DreamContext).map(told) : [];
+  const material = ctx.character ? dreamMaterialLines(ctx as DreamContext) : [];
   // 進行到一半的舊夢沒有方向：照前文寫，不拿別場來要求它換
   const recentDreams = awake || (opened && !basis.seed && !basis.direction) ? [] : ctx.recentDreams ?? [];
   const system = [
@@ -351,7 +348,7 @@ export function buildDreamStoryMessages(
     awake
       ? `- 禁止編造${userName}的處境、想法和決定，或${userName}以前做過、說過的事。`
       : dreamIdentityRule(basis, names, true),
-    ...(material.length ? [] : [`- ${told(dreamNoQuoteRule(userName, dreamChatUse(story)))}`]),
+    ...(material.length ? [] : [`- ${dreamNoQuoteRule(userName, dreamChatUse(story))}`]),
     "",
     `只輸出${awake ? "醒來這一段" : "這一段夢"}的正文：台灣繁體中文，不要標題、標籤、程式碼區塊或任何說明。`,
   ].join("\n");
@@ -371,7 +368,7 @@ export function buildDreamStoryMessages(
     ...(ctx.wakeReality ? ["", ctx.wakeReality] : []),
     ...(ctx.mood ? ["", ctx.mood] : []),
     "",
-    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast, true, ctx.lastWake, false),
+    ...dreamWakeRules({ char: name, user: userName }, story.aware === true, cast, true, ctx.lastWake, false, story.style === "action"),
   ].join("\n");
   messages.push({ role: "user", content: trimmed ? `${opening}\n（這場夢很長，最早的幾段只留結尾，接著下面最近的段落寫。）` : opening });
   for (const [index, turn] of story.turns.entries()) {
@@ -433,7 +430,6 @@ export function buildDreamStoryMessages(
     awake ? "" : `\n${dreamPlanNote(basis, names, opened)}\n`,
     focus,
     awake ? "" : calm(dreamSceneNote(names, { aware: story.aware === true, basis, opened })),
-    noChat ? `- ${DREAM_NO_CHAT_TOPIC}。` : "",
     dreamProseReminder(names, awake, shipped, merged),
     toneRule(),
     dreamFinalNote(names, { awake, written: action.kind === "resume" ? (story.turns.at(-1)?.text ?? "").replace(/\s/g, "").length : 0 }),

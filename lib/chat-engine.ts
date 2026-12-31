@@ -125,13 +125,14 @@ import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
 const INNER_THOUGHT_CLOSE_RULE = "內心只寫一行，結尾必須是 [/內心]；禁止漏寫 [/內心]，禁止把說出口的話和內心寫在同一行。";
-const INNER_THOUGHT_RULE = "[內心] 寫你這一刻真實在想什麼：可以是你手邊正在做的事、今天的安排、你自己的煩惱或期待，不必每句都繞著對方；對方的話真的讓你在意時才寫對方。每一輪都照這一刻重新寫，不沿用上一輪的句子。當下沒有複雜的心思，寫一個簡短的念頭就好。";
+const INNER_THOUGHT_RULE = "[內心] 寫你這一刻真實在想什麼：可以是你手邊正在做的事、今天的安排、你自己的煩惱或期待，不必每句都繞著對方；對方的話真的讓你在意時才寫對方。每一輪都照這一刻重新寫，不沿用上一輪的句子。當下沒有複雜的心思，寫一個簡短的念頭就好，禁止為了填滿硬湊心理分析或過度揣測。";
 const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的想法和感受（例如對這段對話的感覺、在等對方回覆），不編造人類的生活或行程。";
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";
 import { getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware } from "./prompt-time";
 import { mergeTurnProse } from "./house-prose";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
+import { tidyWording } from "./prompt-wording";
 import { tidyCallMessages } from "./prompt-once-more";
 import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, offlineNoMeeting, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
@@ -3130,8 +3131,8 @@ export async function buildChatPromptMessages(
         skipAiSelfBlock: true,
         // 線上、線下私聊的後段自己放（會看最新的聊天更新）；自訂 App 任務沒有那一段，由組裝處放
         skipRestedTopics: session.isGroup || isOfflineMode || resolvedAppId === "chat",
-        // 跟 appendPrivateChatTail 放「回話前的提醒」的條件一樣（通話照通話那份）
-        rulesNearLatest: !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !effectiveAppTags?.some(tag => tag === "voice" || tag === "video"),
+        // 跟 appendPrivateChatTail 放「回話前的提醒」的條件一樣（通話也是）
+        rulesNearLatest: !session.isGroup && !isOfflineMode && resolvedAppId === "chat",
         enableVision: config.enableImageRecognition,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,
@@ -3253,6 +3254,7 @@ export async function buildChatPromptMessages(
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     if (!promptProfile && effectiveAppTags?.some(tag => tag === "voice" || tag === "video")) tidyCallMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
+    tidyWording(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     measurePromptSplit(llmMessages, character.name);
 
     return { llmMessages, character, config, preset, regexes, userIdentity, toolsEnabled, privateTail: session.isGroup ? undefined : privateTail };

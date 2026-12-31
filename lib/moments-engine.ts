@@ -1364,7 +1364,8 @@ export function cleanNpcReply(text: string): string {
 
 /** [NPC點贊]、[NPC評論] 區塊的內容；漏寫收尾就到下一個 NPC 區塊或結尾 */
 export function npcBlock(text: string, name: string): string {
-    const match = text.match(new RegExp(`\\[NPC${name}\\]\\s*([\\s\\S]*?)\\s*(?:\\[/NPC|\\[NPC|$)`));
+    // 說明文字寫的是「點讚」，標籤被跟著寫成 [NPC點讚] 也認
+    const match = text.replace(/(\[\/?NPC點)讚\]/g, "$1贊]").match(new RegExp(`\\[NPC${name}\\]\\s*([\\s\\S]*?)\\s*(?:\\[/NPC|\\[NPC|$)`));
     return match ? match[1].trim() : "";
 }
 
