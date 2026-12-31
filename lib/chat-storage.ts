@@ -1607,11 +1607,11 @@ export function chatMessageTexts(ids: Iterable<string>): Map<string, string | nu
 }
 
 /** 這幾則是誰說的、說了什麼（收回的、系統的不列）；群聊裡別的成員算 other */
-export function chatMessageLines(ids: Iterable<string>): Map<string, { by: "user" | "me"; text: string }> {
+export function chatMessageLines(ids: Iterable<string>): Map<string, { by: "user" | "me" | "other"; text: string }> {
     const wanted = new Set(ids);
     if (wanted.size === 0) return new Map();
-    return new Map(_messagesCache.filter(message => wanted.has(message.id) && !message.isRetracted && !message.senderCharacterId && (message.role === "user" || message.role === "assistant"))
-        .map(message => [message.id, { by: message.role === "user" ? "user" as const : "me" as const, text: message.content ?? "" }]));
+    return new Map(_messagesCache.filter(message => wanted.has(message.id) && !message.isRetracted && (message.role === "user" || message.role === "assistant"))
+        .map(message => [message.id, { by: message.role === "user" ? "user" as const : message.senderCharacterId ? "other" as const : "me" as const, text: message.content ?? "" }]));
 }
 
 export function deleteChatSession(sessionId: string) {

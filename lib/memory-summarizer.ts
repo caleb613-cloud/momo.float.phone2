@@ -5,19 +5,19 @@
 import { compareTime } from "./time-order";
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { contentWithNotes, currentContent, howKnownField, isHowKnown, mergeHowKnown, settleHowKnown } from "./memory-how-known";
-import { markPastMemories } from "./her-corrections";
+import { markPastMemories, saysSerious } from "./her-corrections";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { withoutQuoteHead } from "./chat-line-notes";
-import { callsFor } from "./memory-calls";
-import { correctedText } from "./memory-correct";
+import { callsFor, withCalls } from "./memory-calls";
+import { correctedText, firmWords } from "./memory-correct";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, markRetried, removeUnproven, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
 import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
-import { saidAround } from "./memory-said";
-import { pickRetries, retrySection } from "./memory-retry";
+import { herDirectLines, jokedIn, reworded, saidAround } from "./memory-said";
+import { pickRetries, retryLinesOf, retrySection } from "./memory-retry";
 import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looksBack, repeatClash, rewriteHolds, sureDetails, usableFact } from "./memory-repeat";
 import { hopeStateOf } from "./memory-rooms";
 import { isAnotherTime, memoryEventDateKey, resolveItemDate } from "./memory-event-time";
@@ -56,6 +56,7 @@ import { changedMessages, settleChangedMessages, type ChangedMessage } from "./c
 import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, spoken, withSources } from "./memory-revise";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { chatMessageTexts, existingChatMessageIds } from "./chat-storage";
+import { tookBack } from "./memory-joke";
 import { clearLateMessages, lateMessageIds, noteLateMessage, setSummarizingUntil } from "./late-messages";
 import { STUCK_LEVELS, addSkipped, countRescueCall, loadStuck, nextStuck, removeSkipped, rescueCallsLeft, saveStuck } from "./memory-stuck";
 import { SUMMARY_BACKOFF_KEY, clearBackoff, inBackoff, loadBackoff, noteBackoffReason, recordBackoffFailure } from "./memory-backoff";
@@ -65,7 +66,7 @@ import { placeIntoBoxes } from "./memory-box-runner";
 import { loadRecallStats } from "./memory-dynamics";
 import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
 import { chunkSummaryEvents, decideWatermarkAdvance, laterTimestamp } from "./memory-summary-status";
-import { annotateRelativeDays, buildSummaryTimeGuide, summaryDateKeys, zonedDateKey, zonedHour } from "./memory-time-anchor";
+import { annotateRelativeDays, beforeSleep, buildSummaryTimeGuide, summaryDateKeys, zonedDateKey } from "./memory-time-anchor";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { buildTextMergeRecord, findTextNearDuplicate, removeTextMergeRecord, saveTextMergeRecords, type TextMergeRecord } from "./memory-text-dedupe";
 import { formatPromptTimestamp, resolvePromptTimeAware } from "./prompt-time";
@@ -244,7 +245,8 @@ async function summarizeChunk(
     const relatedText = related.length ? related.map((entry, i) => `[M${i + 1}] ${memoryEventDateKey(entry, context.timeZone)}：${contentWithNotes(entry)}`).join("\n") : "（沒有）";
     // 上次沒存進去的：這次順便照原話重寫一次，不另外呼叫
     const retries = pickRetries(characterId, everything, chunk.length, { userName: context.userName, characterName, timeZone: context.timeZone });
-    const withRetryLines = [...chunk, ...retries.lines];
+    /** 送出那一刻那幾則的字 */
+    const retryBefore = chatMessageTexts(retries.lines.map(line => line.id));
     // 自訂提示詞缺的新欄位另外附在後面；預設提示詞什麼都不附
     let loreCache: string | undefined;
     const lore = () => (loreCache ??= memoryWorldBookText(characterId, eventsText, chunk));
@@ -351,9 +353,15 @@ async function summarizeChunk(
     if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
     /** 照原話比：誰對誰做、是在問還是說定、是不是真的喜歡 */
     let past: GateSource[] | undefined;
+    const me = { id: characterId, name: characterName };
+    /** 她後來說是騙人的那幾則 */
+    const joked = jokedIn(chunk, me);
+    /** 模型標成在鬧，她那句卻強調自己是認真的：照認真的 */
+    const saidAsOf = (item: SummaryItem, ids: readonly string[]) => !isSaidAs(item.saidAs) ? undefined
+        : item.saidAs === "joke" && chunk.some(entry => entry.byUser && ids.includes(entry.id) && saysSerious(spoken(entry.content))) ? "fact" as const : item.saidAs;
     const names = { user: context.userName, she: context.she, calls };
     const checkSaid = (item: SummaryItem, ids: readonly string[], from: readonly NativeTimelineEntry[] = chunk) => judge(item.content, [{
-        id: "said", text: "", said: saidAround(ids, from, characterName), day: zonedDateKey(latest, context.timeZone), ...(isSaidAs(item.saidAs) ? { saidAs: item.saidAs } : {}),
+        id: "said", text: "", said: saidAround(ids, from, me, joked), day: zonedDateKey(latest, context.timeZone), ...(saidAsOf(item, ids) ? { saidAs: saidAsOf(item, ids) } : {}),
     }], names, { history: () => past ??= existingLongTerm.map(entry => gateSourceOf(entry, context.timeZone)) });
     const fromOf = (item: SummaryItem, index: number) => { const proof = proofs[index]; return proof?.ok && proof.proof?.length ? proof.proof.map(ref => ref.id) : sourceMessagesOf(item.content, chunk); };
     proofs = proofs.map((result, index) => {
@@ -380,29 +388,41 @@ async function summarizeChunk(
         if (own) items[index] = { ...items[index], content: own, correct: undefined };
         else dropped.add(index);
     });
+    // 她說的每一句是什麼時候：看說「明天」之前有沒有睡過。這批只有開頭幾句時，往前多看一段
+    let hers: Array<{ at: string; text: string }> | undefined;
+    const herLines = () => hers ??= [...herDirectLines(characterId, latest), ...chunk.filter(entry => entry.byUser && entry.sourceDetail !== "direct").map(entry => ({ at: entry.timestamp, text: spoken(entry.content) }))];
     // 模型留下的「昨天」之類補上（M/D）：照這條出處那幾則的日期；對不上出處的，整批同一天才補
     if (context.timeAware) items.forEach((item, index) => {
         const ids = fromOf(item, index), own = chunk.filter(entry => ids.includes(entry.id));
-        const late = own.length > 0 && own.every(entry => zonedHour(entry.timestamp, context.timeZone) < 6);
+        const late = own.length > 0 && own.every(entry => beforeSleep(entry.timestamp, herLines(), context.timeZone));
         items[index] = { ...item, content: annotateRelativeDays(item.content, summaryDateKeys(own.length ? own : chunk, context.timeZone), late) };
     });
     // 重試的那幾條：這次對得上原話才算過；過不了、沒回都不再試
-    const retried = retries.items.flatMap(({ code, item: old }) => {
+    const retryText = () => chatMessageTexts(retries.lines.map(line => line.id));
+    /** 等模型的時候那幾則被收回、改掉的：這次寫的不算，下次照新的再試 */
+    const outdatedRetry = (codes: readonly string[]) => { const now = retryText(); return retryLinesOf(retries, codes).some(line => now.get(line.id) !== retryBefore.get(line.id)); };
+    const retried = retries.items.flatMap(({ code, item: old, codes }) => {
         const found = parsedItems?.find(item => item.retry === code);
-        if (!found) return [];
-        const result = checkProof([found], withRetryLines, proofContext)[0];
+        if (!found || outdatedRetry(codes)) return [];
+        // 只能用自己那幾則：別條的原話、這批的聊天都不是它的根據
+        const lines = retryLinesOf(retries, codes);
+        const result = checkProof([{ ...found, proof: found.proof?.filter(ref => codes.includes(ref.code)).map(ref => ({ ...ref, code: `T${codes.indexOf(ref.code) + 1}` })) }], lines, proofContext)[0];
         if (!result?.ok || result.keep || !result.proof?.length) return [];
         const ids = result.proof.map(ref => ref.id);
-        if (checkSaid(found, ids, withRetryLines).kind === "wrong") return [];
+        if (checkSaid(found, ids, lines).kind === "wrong") return [];
         const { proof: _old, ...metadata } = old.entry.metadata ?? {};
-        return [{ old, entry: { ...old.entry, content: found.content, importance: found.importance, metadata: { ...metadata, proof: result.proof, said: saidAround(ids, withRetryLines, characterName), sourceMessageIds: Array.from(new Set([...sourceIds(old.entry), ...ids])) } } as MemoryEntry }];
+        return [{ old, codes, entry: { ...old.entry, content: found.content, importance: found.importance, metadata: { ...metadata, proof: result.proof, said: saidAround(ids, lines, me), sourceMessageIds: Array.from(new Set([...sourceIds(old.entry), ...ids])) } } as MemoryEntry }];
     });
+    /** 沒存成的：先存的半句她動過，或原話又變了 */
+    const skippedRetries = new Set<string>();
     const settleRetries = () => {
-        markRetried(characterId, retries.items.map(({ item }) => item.id));
-        for (const { old } of retried) removeUnproven(characterId, old.id);
+        markRetried(characterId, retries.items.filter(({ codes }) => !outdatedRetry(codes)).map(({ item }) => item.id));
+        for (const { old } of retried) if (!skippedRetries.has(old.id)) removeUnproven(characterId, old.id);
     };
     const revised = resolveRevisions(revisions, revisions.targets.length ? parseRevisions(result.content) : new Map());
-    if (items.length === 0 && revised.edits.length === 0 && retried.length === 0) {
+    // 她說剛剛那句是騙人的：已經存了的照取消處理，標成過去（字不改、不刪），留底
+    const taken = tookBack(joked, existingLongTerm, new Date().toISOString());
+    if (items.length === 0 && revised.edits.length === 0 && retried.length === 0 && taken.length === 0) {
         settleRetries();
         settleChangedMessages(characterId, [...revisions.nothing, ...revised.done], revised.retry);
         // 模型判斷這段沒有值得記的：算整理過了，推進水位，不要每傳一則就重跑整批
@@ -536,7 +556,7 @@ async function summarizeChunk(
         return ([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? dominantSource) as MemoryEntry["sourceApp"];
     };
     // 怎麼知道的：模型標的照出處再核一次，併進舊記憶時也用核過的
-    items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: item.howKnown, content: item.content, story: inStory.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
+    items.forEach((item, index) => { items[index] = { ...item, howKnown: settleHowKnown({ said: saidAsOf(item, proofOf(index).map(ref => ref.id)) === "joke" ? "joke" : item.howKnown, content: item.content, story: inStory.has(index), proof: proofOf(index), sources: sources[index], events: chunk, names: [context.userName, "對方", context.she] }) }; });
     /** 這條是哪幾則聊到的：對得上的那幾則；對不上就這批最後一則。只看聊天，別的 App 的事不算聊到 */
     const talkTimes = (index: number): string[] => {
         const talk = chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail !== "system");
@@ -582,8 +602,8 @@ async function summarizeChunk(
                 ...(item.howKnown ? { howKnown: item.howKnown } : {}),
                 ...(talked ? { talked } : {}),
                 ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
-                ...(() => { const said = saidAround(proofOf(index).length ? proofOf(index).map(ref => ref.id) : sources[index], chunk, characterName); return said.length ? { said } : {}; })(),
-                ...(isSaidAs(item.saidAs) ? { saidAs: item.saidAs } : {}),
+                ...(() => { const said = saidAround(proofOf(index).length ? proofOf(index).map(ref => ref.id) : sources[index], chunk, me, joked); return said.length ? { said } : {}; })(),
+                ...(saidAsOf(item, proofOf(index).map(ref => ref.id)) ? { saidAs: saidAsOf(item, proofOf(index).map(ref => ref.id)) } : {}),
                 sourceSessionIds,
                 batchId,
                 ...(item.room ? { room: item.room } : {}),
@@ -642,16 +662,21 @@ async function summarizeChunk(
         // 完全來自剛被刪掉、收回或改掉的那幾則：不存，也不拿去糾正或補到舊記憶（編號照留，別條會用到）
         if (skippedNow.has(index)) continue;
         // 糾正舊記憶：整條換成正確的，原本的說法記在 correctedFrom、另外留底可以改回去；手動記憶不改，一批最多 2 條
-        const target = item.correct ? related[Number(item.correct.replace(/^M/i, "")) - 1] : undefined;
+        const target = item.correct && item.saidAs !== "joke" ? related[Number(item.correct.replace(/^M/i, "")) - 1] : undefined;
         // 講的不是同一件事、看不準：代號可能指錯了，兩條都留。是同一件事的，舊的裡沒被新的取代的小句留著
-        const fixed = target && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)
-            ? correctedText(currentContent(touched.get(target.id) ?? target), item.content, saidAround(proofOf(index).map(ref => ref.id), chunk, characterName).filter(line => line.by === "user").map(line => line.text), [context.userName, characterName, context.she]) : null;
+        // 她自己認真講出新的那件事才換：在問、在鬧、在假設、看不準的，舊的不動
+        const refs = proofOf(index).length ? proofOf(index).map(ref => ref.id) : sources[index], own = chunk.filter(entry => refs.length ? refs.includes(entry.id) : entry.byUser);
+        const words = () => firmWords(currentContent(touched.get(target!.id) ?? target!), item.content, saidAround(own.map(entry => entry.id), own, me, joked).filter(line => line.by === "user" && !line.joke).map(line => withCalls(line.text, "her", calls)));
+        const firm = target ? words() : [];
+        const fixed = target && firm.length && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)
+            ? correctedText(currentContent(touched.get(target.id) ?? target), item.content, firm, [context.userName, characterName, context.she]) : null;
         if (target && fixed) {
             const base = touched.get(target.id) ?? target;
             const content = fixed;
-            let embedding = base.embedding;
+            // 拿不到新的就不留舊句的向量，不然會照錯的那句被想起來；沒向量也能靠關鍵字
+            let embedding: number[] | undefined;
             if (canEmbed) {
-                try { embedding = (await generateEmbedding(content, embeddingApiConfig!)) ?? base.embedding; } catch { /* 沿用舊向量 */ }
+                try { embedding = (await generateEmbedding(content, embeddingApiConfig!)) ?? undefined; } catch { /* 靠關鍵字 */ }
             }
             const baseContent = base.content;
             correctedRecords.push(buildCorrectedRecord(base, content, now, index));
@@ -673,7 +698,7 @@ async function summarizeChunk(
                         ...(mergeHowKnown(current.metadata?.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined) ? { howKnown: mergeHowKnown(current.metadata?.howKnown, isHowKnown(item.howKnown) ? item.howKnown : undefined) } : {}),
                         correctedFrom: currentContent(current),
                         contentEditedAt: now,
-                        said: saidAround(proofOf(index).map(ref => ref.id), chunk, characterName),
+                        said: saidAround(proofOf(index).map(ref => ref.id), chunk, me, joked),
                         ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
                         // 搬來的記憶被聊天糾正過：整批移除搬家時保留
                         ...(current.metadata?.origin === "import" ? { confirmedOutsideImport: now } : {}),
@@ -795,21 +820,25 @@ async function summarizeChunk(
         if (outdated(sourceIds(toSave[i]), latestState) || answerJustGone) toSave.splice(i, 1);
     }
     // 重試過了的：上次先存了半句的換成完整的（原本的留底），不然另存；已經有一樣的就不多一條
-    const swaps: Array<{ half?: MemoryEntry; entry: MemoryEntry }> = [];
-    for (const { old, entry } of retried) {
-        const half = everything.find(item => item.id === old.half && !item.metadata?.contentEditedAt && !isUserMemory(item) && !touched.has(item.id));
+    const swaps: Array<{ half: MemoryEntry; entry: MemoryEntry }> = [];
+    const halves = retried.some(({ old }) => old.half) ? new Map((await loadMemoryEntries(characterId, { strict: true })).map(entry => [entry.id, entry])) : new Map<string, MemoryEntry>();
+    for (const { old, entry, codes } of retried) {
+        const kept = old.half ? halves.get(old.half) : undefined;
+        const half = kept && !kept.metadata?.contentEditedAt && !isUserMemory(kept) && !touched.has(kept.id) && kept.content === (everything.find(item => item.id === kept.id)?.content ?? kept.content) ? kept : undefined;
+        // 先存的那半句她刪掉、改過了：不換也不另存，免得刪掉的又回來
+        if ((old.half && !half) || outdatedRetry(codes)) { skippedRetries.add(old.id); continue; }
         if (!half && (findDuplicate({ content: entry.content }, [...existingLongTerm, ...toSave], selfNames) >= 0 || findTextNearDuplicate(entry.content, [...existingLongTerm, ...toSave], Date.parse(latest), selfNames) >= 0)) continue;
         let embedding: number[] | undefined;
         if (canEmbed) try { embedding = (await generateEmbedding(entry.content, embeddingApiConfig!)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
-        swaps.push({ half, entry: { ...entry, embedding } });
-        if (!half) toSave.push({ ...entry, id: `mem_lt_${Date.now()}_r${swaps.length}_${Math.random().toString(36).slice(2, 8)}`, embedding, createdAt: now, updatedAt: now });
+        if (half) swaps.push({ half, entry: { ...entry, embedding } });
+        else toSave.push({ ...entry, id: `mem_lt_${Date.now()}_r${toSave.length}_${Math.random().toString(36).slice(2, 8)}`, embedding, createdAt: now, updatedAt: now });
     }
     // 寫入失敗時不推進水位線、不重置計數：下次觸發會重新總結這批（重複的會被合併，不會變兩份）。
     try {
         // 文字合併的備份先寫好才寫記憶；備份寫不進去就整批下次重試，不會併了卻沒有備份
         await saveTextMergeRecords(characterId, textMerges);
         const before = new Map(revisions.targets.map(entry => [entry.id, entry]));
-        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => buildReviseRecord(before.get(edit.id)!, edit, now, i)), ...correctedRecords, ...swaps.map(({ half, entry }, i) => buildCorrectedRecord(half!, entry.content, now, 100 + i))]);
+        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => buildReviseRecord(before.get(edit.id)!, edit, now, i)), ...correctedRecords, ...swaps.map(({ half, entry }, i) => buildCorrectedRecord(half, entry.content, now, 100 + i)), ...taken.map(({ entry, content }, i) => buildCorrectedRecord(entry, content, now, 200 + i))]);
         const revisePatches = await Promise.all(revised.edits.map(async edit => {
             let embedding: number[] | undefined;
             if (canEmbed && edit.content) try { embedding = (await generateEmbedding(edit.content, embeddingApiConfig!)) ?? undefined; } catch { /* 沒向量也能靠關鍵字 */ }
@@ -820,7 +849,7 @@ async function summarizeChunk(
                 change: (current: MemoryEntry): MemoryEntry | null | "delete" => current.content !== before.get(edit.id)!.content || isUserMemory(current) ? null
                     : edit.content === null ? "delete" : {
                         ...current, content: edit.content, embedding, updatedAt: now,
-                        metadata: { ...(current.metadata ?? {}), contentEditedAt: now, sourceMessageIds: sourceIds(current).filter(id => !gone.has(id)) },
+                        metadata: { ...(current.metadata ?? {}), ...reworded(current.metadata, edit.changes), contentEditedAt: now, sourceMessageIds: sourceIds(current).filter(id => !gone.has(id)) },
                     },
             };
         }));
@@ -834,11 +863,11 @@ async function summarizeChunk(
         // 記下的時間照真正存進去的這一刻：等向量的時候核心、消化可能已經讀到比較晚的，時間寫早了會被當成看過
         const savedAt = new Date().toISOString();
         toSave.forEach((entry, i) => { if (entry.createdAt === now) toSave[i] = { ...entry, createdAt: savedAt }; });
-        const halfPatches = swaps.flatMap(({ half, entry }) => half ? [{
+        const halfPatches = swaps.map(({ half, entry }) => ({
             id: half.id,
             change: (current: MemoryEntry): MemoryEntry | null => current.content !== half.content ? null : { ...current, content: entry.content, embedding: entry.embedding, importance: Math.max(current.importance, entry.importance), updatedAt: now, metadata: { ...(current.metadata ?? {}), ...entry.metadata, contentEditedAt: now } },
-        }] : []);
-        const saved = await saveMemoryBatch(toSave.map(marked), [...revisePatches, ...halfPatches, ...[...touches].map(([id, changes]) => ({
+        }));
+        const saved = await saveMemoryBatch(toSave.map(marked), [...revisePatches, ...halfPatches, ...taken.map(({ entry, change }) => ({ id: entry.id, change })), ...[...touches].map(([id, changes]) => ({
             id,
             change: (current: MemoryEntry) => marked(changes.reduce((entry, change) => change(entry), current)),
         }))], () => {

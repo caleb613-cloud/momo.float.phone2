@@ -12,7 +12,9 @@ import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { zonedDateKey } from "./memory-time-anchor";
 import { memoryEventDateKey } from "./memory-event-time";
-import { kvGet, kvSetAsync, registerKvMigration } from "./kv-db";
+import { kvGet, kvRemove, kvSetAsync, registerDynamicPrefix } from "./kv-db";
+import { pastMarkOf } from "./her-corrections";
+import { withCognitionLock } from "./memory-busy";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
 import { COGNITION_BLOCKS, DEFAULT_COGNITION_PROMPT } from "./memory-types";
@@ -128,9 +130,10 @@ export async function loadCognitionState(characterId: string): Promise<Cognition
 const zoneOf = (characterId: string | undefined) => normalizeTimeZone(loadCharacters().find(character => character.id === characterId)?.timeZone) || getSystemTimeZone();
 
 /** 注入用：每塊一筆，內容是「【區塊名】條目；條目」。空的區塊略過。近況寫明幾天前，只發生一次的事過了 7 天就不再當近況送。 */
-export function cognitionEntriesForPrompt(entries: MemoryEntry[], now = new Date()): MemoryEntry[] {
+export function cognitionEntriesForPrompt(entries: MemoryEntry[], now = new Date(), /** 她後來糾正過的：還沒重新整理前，講到舊說法的那幾條先不送。她自己加的、改過的照送 */ fixes: readonly Fix[] = []): MemoryEntry[] {
     const state = readCognitionState(entries), today = zonedDateKey(now.toISOString(), zoneOf(entries[0]?.characterId));
     state.user_now = state.user_now.filter(item => item.manual || !isStale(item.text, item.at, today)).map(item => item.manual ? item : { ...item, text: `${item.text}${agoNote(item.text, item.at, today)}` });
+    if (fixes.length) for (const { id } of COGNITION_BLOCKS) state[id] = state[id].filter(item => isHers(item) || !oldSaying(item.text, fixes));
     const result: MemoryEntry[] = [];
     for (const block of COGNITION_BLOCKS) {
         const items = state[block.id];
@@ -141,6 +144,10 @@ export function cognitionEntriesForPrompt(entries: MemoryEntry[], now = new Date
     const profileEntry = entries.find(entry => entry.type === "cognition" && entry.metadata?.block === PROFILE_BLOCK);
     const profile = readProfile(profileEntry), changedAt = (profileEntry?.metadata?.profileAt as { changes?: string } | undefined)?.changes;
     if (profile.changes && !readProfileOwned(profileEntry).manual.includes("changes") && isStale(profile.changes, changedAt, today)) delete profile.changes;
+    if (fixes.length) for (const { id } of PROFILE_FIELDS) if (profile[id] && !readProfileOwned(profileEntry).manual.includes(id)) {
+        const left = withoutOldSayings(profile[id]!, fixes, memoryUserName(profileEntry!.characterId));
+        if (left) profile[id] = left; else delete profile[id];
+    }
     const profileLine = profilePromptLine(profile, state.impression.map(item => item.text), readProfileOwned(profileEntry).manual);
     if (profileEntry && profileLine) result.push({ ...profileEntry, content: profileLine });
     return result;
@@ -693,7 +700,11 @@ export function dropRepeats(blocks: Placed[], now: string, people: People, dropp
 type Fix = { old: string; now: string };
 export function correctionsOf(entries: readonly MemoryEntry[]): Fix[] {
     return entries.flatMap(entry => {
-        const meta = entry.metadata ?? {}, now = currentContent(entry);
+        const meta = entry.metadata;
+        if (!meta || (meta.correctedFrom === undefined && !Array.isArray(meta.corrections) && !meta.past)) return [];
+        const now = currentContent(entry);
+        // 她說那句是騙人的：整條都是舊的說法
+        if (pastMarkOf(entry)?.joke) return [{ old: now, now: "" }];
         const was = [meta.correctedFrom, ...(Array.isArray(meta.corrections) ? meta.corrections.map(item => (item as { was?: unknown })?.was) : [])];
         return Array.from(new Set(was.filter((text): text is string => typeof text === "string" && !!text && text !== now)))
             // 糾正時留下來的小句沒有錯：不算舊的說法
@@ -702,6 +713,23 @@ export function correctionsOf(entries: readonly MemoryEntry[]): Fix[] {
 }
 /** 這句還是糾正之前的說法 */
 export const oldSaying = (text: string, fixes: readonly Fix[]): boolean => fixes.some(fix => normalizeForDedup(text).includes(normalizeForDedup(fix.old)) || (coverage(fix.old, text) >= CONFIRM_COVERAGE || coverage(text, fix.old) >= CONFIRM_COVERAGE) && revertsEdit(text, { text: fix.now, was: [fix.old] }));
+
+/** 一段文字（核心、側寫）：只拿掉講到舊說法的那一小句，其他照留；主詞寫在拿掉的那句裡的，補回名字 */
+export function withoutOldSayings(text: string, fixes: readonly Fix[], user: string): string {
+    if (!fixes.length) return text;
+    const old = (part: string) => { const plain = part.trim().replace(/^[-・•*\d.、\s]+/, "").replace(/[，。！？!?；;\s]+$/, ""); return plain.length >= 4 && oldSaying(plain, fixes); };
+    let changed = false;
+    const out = text.split(/(?<=[。！？!?\n])/).flatMap(sentence => {
+        const parts = sentence.split(/(?<=[，；])/), kept = parts.filter(part => !old(part));
+        if (kept.length === parts.length && !(parts.length > 1 && old(sentence))) return [sentence];
+        changed = true;
+        if (!kept.length || kept.length === parts.length) return /\n$/.test(sentence) ? ["\n"] : [];
+        const lead = /^[-・•*\d.、\s]*/.exec(parts[0])![0], bare = parts[0].slice(lead.length), headless = kept[0] !== parts[0] && user && bare.startsWith(user) && !/^(?:我|她|他)/.test(kept[0]) && !kept[0].includes(user);
+        const end = /[。！？!?]?\n?$/.exec(sentence)![0];
+        return [`${kept[0] !== parts[0] ? lead : ""}${headless ? user : ""}${kept.join("").replace(/[，；]$/, "")}${kept.at(-1) === parts.at(-1) ? "" : end}`];
+    });
+    return changed ? out.join("").trim() : text;
+}
 
 /** 只發生過一次的，不是「會的事」 */
 const ONE_NIGHT = /昨[天晚]|今[天晚早]|剛[剛才]|那[天晚次]|這次|上次|上[週周]|\d{1,2}[\/月]\d{1,2}/;
@@ -715,7 +743,7 @@ export function acceptsInsight(block: CognitionBlockId, text: string, sources: r
     if (!sources.length || oldSaying(text, fixes) || (block === "my_craft" && ONE_NIGHT.test(text))) return false;
     const people: People = { user, she: "她", calls: callsFor(sources[0].characterId) }, zone = zoneOf(sources[0].characterId), gates = withSaid(sources).map(entry => sourceOf(entry, zone));
     const verdict = judge(text, gates, people, { block, history: () => history().map(entry => sourceOf(entry, zone)) });
-    if (verdict.kind === "wrong" || (verdict.kind === "unsure" && CONCRETE_BLOCKS.has(block) && !gates.some(source => touches(text, source.text, people)))) return false;
+    if (verdict.kind === "wrong" || (verdict.kind === "unsure" && CONCRETE_BLOCKS.has(block))) return false;
     if (block === "user_now" && isStale(text, gates.map(source => source.day).sort().at(-1), zonedDateKey(new Date().toISOString(), zone))) return false;
     const items = Object.values(state).flat();
     return !items.some(item => (repeatedOf(text, item.text, people) === "" && !feelsMore(text, item.text, people)) || (item.manual && opposed(item.text, text, people) && alikeEnough(item.text, text)));
@@ -733,21 +761,24 @@ function sourceNote(entry: MemoryEntry, day: string, user: string, withWords: bo
 }
 
 // ── 這次沒存到的區塊：先記在旁邊，下次直接補寫 ──
-const PENDING_KEY = "float_cognition_pending_v1";
-registerKvMigration(PENDING_KEY);
+// 每個角色一份：兩個分頁各補各的，不會互相蓋掉
+const PENDING_KEY = "float_cognition_pending_v1_";
+registerDynamicPrefix(PENDING_KEY);
 type Pending = { block: string; base: string; items?: CognitionItem[]; profile?: ImpressionProfile; backed?: ProfileFieldId[]; dates?: Partial<Record<ProfileFieldId, string>> };
-function readPending(): Record<string, Pending[]> {
-    try { const data: unknown = JSON.parse(kvGet(PENDING_KEY) || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, Pending[]> : {}; } catch { return {}; }
+function readPending(characterId: string): Pending[] {
+    try { const data: unknown = JSON.parse(kvGet(PENDING_KEY + characterId) || "[]"); return Array.isArray(data) ? data as Pending[] : []; } catch { return []; }
 }
 async function savePending(characterId: string, list: Pending[]): Promise<void> {
-    const all = readPending();
-    if (list.length) all[characterId] = list; else delete all[characterId];
-    await kvSetAsync(PENDING_KEY, JSON.stringify(all));
+    if (list.length) await kvSetAsync(PENDING_KEY + characterId, JSON.stringify(list));
+    else kvRemove(PENDING_KEY + characterId);
 }
 /** 補寫上次沒存到的常駐認知。她後來自己動過那一塊的照她的，不蓋過去 */
 export async function flushPendingCognition(characterId: string): Promise<void> {
-    const list = readPending()[characterId];
-    if (!Array.isArray(list) || !list.length || isCharacterGone(characterId)) return;
+    if (readPending(characterId).length) await withCognitionLock(characterId, () => flushPending(characterId));
+}
+async function flushPending(characterId: string): Promise<void> {
+    const list = readPending(characterId);
+    if (!list.length || isCharacterGone(characterId)) return;
     const left: Pending[] = [];
     for (const one of list) try {
         const entry = (await loadMemoryEntriesByType(characterId, "cognition", { strict: true })).find(item => item.metadata?.block === one.block);
@@ -812,15 +843,18 @@ export async function rewriteCognition(
         { temperature: 0.2, label: `常駐認知·${characterName}` },
     );
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
-    if (!result.content) return { success: false, error: result.error || "常駐認知整理失敗" };
+    const written = result.content;
+    if (!written) return { success: false, error: result.error || "常駐認知整理失敗" };
     if (result.wasTruncated) return { success: false, error: "常駐認知整理結果疑似被截斷，已保留原清單" };
 
     if (await outdated?.()) return { success: false, error: "記憶剛被改過，已保留原清單，下次再整理" };
 
-    const parsed = parseCognitionBlocks(result.content, COGNITION_BLOCKS.map(block => block.id)) ?? (parseImpressionProfile(result.content) ? {} as NonNullable<ReturnType<typeof parseCognitionBlocks>> : null);
+    const parsed = parseCognitionBlocks(written, COGNITION_BLOCKS.map(block => block.id)) ?? (parseImpressionProfile(written) ? {} as NonNullable<ReturnType<typeof parseCognitionBlocks>> : null);
     if (parsed) for (const id of Object.keys(parsed)) parsed[id] = parsed[id]!.map(stripMark).filter(Boolean);
     if (!parsed) return { success: false, error: "常駐認知整理結果無法解析，已保留原清單" };
 
+    // 從讀最新的到寫完排隊做：消化、補寫也會動同一塊
+    return withCognitionLock(characterId, async () => {
     const now = new Date().toISOString();
     // 等模型的時候可能手動加了、改了或刪了條目：照最新的清單合併
     const latest = await loadCognitionState(characterId);
@@ -834,7 +868,7 @@ export async function rewriteCognition(
     const newLines = newMemoriesText.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
     const evidence = `${newMemoriesText}\n${reconfirmedText}`.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
     const reconfirmed = reconfirmedText.split("\n").map(line => line.replace(/^-\s*/, "").trim()).filter(Boolean);
-    const cited = parseCognitionSources(result.content, stripMark);
+    const cited = parseCognitionSources(written, stripMark);
     const user = memoryUserName(characterId);
     const people: People = { user, she: "她", calls: callsFor(characterId) };
     // 代號對應的那條記憶（一條可能有好幾行）
@@ -870,7 +904,7 @@ export async function rewriteCognition(
     };
     const told = batch?.map(entry => ({ id: entry.id, text: currentContent(entry) }));
     /** 格式不對的條目（空物件、沒有字）：不能當成她要清空 */
-    const rawBlocks = extractJson(result.content, "{") as Record<string, unknown> | null;
+    const rawBlocks = extractJson(written, "{") as Record<string, unknown> | null;
     const malformed = (block: CognitionBlockId) => {
         const raw = rawBlocks?.[block];
         return Array.isArray(raw) ? raw.length - (parsed[block]?.length ?? 0) : 0;
@@ -939,16 +973,16 @@ export async function rewriteCognition(
             const reversed = plain.filter(item => alike(item.text, text) && opposed(item.text, text, people));
             // 只是換幾個字：沒標來源的看不出改得對不對，留原本那句
             const nearby = plain.find(item => alike(item.text, text) && !reversed.includes(item));
-            if (nearby && verdict.kind !== "wrong") return [cited && !cited.has(normalizeForDedup(text)) && repeatedOf(text, nearby.text, people) !== "" ? nearby.text : text];
-            const fits = (source: string) => (!CONCRETE_BLOCKS.has(block.id) || touches(text, source, people))
-                // 要把原本的意思反過來，那條記憶就不能也是原本的意思
-                && (reversed.length === 0 || !opposed(text, source, people));
-            if (passes(text) && (verdict.kind === "ok" ? grounded(text) : grounded(text, fits))) return [text];
+            if (nearby && verdict.kind !== "wrong") return [verdict.kind === "unsure" || cited && !cited.has(normalizeForDedup(text)) && repeatedOf(text, nearby.text, people) !== "" ? nearby.text : text];
+            // 長期印象是他自己慢慢看出來的，本來就不會跟原話一樣：指得出來源、沒有反過來就收
+            if (grounded(text) && (verdict.kind === "ok" || (verdict.kind === "unsure" && block.id === "impression" && !reversed.length))) return [text];
             const old = plain.filter(item => !item.manual).map(item => ({ text: item.text, score: Math.max(coverage(item.text, text), coverage(text, item.text)) })).sort((a, b) => b.score - a.score)[0];
             if (old && old.score >= FALLBACK_COVERAGE) return [old.text];
-            // 寫反了、寫過頭的近況：照抄來源那句
-            const source = verdict.source;
-            return block.id === "user_now" && verdict.kind === "wrong" && source && citedOf(text).includes(source) && !source.fiction && (!source.known || source.known === "user" || source.known === "self") && source.text.length <= ITEM_MAX_CHARS && !isStale(source.text, source.day, today) ? [source.text] : [];
+            // 寫反了、寫過頭的近況，和看不出對不對的：照抄來源那句
+            const from = citedOf(text), source = verdict.kind === "unsure" ? verdict.source ?? from[0] : verdict.source;
+            if (!source || !from.includes(source) || (verdict.kind === "wrong" && block.id !== "user_now")) return [];
+            if (source.fiction || source.saidAs === "joke" || (source.known && source.known !== "user" && source.known !== "self") || source.text.length > ITEM_MAX_CHARS || isStale(source.text, source.day, today) || oldSaying(source.text, fixes) || (verdict.kind === "unsure" && !touches(text, source.text, people))) return [];
+            return block.id === "user_now" || judge(source.text, [source], people, { block: block.id }).kind === "ok" ? [source.text] : [];
         })));
         const seenBefore = new Set(state[block.id].map(keyOf));
         const stillThere = new Set(latest[block.id].map(keyOf));
@@ -968,8 +1002,8 @@ export async function rewriteCognition(
         }
         writes.push({ block: block.id, items: scrub(next) });
     }
-    let nextProfile = parseImpressionProfile(result.content);
-    const blank = blankProfileFields(result.content);
+    let nextProfile = parseImpressionProfile(written);
+    const blank = blankProfileFields(written);
     // 側寫同樣：改了意思又指不出根據的那欄，照舊
     if (nextProfile) for (const { id } of PROFILE_FIELDS) {
         const text = nextProfile[id];
@@ -1030,4 +1064,5 @@ export async function rewriteCognition(
     }
     if (pending.length) try { await savePending(characterId, pending); } catch { return { success: false, error: "常駐認知沒有存好，下次再整理" }; }
     return { success: true };
+    });
 }

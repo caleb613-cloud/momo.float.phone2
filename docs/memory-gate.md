@@ -35,6 +35,29 @@
 | 3 講故事 | `memory-same-thing.ts` 的 `inStory`：先拿掉聽故事、聊劇情、玩扮演、做惡夢這些真的事，再看是不是虛構；`fiction`、`howKnown` 優先 |
 | 4 糾正不丟事實 | `lib/memory-correct.ts` 的 `correctedText`：程式核對是同一件事才換；沒被取代的小句留著；看不準兩條都留。留下的小句不會被當成舊的錯話濾掉（`correctionsOf`） |
 
+## Even 補充的十二點
+
+測試都在 `tests/memory/memory-twelve.test.ts`（先紅後改），走真的整理流程，只有模型是假的。
+
+| 點 | 改在哪 |
+|---|---|
+| 1、6 重試 | `memory-retry.ts` 的 `retryLinesOf`、`memory-summarizer.ts`：只替有半句的留底；每個 R 只能用自己那幾則；存之前重讀，原話被收回或改過就不存，半句被刪或改過就不換也不另存 |
+| 2、11 更正要保守 | `her-corrections.ts` 的 `plainlySaid`、`memory-correct.ts` 的 `firmWords`：她自己認真講出新的那件事、對得上是哪一條才換。問、鬧、假設、轉述、拿不準都不動舊的。喜不喜歡他，要她強調是認真的才改 |
+| 11 玩笑 | said_as 多 `joke`（同一次請求）；`splitJoke`、`jokedLines` 找「騙你的啦」說的是哪幾則；`memory-gate.ts` 不讓說笑的那句當事實的根據；`memory-joke.ts` 把已經存的標成取消並留底 |
+| 3、9 前後兩句 | `memory-said.ts`：每句記訊息編號，只取同一個聊天室，群聊用角色編號認人；用之前查現在的內容，收回的不用、改過的用新的；改寫記憶時 `said`、`proof` 一起改 |
+| 4 消化 | `memory-digest.ts`：A、H、P 也記來源並核對，沒來源的不收；看不出對不對的只收他自己的心情；新的長期記憶也過 `oldSaying` |
+| 5 凌晨的明天 | `memory-time-anchor.ts` 的 `beforeSleep`：看前面有沒有睡覺的空檔（5 小時）、有沒有說起床或還沒睡；分不出來就寫「12/31 凌晨說的明天」，不給確定日期 |
+| 7 鎖 | `memory-busy.ts` 的 `withCognitionLock`：補寫、核心、消化改同一塊認知時排隊，讀最新的、合併、寫入一次做完；`core-memory-builder.ts` 的補寫移進 core 鎖；待補清單每個角色一個 key，備份模組一起改 |
+| 8 看不出對不對的新句子 | `memory-cognition.ts` 的 `accepted`：留舊句，沒有舊句就照抄來源那句，不整條丟掉 |
+| 10 更正後拿不到向量 | `memory-summarizer.ts`：先清掉舊句的向量，靠關鍵字找 |
+| 12 更正後馬上停用 | `memory-service.ts`、`memory-cognition.ts` 的 `withoutOldSayings`：送出前拿掉講到舊說法的那一條或那一句，存著的不動；她自己加的、改過的照送 |
+
+要 Even 特別看的：
+
+- 長期印象（impression）例外：看不出對不對、但指得出來源又沒有反過來的，照收。這塊本來就是歸納的，例如「一邊抱怨一邊幫忙」寫成「嘴硬心軟」，照抄來源反而不像印象。
+- 看不準而兩條都留時，舊的那條還會送給模型。
+- 「騙你的啦」只算到最近那句，和他接話時提到的那幾句。
+
 ## 提示詞長度
 
 - 常駐認知那次請求，每條記憶後面多附日期和當時的原話（一條最多 3 句、每句 40 字）。20 條記憶：3404 字變 4824 字。

@@ -11,13 +11,13 @@ import { getSystemTimeZone } from "./character-time";
 import type { MemoryEntry } from "./memory-types";
 
 /** by 由程式照訊息編號判斷，不是模型填的 */
-export type SaidLine = { by: "user" | "me" | "other"; text: string };
+export type SaidLine = { by: "user" | "me" | "other"; text: string; /** 哪一則訊息：用之前查現在的內容（見 withSaid） */ id?: string; /** 說笑的，或她後來說是騙人的 */ joke?: true };
 export type GateSource = { id: string; text: string; said: SaidLine[]; day: string; known?: HowKnown; fiction?: boolean; saidAs?: SaidAs; event?: string; entities?: string[] };
 export type GateNames = { user: string; she: string; /** 第三人稱寫的（核心記憶）：角色的名字 */ char?: string; /** 兩個人平常互相的稱呼 */ calls?: Calls };
 export type Verdict = { kind: "ok" | "wrong" | "unsure"; reason: string; source?: GateSource };
 
-/** 模型在同一次整理裡標的：事實、提問、猜測、願望、約定 */
-export const SAID_AS = ["fact", "ask", "guess", "wish", "promise"] as const;
+/** 模型在同一次整理裡標的：事實、提問、猜測、願望、約定、鬧著玩 */
+export const SAID_AS = ["fact", "ask", "guess", "wish", "promise", "joke"] as const;
 export type SaidAs = (typeof SAID_AS)[number];
 export const isSaidAs = (value: unknown): value is SaidAs => (SAID_AS as readonly unknown[]).includes(value);
 
@@ -46,7 +46,7 @@ const OWN_SUBJECT = /(?<![接載送陪等帶教借還請找幫給約問跟和對
 const CANT_TELL = "?";
 const HEDGED = /再看看|看看再|看情況|再說|不一定|到時|考慮|還不|不確定|再想/;
 
-type Unit = { text: string; plain: string; whole: string; by: "her" | "him" | "other"; raw: boolean; /** 前面那一小句說的是誰 */ before?: "U" | "C"; /** 整則一小句一小句；earlier：同一段話的上一則，東西常常在那裡 */ parts?: string[]; earlier?: string[]; asked: boolean; open: boolean; source: GateSource };
+type Unit = { text: string; plain: string; whole: string; by: "her" | "him" | "other"; raw: boolean; joke?: boolean; /** 前面那一小句說的是誰 */ before?: "U" | "C"; /** 整則一小句一小句；earlier：同一段話的上一則，東西常常在那裡 */ parts?: string[]; earlier?: string[]; asked: boolean; open: boolean; source: GateSource };
 
 const people = (text: string, by: Unit["by"], names: GateNames) => by === "other" ? text : asPeople(names.char ? text.split(names.char).join("我") : text, by, names);
 const agreed = (text: string) => !HEDGED.test(text) && (answerOf(text) === "yes" || (answerOf(text) !== "no" && !/[不沒別?？]|嗎/.test(text) && /可以|沒問題|好[啊呀喔的耶]|答應|一言為定/.test(text)));
@@ -68,7 +68,7 @@ function unitsOf(source: GateSource, names: GateNames): Unit[] {
       for (const part of clausesOf(piece)) {
         const plain = people(canon(part), by, names);
         const last = /[UC](?!.*[UC])/.exec(plain)?.[0] as "U" | "C" | undefined;
-        out.push({ text: canon(part), plain, whole, by, raw: true, asked, open: (asked && !answered) || UNSURE_WORDS.test(part), before: subject, parts: clauses, earlier, source });
+        out.push({ text: canon(part), plain, whole, by, raw: true, joke: Boolean(line.joke) || source.saidAs === "joke", asked, open: (asked && !answered) || UNSURE_WORDS.test(part), before: subject, parts: clauses, earlier, source });
         subject = last ?? subject;
       }
     });
@@ -168,7 +168,7 @@ const bareWords = (text: string) => segments(text).join("").replace(/[超好很�
 
 /** 她自己明講：回 yes／no；沒講過回空的 */
 function declared(taste: Taste, unit: Unit): "yes" | "no" | "?" | "" {
-  if (unit.by === "other" || (unit.raw && unit.by !== "her")) return "";
+  if (unit.joke || unit.by === "other" || (unit.raw && unit.by !== "her")) return "";
   const parts = unit.raw ? unit.parts ?? [] : unit.whole.split(/[，,。；;！!\n]/);
   const near = [...unit.earlier ?? [], ...parts], offset = near.length - parts.length;
   if (!sharesObject(taste.object, near.join("，"))) return "";
@@ -212,9 +212,12 @@ export function timesDone(object: string, sources: readonly GateSource[], names:
   return counted.length;
 }
 
-const isReal = (source: GateSource) => !source.fiction && source.known !== "story" && source.known !== "joke" && source.known !== "guess" && source.known !== "other" && !inStory(source.text, source.known === "self" || source.known === "user");
+/** 寫明了是在鬧、在逗 */
+export const TEASING = /玩笑|說笑|逗[我你她他]|騙[我你她他]|鬧[我你她他]|鬧著玩/;
+const JOKED = "你那時候是在開玩笑";
+const isReal = (source: GateSource) => !source.fiction && source.saidAs !== "joke" && source.known !== "story" && source.known !== "joke" && source.known !== "guess" && source.known !== "other" && !inStory(source.text, source.known === "self" || source.known === "user");
 /** 寫明了是猜的、聽說的、故事裡的，就不算寫成真的 */
-const marked = (claim: string, source: GateSource) => source.known === "guess" ? UNSURE_WORDS.test(claim) : source.known === "other" ? /聽說|有人說|聽.{0,4}說/.test(claim) : source.known === "joke" ? /玩笑|說笑/.test(claim) : inStory(claim);
+const marked = (claim: string, source: GateSource) => source.known === "guess" ? UNSURE_WORDS.test(claim) : source.known === "other" ? /聽說|有人說|聽.{0,4}說/.test(claim) : source.known === "joke" || source.saidAs === "joke" ? TEASING.test(claim) : inStory(claim);
 
 const PROMISED = /(?:答應|約好|說好|講好|約定|約了|說定)(?!過?的)/;
 /** 有在約、在打算的字 */
@@ -232,6 +235,9 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
     const text = canon(first(raw)), plain = people(text, "him", { ...names, char: undefined });
     const scored = units.map(unit => ({ unit, size: overlap(plain, unit.plain).size })).filter(item => item.size >= 2).sort((a, b) => b.size - a.size);
     if (scored[0] && scored[0].size > (best?.size ?? 0)) best = { size: scored[0].size, source: scored[0].unit.source };
+    // 寫明是她在逗我：那句真的是在鬧就對得上
+    // 只寫「她說…」的，存的時候會另外標成玩笑
+    if (scored.some(({ unit }) => unit.joke) && (TEASING.test(claim) || /^[^，]{1,8}說(?!好)/.test(raw))) { ok = true; continue; }
     const taste = SOFT.test(plain) ? null : tasteOf(plain, block === "user_likes" ? "U" : undefined);
     if (taste) {
       const real = units.filter(unit => isReal(unit.source));
@@ -248,6 +254,9 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
     if (!scored.length) continue;
     const top = scored.filter(item => item.size >= scored[0].size * 0.7);
     const checked = top.map(({ unit }) => ({ unit, reason: (!isReal(unit.source) && !marked(claim, unit.source)) || (unit.raw && DREAMT.test(unit.whole) && inStory(unit.whole) && !inStory(claim)) ? "不是真的發生的事，或不是你說的" : against(text, plain, unit, names) }));
+    // 鬧完又認真說了一次的，照認真的
+    const kidding = units.reduce((found, unit, i) => unit.joke && unit.by === "her" && top.some(item => item.unit === unit) ? i : found, -1);
+    if (kidding >= 0 && !units.some((unit, i) => i > kidding && unit.raw && !unit.joke && unit.by === "her" && top.some(item => item.unit === unit))) { wrong ||= JOKED; continue; }
     const fine = checked.find(item => !item.reason);
     if (!fine) { if (!checked.some(item => item.reason === CANT_TELL)) wrong ||= checked[0].reason; continue; }
     if (PROMISED.test(raw) && !SOFT.test(plain) && top.every(({ unit }) => unit.open || HEDGED.test(unit.whole))) { wrong ||= "還沒有說好"; continue; }

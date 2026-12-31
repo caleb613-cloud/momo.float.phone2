@@ -24,8 +24,10 @@ import { putGuaranteedFirst, rankLongTermMemories } from "./memory-scoring";
 import { currentUserBurst, entityGuaranteeCap, extractEntitySignals, lookupEntityCandidates } from "./memory-entity-recall";
 import { analyzeContinuation, continuationFloor, getBoxLightIndex, lookupBoxCandidates } from "./memory-event-continuation";
 import { scheduleLinkBackfill } from "./memory-link-backfill";
-import { selectActiveCoreEntries } from "./core-memory-versions";
-import { cognitionEntriesForPrompt } from "./memory-cognition";
+import { isAutoCoreEntry, selectActiveCoreEntries } from "./core-memory-versions";
+import { cognitionEntriesForPrompt, correctionsOf, withoutOldSayings } from "./memory-cognition";
+import { isUserMemory } from "./memory-patch";
+import { memoryUserName } from "./memory-people";
 import { loadRecallStats } from "./memory-dynamics";
 import { STYLE_MULTIPLIER, loadAssociationStyle, loadLinks, loadRuminationTendency } from "./memory-links";
 import { kvGet } from "./kv-db";
@@ -328,8 +330,14 @@ export async function retrieveCoreMemoriesForPrompt(
     promisesOnly = false,
 ): Promise<MemoryEntry[]> {
     const entries = knownBy(withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true), asOf);
-    const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
-    const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
+    // 她糾正過、還沒重新整理：講到舊說法的那一條、那一句先不送。存著的不動；她自己寫的、改過的照送
+    const fixes = correctionsOf(entries);
+    const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core")).flatMap(entry => {
+        if (!fixes.length || !isAutoCoreEntry(entry) || isUserMemory(entry)) return [entry];
+        const content = withoutOldSayings(entry.content, fixes, memoryUserName(characterId));
+        return content === entry.content ? [entry] : content ? [{ ...entry, content }] : [];
+    });
+    const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"), undefined, fixes);
     const now = asOf ?? Date.now();
     attachPastNotes(characterId, entries.filter(entry => entry.type === "long_term" && isPinned(entry, now)), entries, now);
     for (const list of [coreEntries, cognition]) list.forEach((entry, i) => {

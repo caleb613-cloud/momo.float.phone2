@@ -31,8 +31,8 @@ import { hopeStateOf, isPinned, roomOf, unresolvedStateOf, memoryRoomLabel } fro
 import { addLinks, buildAutoLinks, linkKey, loadLinks, loadTemperament, restoreCauseLinks, saveInferredTemperament, saveTemperamentAttempt, type LinkMap } from "./memory-links";
 import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
 import { loadCharacters } from "./character-storage";
-import { markMemoryBusy, unmarkMemoryBusy, withTabLock } from "./memory-busy";
-import { acceptsInsight, correctionsOf, isHers, loadCognitionState, oldestEdited, revertsEdit, saveCognitionBlock, stripMark, type CognitionItem, type CognitionState } from "./memory-cognition";
+import { markMemoryBusy, unmarkMemoryBusy, withCognitionLock, withTabLock } from "./memory-busy";
+import { acceptsInsight, correctionsOf, oldSaying, isHers, loadCognitionState, oldestEdited, revertsEdit, saveCognitionBlock, stripMark, type CognitionItem, type CognitionState } from "./memory-cognition";
 import { buildCognitionRecord, saveReviseRecords, type ReviseRecord } from "./memory-revise";
 import { consolidateRooms } from "./memory-consolidation";
 import { isBox } from "./memory-boxes";
@@ -370,6 +370,9 @@ function preview(text: string): string {
     return clean.length > 24 ? `${clean.slice(0, 24)}…` : clean;
 }
 
+/** 他自己的擔心、期待，沒有替她說定什麼 */
+const ownMood = (text: string) => /擔心|怕|想|希望|期待|盼|捨不得|放不下|在意|心疼|好奇/.test(text) && !/決定|約好|說好|答應|打算|已經/.test(text);
+
 export function planDigest(
     characterId: string,
     material: DigestMaterial,
@@ -433,13 +436,12 @@ export function planDigest(
     }
 
     const consumed = new Set<string>();
-    const sourceIds = (from: string[]) => from
-        .map(id => pick(material.episodes, "E", id))
-        .filter((entry): entry is MemoryEntry => Boolean(entry))
-        .map(entry => { consumed.add(entry.id); return entry.id; });
-
-    /** 指得出是從哪件給它看過的事來的（經歷、放不下的、盼著的、便利貼） */
-    const hasSource = (from: string[]) => from.some(id => pick(material.episodes, "E", id) ?? pick(material.unresolved, "A", id) ?? pick(material.hopes, "H", id) ?? pick(material.pins ?? [], "P", id));
+    /** 是從哪幾件給它看過的事來的（經歷、放不下的、盼著的、便利貼）；只有經歷算看過了 */
+    const sourceIds = (from: string[]) => Array.from(new Set(from.flatMap(id => {
+        const episode = pick(material.episodes, "E", id);
+        if (episode) consumed.add(episode.id);
+        return (episode ?? pick(material.unresolved, "A", id) ?? pick(material.hopes, "H", id) ?? pick(material.pins ?? [], "P", id))?.id ?? [];
+    })));
 
     const created: MemoryEntry[] = [];
     const sourceApp = material.episodes[material.episodes.length - 1]?.sourceApp ?? "chat";
@@ -466,7 +468,7 @@ export function planDigest(
     });
     const add = (kind: "worry" | "aspire", label: string) => (item: NewItem, i: number) => {
         // 指不出來從哪件事來的不寫，不然會多出沒發生過的事
-        if (!hasSource(item.from)) return;
+        if (!sourceIds(item.from).length) return;
         const entry = make(item, kind, i);
         created.push(entry);
         note(entry.id, `${label}：${preview(item.content)}`);
@@ -477,8 +479,8 @@ export function planDigest(
     const cognition: DigestPlan["cognition"] = [];
     for (const item of output.distill) {
         // 每一塊都要指得出是從哪件事來的
-        if (sourceIds(item.from).length === 0) continue;
-        cognition.push({ block: item.block, text: item.text, from: item.from.map(id => pick(material.episodes, "E", id)?.id ?? "").filter(Boolean) });
+        const from = sourceIds(item.from);
+        if (from.length) cognition.push({ block: item.block, text: item.text, from });
     }
     const insightFrom = output.insight ? sourceIds(output.insightFrom ?? []) : [];
     if (insightFrom.length && !cognition.some(item => normalizeForDedup(item.text) === normalizeForDedup(output.insight))) {
@@ -595,7 +597,13 @@ async function runDigestInner(
         // 存之前跟聊天整理同一套檢查：寫反的、猜的、沒約成的不收
         const known = new Map(entries.map(entry => [entry.id, entry])), user = memoryUserName(characterId), calls = callsFor(characterId);
         const from = (ids: unknown) => (Array.isArray(ids) ? ids : []).map(id => known.get(String(id))).filter((entry): entry is MemoryEntry => Boolean(entry));
-        const refused = new Set(plan.created.filter(entry => judge(entry.content, withSaid(from(entry.metadata?.digestedFrom)).map(source => sourceOf(source, timeZone)), { user, she: "她", calls }).kind === "wrong").map(entry => entry.id));
+        // 糾正過的舊說法不收；看不出對不對的，只收他自己的心情，不收她的事
+        const oldFixes = correctionsOf(entries.filter(entry => entry.type === "long_term"));
+        const refused = new Set(plan.created.filter(entry => {
+            if (oldSaying(entry.content, oldFixes)) return true;
+            const { kind } = judge(entry.content, withSaid(from(entry.metadata?.digestedFrom)).map(source => sourceOf(source, timeZone)), { user, she: "她", calls });
+            return kind === "wrong" || (kind === "unsure" && !ownMood(entry.content));
+        }).map(entry => entry.id));
         if (refused.size) {
             plan.created = plan.created.filter(entry => !refused.has(entry.id));
             plan.changes = plan.changes.filter((_, i) => !refused.has(plan.changeIds[i]));
@@ -627,6 +635,8 @@ async function runDigestInner(
             output.insight = "";
         }
 
+        // 從這裡到寫完排隊做：核心整理、補寫也會動同一塊認知
+        return await withCognitionLock(characterId, async () => {
         // 常駐認知：算出要寫的區塊
         const cognitionState = plan.cognition.length ? await loadCognitionState(characterId) : null;
         const cognitionWrites = new Map<CognitionBlockId, CognitionItem[]>();
@@ -741,6 +751,7 @@ async function runDigestInner(
             await consolidateRooms(characterId);
         } catch { /* 房間下次再整理 */ }
         return { success: true, report };
+        });
     } finally {
         digestingSet.delete(characterId);
         unmarkMemoryBusy(characterId);

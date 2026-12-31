@@ -67,6 +67,7 @@ export type NativeTimelineEntry = {
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     byUser?: true; // 私聊、群聊：這則是使用者自己說的
+    authorId?: string; // 群聊：說這則的是哪個角色（名字會改、會重複，認編號）
     /** 這則紀錄裡使用者親手寫的字（從原始資料看作者）；空的＝整則都不是使用者寫的。沒有這欄的照來源判斷 */
     herWords?: string[];
     reading?: true; // 一起看書：陪讀時說的話、共讀紀錄（有自己的來源開關）
@@ -477,7 +478,7 @@ export function loadNativeTimeline(
                 sourceDetail: "group",
                 groupSessionId: gs.id,
                 groupName: gs.groupName || "群聊",
-                ...(msg.role === "user" ? { byUser: true as const } : {}),
+                ...(msg.role === "user" ? { byUser: true as const } : msg.senderCharacterId ? { authorId: msg.senderCharacterId } : {}),
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });

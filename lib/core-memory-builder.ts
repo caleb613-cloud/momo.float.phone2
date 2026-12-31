@@ -25,6 +25,7 @@ import { correctionsOf, flushPendingCognition, oldSaying, rewriteCognition } fro
 import { selectForCoreRun } from "./memory-import";
 import { isBox } from "./memory-boxes";
 import { withTabLock } from "./memory-busy";
+import { withSaid } from "./memory-said";
 import { changedMessages, coreRetracted, updateCoreRetracted } from "./changed-messages";
 import { MAX_CORE_RETRACTED, buildScrubRecord, coreRetractedSection, saveReviseRecords, scrubRetracted, withoutRetracted } from "./memory-revise";
 import { contentChangedAt, coreOrder } from "./memory-patch";
@@ -218,7 +219,7 @@ async function runCoreMemoryPipelineInner(
     }
     // 模型沒拿乾淨的在這裡拿掉；整份都是收回的內容就只留這次新增的記憶
     // 照長期記憶一句一句比，誰對誰做寫反的、沒約成寫成約好的拿掉；上一版就有的句子不動
-    const checked = dropWrong(scrubRetracted(written, coreBefores, support).text, sourceFinder(allLongTermEntries.map(entry => sourceOf(entry, timeZone))), { user: memoryUserName(characterId), she: "她", char: characterName, calls: callsFor(characterId) }, previousText, outdatedSaying);
+    const checked = dropWrong(scrubRetracted(written, coreBefores, support).text, sourceFinder(withSaid(allLongTermEntries).map(entry => sourceOf(entry, timeZone))), { user: memoryUserName(characterId), she: "她", char: characterName, calls: callsFor(characterId) }, previousText, outdatedSaying);
     if (checked.removed.length) console.info("[CoreMemory] 跟長期記憶對不上，沒有收：", checked.removed.length);
     const summary = checked.text || eventsText;
 
@@ -305,9 +306,9 @@ export async function maybeRunCoreMemoryPipeline(
     const config = loadMemoryConfig();
     if (!config.autoBuildCoreEnabled) return;
     // 上次有幾塊常駐認知沒存到：直接補寫，不打 API
-    await flushPendingCognition(characterId);
-
     if (coreBuildingSet.has(characterId)) return;
+    // 跟整理核心同一把鎖：別的分頁正在整理時，這次不補
+    await withTabLock("core", characterId, () => flushPendingCognition(characterId), undefined);
     if (inBackoff(loadBackoff(CORE_BACKOFF_KEY, characterId), Date.now())) return;
     // 還沒提煉的條數，跟記憶庫卡片同一個數字
     const longTerm = (await loadMemoryEntriesByType(characterId, "long_term")).filter(entry => !isBox(entry));

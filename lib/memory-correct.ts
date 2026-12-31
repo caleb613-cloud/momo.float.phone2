@@ -2,6 +2,7 @@
 // 模型指的代號和寫的新句子都不直接信，程式自己核對。只看字，不打 API。
 import { factsConflict } from "./memory-same-thing";
 import { canon, longestRun } from "./memory-stance";
+import { plainlySaid, saysSerious } from "./her-corrections";
 
 /** 哪一句都會有的字、「改了」「其實」這種只說有變的字、「喜歡」這種說法：一樣也不代表在講同一件事 */
 const COMMON = /不?喜歡|最愛|偏好|想要|覺得|取消|改[到成為約]|換成|記錯|說錯|其實|現在|後來|不用|[的了在是有要去她他我你妳說小把這那個不沒很都也就還跟和會吃喝到上下一好又再想來最愛人怕\s\p{P}]/gu;
@@ -13,9 +14,23 @@ const chars = (text: string) => new Set(text);
 const shared = (a: string, b: string) => { const other = chars(b); return [...chars(a)].filter(char => other.has(char)).length; };
 
 /** 一個人只住一個地方：「住台北」和「現在住高雄」是同一件事。說的是別人、或只是暫時住的不算 */
-const HOME = /住(?!院|宿|[^，。]{0,6}(?:飯店|旅館|民宿|酒店|朋友家|幾天|一晚|[兩三四五]天))/;
+const HOME = /(?<!把[^，。]{1,8})搬[到去回](?![^，。]{0,6}(?:公司|辦公室|教室|座位))|住(?!院|宿|[^，。]{0,6}(?:飯店|旅館|民宿|酒店|朋友家|幾天|一晚|[兩三四五]天))/;
 const RELATIVE = /媽|爸|哥|姊|姐|弟|妹|爺|奶|外[婆公]|叔|姨|朋友|同事|同學|室友|鄰居/;
 const bothHome = (a: string, b: string) => { const x = HOME.exec(a), y = HOME.exec(b); return Boolean(x && y && !RELATIVE.test(a.slice(0, x.index)) && !RELATIVE.test(b.slice(0, y.index))); };
+
+/** 換了工作，原本在哪裡上班就是以前的事 */
+const JOB = /在[^，。]{1,12}(?:上班|工作|打工|任職)/, NEW_JOB = /換[^，。]{0,3}(?:工作|公司|老闆)|離職|跳槽|新工作/;
+/** 她喜不喜歡他：嘴上說反話太常見，沒強調是認真的就不改 */
+const FOR_HIM = /(?:喜歡|愛|討厭|在乎|在意|想念|想)(?:上|死|著|過)?我(?![的做煮送講說唱買寫們])/;
+
+/** 她自己講出來、可以拿去換掉舊記憶的那幾句：認真說的、裡面有新的那件事。沒有就是空的 */
+export function firmWords(old: string, next: string, said: readonly string[]): string[] {
+  if ((FOR_HIM.test(old) || FOR_HIM.test(next)) && !said.some(saysSerious)) return [];
+  const before = canon(old), after = canon(next).replace(/（[^）]*）/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+  // 新的那條比舊的多出來的字，她那句裡要真的有
+  const news = Array.from({ length: Math.max(0, after.length - 1) }, (_, i) => after.slice(i, i + 2)).filter(pair => !before.includes(pair) && [...pair].some(char => !before.includes(char)));
+  return said.filter(line => { const words = canon(plainlySaid(line, next)); return news.some(pair => words.includes(pair)); });
+}
 
 /** 舊的切成一件一件事：「去台中｜順便幫媽媽拿藥」 */
 const piecesOf = (text: string) => text.split(/(?<=[，,。；;！!\n])|(?=順便|順道|然後|並且|還要)|(?<=[\p{Script=Han}]{5})(?=幫|陪)/u).filter(part => part.trim());
@@ -28,11 +43,12 @@ export function correctedText(old: string, next: string, said: readonly string[]
   /** 她改口時自己提到了舊的說法：「是週六去南港，不是週五去北港」 */
   const mentioned = (piece: string) => said.some(line => /不是|不對|[記說搞弄寫]錯|改[成到約去在]/.test(line) && [...chars(bare(piece))].some(char => !next.includes(char) && line.includes(char)));
   const same = (piece: string, one: string): boolean => {
+    if (FOR_HIM.test(piece) && FOR_HIM.test(one)) return true;
     const a = bare(piece), b = bare(one), before = datesOf(piece), after = datesOf(one);
     // 「改成週六」：只寫了日期，其他都沒提
     if (!b) return cue && before.length === 1 && after.length === 1 && Boolean(a);
     if (!a) return cue && factsConflict(plain(piece), plain(one));
-    if (bothHome(piece, one)) return true;
+    if (bothHome(piece, one) || (JOB.test(piece) && NEW_JOB.test(next) && !RELATIVE.test(piece))) return true;
     const count = shared(a, b), ratio = count / Math.min(chars(a).size, chars(b).size);
     // 「我是有妹妹 不是弟弟」：舊的、新的她都說到了
     if (said.some(line => { const not = /不是[^，。；！？\s]*/.exec(canon(line))?.[0]; return Boolean(not && longestRun(a, not) && longestRun(b, canon(line).replace(not, ""))); })) return true;

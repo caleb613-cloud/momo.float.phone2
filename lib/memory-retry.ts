@@ -39,6 +39,9 @@ export function pickRetries(characterId: string, entries: readonly MemoryEntry[]
   return out;
 }
 
+/** 這條重試附的那幾則，照代號的順序 */
+export const retryLinesOf = ({ lines, first }: Pick<Retries, "lines" | "first">, codes: readonly string[]): NativeTimelineEntry[] => codes.map(code => lines[Number(code.slice(1)) - 1 - first]).filter(Boolean);
+
 export function retrySection({ items, lines, first }: Retries): string {
   if (!items.length) return "";
   return `

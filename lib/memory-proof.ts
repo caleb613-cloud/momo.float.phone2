@@ -25,7 +25,7 @@ export function proofSection(user: string): string {
 - about_user：content 有沒有寫到${user}做了什麼、去了哪裡、身體、心情、喜好、習慣、答應或約定。有就填 true，沒有填 false。
 - proof：about_user 是 true 就一定要填，找出${user}自己說的那句，寫成 [["T3","原話的一小段"]]，照抄，禁止改字、禁止自己編。${user}只回「好」「嗯」這種短句時，連同被回答的那句一起附，被回答的放前面。後來改口的，附改口的那句。
 - without_user：把 content 裡關於${user}的部分拿掉，剩下我自己的事；拿掉就不剩什麼的，填空字串。
-- said_as：這件事在聊天裡是怎麼出現的，只能選一個：fact（說定的事實）、ask（只是在問）、guess（在猜）、wish（想要、還沒做）、promise（兩邊都答應的約定）。
+- said_as：這件事在聊天裡是怎麼出現的，只能選一個：fact（說定的事實）、ask（只是在問）、guess（在猜）、wish（想要、還沒做）、promise（兩邊都答應的約定）、joke（看前後文是在鬧、在逗、說反話；content 要寫成${user}逗我說…）。
 找不到${user}說的話，就不要寫成${user}的事。
 提問、猜測、玩笑，禁止寫成${user}的打算；只想要一次，禁止寫成喜歡。
 寫到信、便利貼、等待，要寫出誰寄給誰、誰在等誰。
