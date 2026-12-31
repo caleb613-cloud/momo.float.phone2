@@ -136,6 +136,7 @@ import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, no
 import { buildLifePromptLine, otherTopics, otherTopicsLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines, offlineNowLine } from "./chat-alive";
+import { CALL_ONCE_LINES } from "./call-talk";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
 import { bothSides, GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
@@ -726,10 +727,12 @@ async function buildGroupChatPromptMessages(
             timeAware: privateTimeAware,
         }),
     }));
-    // 線上打字群聊：禁止的事收在最後那段（group-talk），前面不再放【聊天怎麼說話】；通話、線下、自訂 App 照舊
-    const typed = !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video");
+    // 線上群聊：禁止的事收在最後那段（打字 group-talk、通話 call-talk），前面不再放【聊天怎麼說話】；線下、自訂 App 照舊
+    const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
+    /** 線上群聊、圍觀群自己的（打字和通話），不是自訂 App 借用的 */
+    const online = !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat"), typed = online && !inCall;
     const llmMessages = assembleGroupPromptPayload({
-        rulesNearLatest: typed,
+        rulesNearLatest: online,
         members: membersWithPrivate,
         history: promptHistory,
         preset,
@@ -787,7 +790,7 @@ async function buildGroupChatPromptMessages(
     const extras = extrasTalk(activeAppTags, promptProfile) ? groupExtrasOf(session) : [];
     if (extras.length) llmMessages.push({ role: "system", content: buildGroupExtrasPrompt(extras, { members: memberNames, user: userName, spectator: session.isSpectator }) });
     // 她說過不要再提的事、哪個成員最近一直重複同一件事：私聊、群聊、線下都帶
-    // 打字群聊：上一輪沒犯就不提醒，全群最多三條（group-talk）；她說過不要提的一定送
+    // 上一輪沒犯就不提醒，全群最多三條（group-talk）；她說過不要提的一定送
     const hints: GroupHint[] = [], others: Array<() => GroupHint[]> = [];
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
@@ -803,12 +806,12 @@ async function buildGroupChatPromptMessages(
                     history, now: now.getTime(), skip, offline: isOfflineMode, speaker: character.id,
                     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
                 }).filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word))));
-                const said = typed ? bothSides(history, character.id).his.at(-1)?.join("\n") ?? "" : "";
+                const said = online ? bothSides(history, character.id).his.at(-1)?.join("\n") ?? "" : "";
                 const states = isOfflineMode ? [] : repeatedStates(history, { speaker: character.id, now: now.getTime() });
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
                 const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
                 const suggest = () => otherTopicsLine(otherTopics(character.id, { now, remembers: Boolean(known.trim()), userName, held: text => overused.some(word => text.includes(word)) || rested.some(item => text.includes(item.word)) }), character.name);
-                if (typed) {
+                if (online) {
                     const who = character.name, add = (kind: GroupHint["kind"], lines: readonly string[]) => hints.push(...lines.filter(Boolean).map(text => ({ kind, text, who })));
                     const again = { states: states.filter(state => state.talk.test(said)), overused: overused.filter(word => said.includes(word)) };
                     const always = restedTopicLines(rested, [], userName, who);
@@ -825,7 +828,7 @@ async function buildGroupChatPromptMessages(
             });
             if (!isOfflineMode) {
                 const ended = callEndLines(history, userName, { now: now.getTime(), speaker: " " }), stale = staleStateLines(staleStates(history, now.getTime()), userName);
-                if (typed) hints.push(...ended.map(text => ({ kind: "callEnd" as const, text })), ...stale.map(text => ({ kind: "stale" as const, text }))); else lines.push(...ended, ...stale);
+                if (online) hints.push(...ended.map(text => ({ kind: "callEnd" as const, text })), ...stale.map(text => ({ kind: "stale" as const, text }))); else lines.push(...ended, ...stale);
             }
             if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
@@ -848,10 +851,7 @@ async function buildGroupChatPromptMessages(
         llmMessages.push({ role: "system", content: calls });
     }
     // 越聊越衝的那個成員才提醒
-    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
-        if (!sharpStreak(history, character.id)) continue;
-        if (typed) hints.push({ kind: "sharp", text: sharpLine(character.name), who: character.name }); else llmMessages.push({ role: "system", content: sharpLine(character.name) });
-    }
+    if (online) for (const { character } of members) if (sharpStreak(history, character.id)) hints.push({ kind: "sharp", text: sharpLine(character.name), who: character.name });
     if (typed) {
         // 每輪都一樣幾則、每則都是工整長句，或一直用同一個說法、同一句起頭：各看各的，有犯才點
         const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session), fixedCount = count.limited && count.min === count.max;
@@ -861,6 +861,8 @@ async function buildGroupChatPromptMessages(
             const sayings = openerHints(history, { speaker, who, user: userName, onlyIn: bothSides(history, speaker).his.at(-1)?.join("\n") ?? "", covered: word => isStateTalk(word, states), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(speaker, history).map(item => item.word)] });
             hints.push(...sayings.map(text => ({ kind: "saying" as const, text, who })), ...paceHints(history, { speaker, who, fixedCount }).map(text => ({ kind: "pace" as const, text, who })));
         }
+    }
+    if (online) {
         const picked = pickGroupHints(hints, () => others.flatMap(make => make()));
         if (picked.length) llmMessages.push({ role: "system", content: `### 這一輪先改掉\n${picked.map((hint, i) => `- ${hint.text}${hint.kind === "pace" && picked[i + 1]?.kind !== "pace" ? PACE_OWN_LIMITS : ""}`).join("\n")}` });
     }
@@ -885,10 +887,9 @@ async function buildGroupChatPromptMessages(
         if (countRule) llmMessages.push({ role: "system", content: countRule });
     }
     // 最常犯的毛病和前文糾偏：線上群聊每輪都帶（圍觀群也是），跟此刻、關心合成一段
-    const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
     const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
         row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? [GROUP_TURN_HEAD, ...(inCall ? CALL_TURN_LINES : typed ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? [GROUP_TURN_HEAD, ...(online && inCall ? CALL_ONCE_LINES : inCall ? CALL_TURN_LINES : typed ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });

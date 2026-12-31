@@ -1,4 +1,4 @@
-// 線上打字群聊、圍觀群的說話規則：同一條禁止只講一次、一條都沒少、沒加新的；有犯才提醒、全群最多三條；通話、線下、自訂 App 不變。
+// 線上打字群聊、圍觀群的說話規則：同一條禁止只講一次、一條都沒少、沒加新的；有犯才提醒、全群最多三條；線下、自訂 App 不變（通話在 slim-call）。
 // 對照表 docs/slim-talk/group.md 跟私聊共用 fixtures/slim-talk-map.json。真的組出整包來看，不打真的 API。
 import { newChar } from "./helpers/memory-kit";
 import test, { before } from "node:test";
@@ -15,7 +15,7 @@ import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { PRIVATE_LENGTH_LINE } from "../../lib/private-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
 import { TONE_RULE } from "../../lib/tone-rule-text";
-import { CALL_TALK_RULES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
+import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 type Any = any;
 const times = (text: string, part: string) => text.split(part).length - 1;
@@ -86,11 +86,7 @@ test("她改過的那行不動；沒有新的那份時照舊", () => {
   assert.ok(run(`${GROUP_LENGTH_RULE}\n別的`).includes(GROUP_LENGTH_RULE));
 });
 
-test("通話照舊；自訂 App 借用群聊時照舊送完整的", async () => {
-  for (const watch of [false, true]) {
-    const text = await sent([["喂"]], { kind: "voice", watch });
-    assert.match(text, /【聊天怎麼說話】照真人講電話那樣/); assert.ok(text.includes(CALL_TALK_RULES.split("\n")[4])); for (const line of CALL_TURN_LINES.slice(0, -1)) assert.equal(times(text, line), 1);
-  }
+test("自訂 App 借用群聊時照舊送完整的", async () => {
   const app = await sent([["在幹嘛"]], { options: { promptProfile: { output: "plain_text" } } });
   assert.equal(times(app, CHAT_TALK_RULES), 1); assert.equal(times(app, CHAT_TURN_LINES.at(-1)!), 1);
 });

@@ -10,7 +10,8 @@
 - **第一批 線下和劇情：做完，等 Even 對。** 做法在 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/offline-story.md`，測試 `tests/memory/slim-offline-story.test.ts`。「禁止、不要、不得」：私聊線下 159 → 98，群聊線下 167 → 108，圍觀群線下 164 → 105，劇情 184 → 123。其他 90 種情境一字不差。整套測試全過。真模型、真機沒試。更新說明還沒加，上線時補。
 - **第二批 群聊和圍觀（打字）：做完，等 Even 對。** 做法在 `lib/group-talk.ts`，對照表 `docs/slim-talk/group.md`，測試 `tests/memory/slim-group.test.ts`。次數：群聊 155 → 126，圍觀群 134 → 105。長短改成私聊那句。提示改成沒犯不送、全群最多三條、同一個毛病併成一條。其他 96 種情境一字不差。真模型、真機沒試。
 - **第三批 夢境和漫卷：做完，等 Even 對。** 夢境跟文筆提醒重複的留最後那份，漫卷在內建文風裡收成一條；清單共用 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/dream-vn.md`，測試 `tests/memory/slim-dream-vn.test.ts`。次數：夢境約 130 → 70 到 78，漫卷 126 → 72。其他情境一字不差。真模型、真機沒試。
-- 其餘兩批還沒做。
+- **第四批 通話：做完，等 Even 對。** 私聊、群聊、圍觀群的語音和視訊。清單在 `lib/call-talk.ts`，對照表 `docs/slim-talk/call.md`，測試 `tests/memory/slim-call.test.ts`。次數：私聊 97、98 → 76、77，群聊 106、107 → 85、86，圍觀群 88、89 → 67、68。15 個字那句不套用。提示改成沒犯不送、最多三條。其他 88 種情境一字不差。真模型、真機沒試。
+- 最後一批（日記、訪談、共創）還沒做。
 
 ## 2027-01-01 記憶 17 點再查一次，補上漏的（分支 claude/project-thread-ttaz4r；退回點 main 04d00f34）
 

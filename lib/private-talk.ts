@@ -1,5 +1,5 @@
 // lib/private-talk.ts — 線上打字私聊怎麼說話：禁止的事只講一次，全部放在最新訊息旁邊（persona-anchor 的「這一輪照做」）。
-// 打字群聊用同一份（group-talk）；通話用 writing-habits 的 CALL_*，改這裡不會動到那邊。
+// 打字群聊（group-talk）和通話（call-talk）用同一份，改這裡那兩邊也會跟著變。
 // 每一條原本在哪、現在在哪：docs/slim-talk/map.md（測試照同一份對）。
 
 /** 長短只有這一句 */

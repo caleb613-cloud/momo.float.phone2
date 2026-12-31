@@ -1,5 +1,5 @@
-// lib/private-hints.ts — 線上打字私聊「有犯才出現」的提示：上一輪沒犯就不送，一次最多三條，重要的先。
-// 她說過不要提的、她的更正不在這裡，一定送。群聊、通話、線下照舊各走各的。
+// lib/private-hints.ts — 線上私聊（打字和通話）「有犯才出現」的提示：上一輪沒犯就不送，一次最多三條，重要的先。
+// 她說過不要提的、她的更正不在這裡，一定送。群聊用同一套挑法（group-talk）；線下照舊。
 import { needsAnswer } from "./chat-rhythm";
 import { bothSides } from "./rested-topics";
 import type { ChatMessage } from "./chat-storage";

@@ -2479,11 +2479,12 @@ function repeatsHeldTopic(ctx: PrivateChatTailContext, text: string): boolean {
     return words.some(word => text.includes(word));
 }
 
-const onlinePrivate = (ctx: PrivateChatTailContext) => !ctx.isOfflineMode && !ctx.isCall && ctx.resolvedAppId === "chat";
+/** 線上私聊，打字和通話都算 */
+const onlinePrivate = (ctx: PrivateChatTailContext) => !ctx.isOfflineMode && ctx.resolvedAppId === "chat";
 type PrivateHints = { serious: boolean; of: (...kinds: HintKind[]) => string[] };
 /** 同一次組裝只算一次；微信雲端按時段重算會換一份 ctx */
 const hintsByContext = new WeakMap<PrivateChatTailContext, PrivateHints>();
-/** 線上打字私聊：有犯才送的提示一起算，最多三條（lib/private-hints.ts）。各段再拿自己那幾條，放的位置跟以前一樣 */
+/** 線上私聊（通話也是）：有犯才送的提示一起算，最多三條（lib/private-hints.ts）。各段再拿自己那幾條，放的位置跟以前一樣 */
 function privateHints(ctx: PrivateChatTailContext): PrivateHints {
     const known = hintsByContext.get(ctx);
     if (known) return known;
@@ -2517,12 +2518,13 @@ const talkHintsByHistory = new WeakMap<ChatMessage[], Map<string, TalkHints>>();
 function talkHints(ctx: PrivateChatTailContext, rested: RestedTopic[], cooling: CoolingPlan[], everyState: ReturnType<typeof repeatedStates>): TalkHints {
     const { history, character, userIdentity } = ctx, saved = ctx.sharedTalk?.saved ?? talkHintsByHistory.get(history) ?? new Map<string, TalkHints>();
     talkHintsByHistory.set(history, saved);
-    const key = JSON.stringify([ctx.sharedTalk?.tag, everyState.map(state => state.name), cooling.map(plan => plan.words), rested.map(item => item.word), ctx.proactiveTurn, ctx.forLater]);
+    const key = JSON.stringify([ctx.sharedTalk?.tag, ctx.isCall, everyState.map(state => state.name), cooling.map(plan => plan.words), rested.map(item => item.word), ctx.proactiveTurn, ctx.forLater]);
     const known = saved.get(key);
     if (known) return known;
     const skip = topicSkip(ctx), restedWords = rested.map(item => item.word);
     const said = lastTurnText(history), inner = lastInnerText(history), shown = withoutUnseenRetractions(history);
-    const serious = !ctx.proactiveTurn && !ctx.forLater && isSerious(history, () => [character.persona, character.personality, userIdentity?.bio, userIdentity?.customSettings, ctx.memories, ctx.pins].filter(Boolean).join("\n"));
+    // 通話原本就沒有「對方是認真的」那一句
+    const serious = !ctx.isCall && !ctx.proactiveTurn && !ctx.forLater && isSerious(history, () => [character.persona, character.personality, userIdentity?.bio, userIdentity?.customSettings, ctx.memories, ctx.pins].filter(Boolean).join("\n"));
     const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
     const everyOverused = overusedTopics(history, skip).filter(word => !covered(word) && !isStateTalk(word, everyState));
     const count = replyCountOf(loadChatSessions().find(item => item.id === ctx.session.id) ?? ctx.session);
@@ -2533,7 +2535,8 @@ function talkHints(ctx: PrivateChatTailContext, rested: RestedTopic[], cooling: 
         ...make("rhythm", [buildRhythmHint(shown, character.name)]),
         ...make("tired", tiredWordLine(tiredWords(history, [...skip, ...everyOverused, ...restedWords]).filter(word => said.includes(word) && !covered(word) && !isStateTalk(word, everyState)))),
         ...make("inner", innerAgain.length ? [`你最近幾輪的內心都繞著${innerAgain.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
-        ...make("pace", paceHints(shown, { fixedCount: count.limited && count.min === count.max })),
+        // 通話另外有句數規則
+        ...make("pace", ctx.isCall ? [] : paceHints(shown, { fixedCount: count.limited && count.min === count.max })),
     ] };
     saved.set(key, result);
     return result;
@@ -3130,8 +3133,8 @@ export async function buildChatPromptMessages(
         skipAiSelfBlock: true,
         // 線上、線下私聊的後段自己放（會看最新的聊天更新）；自訂 App 任務沒有那一段，由組裝處放
         skipRestedTopics: session.isGroup || isOfflineMode || resolvedAppId === "chat",
-        // 跟 appendPrivateChatTail 放「回話前的提醒」的條件一樣（通話照通話那份）
-        rulesNearLatest: !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !effectiveAppTags?.some(tag => tag === "voice" || tag === "video"),
+        // 跟 appendPrivateChatTail 放「回話前的提醒」的條件一樣
+        rulesNearLatest: !session.isGroup && !isOfflineMode && resolvedAppId === "chat",
         enableVision: config.enableImageRecognition,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,

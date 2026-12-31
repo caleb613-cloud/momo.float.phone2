@@ -35,7 +35,7 @@ export const CHAT_TALK_RULES = [
   "- 發生過的事禁止當成沒發生，前後說法要一致。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。",
   "- 禁止知道沒人說過的事，也禁止用剛好看到、剛好聽見帶過去。",
 ].join("\n");
-/** 通話：句數照通話格式，不講打字 */
+/** 自訂 App 借用通話時才送（一般通話用 call-talk）：句數照通話格式，不講打字 */
 export const CALL_TALK_RULES = CHAT_TALK_RULES
   .replace("照真人傳簡訊、講電話那樣：口語，長短隨意，一兩個字、沒說完都行。", "照真人講電話那樣：口語，沒說完也行；一次說幾句照上面的通話格式。")
   .replace("平常怎麼打字就怎麼打。", "平常怎麼說話就怎麼說。");
@@ -44,7 +44,7 @@ const CHECK = "- 先在心裡對一次角色設定和已經發生的事再寫；
 /** 線上：先回對方剛說的，不然會為了對設定跑去翻舊事 */
 const CHAT_CHECK = "- 先在心裡對一次角色設定和已經發生的事，再開口；對方剛說了話就先回應那件事，不用複述。禁止只順著最近一兩句接龍，也禁止為了對得上硬翻舊事，禁止把檢查過程寫出來。";
 /** 她在設定裡填的最先，沒填就照她世界書寫的 */
-const OWN_LIMITS = "字數、則數、文風有設定就照設定，沒設定就照世界書寫明的。";
+export const OWN_LIMITS = "字數、則數、文風有設定就照設定，沒設定就照世界書寫明的。";
 const EXCEPT = "角色固定的口頭禪除外；角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。";
 
 /** 不是聊天、也不是長文，但角色或路人會開口的地方：朋友圈、小紅書、共讀、桌遊、冒險、脆、陪伴的一句話 */
@@ -54,7 +54,7 @@ export function wantsShortTalk(tags: readonly string[]): boolean {
   return SHORT_TALK_TAGS.has(tags[0]) || (tags[0] === "cocreate" && !tags.includes("write")) || (tags[0] === "diary" && !tags.includes("entries"));
 }
 
-/** 線上每輪最後（通話照這份） */
+/** 自訂 App 借用群聊通話時每輪最後（一般通話用 call-talk） */
 export const CALL_TURN_LINES: readonly string[] = [
   CHAT_CHECK,
   "- 前面的對話出現過下面這些毛病，這一輪就停用、改回來，禁止因為前面這樣寫就跟著寫。",

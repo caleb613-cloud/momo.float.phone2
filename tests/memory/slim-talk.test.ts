@@ -58,13 +58,12 @@ test("舊的兩份裡「：」後面列的每個例子，新的一個都沒少",
   }
 });
 
-test("同一條只講一次；私聊不再送【聊天怎麼說話】和群聊那份，通話照舊", async () => {
+test("同一條只講一次；私聊不再送【聊天怎麼說話】和群聊那份", async () => {
   const text = await sent(history(["在幹嘛"]));
   assert.equal(times(text, "【聊天怎麼說話】"), 0);
   for (const line of CHAT_TURN_LINES) assert.equal(times(text, line), 0);
   for (const line of PRIVATE_TURN_LINES) assert.equal(times(text, line), 1);
   for (const part of ["我一直都在", "客服口吻", "收下了", "加個問號", "算你贏", "原地超度", "大當家", "大工程師", "救贖", "小爺", "第幾次", "佔上風", "與其說", "到底是誰", "講道理", "說明書", "高冷", "好不好、行不行", "一律說成昨天", "剛好看到", "每次長篇", "15 個字", "接龍"]) assert.equal(times(text, part), 1, part);
-  assert.match(await sent(history(["喂"]), ["chat", "voice"]), /【聊天怎麼說話】照真人講電話那樣/);
 });
 
 test("三份合計比原本短、禁止類變少；長短只有一句", () => {
