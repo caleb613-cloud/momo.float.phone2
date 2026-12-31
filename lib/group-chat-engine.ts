@@ -109,7 +109,7 @@ import { buildToneRule } from "./voice-tone";
 import { buildVoiceBookNote } from "./voice-books";
 import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
-import { buildOpenerHint, buildPaceHint } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, needsAnswer } from "./chat-rhythm";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
@@ -128,7 +128,7 @@ import { buildProviderRequest, nativeToolProtocolForConfig, toLlmRequestMessages
 import type { DebugPromptSnapshot } from "./debug-store";
 import { throwIfAborted } from "./abort-utils";
 import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, normalizeTimeZone } from "./character-time";
-import { buildLifePromptLine } from "./char-life";
+import { buildLifePromptLine, otherTopics, otherTopicsLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
@@ -797,7 +797,8 @@ async function buildGroupChatPromptMessages(
                 const states = isOfflineMode ? [] : repeatedStates(history, { speaker: character.id, now: now.getTime() });
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
                 const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
-                return [...restedTopicLines(rested, overused, userName, character.name), ...repeatedStateLines(states, userName, character.name), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
+                return [...restedTopicLines(rested, overused, userName, character.name), ...repeatedStateLines(states, userName, character.name),
+                    ...((states.length || overused.length) && !needsAnswer(history) ? otherTopicsLine(otherTopics(character.id, { now, remembers: Boolean(known.trim()), userName, held: text => overused.some(word => text.includes(word)) || rested.some(item => text.includes(item.word)) }), character.name) : []), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
             if (!isOfflineMode) lines.push(...staleStateLines(staleStates(history, now.getTime()), userName));
             if (anyRested) lines.push(GROUP_REST_SILENCE);

@@ -38,11 +38,18 @@ export const PREV_CHAT_HUMAN_FEEL_RULE =
   "- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。不必刻意延伸話題或分享日常，沒什麼好說時簡短回應就好。不要讓{{user}}因你的話感到被冒犯。";
 export const PREV_CHAT_OWN_PACE_RULE =
   "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的生活、情緒和步調，不必事事迎合，也不必每句都接話題。";
-/** 照原作者的意思：主動聊、說自己的事 */
-export const CHAT_HUMAN_FEEL_RULE =
+/** 上一版：只說「自己遇到的事」，結果一直講手上那一件。逐字相同才換新 */
+export const PREV2_CHAT_HUMAN_FEEL_RULE =
   "- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。主動聊：說說自己遇到的事、正在想的事，也順著對方的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照{{char}}的個性，話少的人照樣話少。不要讓{{user}}因你的話感到被冒犯。";
+/** 說自己的事可以從哪裡來：私聊、群聊同一份 */
+const OWN_TOPICS = (user: string) => `這陣子自己的事、今天做完的和接下來的行程、工作和身邊的人、興趣、最近在想的、跟${user}的共同回憶`;
+const OWN_TOPICS_LIMIT = "都照角色卡、世界書、日程和記憶裡有的，禁止編出跟設定衝突的大事";
+const NOT_NOW = (user: string) => `${user}在難過、生氣、認真問事情時，禁止岔開`;
+/** 照原作者的意思：主動聊、說自己的事 */
+export const CHAT_HUMAN_FEEL_RULE = PREV2_CHAT_HUMAN_FEEL_RULE.replace("主動聊：說說自己遇到的事、正在想的事，也順著對方的話",
+  `主動聊：先接對方說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("對方")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("對方")}。也順著對方的話`);
 /** 本體（ai_self）沒有遇到的事可說，只講真實的想法 */
-export const CHAT_HUMAN_FEEL_RULE_AI_SELF = CHAT_HUMAN_FEEL_RULE.replace("說說自己遇到的事、正在想的事", "說說自己正在想的事（真實的想法，不編造人類生活）");
+export const CHAT_HUMAN_FEEL_RULE_AI_SELF = CHAT_HUMAN_FEEL_RULE.replace(OWN_TOPICS("對方"), "最近在想的（真實的想法，不編造人類生活）、跟對方的共同回憶").replace("角色卡、世界書、日程和記憶", "角色卡、世界書和記憶");
 export const CHAT_OWN_PACE_RULE =
   "- **自己的步調**: 你不是圍著對方轉的衛星——你有自己的生活、情緒和步調，不必事事迎合。";
 /** 本體（ai_self）沒有假生活，只講真實的想法與狀態 */
@@ -51,7 +58,7 @@ export const CHAT_OWN_PACE_RULE_AI_SELF =
 /** 群聊：跟私聊那三條（主動聊、自己的步調、收尾）同一個意思。不看預設，改過群聊格式的人也收得到 */
 export const GROUP_OPEN_UP_RULES = [
   "【群裡怎麼聊】",
-  "- 主動聊：每位成員都會說說自己遇到的事、正在想的事，也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。AI 本人只說真實的想法，不編造人類生活。",
+  `- 主動聊：每位成員都先接別人說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("群裡的人")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("有人")}。也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。AI 本人只說真實的想法，不編造人類生活。`,
   "- 每位成員有自己的生活、情緒和步調，不必事事迎合。",
   "- 有人說要走、要睡，才順著停下；有人想被理、還想聊時，先好好回應，禁止急著收尾，禁止趕人去睡。",
 ].join("\n");
@@ -198,7 +205,7 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   next = swapWholeLines(next, PREV2_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, PREV3_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
   next = swapWholeLines(next, PREV4_CHAT_RESPOND_RULE, CHAT_RESPOND_RULE);
-  next = swapWholeLines(next, PREV_CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE);
+  for (const old of [PREV_CHAT_HUMAN_FEEL_RULE, PREV2_CHAT_HUMAN_FEEL_RULE]) next = swapWholeLines(next, old, CHAT_HUMAN_FEEL_RULE);
   next = swapWholeLines(next, PREV_CHAT_OWN_PACE_RULE, CHAT_OWN_PACE_RULE);
   for (const old of [PREV_CHAT_NO_REPEAT_RULE, PREV2_CHAT_NO_REPEAT_RULE]) next = swapWholeLines(next, old, CHAT_NO_REPEAT_RULE);
   next = swapWholeLines(next, LEGACY_CHAT_FLEXIBLE_RULE, CHAT_RESPOND_RULE);
@@ -409,7 +416,7 @@ export function saidLeaving(history: ChatMessage[] | undefined): ChatMessage[] {
 }
 
 /** 手上正在做、馬上要做的事：KNOWN_PLANS_RULE 只管約好和期待的 */
-export const SAID_ONCE_RULE = "要出門、要去忙、手上正在做的事，說過一次就當對方知道了：要嘛真的去忙，晚點再回；要嘛接著聊眼前的話題，禁止每輪再報一次，換個動作或說法也算。安排真的變了才說新的。";
+export const SAID_ONCE_RULE = "要出門、要去忙、手上正在做的事，說過一次就當對方知道了：要嘛真的去忙，晚點再回；要嘛接著聊眼前的話題，禁止每輪再報一次，換個動作或說法也算。之後有變化（做完了、出門了、有人找）或對方問起才再提，禁止每輪拿來收尾。";
 
 /** 線上聊天用的短版；長文的在內建文風【合常理】 */
 export const CHAT_SENSE_RULE = "說的話和理由要符合現實邏輯，禁止編不成立的因果，逗人時也一樣；說錯了被指出來就順著改口，禁止硬拗。對方照做、配合或吐槽，多半是在鬧著玩，禁止當成對方認同，也禁止把自己說過的話算到對方頭上。對方只傳文字時，禁止在話裡或內心寫成看見對方的動作、表情；對方答應的只有剛問的那件，禁止自己擴大。";

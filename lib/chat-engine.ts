@@ -117,7 +117,7 @@ import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
 import { buildMoodPromptLine } from "./mood-tracker";
 import { buildGoalsPromptLine, loadCharGoals } from "./char-goals";
-import { buildLifePromptLine } from "./char-life";
+import { buildLifePromptLine, otherTopics, otherTopicsLine } from "./char-life";
 import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
@@ -142,7 +142,7 @@ import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
-import { buildOpenerHint, buildPaceHint, buildRhythmHint } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, buildRhythmHint, needsAnswer } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { meetsOffline, specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -2388,6 +2388,7 @@ export function renderPrivateChatTailSection(
             const lines = [
                 ...restedTopicLines(rested, overused, userName),
                 ...repeatedStateLines(states, userName),
+                ...((states.length || overused.length) && !needsAnswer(historyForPrompt) ? otherTopicsLine(otherTopics(character.id, { now, messages: historyForPrompt, remembers: Boolean(ctx.memories?.trim()), userName, held: text => !quiet(text).length || overused.some(word => text.includes(word)) })) : []),
                 ...(ctx.isOfflineMode ? [] : staleStateLines(staleStates(historyForPrompt, now.getTime()), userName)),
                 ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word) && !isStateTalk(word, states)))),
                 ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),

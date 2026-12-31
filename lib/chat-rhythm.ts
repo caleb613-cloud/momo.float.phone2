@@ -216,6 +216,12 @@ const LONG_AVERAGE = 16;
 /** 她認真問、要他說清楚：長一點本來就對 */
 const EARNEST = /為什麼|為何|怎麼辦|怎麼做|認真|解釋|說清楚|講清楚|詳細|教我|建議|分析|步驟|完整|原因/;
 
+/** 她這一輪在難過、不舒服、認真問事情：不是岔開聊自己的時候 */
+export function needsAnswer(history: readonly SayingMessage[]): boolean {
+  const { hers, live } = bothSides(history), said = live ? hers.at(-1)!.join("\n") : "";
+  return HEAVY.test(said.replace(LIGHT, "")) || EARNEST.test(said);
+}
+
 const words = (text: string) => Array.from(text.replace(/\[[^\]\n]*\]/g, "").replace(/<[^>]+>/g, "").replace(/[^\p{L}\p{N}]/gu, "")).length;
 const isSticker = (m: PaceMessage) => m.mediaType === "sticker" || /^\s*\[表情包[:：]/.test(m.content ?? "");
 const isWords = (m: PaceMessage) => !m.mediaType || m.mediaType === "text" || m.mediaType === "quote";
