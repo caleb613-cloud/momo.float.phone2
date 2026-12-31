@@ -217,6 +217,14 @@ function herLetterWords(msg: ChatMessage): string[] {
     return body ? [body, `${/([^\n]*寫給你的慢信)/.exec(msg.content || "")?.[1] ?? ""}`].filter(Boolean) : [];
 }
 
+/** 小紅書那一則裡使用者寫的字：角色回覆她的評論、評論她的筆記時才有；角色自己發的、回別人的都不是 */
+function herXiaohongshuWords(content: string): string[] {
+    const HER = "“[^”]*”（使用者的小紅書帳號）";
+    const comment = new RegExp(`，${HER}評論：“([\\s\\S]*?)”，回覆：“`).exec(content)?.[1];
+    const note = new RegExp(`評論了(${HER}的筆記《[^》]*》)`).exec(content)?.[1];
+    return [comment, note].filter((text): text is string => Boolean(text));
+}
+
 function clipTimelineText(value: string, maxLength: number): string {
     const normalized = value.replace(/\s+/g, " ").trim();
     return normalized.length > maxLength ? `${clipText(normalized, maxLength)}...` : normalized;
@@ -925,6 +933,7 @@ export function loadNativeTimeline(
             sourceApp: "xiaohongshu",
             sourceDetail: "xiaohongshu",
             authorType: "character",
+            herWords: herXiaohongshuWords(xiaohongshuEntry.content),
             timestamp: xiaohongshuEntry.timestamp,
             content: formatStoredPromptEventContent(xiaohongshuEntry.content, {
                 label: "小紅書",
@@ -1043,7 +1052,7 @@ export function loadNativeTimeline(
             entries.push({
                 id: item.id,
                 sourceApp: item.source,
-                authorType: item.source === "threads" && item.id.startsWith("threads_reply_") ? "character" : "user",
+                ...(item.source === "threads" && item.id.startsWith("threads_reply_") ? { authorType: "character" as const, herWords: [] } : { authorType: "user" as const }),
                 timestamp: item.timestamp,
                 content: `${formatPromptEventLabel(item.label, item.timestamp, timeAware, timestampOptions)} ${item.summary}`,
             });
