@@ -156,6 +156,8 @@ export interface AssemblerInput {
     imaginative?: boolean;
     /** 故事類 App（漫卷、共創、冒險、黑市小劇場）：寫明故事裡兩人見得到面，優先於角色卡與世界書裡「能不能見面」。其他 App 不給。 */
     storyMeet?: StoryMeetKind;
+    /** 這個故事有自己的前提：她寫的世界觀補充（平常怎麼聯絡）不帶 */
+    skipWorldNote?: boolean;
     /**
      * 帶完整的現實世界段（世界觀、關係、所在地、天氣、節假日；不帶手機定位）。只給跟現實此刻有關的 App
      * （日記、行事曆、朋友圈發文）；預設只帶本體角色的身分說明。想像類 App 一律不帶。
@@ -1256,7 +1258,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         // 劇情、漫卷：她寫的世界觀補充。共創、冒險、小劇場、桌遊不帶
         let worldNote = "";
         try {
-            if (input.storyMeet === "story" || input.storyMeet === "vn") worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
+            if (!input.skipWorldNote && (input.storyMeet === "story" || input.storyMeet === "vn")) worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
         } catch { /* 讀不到設定不影響生成 */ }
         if (worldNote) blocks.push({ text: `### 世界觀補充\n- ${worldNote}`, role: "system", depth: 0, order: 7, marker: "WorldNote" });
     }
@@ -2194,7 +2196,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
-    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
+    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.filter(msg => msg.mediaType !== "tool_result").map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
     const wbScenes = scenesForTags(activeTags);
 
     let orderIdx = 0;

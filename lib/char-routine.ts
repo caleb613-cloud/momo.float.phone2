@@ -553,7 +553,7 @@ export function buildRoutineNowLines(
     const { min } = zoned(now, timeZone);
     const ahead = hints?.sleepWindows.some(([start, end]) => min >= start && min < end);
     const doing = woken ? "" : ongoingPlanText(hints, now, timeZone);
-    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : ahead ? "狀態：醒著（日程這時排了睡覺，還沒睡）" : doing ? `狀態：${doing}${how === "observe" ? "" : "，看得到訊息"}` : "狀態：空閒");
+    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : ahead ? (lateAt && !chattingLate ? "狀態：醒著（日程這時還排著睡覺，已經提前醒了）" : "狀態：醒著（日程這時排了睡覺，還沒睡）") : doing ? `狀態：${doing}${how === "observe" ? "" : "，看得到訊息"}` : "狀態：空閒");
   }
   if (chattingLate) {
     lines.push(`事實：已經過了平常睡覺的時間，你們還在聊${heated ? "，而且情緒還沒平復" : ""}，你還醒著。`);

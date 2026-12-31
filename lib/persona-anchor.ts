@@ -25,6 +25,23 @@ const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會�
 /** 只有吵架、生氣時才那樣對使用者說話：排在平常的後面 */
 const ONLY_ANGRY = /(?:吵架|吵起來|爭執|冷戰|生氣|發火|動怒|氣頭上)[^，,。]{0,3}(?:時|才)/;
 
+/** 只管線下、敘事怎麼寫的：放在線上聊天旁邊會把口氣帶成小說 */
+const HOW_TO_NARRATE = /線下|第[一二三]人稱|敘事|旁白|小說/;
+/** 專門講口氣的那一節的標題 */
+const STYLE_HEADING = /^[^，。！？：:]{0,12}(?:怎麼說話|說話(?:方式|風格|習慣|語氣|特點)|語言風格|口吻|語氣)[^，。！？]{0,6}[：:]?$/;
+/** 卡片用「你」叫角色自己：「你」就不是在講使用者 */
+const CARD_SAYS_YOU = /「你」是|^\s*你(?:就)?(?:是|叫)/m;
+const plainLine = (line: string) => line.replace(/^[\s\-*#•【\[]+|[】\]\s*]+$/g, "");
+
+/** 卡片有專門講怎麼說話的一節，就照那一節開頭的幾句 */
+function styleSection(text: string): string[] {
+    const rows = text.split("\n");
+    const at = rows.findIndex((row, i) => STYLE_HEADING.test(plainLine(row)) && plainLine(rows[i + 1] ?? "") !== "");
+    if (at < 0) return [];
+    const end = rows.findIndex((row, i) => i > at + 1 && (/^\s*(?:[_=—-]{4,}|#{1,6}\s|【|[一二三四五六七八九十]{1,3}、)/.test(row) || !row.trim()));
+    return rows.slice(at + 1, end < 0 ? undefined : end).flatMap(row => plainLine(row).match(/(?:「[^」\n]*」|[^\n。！？])+/g) ?? []).map(line => line.trim()).filter(Boolean);
+}
+
 function fillMacros(text: string, charName: string, userName: string): string {
     return text.replace(/\{\{\s*char\s*\}\}/gi, () => charName).replace(/\{\{\s*user\s*\}\}/gi, () => userName);
 }
@@ -51,13 +68,15 @@ function styleLine(character: Character, userName: string, who: string): string 
     // 引號裡的句號、問號不斷句：口頭禪要整句留著
     const sentences = ([character.personality ?? "", character.persona ?? ""].join("\n").match(/(?:「[^」\n]*」|[^\n。！？])+/g) ?? [])
         .map(line => fillMacros(line.replace(/^[\s\-*#•]+/, ""), character.name, userName).trim())
-        .filter(line => STYLE_WORDS.test(line) && !who.includes(line));
-    const toUser = sentences.filter(line => { const own = line.replace(HER_PEOPLE, "家人"); return TO_USER.test(own) || own.includes(userName); });
+        .filter(line => STYLE_WORDS.test(line) && !HOW_TO_NARRATE.test(line) && !who.includes(line));
+    const section = styleSection(character.persona ?? "").map(line => fillMacros(line, character.name, userName)).filter(line => !HOW_TO_NARRATE.test(line));
+    const saysYou = CARD_SAYS_YOU.test(character.persona ?? "");
+    const toUser = sentences.filter(line => { const own = (saysYou ? line.replace(/你/g, "") : line).replace(HER_PEOPLE, "家人"); return TO_USER.test(own) || own.includes(userName); });
     const usual = sentences.filter(line => !toUser.includes(line) && !TO_OTHERS.test(line) && !ONLY_WHEN.test(line));
     // 怎麼對使用者說話的排前面；整句放得下才放，不切半句
     const picked: string[] = [];
     const calm = toUser.filter(line => !ONLY_ANGRY.test(line));
-    for (const line of [...new Set([...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
+    for (const line of [...new Set(section.length ? section : [...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
         if (!picked.length) picked.push(clip(line, STYLE_MAX));
         else if ([...picked, line].join("。").length <= STYLE_MAX) picked.push(line);
     }

@@ -251,7 +251,7 @@ export function dreamProseReminder(names: { char: string; user: string }, awake 
     "（文筆提醒，每一段都照做：",
     check,
     house
-      ? `- 照上面的【內建文風】寫，那裡的每一條禁止都算。另外一律禁止：${bans}。`
+      ? `- 照上面的【內建文風】寫，那裡的每一條禁止都算，破折號也是：要停就斷句，禁止用破折號。另外一律禁止：${bans}。`
       : `- ${enabled ? "照上面的【內建文風】寫。" : ""}一律禁止：${bans}、前文用過的比喻、意象、形容又拿出來講。不用小說套話和 AI 腔（${stockExamples()}這類都算），用具體的小動作和當下環境的細節代替；不用破折號製造停頓。`,
     voice,
     ...(awake ? (house ? [] : ["- 每一段都要往下走。"]) : [`- ${house ? "" : "每一段都要往下走，"}只順著眼前正在發生的事直接往下寫，${char}不反覆徵詢、不反覆猶豫；${stop}`]),
@@ -274,6 +274,8 @@ export function dreamStoryWritingRules(style: DreamStyle, names: { char: string;
     inner ? innerNovelRule() : OFFLINE_NOVEL_RULES[0],
     OFFLINE_NOVEL_RULES[1],
     ...shared.map(rule => (awake ? rule.replace("，每輪約 4–7 句", "") : rule)),
+    // 夢常有獨處或她只按繼續的時候：句數不能逼他自言自語
+    ...(awake ? [] : ["- 角色獨處、話少或對方還沒開口時，對白可以比規定的少，禁止為了湊句數自言自語或替對方接話。"]),
     // 夢還在進行時併在「夢裡的人」
     ...(awake ? [OFFLINE_WRITING_RULES[3]] : []),
   ];
