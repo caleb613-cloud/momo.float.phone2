@@ -133,7 +133,7 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { GROUP_REST_SILENCE, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
@@ -794,10 +794,12 @@ async function buildGroupChatPromptMessages(
                     history, now: now.getTime(), skip, offline: isOfflineMode, speaker: character.id,
                     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
                 }).filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word))));
-                const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
-                const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
-                return [...restedTopicLines(rested, overused, userName, character.name), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
+                const states = isOfflineMode ? [] : repeatedStates(history, { speaker: character.id, now: now.getTime() });
+                const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
+                const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
+                return [...restedTopicLines(rested, overused, userName, character.name), ...repeatedStateLines(states, userName, character.name), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
+            if (!isOfflineMode) lines.push(...staleStateLines(staleStates(history, now.getTime()), userName));
             if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
@@ -828,7 +830,7 @@ async function buildGroupChatPromptMessages(
         const pace = members.map(({ character }) => buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })).filter(Boolean);
         // 一直用同一個說法、同一句起頭：也是各看各的
         const names = [userName, ...members.map(({ character }) => character.name)];
-        const sayings = members.map(({ character }) => buildOpenerHint(history, { speaker: character.id, who: character.name, skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(character.id, history).map(item => item.word)] })).filter(Boolean);
+        const sayings = members.map(({ character }) => buildOpenerHint(history, { speaker: character.id, who: character.name, user: userName, covered: word => isStateTalk(word, repeatedStates(history, { speaker: character.id, now: now.getTime() })), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(character.id, history).map(item => item.word)] })).filter(Boolean);
         if (pace.length || sayings.length) llmMessages.push({ role: "system", content: [...sayings, ...pace].join("\n") });
     }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。

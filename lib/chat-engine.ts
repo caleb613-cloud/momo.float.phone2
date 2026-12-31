@@ -74,7 +74,7 @@ import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
-import { overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { isStateTalk, overusedTopics, repeatedStateLines, repeatedStates, staleStateLines, staleStates, peekRestedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "./memory-storage";
 import { pickSpark, sparkBlock } from "./memory-lifelike";
@@ -2381,11 +2381,15 @@ export function renderPrivateChatTailSection(
             // 線下一段很長，用過的詞另外有「前文用過的不再寫」管，這裡只帶她說過的
             const skip = topicSkip(ctx);
             const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
-            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, skip).filter(word => !covered(word));
+            // 她剛醒、想睡、吃飯這些：每次換個字講也算同一件，跟下面「講過好幾次的詞」不重複說
+            const states = ctx.isOfflineMode ? [] : repeatedStates(historyForPrompt, { now: now.getTime() });
+            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, skip).filter(word => !covered(word) && !isStateTalk(word, states));
             const inner = ctx.isOfflineMode ? [] : repeatedInnerTopics(historyForPrompt, skip);
             const lines = [
                 ...restedTopicLines(rested, overused, userName),
-                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word)))),
+                ...repeatedStateLines(states, userName),
+                ...(ctx.isOfflineMode ? [] : staleStateLines(staleStates(historyForPrompt, now.getTime()), userName)),
+                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word) && !isStateTalk(word, states)))),
                 ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),
                 ...(inner.length ? [`你最近幾輪的內心都繞著${inner.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
             ];
@@ -2536,7 +2540,7 @@ export function renderPrivateChatTailSection(
         }
         case "opener": {
             // 他最近幾輪一直用同一個說法、同一句起頭時，點出來請他別再用（沒重複就不帶）
-            const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode });
+            const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode, covered: word => isStateTalk(word, repeatedStates(historyForPrompt, { now: now.getTime() })) });
             // 每輪都一樣幾則、每則都是工整長句：他會照自己前面的樣子接，有犯才點（通話另外有句數規則）
             const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session);
             const pace = ctx.isCall ? "" : buildPaceHint(withoutUnseenRetractions(historyForPrompt), { fixedCount: count.limited && count.min === count.max });
