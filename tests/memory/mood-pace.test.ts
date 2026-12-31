@@ -10,7 +10,7 @@ import { buildChatPromptMessages } from "../../lib/chat-engine";
 import * as chat from "../../lib/chat-storage";
 import { generateGroupRawCompletion } from "../../lib/group-chat-engine";
 import { adaptGroupChatFactoryText, GROUP_LENGTH_RULE, PREV_GROUP_LENGTH_RULE } from "../../lib/preset-factory-compat";
-import { PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "../../lib/private-talk";
+import { GROUP_TURN_LINES, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "../../lib/private-talk";
 import { bypassReplyHoldOnce, getReplyHold, getWakeStatusLine, holdReplyIfNeeded } from "../../lib/reply-hold";
 import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
@@ -72,7 +72,7 @@ test("主動和群聊也有；群聊通話沒有", async () => {
   const gid = chat.createGroupSession("倉庫群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!; say(gid, "user", at(9), "早");
   const real = globalThis.fetch; let sent = "";
   globalThis.fetch = (async (url: string, init: { body: string }) => { sent ||= init.body; return real(url, init as never); }) as never;
-  try { for (const [kind, count] of [["text", 1], ["voice", 0]] as const) { sent = ""; setModel(() => "[阿澈]: 早"); await generateGroupRawCompletion(group, chat.loadChatMessages(gid), { appTags: ["group_chat", kind] } as never).catch(() => undefined); assert.equal(times(sent, PACE), count, kind); } } finally { globalThis.fetch = real; }
+  try { for (const [kind, count] of [["text", 1], ["voice", 0]] as const) { sent = ""; setModel(() => "[阿澈]: 早"); await generateGroupRawCompletion(group, chat.loadChatMessages(gid), { appTags: ["group_chat", kind] } as never).catch(() => undefined); assert.equal(times(sent, PACE), 0, kind); assert.equal(times(JSON.parse(sent).messages.map((m: { content: unknown }) => String(m.content)).join("\n"), GROUP_TURN_LINES.slice(-2).join("\n")), count, kind); } } finally { globalThis.fetch = real; }
 });
 
 test("舊出廠原文換新，她改過的不動；本體不提忙；兩邊的句子不打架", () => {

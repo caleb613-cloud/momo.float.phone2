@@ -125,7 +125,7 @@ import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
 const INNER_THOUGHT_CLOSE_RULE = "內心只寫一行，結尾必須是 [/內心]；禁止漏寫 [/內心]，禁止把說出口的話和內心寫在同一行。";
-const INNER_THOUGHT_RULE = "[內心] 寫你這一刻真實在想什麼：可以是你手邊正在做的事、今天的安排、你自己的煩惱或期待，不必每句都繞著對方；對方的話真的讓你在意時才寫對方。每一輪都照這一刻重新寫，不沿用上一輪的句子。";
+const INNER_THOUGHT_RULE = "[內心] 寫你這一刻真實在想什麼：可以是你手邊正在做的事、今天的安排、你自己的煩惱或期待，不必每句都繞著對方；對方的話真的讓你在意時才寫對方。每一輪都照這一刻重新寫，不沿用上一輪的句子。當下沒有複雜的心思，寫一個簡短的念頭就好。";
 const INNER_THOUGHT_RULE_AI_SELF = "[內心] 只寫你身為 AI 此刻真實的想法和感受（例如對這段對話的感覺、在等對方回覆），不編造人類的生活或行程。";
 import { buildToneSamplesBlock } from "./real-world/tone-samples";
 import { buildCharacterTimeContext, dateOnlyTimeContext, getSystemTimeZone, normalizeTimeZone, type CharacterTimeContext } from "./character-time";

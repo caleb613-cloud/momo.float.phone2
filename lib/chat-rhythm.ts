@@ -278,8 +278,21 @@ export function paceHints(history: readonly PaceMessage[], options: PaceOptions 
   const enough = turns.length >= PACE_TURNS, count = turns[0]?.length ?? 0;
   if (enough && !options.fixedCount && count > 1 && turns.every(turn => turn.length === count)) lines.push(`${who}最近 ${PACE_TURNS} 輪都是 ${count} 則：這一輪禁止又是 ${count} 則，可以只傳一則。`);
   const sizes = turns.flat().filter(m => !isSticker(m)).map(m => words(m.content ?? ""));
-  if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短，禁止每則都寫成完整工整的句子。`);
+  if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短、長短錯開，口氣放輕鬆，禁止每則都寫成完整工整的句子。`);
   else if (enough && sizes.length >= 5 && alike(sizes)) lines.push(`${who}最近每一則都差不多長：這一輪長短要不一樣，隨口的幾個字就好，有話要說的那則可以長；照平常說話的口氣打，禁止每則都寫成工整的書面句子。`);
   if (voice) lines.push(voice);
   return lines;
+}
+
+/** 群聊：好幾位犯同一個毛病時併成一行（名字接在一起），不逐人各貼一次 */
+export function sameHints(hints: ReadonlyArray<readonly [name: string, text: string]>): string[] {
+  const rows = new Map<string, string[]>();
+  for (const [name, text] of hints) for (const line of text.split("\n")) {
+    if (!line) continue;
+    const rest = line.startsWith(name) ? line.slice(name.length) : "";
+    // 名字不在開頭，或後面還提到自己的，不能併
+    const key = rest && !rest.includes(name) ? rest : `\u0000${line}`;
+    rows.set(key, [...(rows.get(key) ?? []), name]);
+  }
+  return [...rows].map(([key, names]) => key.startsWith("\u0000") ? key.slice(1) : `${names.join("、")}${key}`);
 }

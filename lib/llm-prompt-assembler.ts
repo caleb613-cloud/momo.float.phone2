@@ -37,7 +37,7 @@ import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request"
 import { buildGroupAdminBracketText } from "./group-admin";
 import { mergeSimplifiedHomographs, normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { GROUP_OPEN_UP_RULES, adaptChatOutputRules, readEmojiFor } from "./chat-alive";
+import { groupOpenUpRules, adaptChatOutputRules, readEmojiFor } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
 import { currentPresetText } from "./preset-current";
 import { adaptSpectatorOfflineText } from "./preset-factory-compat";
@@ -1988,6 +1988,8 @@ export interface GroupAssemblerInput {
     groupRoster?: string;
     /** 群聊公共話題盒（已排好、有上限的一段）；放在聊天紀錄後面 */
     groupTopics?: string;
+    /** 打字群聊：禁止的事收在最新訊息旁邊（private-talk 的 GROUP_TURN_LINES），前面不再放【聊天怎麼說話】 */
+    rulesNearLatest?: boolean;
     customAppRichMediaDirectives?: string;
     chatBilingualInstruction?: string;
     statusRegionSection?: string;
@@ -2181,10 +2183,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags), noThoughts: input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags.includes("group_chat") && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
-    if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: GROUP_OPEN_UP_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
+    if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: groupOpenUpRules(members.filter(member => isAiSelfCharacter(member.character.id)).map(member => member.character.name)), role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
     blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 

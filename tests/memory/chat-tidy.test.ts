@@ -16,7 +16,7 @@ import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { houseProse } from "../../lib/house-prose";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
-import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
+import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { TONE_RULE } from "../../lib/tone-rule-text";
 import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
@@ -93,7 +93,8 @@ test("定案的、剛上線的一個字都沒動，各一次", async () => {
   assert.equal(times(solo, "【格式】[語音條:語音內容文字]"), 1);
   for (const kind of ["一般群", "圍觀"] as const) {
     const text = await online(kind);
-    for (const part of [PLAIN_TALK_RULE, TONE_RULE, CHAT_TALK_RULES, CHAT_TURN_LINES.join("\n"), alive.GROUP_OPEN_UP_RULES, fill(factory.GROUP_WHO_SPEAKS_RULE)]) assert.equal(times(text, part), 1, `${kind} ${part.slice(0, 30)}`);
+    for (const part of [CHAT_TALK_RULES, ...CHAT_TURN_LINES]) assert.equal(times(text, part), 0, kind);
+    for (const part of [PLAIN_TALK_RULE, TONE_RULE, GROUP_TURN_LINES.join("\n"), alive.GROUP_OPEN_UP_RULES, fill(factory.GROUP_WHO_SPEAKS_RULE)]) assert.equal(times(text, part), 1, `${kind} ${part.slice(0, 30)}`);
   }
 });
 
