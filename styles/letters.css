@@ -350,6 +350,10 @@
 .letter-overlay .letter-original summary { min-height: 44px; padding-top: 14px; font-size: calc(12.2px * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
 .letter-overlay .letter-original .letter-body { min-height: 0; margin: 0 0 6px; font-size: calc(13.6px * var(--app-text-scale, 1)); opacity: 1; color: var(--lt-soft); }
 .letter-overlay .letter-close { flex: none; min-width: 120px; }
+/* 信停在半路：一句說明，旁邊是「接著寫」 */
+.letter-finish { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 6px; }
+.letter-finish .letter-link:disabled { opacity: .5; cursor: default; }
+.letter-finish .letters-error { flex-basis: 100%; margin-top: 2px; }
 
 /* ── 寄到的信：從上面飄下來、點一下拆開（五層同一張 1500×1460 的畫布，直接疊） ── */
 .letter-overlay {
