@@ -101,7 +101,7 @@ export function useTouchSort(
     const lockScroll = useCallback((container: HTMLElement) => {
         const d = dragRef.current;
         const scrollEl = (
-            container.closest(".page-body") ||
+            container.closest(".modal-body, .page-body") ||
             document.scrollingElement ||
             document.documentElement
         ) as HTMLElement;

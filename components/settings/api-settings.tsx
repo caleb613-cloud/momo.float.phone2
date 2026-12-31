@@ -17,6 +17,7 @@ import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { apiConfigsUnreadable, ensureGlobalBindingDefaults, loadApiConfigs, loadBindingConfig, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
 import { generateEmbedding, isEmbeddingModelName } from "@/lib/memory-embedding";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
@@ -76,6 +77,7 @@ export function ApiSettings() {
     const [isNewConfig, setIsNewConfig] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [sorting, setSorting] = useState(false);
     // 整理、向量選了哪一組，跟「記憶設定」「API 套用規則」同一份
     const [binding, setBinding] = useState<BindingConfig>(loadBindingConfig);
     /** 新手清單叫我們直接打開向量的表單 */
@@ -416,7 +418,10 @@ export function ApiSettings() {
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-3">
             <section className="ui-config-card api-zone" style={{ padding: "12px" }}>
-            <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
+            <div className="api-zone-head">
+                <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
+                {chatList.length > 1 && <button type="button" className="ui-link-btn ts-13" onClick={() => setSorting(true)}>排序</button>}
+            </div>
             <span className="menu-desc">他跟你聊天用的</span>
             {chatList.length === 0 ? (
                 <div className="ui-empty">
@@ -691,6 +696,8 @@ export function ApiSettings() {
                     </div>
                 </div>
             )}
+
+            {sorting && <SortSheet title="調整順序" items={chatList.map(config => ({ id: config.id, name: config.name || config.provider, note: config.defaultModel }))} onSort={ids => { ensureGlobalBindingDefaults(); persist(applySortOrder(loadApiConfigs(), ids)); }} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

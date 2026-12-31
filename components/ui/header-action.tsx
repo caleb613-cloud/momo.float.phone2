@@ -9,7 +9,7 @@ export type HeaderActionItem = { label: string; icon: LucideIcon; onSelect: () =
  * 右上角那一顆：只有一件事就直接做，兩件以上收進選單。
  * 每一頁標題列最多一顆，要放第二件事就加進 items。
  */
-export function HeaderAction({ label, icon: Icon = Plus, items }: { label: string; icon?: LucideIcon; items: HeaderActionItem[] }) {
+export function HeaderAction({ label, icon: Icon = Plus, items, quick }: { label: string; icon?: LucideIcon; items: HeaderActionItem[]; /** 旁邊一個小字按鈕：捲到哪都要按得到的事（多選） */ quick?: { label: string; onSelect: () => void } }) {
     const [open, setOpen] = useState(false);
     const boxRef = useRef<HTMLDivElement>(null);
     const single = items.length === 1 ? items[0] : null;
@@ -36,6 +36,7 @@ export function HeaderAction({ label, icon: Icon = Plus, items }: { label: strin
     if (!items.length) return null;
     return (
         <div className="header-action" ref={boxRef}>
+            {quick && <button type="button" className="header-action-quick" onClick={quick.onSelect}>{quick.label}</button>}
             <button
                 type="button"
                 className="page-back-btn"

@@ -3,7 +3,7 @@
 import { HeaderAction } from "@/components/ui/header-action";
 import { serverErrorText } from "@/lib/server-error-text";
 import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore } from "react";
-import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
+import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List, ListOrdered } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { VoiceApiConfig } from "@/lib/settings-types";
 import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
@@ -12,6 +12,7 @@ import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { synthesizeSpeech } from "@/lib/tts-service";
 import { fetchVoiceModels, voiceModelOptions } from "@/lib/voice-models";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 import { FileField } from "@/components/ui/file-field";
@@ -274,6 +275,7 @@ export function VoiceSettings() {
         setIsLoaded(true);
     }, []);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newConfigs: VoiceApiConfig[]) => {
         setConfigs(newConfigs);
         // 這一頁不認得的舊類型不顯示，但不能順手刪掉
@@ -340,10 +342,10 @@ export function VoiceSettings() {
 
     useEffect(() => {
         setSubpageRightAction("voice",
-            <HeaderAction label="新增語音方案" items={[{ label: "新增語音方案", icon: Plus, onSelect: addConfig }]} />
+            <HeaderAction label="新增語音方案" items={[{ label: "新增語音方案", icon: Plus, onSelect: addConfig }, ...(configs.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : [])]} />
         );
         return () => setSubpageRightAction("voice", null);
-    }, [addConfig, setSubpageRightAction]);
+    }, [addConfig, configs.length, setSubpageRightAction]);
 
     const updateConfig = (id: string, updates: Partial<VoiceApiConfig>) => {
         setDraftHint("");
@@ -1104,6 +1106,8 @@ export function VoiceSettings() {
                     </div>
                 );
             })()}
+
+            {sorting && <SortSheet title="調整語音方案順序" items={configs.map(config => ({ id: config.id, name: config.name || config.provider }))} onSort={ids => persist(applySortOrder(configs, ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

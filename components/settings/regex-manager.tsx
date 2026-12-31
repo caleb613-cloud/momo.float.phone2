@@ -2,7 +2,7 @@
 
 import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check } from "lucide-react";
+import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check, ListOrdered } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
 import {
     loadRegexes,
@@ -25,6 +25,7 @@ import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
 import { parseTrimStrings } from "@/lib/line-list";
 import { regexPlaces } from "@/lib/binding-usage";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 
@@ -288,6 +289,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         };
     }, [isLoaded, isActive, activeGroupId, groups]);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newGroups: RegexConfig[]) => {
         setGroups(newGroups);
         saveRegexes(newGroups);
@@ -324,10 +326,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             <HeaderAction label="新增或匯入" items={[
                 { label: "新增正則", icon: Plus, onSelect: addGroup },
                 { label: "匯入正則", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+                ...(groups.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : []),
             ]} />
         );
         return () => setSubpageRightAction("regex", null);
-    }, [addGroup, setSubpageRightAction, viewMode]);
+    }, [addGroup, groups.length, setSubpageRightAction, viewMode]);
 
     const updateGroup = (id: string, updates: Partial<RegexConfig>) => {
         persist(latestGroups().map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
@@ -1114,6 +1117,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                     )}
                 </>
             )}
+
+            {sorting && <SortSheet title="調整正則順序" items={groups.map(item => ({ id: item.id, name: item.name || "未命名" }))} onSort={ids => persist(applySortOrder(latestGroups(), ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteTarget && (
                 <ConfirmDialog
