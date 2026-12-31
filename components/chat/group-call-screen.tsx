@@ -1,5 +1,6 @@
 "use client";
 
+import { firstChar } from "@/lib/first-char";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues, resolveChatUserAvatar } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
@@ -456,12 +457,13 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
 
     // ── Hangup ──────────────────────────────────────
     /** 結束紀錄一通只寫一次 */
-    const noteEnd = (seconds: number) => {
+    const noteEnd = (seconds: number, dropped = false) => {
         if (endedRef.current) return;
         endedRef.current = true;
         pushChatMessage({
             sessionId: session.id, role: "user",
             content: `[我結束通話了群${callTypeLabel}](時長 ${formatTime(seconds)})`,
+            ...(dropped ? { mediaData: { callDropped: true } } : {}),
         });
     };
 
@@ -489,7 +491,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
             if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
             setCallAudioSessionActive(false);
             // 接通後沒按掛斷就離開（返回、切走）：補上結束紀錄
-            if (hasConnectedRef.current) noteEnd(callStartRef.current ? Math.floor((Date.now() - callStartRef.current) / 1000) : 0);
+            if (hasConnectedRef.current) noteEnd(callStartRef.current ? Math.floor((Date.now() - callStartRef.current) / 1000) : 0, true);
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -732,7 +734,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                     />
                                 ) : (
                                     <div className="gcall-video-tile-fallback">
-                                        <span className="gcall-tile-initial ts-40 opacity-60">{char.name?.[0] || "?"}</span>
+                                        <span className="gcall-tile-initial ts-40 opacity-60">{firstChar(char.name) || "?"}</span>
                                     </div>
                                 ))}
                                 <div className="gcall-video-tile-name videocall-name">{char.name}</div>
@@ -838,7 +840,7 @@ export function GroupCallScreen({ type, session, characters, onEnd, initiator = 
                                     {char.avatar ? (
                                         <img src={char.avatar} alt={char.name} />
                                     ) : (
-                                        <span className="gcall-tile-initial">{char.name?.[0] || "?"}</span>
+                                        <span className="gcall-tile-initial">{firstChar(char.name) || "?"}</span>
                                     )}
                                 </div>
                                 <div className="gcall-tile-name">{char.name}</div>

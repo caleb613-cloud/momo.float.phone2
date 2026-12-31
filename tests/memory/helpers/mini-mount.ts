@@ -1,6 +1,7 @@
 // 不開瀏覽器也能按按鈕：用最小的 React 替身跑一個元件，回傳畫面上的節點。沒給替身的模組一律當成空函式。
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as firstCharModule from "../../../lib/first-char";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Node = { type: any; props: Record<string, any> };
@@ -27,7 +28,7 @@ export function mount(file: string, name: string, imports: Record<string, any>) 
     const nothing = new Proxy({}, { get: () => () => { } });
     const js = ts.transpileModule(readFileSync(file, "utf8"), { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const out: Record<string, any> = {};
-    Function("exports", "require", `${js}\nif (!exports.${name}) exports.${name} = ${name};`)(out, (id: string) => modules[id] ?? nothing);
+    Function("exports", "require", `${js}\nif (!exports.${name}) exports.${name} = ${name};`)(out, (id: string) => modules[id] ?? (id === "@/lib/first-char" ? firstCharModule : nothing));
     return (props: Record<string, any>): Node[] => {
         cursor = 0;
         const nodes: Node[] = [];

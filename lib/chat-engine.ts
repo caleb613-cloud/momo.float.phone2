@@ -3,7 +3,7 @@
 import { MAX_ROUND_IMAGE_CHARS, VISION_SMALL_SIDE, fitVisionRound, latestPhotoRound, planVisionPieces } from "./vision-size";
 import { isSentVideo, thinFrames, videoFrameLimit } from "./video-clip";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
-import { isReplyFailure } from "./chat-line-notes";
+import { isReplyFailure, isTimedNotice } from "./chat-line-notes";
 import { compareTime } from "./time-order";
 import { savingBlocked } from "./save-gate";
 import { sawTopic } from "./group-membership";
@@ -76,7 +76,7 @@ import { askAboutLetter } from "./future-letters";
 import { HIS_LETTER_MARK, hisLetterOffer, keepHisLetter } from "./his-letters";
 import { takeLetterFromReply, type LetterInReply } from "./letter-tag";
 import { quietFor } from "./rested-text";
-import { overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
+import { isStateTalk, overusedTopics, repeatedStateLines, repeatedStates, staleStateLines, staleStates, peekRestedTopics, tiredWordLine, tiredWords, repeatedInnerTopics, restedTopicLines, updateRestedTopics, type RestedTopic, RESTED_TOPICS_CHANGED_EVENT } from "./rested-topics";
 import { coolingLines, coolingPlans, promisedPlans, type CoolingPlan } from "./plan-cooldown";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "./memory-storage";
 import { pickSpark, sparkBlock } from "./memory-lifelike";
@@ -109,6 +109,7 @@ import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
+import { callEndLines } from "./call-drops";
 import { callLines, dropCallFormats } from "./char-calls";
 import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn, urgesCancelled } from "./her-corrections";
@@ -119,7 +120,7 @@ import { isFuturePromptNow, resolvePromptNow } from "./prompt-now";
 import { buildPersonaAnchor, countRecentApologies } from "./persona-anchor";
 import { buildMoodPromptLine } from "./mood-tracker";
 import { buildGoalsPromptLine, loadCharGoals } from "./char-goals";
-import { buildLifePromptLine } from "./char-life";
+import { buildLifePromptLine, otherTopics, otherTopicsLine } from "./char-life";
 import { buildWalletPromptLine } from "./char-wallet";
 
 // 語音、視訊通話的格式段落沒有寫 [內心]…[/內心] 的樣子，只有這一行提到 [內心]：不講收尾，模型就會漏寫
@@ -145,13 +146,13 @@ import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
-import { buildOpenerHint, buildPaceHint, buildRhythmHint } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, buildRhythmHint, needsAnswer } from "./chat-rhythm";
 import { todayLines } from "./date-anchors";
 import { meetsOffline, specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
 import { chatTone, withChatTone } from "./tone-rule";
 import { buildCharLanguageLine } from "./char-language";
-import { buildCareLines, buildEraTimeLine, buildFollowUpLine, buildProactiveFollowUpLine, buildInnerThoughtCarryLine, buildNowBlock, computeGapBeforeLatestUserTurn } from "./chat-alive";
+import { buildCareLines, buildEraTimeLine, buildFollowUpLine, buildProactiveFollowUpLine, buildInnerThoughtCarryLine, buildNowBlock, offlineNowLine, computeGapBeforeLatestUserTurn } from "./chat-alive";
 import { characterWeekStart, buildRoutineNowLines, isChatHeated, loadCharRoutine, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
 import { getWakeStatusLine } from "./reply-hold";
 
@@ -759,7 +760,7 @@ export function appendEmptyGenerateGuardMessage(
     // 同一次生成在工具迴圈中的延續，續寫提示反而會干擾模型基於工具結果作答（提示詞裡
     // 明確禁止引用工具結果），同樣不追加。
     // 她收回的那則不算：前面還有一句沒回過的，就是正常回覆
-    const lastHistoryMessage = [...history].reverse().find(message => !(message.role === "user" && message.isRetracted) && !isReplyFailure(message));
+    const lastHistoryMessage = [...history].reverse().find(message => !(message.role === "user" && message.isRetracted) && !isReplyFailure(message) && !isTimedNotice(message));
     if (lastHistoryMessage && (isRealUserHistoryMessage(lastHistoryMessage) || isToolFlowHistoryMessage(lastHistoryMessage))) {
         return;
     }
@@ -2494,11 +2495,17 @@ export function renderPrivateChatTailSection(
             // 線下一段很長，用過的詞另外有「前文用過的不再寫」管，這裡只帶她說過的
             const skip = topicSkip(ctx);
             const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
-            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, skip).filter(word => !covered(word));
+            // 她剛醒、想睡、吃飯這些：每次換個字講也算同一件，跟下面「講過好幾次的詞」不重複說
+            const states = ctx.isOfflineMode ? [] : repeatedStates(historyForPrompt, { now: now.getTime() });
+            const overused = ctx.isOfflineMode ? [] : overusedTopics(historyForPrompt, skip).filter(word => !covered(word) && !isStateTalk(word, states));
             const inner = ctx.isOfflineMode ? [] : repeatedInnerTopics(historyForPrompt, skip);
             const lines = [
                 ...restedTopicLines(rested, overused, userName),
-                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word)))),
+                ...repeatedStateLines(states, userName),
+                ...(ctx.isOfflineMode ? [] : callEndLines(historyForPrompt, userName, { now: now.getTime() })),
+                ...((states.length || overused.length) && !needsAnswer(historyForPrompt) ? otherTopicsLine(otherTopics(character.id, { now, messages: historyForPrompt, remembers: Boolean(ctx.memories?.trim()), userName, held: text => !quiet(text).length || overused.some(word => text.includes(word)) })) : []),
+                ...(ctx.isOfflineMode ? [] : staleStateLines(staleStates(historyForPrompt, now.getTime()), userName)),
+                ...(ctx.isOfflineMode ? [] : tiredWordLine(tiredWords(historyForPrompt, [...skip, ...overused, ...rested.map(item => item.word)]).filter(word => !covered(word) && !isStateTalk(word, states)))),
                 ...coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName),
                 ...(inner.length ? [`你最近幾輪的內心都繞著${inner.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
             ];
@@ -2555,10 +2562,10 @@ export function renderPrivateChatTailSection(
                 yieldTo: "上面的線下格式另有要求時，以那邊為準。",
                 noThoughts: style === "action",
             });
-            // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
-            const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
-                ? todayLines({ now, userTimeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }).filter(line => line.includes("過了半夜")) : [];
-            return [...late.map(line => `現實時間：${line}這場戲裡另外寫了日期就照戲裡的。`), ...(continuity ? [continuity] : []), mergeTurnProse(buildOfflineTurnReminder({
+            // 現在幾點、半夜的今天明天：線下沒有「此刻」那段，單獨補；場景自己寫了就照場景
+            const clock = resolvePromptTimeAware(loadChatAppSettings().timeAware)
+                ? offlineNowLine(now, normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, !ctx.characterEra && !isSeparateWorld(character.id)) : "";
+            return [...(clock ? [clock] : []), ...(continuity ? [continuity] : []), mergeTurnProse(buildOfflineTurnReminder({
                 charName: character.name,
                 userName,
                 userGender: userIdentity?.gender,
@@ -2649,7 +2656,7 @@ export function renderPrivateChatTailSection(
         }
         case "opener": {
             // 他最近幾輪一直用同一個說法、同一句起頭時，點出來請他別再用（沒重複就不帶）
-            const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode });
+            const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode, covered: word => isStateTalk(word, repeatedStates(historyForPrompt, { now: now.getTime() })) });
             // 每輪都一樣幾則、每則都是工整長句：他會照自己前面的樣子接，有犯才點（通話另外有句數規則）
             const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session);
             const pace = ctx.isCall ? "" : buildPaceHint(withoutUnseenRetractions(historyForPrompt), { fixedCount: count.limited && count.min === count.max });
@@ -3185,7 +3192,8 @@ export type ChatCompletionCallbacks = {
     /** 流式生成增量回調（僅在開啟流式生成時觸發）：每到達一段原文增量就呼叫一次，
      *  由 UI 層累積後做預覽淨化顯示。delta 為原始增量（可能含未閉合的富媒體/工具標籤）。 */
     onStreamDelta?: (delta: string) => void | Promise<void>;
-    onToolNotice?: (notice: string) => void;
+    /** error：失敗說明背後的原始錯誤 */
+    onToolNotice?: (notice: string, error?: unknown) => void;
     /** 正在上網查：畫面顯示「正在查…」，他回話後收掉；不存進聊天 */
     onLookup?: () => void;
     /** 收到一半斷線：先觸發這個，接著 onTextPart（群聊是回傳值）交出已收到的那段；之後不會再送請求 */
@@ -3458,7 +3466,7 @@ async function generateNativeChatCompletion(
             const errMsg = `⚠️ ${formatFailureLine(err)}`;
             if (parts.length > 0) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -3577,7 +3585,7 @@ async function generateNativeChatCompletion(
         } catch (err) {
             throwIfAborted(options?.signal);
             const errMsg = toolCrashNotice(err);
-            callbacks?.onToolNotice?.(errMsg);
+            callbacks?.onToolNotice?.(errMsg, err);
             parts.push({ text: "", toolNotice: errMsg });
             break;
         }
@@ -3965,7 +3973,7 @@ async function generateChatCompletionCore(
             const errMsg = `⚠️ ${formatFailureLine(err)}`;
             if (parts.length > 0) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -4111,7 +4119,7 @@ async function generateChatCompletionCore(
             } catch (err) {
                 throwIfAborted(options?.signal);
                 const errMsg = toolCrashNotice(err);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -4206,7 +4214,7 @@ async function generateChatCompletionCore(
                 } catch (err) {
                     throwIfAborted(options?.signal);
                     const errMsg = `⚠️ ${formatFailureLine(err)}`;
-                    callbacks?.onToolNotice?.(errMsg);
+                    callbacks?.onToolNotice?.(errMsg, err);
                     parts.push({ text: "", toolNotice: errMsg });
                 }
             }
