@@ -51,6 +51,9 @@ export const asksForTone = (messages: readonly AnyMessage[]): boolean => message
     ? content.includes(RULE_START)
     : Array.isArray(content) && content.some(item => String((item as { text?: unknown })?.text ?? "").includes(RULE_START)));
 
+/** 送去雲端的那份要拿掉：那邊沒有人替它拿掉標記 */
+export const isToneRule = (message: AnyMessage): boolean => typeof message.content === "string" && message.content.startsWith(RULE_START);
+
 const KNOWN = [...Object.keys(MOODS), WHISPER, ...Object.keys(SPEEDS), ...Object.keys(PAUSES), ...Object.keys(SOUNDS)];
 const WORD = `(?:${[...KNOWN].sort((a, b) => b.length - a.length).join("|")})`;
 /** 認得的字：放在哪裡都拿掉 */
@@ -68,12 +71,15 @@ export const stripVoiceTone = (label: string): string => {
     return clean === label ? label : tidy(clean);
 };
 
+/** 邊收邊顯示：寫到一半、還沒收尾的標記先不露出來 */
+export const withoutToneTail = (text: string): string => text.replace(/[{｛][^{}｛｝\n]{0,12}$/, "");
+
 type ReadOptions = {
     /** 這次請他標了：語音條外面認得的 {字} 也拿掉 */
     asked?: boolean;
     /** 要給人看的字（聊天、通話、劇情）：語音世界書的英文標記寫在語音條外面也拿掉 */
     shown?: boolean;
-    /** 整段都會唸出來（通話、重說語音條）：標過的那幾行先記著 */
+    /** 整段都會唸出來（通話）：標過的那幾行先記著 */
     spoken?: boolean;
 };
 const NAME = /^\s*[\[［【][^\]］】\n]{1,32}[\]］】]\s*[:：]\s*/;
