@@ -7,6 +7,7 @@ import { mountFile } from "./helpers/mount-file";
 import * as store from "../../lib/settings-storage";
 import * as drafts from "../../lib/settings-drafts";
 import * as voiceModels from "../../lib/voice-models";
+import { synthesizeSpeech } from "../../lib/tts-service";
 import * as nai from "../../lib/novelai-image-config";
 import * as computer from "../../lib/agent-computer";
 import { getActiveImageGenerationBindingId } from "../../lib/image-generation-binding";
@@ -208,4 +209,16 @@ test("角色電腦：測試中關掉的工坊、斷開的連線、正在打的�
     assert.equal(typing.address().value, "https://new.invalid"); assert.equal(shows(typing.draw(), "已連線："), false);
     const usual = computerPage(); usual.test(); await usual.finish(); assert.ok(shows(usual.draw(), "已連線：基礎模式"));
     usual.address().onChange(typed("")); assert.ok(button(usual.draw(), "斷開連線"));
+});
+
+test("語速能選 0.95：看得到兩位小數，存得住、重開還在，送給 MiniMax 的也是 0.95；其他設定不動", async () => {
+    const page = voicePage([{ ...profile, speechSpeed: 1.1, speechPitch: -1 }]), slider = () => page.draw().find(node => node.props.type === "range" && node.props.max === 2)!.props;
+    assert.equal(slider().step, 0.05); assert.equal(slider().value, 1.1); assert.ok(page.draw().some(node => inside(node) === "1.10×"));
+    slider().onChange(typed("0.9500000001")); assert.ok(page.draw().some(node => inside(node) === "0.95×")); page.press("儲存");
+    assert.equal(page.read()[0].speechSpeed, 0.95); assert.equal(page.read()[0].speechPitch, -1);
+    const again = voicePage(page.read()); assert.equal(again.draw().find(node => node.props.type === "range" && node.props.max === 2)!.props.value, 0.95);
+    const real = globalThis.fetch, bodies: any[] = [];
+    globalThis.fetch = (async (_: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return Response.json({ base_resp: { status_code: 0 }, data: { audio: "00" } }); }) as never;
+    try { await synthesizeSpeech("早", page.read()[0]); } finally { globalThis.fetch = real; }
+    assert.equal(bodies[0].voice_setting.speed, 0.95);
 });
