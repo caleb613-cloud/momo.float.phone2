@@ -6,7 +6,6 @@ import { nextPaint } from "./next-paint";
 import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, sendLLMToolRequest, sendLLMToolStreamRequest, ChatEngineError } from "./chat-engine";
 import type { ChatMessage } from "./chat-storage";
 import { assemblePromptPayload } from "./llm-prompt-assembler";
-import { banSpeakingForUser } from "./not-for-user";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
@@ -645,7 +644,6 @@ export async function generateCoCreateReply(
   if (usedNote) llmMessages.push({ role: "system", content: usedNote });
   const ownLength = mode === "write" ? lengthLimitRule("cocreate", "這一輪寫的故事正文", runtime.userName) : "";
   if (ownLength) llmMessages.push({ role: "system", content: ownLength });
-  banSpeakingForUser(llmMessages, { char: runtime.character.name, user: runtime.userName });
 
   const toolNotices: string[] = [];
   const toolDebugs: string[] = [];
@@ -969,7 +967,6 @@ export async function previewCoCreatePromptPayload(
   if (usedNote) llmMessages.push({ role: "system", content: usedNote });
   const ownLength = mode === "write" ? lengthLimitRule("cocreate", "這一輪寫的故事正文", runtime.userName) : "";
   if (ownLength) llmMessages.push({ role: "system", content: ownLength });
-  banSpeakingForUser(llmMessages, { char: runtime.character.name, user: runtime.userName });
   return {
     messages: previewMessagesForApi(runtime.apiConfig, runtime.preset, llmMessages),
     characterName: `共創:${runtime.character.name}`,
