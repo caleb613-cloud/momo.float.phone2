@@ -130,7 +130,9 @@ test("便利貼：寫「下週三」又沒寫日期的，隔天起附上記下�
     assert.equal(pin("下週三期末考"), `下週三期末考（${at.getMonth() + 1}/${at.getDate()} 記的）`.replace("）", `；${dayNote("下週三", at, new Date(NOW), getSystemTimeZone()).slice(1)}`));
     assert.match(pin("今天很累"), /^今天很累（\d+\/\d+ 記的）$/);
     assert.equal(pin("對花生過敏"), "對花生過敏");
-    assert.match(pin("明天考試", new Date(NOW)), /^明天考試（說的「明天」是 [^；]+，明天，還有 1 天）$/);
+    // 白天說的才是這句；凌晨說的「明天」另有寫法，所以固定用下午兩點
+    const day = new Date(NOW); day.setHours(14, 0, 0, 0);
+    assert.match(pinTextForPrompt({ content: "明天考試", createdAt: day.toISOString() } as never, day.getTime()), /^明天考試（說的「明天」是 [^；]+，明天，還有 1 天）$/);
 });
 
 test("語音、視訊通話：不帶備註標記與邀請卡，內心照帶；文字聊天全帶", async () => {
