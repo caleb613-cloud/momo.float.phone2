@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check } from "lucide-react";
+import { Alert } from "@/components/ui/feedback";
 import {
     loadRegexes,
     saveRegexes,
@@ -1079,10 +1080,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                         />
                                                                     </div>
                                                                     {error ? (
-                                                                        <div className="flex items-start gap-2 p-2.5 rounded-lg" style={{ background: "color-mix(in srgb, var(--c-danger) 12%, transparent)", border: "1px solid var(--c-danger)" }}>
-                                                                            <AlertCircle size={16} className="shrink-0 mt-0.5" style={{ color: "var(--c-danger)" }} />
-                                                                            <span className="ts-12" style={{ color: "var(--c-danger)" }}>{error}</span>
-                                                                        </div>
+                                                                        <Alert variant="danger">{error}</Alert>
                                                                     ) : (
                                                                         <div className="flex flex-col gap-1">
                                                                             <div className="flex items-center gap-2 flex-wrap">

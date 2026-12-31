@@ -266,13 +266,6 @@
   overflow: hidden;
   text-indent: 20px;
 }
-:is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-pin {
-  inset-inline-start: 55px;
-  top: calc(50% + 8px);
-  border: 0;
-  background: var(--sky-paper);
-  color: var(--sky-solid);
-}
 
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-list-empty {
   display: grid;
@@ -307,6 +300,7 @@
    使用者自己的背景圖不走這裡（styles/chat-photo-art.css）。 */
 :root:not([data-float-theme="dark"]) :is(.phone-shell, .chat-info-root:not([data-photo])) .chat-list-page {
   --sky-paper: var(--mist-ink);
+  --sky-solid: var(--mist-solid);
   --sky-muted: var(--mist-soft);
   --sky-soft: var(--mist-soft);
   --sky-line: var(--mist-line);

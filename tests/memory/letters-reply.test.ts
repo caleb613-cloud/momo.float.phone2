@@ -76,7 +76,7 @@ test("請他寫信：包了程式碼框、多了說明、被截斷都收得下�
     const { id } = newChar();
     setModel(() => ({ truncated: "好的，這是信：\n```text\n寄達日：2027-02-30\n標題：「雨」\n外面在下雨，我想到\n```" }));
     const cut = await writeFutureLetter(id);
-    assert.ok(cut.ok && cut.cut);
+    assert.ok(cut.ok && cut.letter.cut);
     if (cut.ok) { assert.equal(cut.letter.title, "雨"); assert.equal(cut.letter.body, "外面在下雨，我想到"); }
     for (const bad of ["", "寄達日：2027-01-01\n標題：空的", { status: 429 }] as const) {
         setModel(() => bad);

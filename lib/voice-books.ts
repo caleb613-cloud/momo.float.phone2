@@ -1,5 +1,5 @@
-// lib/voice-books.ts — 「只限語音」的世界書，跟打字的回覆同一次送出時（群聊、他主動傳、微信）：另外放一段，註明只用在語音條。
-// 不多打 API。通話、聊天室裡重說語音條那次整段都是要唸的，照一般世界書的位置放，不走這裡。
+// lib/voice-books.ts — 「只限語音」的世界書，跟打字的回覆同一次送出時（聊天室回她、群聊、他主動傳、微信）：另外放一段，註明只用在語音條。
+// 不多打 API。通話整段都是要唸的，照一般世界書的位置放，不走這裡。
 import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
 import type { WorldBookConfig, WorldBookScene } from "./settings-types";

@@ -57,6 +57,7 @@ import type { Prompt, PresetConfig } from "@/lib/settings-types";
 // 標題欄圖示用 lucide 向量圖：⚙/⟳ 這些字元在 iOS 上會被當彩色 emoji 畫、
 // 或者字形本身偏小，各裝置長相不一；向量圖示則處處一致且小尺寸清晰。
 import { BookOpen, ChevronLeft, CircleUserRound, Clapperboard, FileText, Folder, Gamepad2, Globe, Hourglass, LayoutGrid, Martini, Medal, MessageCircle, MessagesSquare, Puzzle, ReceiptText, Regex, Signal, SlidersHorizontal, type LucideIcon, KeyRound, MoreHorizontal, Palette, Pencil, ChevronRight, RotateCw, Search, Settings, Trash2, TriangleAlert, X } from "lucide-react";
+import { LineIcon } from "@/components/ui/feedback";
 import { deleteShareEntry } from "@/lib/resource-hub-review";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { fetchFlowerCounts, hasSentFlowerToday, sendFlower, type FlowerCounts } from "@/lib/resource-hub-flowers";
@@ -1307,9 +1308,9 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         </div>
                         <div className="rh-dialog-body rh-form">
                             <div className="rh-key-warning">
-                                <KeyRound size={16} strokeWidth={1.4} aria-hidden="true" /> 這串碼就是你對自己所有發布的所有權證明。<b>換手機/重灌前請存好</b>，
+                                <LineIcon icon={KeyRound} strokeWidth={1.4} /><span>這串碼就是你對自己所有發布的所有權證明。<b>換手機/重灌前請存好</b>，
                                 在新裝置貼上它，貨攤和編輯權限就都回來了。<b>不要發給任何人</b>——
-                                拿到的人能改能刪你的全部資源。
+                                拿到的人能改能刪你的全部資源。</span>
                             </div>
                             <div className="rh-form-field">
                                 <span>我的鑰匙（長按可複製）</span>
@@ -1436,7 +1437,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
                         <div className="rh-titlebar"><span className="rh-titlebar-text">請備份你的攤主鑰匙</span></div>
                         <div className="rh-dialog-body rh-form">
-                            <div className="rh-key-danger"><TriangleAlert size={16} strokeWidth={1.4} aria-hidden="true" /> 鑰匙丟失將無法找回作品所有權</div>
+                            <div className="rh-key-danger"><LineIcon icon={TriangleAlert} strokeWidth={1.4} />鑰匙丟失將無法找回作品所有權</div>
                             <div className="rh-form-hint">
                                 這串碼是你對自己所有發布的唯一所有權證明，換裝置、清理瀏覽器資料後全靠它找回。
                                 請立刻儲存到檔案或備忘錄（只需這一次）。不要發給任何人。
@@ -2565,7 +2566,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     gap: 10px;
                 }
                 .rh-dialog-icon { flex: none; color: var(--c-text-title); }
-                .rh-key-warning svg, .rh-key-danger svg { display: inline; vertical-align: -3px; }
+                .rh-key-warning, .rh-key-danger { display: flex; align-items: baseline; gap: 6px; }
+                .rh-key-danger { justify-content: center; }
                 .rh-notice-body { flex-direction: column; align-items: stretch; gap: 10px; line-height: 1.6; }
                 .rh-notice-body p { margin: 0; }
                 .rh-notice-no { font-weight: var(--float-weight, 400); margin-right: 2px; }

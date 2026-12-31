@@ -2,6 +2,8 @@
 // 有明顯變化才給一小段提示（最多兩點）。只看已載入歷史的尾端，不連網、不呼叫模型。
 
 import { HEAVY } from "./memory-quiet-turn";
+import { COMMON_WORDS, isPlainChar, spokenText } from "./rested-topics";
+import { wordStarts } from "./short-repeats";
 
 type RhythmMessage = { role: string; content?: string; mediaType?: string };
 
@@ -92,36 +94,123 @@ export function buildRhythmHint(history: RhythmMessage[], charName = "你"): str
   ].join("\n");
 }
 
-// ── 開頭別一直一樣：他最近幾輪的第一句 ──
-const OPENER_TURNS = 3;
-const OPENER_MAX = 4;
+// ── 別一直用同一個說法：他最近幾輪的字，語音條和引用一起看 ──
+type SayingMessage = RhythmMessage & { mediaData?: { label?: string }; senderCharacterId?: string; responseBatchId?: string; isRetracted?: boolean };
+/** skip：名字、角色卡（卡上寫好的口頭禪不算）、她說過先不提的事。speaker：群聊只看這個人的。who：提醒裡寫誰 */
+type SayingOptions = { speaker?: string; who?: string; skip?: readonly string[]; /** 線下長文另外有「前文用過的不再寫」管：只看開頭 */ openerOnly?: boolean };
+const OPENER_TURNS = 3, OPENER_MAX = 4;
+const SAYING_TURNS = 5, SAYING_TIMES = 3, SAYING_MIN = 3, SAYING_MAX = 8, SAYING_LIMIT = 2;
 
-/** 一則訊息的開頭：去掉方括號指令（狀態值、表情包…）後，第一個標點或空白前的字，最多 4 個字。 */
-function openerOf(text: string): string {
-  const body = text.replace(/\[[^\]\n]*\]/g, "").trim();
-  const head = body.split(/[\s，,。.！!？?…~～、：:；;「」"']/u)[0] ?? "";
-  return Array.from(head).slice(0, OPENER_MAX).join("");
+/** 一則裡他真的說出口的字；照片、卡片回空 */
+function saidIn(m: SayingMessage): string {
+  if (m.isRetracted) return "";
+  const text = m.mediaType === "audio" ? m.mediaData?.label : !m.mediaType || m.mediaType === "text" || m.mediaType === "quote" ? m.content : "";
+  return typeof text === "string" ? spokenText(text).trim() : "";
 }
 
-/** 他最近 3 輪回覆的第一則都用同一個開頭時，回一句提醒；沒重複、輪數不夠都回空。 */
-export function buildOpenerHint(history: RhythmMessage[]): string {
-  const firsts: string[] = [];
-  let turnFirst: string | null = null;
-  for (let i = history.length - 1, seen = 0; i >= 0 && seen < SCAN_LIMIT && firsts.length < OPENER_TURNS; i -= 1, seen += 1) {
-    const m = history[i];
-    if (m.role === "assistant") {
-      const text = typeof m.content === "string" ? m.content : "";
-      if (m.mediaType && m.mediaType !== "text") continue;
-      if (text.trim()) turnFirst = text; // 往回走：同一輪裡越前面的越晚看到，留下的是這輪第一則
-      continue;
-    }
-    if (m.role === "user" && turnFirst !== null) {
-      firsts.push(openerOf(turnFirst));
-      turnFirst = null;
-    }
+/** 他最近幾輪說的（舊到新），同一輪的幾則放一起；她最近幾輪說的；live：最後是她在說話 */
+function bothSides(history: readonly SayingMessage[], speaker?: string): { his: string[][]; hers: string[][]; live: boolean } {
+  const his: string[][] = [], hers: string[][] = [];
+  let batch: string | undefined, last = "";
+  for (const m of history.slice(-SCAN_LIMIT)) {
+    const text = saidIn(m);
+    if (m.role === "user") {
+      if (last !== "user") hers.push([]);
+      last = "user";
+      if (text) hers[hers.length - 1].push(text);
+    } else if (m.role === "assistant" && text && (!speaker || m.senderCharacterId === speaker)) {
+      if (last !== "assistant" || (m.responseBatchId && m.responseBatchId !== batch)) his.push([]);
+      last = "assistant"; batch = m.responseBatchId;
+      his[his.length - 1].push(text);
+    } else if (m.role === "assistant" && last === "user") last = "other"; // 群聊別人接話：她的下一句是新的一輪
   }
-  if (firsts.length < OPENER_TURNS || !firsts[0] || firsts.some(o => o !== firsts[0])) return "";
-  return `你最近 ${OPENER_TURNS} 輪的第一句都用「${firsts[0]}」起頭；這次換個開頭，照你自己的習慣說。`;
+  return { his, hers, live: last === "user" };
+}
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** 叫人的方式：不是要換掉的說法 */
+const CALLING = /寶貝|寶寶|大小姐|小姐|少爺|殿下|主人|丫頭|親愛的?|老婆|老公|乖乖|(?:我的?|小)(?:公主|祖宗|朋友|笨蛋|傻瓜|傢伙)|小[\u4e00-\u9fff]{1,2}(?=$)|笨蛋|傻瓜/gu;
+/** 到處都會說的整句 */
+const EVERYDAY_SAYING = /沒關係|對不起|不好意思|謝謝|沒問題|差不多|一下子|這樣子|辛苦|早安|午安|晚安/;
+/** 是一種說法，不是一個東西的名字：至少要有一個這種字 */
+const WORDING = /[我你妳您他她它就都也又再還才剛已把被讓給了在不沒別要會能可想說講看聽來去到過著是有真很太更最等先吃睡喝走坐站得懶拿算]/;
+/** 「妳們主管」：只有你我他的是在講那個人，不是說法 */
+const WHOSE = /^(?:[我你妳您他她它咱][們的]?|這個|那個)+/;
+const BAD_START = /^[的了嗎呢吧啊啦喔哦嘛得地著過們]/, BAD_END = /[的把被讓給跟和與或在是就都也又很太更最再還才]$/;
+const pairs = (text: string) => Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2)).filter(pair => /^[\u4e00-\u9fff]{2}$/.test(pair));
+/** 掛在嘴邊、不算真的難過的話。真的難過、不舒服時，他一直說陪著是應該的 */
+const LIGHT = /笑死|累死|好累|累|煩|隨便|沒事|沒關係|算了/g;
+
+/** 這個說法帶著的是不是正在聊的事：她這一輪說到、最近說了兩輪，或她提過的特別的詞 */
+function topicOf(hers: readonly string[][], live: boolean): (word: string) => boolean {
+  const recent = hers.slice(-SAYING_TURNS - 1).map(lines => new Set(pairs(lines.join("\n"))));
+  const now = live ? recent.at(-1) : undefined, ever = new Set(pairs(hers.flat().join("\n")));
+  return word => pairs(word).some(pair => {
+    const plain = [...pair].filter(isPlainChar).length;
+    return plain < 2 && (now?.has(pair) || recent.filter(set => set.has(pair)).length >= 2 || (plain === 0 && ever.has(pair)));
+  });
+}
+
+/** 只拿名字：角色卡那種長文不拆 */
+const namesOf = (skip: readonly string[]) => skip.map(item => item.trim()).filter(item => item.length >= 2 && item.length <= 12)
+  .flatMap(name => /^[\u4e00-\u9fff]{3}$/.test(name) ? [name, name.slice(1)] : [name]).sort((a, b) => b.length - a.length);
+
+/** 他老是單獨拿來叫人的那幾個字（「小月亮，過來」） */
+function callsOf(lines: readonly string[]): string[] {
+  const alone = new Map<string, number>();
+  for (const line of lines) for (const run of line.split(/[^\u4e00-\u9fff]+/)) if (run.length >= 2 && run.length <= 4 && !WORDING.test(run)) alone.set(run, (alone.get(run) ?? 0) + 1);
+  return [...alone].filter(([, times]) => times >= 2).map(([word]) => word);
+}
+
+/**
+ * 他最近 5 輪裡，在 3 輪以上出現的同一個說法（三個字以上，不限在開頭），最多兩個。
+ * 拿不準就不算：名字和稱呼、她這一輪說到的、正在聊的事、常用字、角色卡寫好的口頭禪、她正難過的時候。
+ */
+export function repeatedSayings(history: readonly SayingMessage[], { speaker, skip = [] }: SayingOptions = {}): string[] {
+  const { his, hers, live } = bothSides(history, speaker);
+  const turns = his.slice(-SAYING_TURNS);
+  if (turns.length < SAYING_TIMES) return [];
+  const saying = live ? hers.at(-1)!.join("\n") : "", before = (hers.at(live ? -2 : -1) ?? []).join("\n");
+  if (HEAVY.test(saying.replace(LIGHT, "")) || HEAVY.test(before.replace(LIGHT, ""))) return [];
+  const names = [...namesOf(skip), ...callsOf(his.flat())];
+  const drop = names.length ? new RegExp(names.map(escape).join("|"), "gu") : null;
+
+  const seen = new Map<string, { turns: Set<number>; before: Set<string>; after: Set<string>; whole: boolean }>();
+  turns.forEach((lines, turn) => {
+    for (const line of lines) for (const run of (drop ? line.replace(drop, " ") : line).split(/[^\u4e00-\u9fff]+/).flatMap(part => part.replace(CALLING, " ").split(" "))) {
+      if (run.length < SAYING_MIN) continue;
+      const starts = wordStarts(run);
+      for (let i = 0; i + SAYING_MIN <= run.length; i += 1) for (let size = SAYING_MIN; size <= SAYING_MAX && i + size <= run.length; size += 1) {
+        const word = run.slice(i, i + size), hit = seen.get(word) ?? { turns: new Set(), before: new Set(), after: new Set(), whole: false };
+        hit.turns.add(turn); hit.before.add(run[i - 1] ?? "^"); hit.after.add(run[i + size] ?? "$");
+        hit.whole ||= !starts || (starts.has(i) && starts.has(i + size));
+        seen.set(word, hit);
+      }
+    }
+  });
+  const topical = topicOf(hers, live);
+  const ordinary = (word: string) => EVERYDAY_SAYING.test(word) || ![...pairs(word).reduce((rest, pair) => COMMON_WORDS.has(pair) ? rest.split(pair).join("") : rest, word)].some(char => !isPlainChar(char));
+  const free = (sides: Set<string>, end: string) => sides.size > 1 || sides.has(end);
+  const found = [...seen].filter(([word, hit]) => hit.turns.size >= SAYING_TIMES && hit.whole && free(hit.before, "^") && free(hit.after, "$")
+    && WORDING.test(word.replace(WHOSE, "")) && !BAD_START.test(word) && !BAD_END.test(word) && !ordinary(word) && !topical(word) && !skip.some(item => item.includes(word)))
+    .sort((a, b) => b[1].turns.size - a[1].turns.size || b[0].length - a[0].length);
+  const picked: string[] = [];
+  for (const [word] of found) if (picked.length < SAYING_LIMIT && !picked.some(item => pairs(item).some(pair => word.includes(pair)))) picked.push(word);
+  return picked;
+}
+
+/** 一則訊息的開頭：第一個標點或空白前的字，最多 4 個字。 */
+const openerOf = (text: string) => Array.from(text.split(/[\s，,。.！!？?…~～、：:；;「」"']/u)[0] ?? "").slice(0, OPENER_MAX).join("");
+
+/** 他最近一直用同一個說法、或最近 3 輪的第一則都用同一個開頭時，點出來請他別再用；沒有就回空。 */
+export function buildOpenerHint(history: readonly SayingMessage[], options: SayingOptions = {}): string {
+  const who = options.who ?? "你", words = options.openerOnly ? [] : repeatedSayings(history, options), lines: string[] = [];
+  if (words.length) lines.push(`${who}最近幾輪一直說到${words.map(word => `「${word}」`).join("和")}：這次禁止再用，換個字講同一件事也不行。說過的就當作彼此都知道，不用再提，直接接對方現在說的話。`);
+  const { his, hers, live } = bothSides(history, options.speaker), firsts = his.slice(-OPENER_TURNS).map(turn => openerOf(turn[0]));
+  const same = firsts.length === OPENER_TURNS && firsts[0] && firsts.every(item => item === firsts[0]) ? firsts[0] : "";
+  const calling = same && (new RegExp(CALLING.source, "u").test(same) || [...namesOf(options.skip ?? []), ...callsOf(firsts)].some(name => same.includes(name)));
+  if (same && !calling && !topicOf(hers, live)(same) && words.length < SAYING_LIMIT && !words.some(word => word.includes(same) || same.includes(word))) lines.push(`${who}最近 ${OPENER_TURNS} 輪的第一句都用「${same}」起頭；這次換個開頭，照${options.who ? "自己平常" : "你自己"}的習慣說。`);
+  return lines.join("");
 }
 
 // ── 每輪都一樣幾則、每則都是工整的長句：他會照著自己前面的樣子接，規則壓不住，有犯才在最新訊息旁點出來 ──

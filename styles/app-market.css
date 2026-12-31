@@ -784,6 +784,7 @@
   cursor: pointer;
 }
 
+.am-file-pick:has(:focus-visible) { outline: 2px solid var(--am-accent-deep); outline-offset: 2px; }
 .am-file-pick span,
 .am-file-pick em {
   pointer-events: none;
@@ -792,7 +793,7 @@
   white-space: nowrap;
 }
 
-.am-file-pick span {
+.am-file-pick > span {
   color: var(--am-text);
   font-size: calc(13px * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
