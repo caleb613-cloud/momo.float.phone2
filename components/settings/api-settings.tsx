@@ -490,8 +490,7 @@ export function ApiSettings() {
                                     <>
                                         {draftHint && (
                                             <Alert variant="danger">
-                                                <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                                <span className="leading-[1.5]">{draftHint}</span>
+                                                {draftHint}
                                             </Alert>
                                         )}
                                         <div className="flex flex-col gap-1">
@@ -617,10 +616,7 @@ export function ApiSettings() {
 
                                         {testResult[config.id] && testResult[config.id].message && (
                                             <Alert variant={testResult[config.id].notice ? "warning" : testResult[config.id].success ? "success" : "danger"}>
-                                                {testResult[config.id].success && !testResult[config.id].notice
-                                                    ? <Check size={16} className="mt-[2px] shrink-0" />
-                                                    : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
-                                                <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>
+                                                {testResult[config.id].message}
                                             </Alert>
                                         )}
 

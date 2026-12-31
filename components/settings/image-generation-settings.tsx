@@ -642,10 +642,9 @@ export function ImageGenerationSettings() {
                             />
                             <span className="menu-desc ml-1">可在 NovelAI 官網 Account 頁面取得 Persistent API Token。</span>
                             {naiTokenStatus && (
-                                <div role={naiTokenStatus.success ? "status" : "alert"} className="mt-2">
+                                <div role={naiTokenStatus.success ? "status" : "alert"} className="mt-3">
                                     <Alert variant={naiTokenStatus.success ? "success" : "danger"}>
-                                        <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                        <span className="break-all leading-[1.5]">{naiTokenStatus.message}</span>
+                                        {naiTokenStatus.message}
                                     </Alert>
                                 </div>
                             )}
@@ -1012,8 +1011,7 @@ export function ImageGenerationSettings() {
                 {status && (
                     <div role={status.success ? "status" : "alert"}>
                         <Alert variant={status.success ? "success" : "danger"}>
-                            <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                            <span className="break-all leading-[1.5]">{status.message}</span>
+                            {status.message}
                         </Alert>
                     </div>
                 )}
@@ -1122,8 +1120,7 @@ export function ImageGenerationSettings() {
                 <p className="settings-menu-section-title">角色形象</p>
                 {settings.provider === "novelai" && (
                     <Alert variant="info">
-                        <Info size={16} className="mt-[2px] shrink-0" />
-                        <span className="leading-[1.5]">NovelAI 會使用角色專屬特徵提示詞，但暫不讀取參考圖；切回 OpenAI 相容引擎後參考圖仍會保留。</span>
+                        NovelAI 會使用角色專屬特徵提示詞，但暫不讀取參考圖；切回 OpenAI 相容引擎後參考圖仍會保留。
                     </Alert>
                 )}
                 <div className="relative">
@@ -1272,8 +1269,7 @@ export function ImageGenerationSettings() {
                         {referenceError?.characterId === selectedCharacter.id && (
                             <div role="alert">
                                 <Alert variant="danger">
-                                    <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                    <span className="leading-[1.5]">{referenceError.message}</span>
+                                    {referenceError.message}
                                 </Alert>
                             </div>
                         )}
