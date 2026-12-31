@@ -7,7 +7,8 @@
 
 import { withVoiceTone } from "./voice-tone";
 import { isAutoApiPaused } from "./auto-api-pause";
-import { pushReplyFailure } from "./reply-failure";
+import { failureDetail, pushReplyFailure } from "./reply-failure";
+import { pushApiLog } from "./api-log-store";
 import { aftertalkPromptFor, isAftertalkWanted, markAftertalkUsed, planAftertalk, unmarkAftertalkUsed, type AftertalkPlan } from "./group-aftertalk";
 import { settleSessionMemory } from "./chat-memory-settle";
 import { dropCrossWorldMoneyParts } from "./real-world/money";
@@ -335,7 +336,7 @@ export async function requestBackgroundChatReply(sessionId: string): Promise<{ o
     } catch (error: any) {
         if (quietIfBusy(error, sessionId)) return { ok: false, skipped: "already_running" };
         console.error("[BackgroundReply] Error:", error);
-        pushReplyFailure(sessionId, `⚠️ 後臺回覆失敗：${explainRequestFailure(error)}`);
+        pushReplyFailure(sessionId, `⚠️ 後臺回覆失敗：${explainRequestFailure(error)}`, undefined, error);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId } }));
         return { ok: false };
     } finally {
@@ -360,6 +361,17 @@ export function cancelFollowUp(sessionId: string) {
 }
 
 // ── Internals ──────────────────────────────────────────────
+
+/** 她沒按、自己發生的沒成：不寫進對話，原因記在「底層呼叫大模型日誌」 */
+function logBackgroundFailure(label: string, error: unknown, sessionId: string): void {
+    const contactId = loadChatSessions().find(item => item.id === sessionId)?.contactId;
+    pushApiLog({
+        characterName: loadCharacters().find(item => item.id === contactId)?.name,
+        messages: [],
+        rawResponse: `【${label}失敗】${explainRequestFailure(error)}\n${failureDetail(error) ?? ""}`,
+        source: "background",
+    });
+}
 
 function announceSavedMessage(sessionId: string, message: ChatMessage): void {
     window.dispatchEvent(new CustomEvent("followup-message-saved", { detail: { sessionId, message } }));
@@ -680,11 +692,7 @@ async function fireFollowUp(sched: { sessionId: string; count: number; delaySec?
     } catch (error: any) {
         if (quietIfBusy(error, sched.sessionId)) return;
         console.error(`[FollowUp] Error:`, error);
-        pushChatMessage({
-            sessionId: sched.sessionId,
-            role: "system",
-            content: `⚠️ 追發失敗：${explainRequestFailure(error)}`,
-        });
+        logBackgroundFailure("追發", error, sched.sessionId);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: sched.sessionId } }));
     } finally {
         backgroundGeneratingSessions.delete(sched.sessionId);
@@ -828,14 +836,8 @@ async function fireIdleReconnect(rule: IdleReconnectRule, lastUserAt: number) {
     } catch (error: unknown) {
         if (quietIfBusy(error, rule.sessionId)) return;
         console.error("[IdleReconnect] Error:", error);
-        const { notify } = recordBackgroundFailure(idleRetryKey(rule.id, lastUserAt));
-        if (notify) {
-            pushChatMessage({
-                sessionId: rule.sessionId,
-                role: "system",
-                content: `⚠️ 主動聯絡失敗：${explainRequestFailure(error)}（稍後會自動重試，不再重複提示）`,
-            });
-        }
+        recordBackgroundFailure(idleRetryKey(rule.id, lastUserAt));
+        logBackgroundFailure("主動聯絡", error, rule.sessionId);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: rule.sessionId } }));
     } finally {
         backgroundGeneratingSessions.delete(rule.sessionId);
@@ -905,11 +907,7 @@ async function fireTimedWake(sched: TimedWakeSchedule) {
         if (quietIfBusy(error, sched.sessionId)) return;
         console.error("[TimedWake] Error:", error);
         const failureLabel = said ? "晚點來找你" : random ? "隨機找你" : sched.source === "user" ? "定時主動訊息" : "稍後主動聯絡";
-        pushChatMessage({
-            sessionId: sched.sessionId,
-            role: "system",
-            content: `⚠️ ${failureLabel}失敗：${explainRequestFailure(error)}`,
-        });
+        logBackgroundFailure(failureLabel, error, sched.sessionId);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: sched.sessionId } }));
     } finally {
         backgroundGeneratingSessions.delete(sched.sessionId);
@@ -976,15 +974,9 @@ async function fireMenstrualPeriodCare(input: {
     } catch (error: any) {
         if (quietIfBusy(error, input.sessionId)) return;
         console.error("[PeriodCare] Error:", error);
-        // 同一件事只提示一次，之後照退避節奏安靜重試
-        const { notify } = recordBackgroundFailure(`periodcare:${firingKey}`);
-        if (notify) {
-            pushChatMessage({
-                sessionId: input.sessionId,
-                role: "system",
-                content: `⚠️ 經期關心失敗：${explainRequestFailure(error)}（稍後會自動重試，不再重複提示）`,
-            });
-        }
+        // 照退避節奏安靜重試
+        recordBackgroundFailure(`periodcare:${firingKey}`);
+        logBackgroundFailure("經期關心", error, input.sessionId);
         window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId: input.sessionId } }));
     } finally {
         backgroundGeneratingSessions.delete(input.sessionId);
@@ -1047,7 +1039,7 @@ async function fireGroupAftertalk(plan: AftertalkPlan, now: number): Promise<boo
         if (error instanceof GenerationBusyError) unmarkAftertalkUsed(use);
         else {
             console.error("[GroupAftertalk] Error:", error);
-            if (!isCharacterGone(characterId)) pushChatMessage({ sessionId, role: "system", content: `⚠️ 群聊後私下找你失敗：${explainRequestFailure(error)}（不會重送）` });
+            if (!isCharacterGone(characterId)) logBackgroundFailure("群聊後私下找你", error, sessionId);
         }
         return false;
     } finally {

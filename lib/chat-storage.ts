@@ -1,6 +1,6 @@
 // lib/chat-storage.ts
 
-import { DELETED_PREVIEW } from "./chat-line-notes";
+import { DELETED_PREVIEW, isTechnicalNotice } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
 import { moveReplaced } from "./replaced-replies";
@@ -140,6 +140,8 @@ export type ChatMessage = {
     rawResponseText?: string; // Assistant raw response before parsing/splitting
     responseRoundId?: string; // Group-chat whole-round id shared across all bubbles in one assistant turn
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
+    /** 失敗說明背後的原始錯誤（金鑰已遮），只給她在「看完整訊息」看 */
+    noticeDetail?: string;
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
     /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
@@ -769,7 +771,7 @@ function isSessionPreviewCandidate(msg: ChatMessage): boolean {
     if (isReadingDiscussMessage(msg)) return false;
     if (msg.mediaData?.letterEvent) return msg.mediaData.letterEvent !== "wrote";
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return false;
-    if (msg.mediaType === "tool_notice") return false;
+    if (msg.mediaType === "tool_notice" || isTechnicalNotice(msg)) return false;
     if (msg.mediaType === "memory_write_request") return false;
     if (msg.role === "tool") return false;
     if (msg.nativeToolCalls?.length && !hasPreviewText(msg.content)) return false;

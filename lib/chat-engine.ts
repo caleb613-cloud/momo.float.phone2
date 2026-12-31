@@ -3073,7 +3073,8 @@ export type ChatCompletionCallbacks = {
     /** 流式生成增量回調（僅在開啟流式生成時觸發）：每到達一段原文增量就呼叫一次，
      *  由 UI 層累積後做預覽淨化顯示。delta 為原始增量（可能含未閉合的富媒體/工具標籤）。 */
     onStreamDelta?: (delta: string) => void | Promise<void>;
-    onToolNotice?: (notice: string) => void;
+    /** error：失敗說明背後的原始錯誤 */
+    onToolNotice?: (notice: string, error?: unknown) => void;
     /** 正在上網查：畫面顯示「正在查…」，他回話後收掉；不存進聊天 */
     onLookup?: () => void;
     /** 收到一半斷線：先觸發這個，接著 onTextPart（群聊是回傳值）交出已收到的那段；之後不會再送請求 */
@@ -3346,7 +3347,7 @@ async function generateNativeChatCompletion(
             const errMsg = `⚠️ ${formatFailureLine(err)}`;
             if (parts.length > 0) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -3465,7 +3466,7 @@ async function generateNativeChatCompletion(
         } catch (err) {
             throwIfAborted(options?.signal);
             const errMsg = toolCrashNotice(err);
-            callbacks?.onToolNotice?.(errMsg);
+            callbacks?.onToolNotice?.(errMsg, err);
             parts.push({ text: "", toolNotice: errMsg });
             break;
         }
@@ -3853,7 +3854,7 @@ async function generateChatCompletionCore(
             const errMsg = `⚠️ ${formatFailureLine(err)}`;
             if (parts.length > 0) {
                 throwIfAborted(options?.signal);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -3999,7 +4000,7 @@ async function generateChatCompletionCore(
             } catch (err) {
                 throwIfAborted(options?.signal);
                 const errMsg = toolCrashNotice(err);
-                callbacks?.onToolNotice?.(errMsg);
+                callbacks?.onToolNotice?.(errMsg, err);
                 parts.push({ text: "", toolNotice: errMsg });
                 break;
             }
@@ -4094,7 +4095,7 @@ async function generateChatCompletionCore(
                 } catch (err) {
                     throwIfAborted(options?.signal);
                     const errMsg = `⚠️ ${formatFailureLine(err)}`;
-                    callbacks?.onToolNotice?.(errMsg);
+                    callbacks?.onToolNotice?.(errMsg, err);
                     parts.push({ text: "", toolNotice: errMsg });
                 }
             }

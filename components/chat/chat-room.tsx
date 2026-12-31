@@ -172,9 +172,10 @@ import {
     saveStoryLaunchTarget,
     updateStorySession,
 } from "@/lib/story-storage";
-import { ErrorText } from "@/components/ui/error-text";
-import { RegenerateButton } from "@/components/ui/regenerate-button";
-import { failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
+import { ChatNoticeLine } from "./chat-notice-line";
+import { isTechnicalNotice, noticeKind, noticeView, staleNotices } from "@/lib/chat-line-notes";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { failureDetail, failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
 
 // ── Call system message detection ──────────────────────────
 // Call messages are stored with user/assistant role for correct prompt alternation,
@@ -440,7 +441,6 @@ const EMPTY_GROUP_REPLY_NOTICE = "⚠️ 這次的回覆沒有一段對得上群
 const OFFLINE_GENERATION_DONE_EVENT = "chat-offline-generation-done";
 
 const CUT_OFFLINE_MESSAGE = "這段沒寫完就停了，先留住前面；可以接著傳「繼續」，或把預設裡的回覆長度上限調高";
-const PARTIAL_OFFLINE_MESSAGE = "收到一半斷線了，先留住前面那段；長按可以重試（會再算一次）";
 
 const activeGenerationRuns = new Map<string, ActiveGenerationRun>();
 const activeOfflineGenerationRuns = new Map<string, ActiveOfflineRun>();
@@ -637,24 +637,6 @@ type OfflineTextInputHandle = {
 
 function isTransientMessage(msg: Pick<ChatMessage, "id"> | string): boolean {
     return (typeof msg === "string" ? msg : msg.id).startsWith(TRANSIENT_MESSAGE_PREFIX);
-}
-
-function copyTextToClipboard(text: string): void {
-    const fallbackCopy = () => {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try { document.execCommand("copy"); } catch {}
-        document.body.removeChild(ta);
-    };
-    if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).catch(fallbackCopy);
-    } else {
-        fallbackCopy();
-    }
 }
 
 function MemoryWriteRequestCard({
@@ -3530,8 +3512,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     /** 沒回成的那行：前一次留下的換掉 */
-    const showReplyFailure = (content: string, mediaType?: "tool_notice") => {
-        const { message, dropped } = pushReplyFailure(session.id, content, mediaType);
+    const showReplyFailure = (content: string, mediaType?: "tool_notice", error?: unknown) => {
+        const { message, dropped } = pushReplyFailure(session.id, content, mediaType, error);
         setMessages(prev => [...prev.filter(item => !dropped.includes(item.id)), message]);
     };
     /** 這次回成了：之前的失敗說明收掉 */
@@ -3541,14 +3523,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setMessages(prev => prev.filter(item => !ids.includes(item.id)));
     };
 
-    const persistToolNotice = (content?: string) => {
+    const persistToolNotice = (content?: string, error?: unknown) => {
         if (!content) return;
-        if (isReplyFailureLine(content)) { showReplyFailure(content, "tool_notice"); return; }
+        if (isReplyFailureLine(content)) { showReplyFailure(content, "tool_notice", error); return; }
+        const noticeDetail = failureDetail(error);
         const msg = pushChatMessage({
             sessionId: session.id,
             role: "system",
             content,
             mediaType: "tool_notice",
+            ...(noticeDetail ? { noticeDetail } : {}),
         });
         setMessages(prev => [...prev, msg]);
     };
@@ -3831,7 +3815,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            showReplyFailure(`⚠️ ${errorPrefix}：${explainRequestFailure(error)}`);
+            showReplyFailure(`⚠️ ${errorPrefix}：${explainRequestFailure(error)}`, undefined, error);
         } finally {
             journal.end();
             releaseTab?.();
@@ -4451,7 +4435,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { if (ask) showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            showReplyFailure(`⚠️ ${formatFailureLine(error)}`);
+            showReplyFailure(`⚠️ ${formatFailureLine(error)}`, undefined, error);
         } finally {
             journal.end();
             releaseTab?.();
@@ -4877,6 +4861,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setTheaterMode(false);
     };
 
+    /** 線下沒回成的那一行：只在畫面上，下一次送出或重試就收掉 */
+    const [offlineNotice, setOfflineNotice] = useState<{ content: string; noticeDetail?: string; redo: { send: string } | { turnId: string } } | null>(null);
+    const showOfflineNotice = (content: string, redo: { send: string } | { turnId: string }, error?: unknown) =>
+        setOfflineNotice({ content, noticeDetail: failureDetail(error), redo });
+    const redoOffline = (redo: { send: string } | { turnId: string }) => {
+        if ("turnId" in redo) { void handleOfflineRetryFrom(redo.turnId); return; }
+        // 送失敗時字放回輸入框了：重送就清掉
+        if (handleOfflineSend(redo.send)) offlineTextInputRef.current?.setText("");
+    };
+
     const handleOfflineSend = (inputText: string): boolean => {
         if (isOfflineGenerating || activeOfflineGenerationRuns.has(session.id)) {
             showChatToast("線下回覆產生中");
@@ -4890,6 +4884,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setShowEmojiPanel(false);
         setShowStickerPanel(false);
         setRichModal(null);
+        setOfflineNotice(null);
         setPendingOfflineUserText(currentText);
         offlineGenerationInputRef.current = currentText;
         setIsOfflineGenerating(true);
@@ -4938,7 +4933,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (!assistantContent) throw new Error("AI 沒有返回線下正文");
                 if (result.interrupted) {
                     journal.markPartial();
-                    showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
                 } else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
                 else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
                 const saved = appendChatOfflineTurn({
@@ -4954,12 +4948,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 unfinished: Boolean(result.interrupted || result.cut),
                 });
                 setOfflineTurns(prev => [...prev, saved]);
+                if (result.interrupted) showOfflineNotice(PARTIAL_REPLY_NOTICE, { turnId: saved.id });
                 if (!session.isGroup) settleChatMemory(session.contactId, 2);
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
                 if (offlineTextInputRef.current) offlineTextInputRef.current.setText(currentText);
                 else giveBackInput(`offline:${session.id}`, currentText);
-                showChatToast(error instanceof GenerationBusyError ? error.message : `線下生成失敗：${explainRequestFailure(error)}`, 5000);
+                if (error instanceof GenerationBusyError) showChatToast(error.message, 5000);
+                else showOfflineNotice(`⚠️ ${formatFailureLine(error)}`, { send: currentText }, error);
             } finally {
                 journal.end();
                 releaseTab?.();
@@ -5070,6 +5066,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setRichModal(null);
         saveChatOfflineTurns(session.id, baseTurns);
         setOfflineTurns(baseTurns);
+        setOfflineNotice(null);
         setPendingOfflineUserText(retryInput);
         offlineGenerationInputRef.current = retryInput;
         setIsOfflineGenerating(true);
@@ -5115,7 +5112,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (!isCurrentOfflineRun()) return;
             const assistantContent = result.content.trim() || result.rawText.trim();
             if (!assistantContent) throw new Error("AI 沒有返回線下正文");
-            if (result.interrupted) showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
+            if (result.interrupted) { /* 下面那一行說 */ }
             else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
             else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
             savedRetry = true;
@@ -5134,10 +5131,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             });
             noteReplaced(session.id, [saved], [[targetTurn]]);
             setOfflineTurns([...baseTurns, saved]);
+            if (result.interrupted) showOfflineNotice(PARTIAL_REPLY_NOTICE, { turnId: saved.id });
             if (!session.isGroup) settleChatMemory(session.contactId, 2);
         } catch (error: any) {
             if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
-            showChatToast(error instanceof GenerationBusyError ? error.message : `線下重試失敗，原本那段放回來了：${explainRequestFailure(error)}`, 5000);
+            if (error instanceof GenerationBusyError) showChatToast(error.message, 5000);
+            else showOfflineNotice(`⚠️ 重試失敗：${explainRequestFailure(error)}`, { turnId }, error);
         } finally {
             releaseTab?.();
             // 沒重寫成（失敗或按了停止）：原本那段放回來，不會兩頭空
@@ -5861,7 +5860,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             live: new Set(liveBatches ? liveBatches.split("\n") : []), previous: projectionCacheRef.current,
         });
         projectionCacheRef.current = cache;
-        return projected;
+        // 失敗說明最多顯示一行；收掉的不佔位置
+        const stale = staleNotices(projected);
+        return stale.size ? projected.filter(msg => !stale.has(msg.id)) : projected;
     }, [dedupedMessages, liveBatches, normalizeDisplayParts, renderDisplayText]);
 
     // Build a map: startMsgId → { startIdx, endIdx, duration }
@@ -5919,6 +5920,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const regenerateFailed = (lineId: string) => {
         const retry = failedRetryRef.current;
         if (retry?.lineId === lineId) { void handleRetry(retry.msgId, Boolean(retry.reason), false, retry.reason); return; }
+        // 下面本來就有那次回覆的（收到一半、動作沒做完、重試沒成）：重試它
+        const line = messages.find(item => item.id === lineId);
+        if (line && (noticeKind(line.content) !== "fail" || line.content.startsWith("⚠️ 重試失敗"))) {
+            const last = [...messages].reverse().find(item => item.role === "user" || (item.role === "assistant" && !item.mediaType?.startsWith("tool_")));
+            if (last?.role === "assistant") { void handleRetry(last.id); return; }
+        }
         if (!session.isGroup) bypassReplyHoldOnce(session.id);
         void triggerAIResponse();
     };
@@ -5955,7 +5962,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }), []);
     // 沒回成、後面沒有人再說話：那一行按得到「重新生成」。重試某一則沒成的，離開過就不知道是哪一則了，照舊長按重試
     const failedLine = isGenerating || revealState ? null : failureToRetry(projectedMessages);
-    const failedLineId = failedLine && (!failedLine.content.startsWith("⚠️ 重試失敗") || failedRetryRef.current?.lineId === failedLine.id) ? failedLine.id : null;
     // 正在回、上一輪沒回成、多選、會自己回、晚點才回、睡覺或忙碌、只能圍觀、禁言、封鎖：不用按星星，或按了也沒用
     const noStarNeeded = isMultiSelectMode || isGenerating || !!revealState || !!failedLine || !!replyHold || !!session.isBlacklisted
             || headerPresence?.status === "sleep" || headerPresence?.status === "dnd" || headerPresence?.status === "busy"
@@ -6466,6 +6472,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 )}
                             </div>
                         )}
+                        {offlineNotice && !isOfflineGenerating && (!("turnId" in offlineNotice.redo) || offlineTurns.some(turn => "turnId" in offlineNotice.redo && turn.id === offlineNotice.redo.turnId)) && (
+                            <div className="flex justify-center w-full">
+                                <ChatNoticeLine view={noticeView(offlineNotice)} onRedo={() => redoOffline(offlineNotice.redo)} />
+                            </div>
+                        )}
                     </div>
                 )}
                 {!offlineMode && hasMore && (
@@ -6662,7 +6673,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // render 內讀到的值都要列進 deps；事件處理走 rowEvents（永遠呼叫最新版本），
                     // 選單只在被長按的那列出現，那列每次都重畫，選單內的處理函式不會過期。
                     const rowIsActive = activeMessageId === msg.id;
-                    const canRegenerate = msg.id === failedLineId;
+                    const notice = isTechnicalNotice(msg) ? noticeView(msg) : null;
+                    const canRegenerate = !!notice && !isGenerating && !revealState;
                     const rowDeps = [
                         canRegenerate,
                         renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender,
@@ -6740,6 +6752,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onContextMenu={(e) => { e.preventDefault(); rowEvents.openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}
                                         className={msg.mediaData?.letterEvent
                                             ? "chat-sys-msg chat-day-stamp chat-letter-note relative cursor-pointer"
+                                            : notice
+                                            ? "chat-notice-row relative cursor-pointer"
                                             : isCompactSystemInstruction
                                             ? "chat-sys-msg break-all max-w-[90%] relative cursor-pointer"
                                             : isSystemInstruction
@@ -6790,7 +6804,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         const displayTarget = target === userIdentity?.name ? "你" : target;
                                                         return `${displaySender} 拍了拍 ${displayTarget}`;
                                                     })()
-                                                    : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} />{canRegenerate && <RegenerateButton onClick={() => rowEvents.regenerateFailed(msg.id)} />}</span> : formatSysMsgForUI(msg.content, msg)}
+                                                    : notice ? <ChatNoticeLine view={notice} onRedo={canRegenerate ? () => rowEvents.regenerateFailed(msg.id) : undefined} pressed={() => longPressTriggeredRef.current} /> : formatSysMsgForUI(msg.content, msg)}
                                             </>
                                         )}
                                         {activeMessageId === msg.id && (msg.mediaData?.letterEvent
