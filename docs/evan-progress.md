@@ -10,12 +10,13 @@
 - 他沒回字、直接打電話沒有動。不多打 API。
 - 測試：`tests/memory/call-dropped.test.ts`。沒試過真的模型。
 - 已知：App 整個被系統關掉時，來不及寫結束那行，只剩「發起了通話」，跟以前一樣。
+- 整支（連同下面幾段）已合上 main 65ecd560：整套 5072 條全過、打包過、簡體 0。便利貼那條測試固定用白天的時間（凌晨跑會不過）。
+- 下一步：等 Even 對過，上線。
 
 ## 2026-12-31 線下和通話也看得懂她傳的 emoji（分支 claude/same-topic，等 Even 對）
 
 - 跟私聊、群聊同一句（`lib/chat-alive.ts` 的 `READ_EMOJI`），線下、語音、視訊、群聊線下、群通話各送一次。線下那句最後加「只管看懂，敘述裡禁止因此寫 emoji。」
 - 先紅後改（`tests/memory/read-emoji.test.ts`）；不多打 API。
-- 下一步：重跑整套和打包，等 Even 對。
 
 ## 2026-12-31 角色看得懂她傳的 emoji（分支 claude/same-topic，跟下面「一直講同一件事」同一批；Even 對過才上線）
 
