@@ -13,7 +13,7 @@ import { NOTES_CONTENT_LINES } from "./no-copy-rule";
 import { ANNOTATION_REACT_RULE, DISCUSS_FOCUS_LINE } from "./reading-mood";
 import { GROUP_MOMENTS_PHOTO_RULE, GROUP_PHOTO_FORMAT, MOMENTS_ACTION_PHOTO_RULE, MOMENTS_PHOTO_RULE, PRIVATE_PHOTO_FORMAT } from "./preset-factory-compat";
 import { GROUP_VOICE_FORMAT, PRIVATE_VOICE_FORMAT, STORY_DIALOGUE_LINE, VN_DIALOGUE_LINE } from "./preset-factory-compat";
-import { FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, CHAT_IMMERSION_LINE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, CHAT_STYLE_RULE, CHAT_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, CHAT_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
+import { FOLLOW_UP_GAP_LINE, PREV_PROACTIVE_CONTENT_LINES, PROACTIVE_GAP_LINE, PROACTIVE_LIMITS, CHAT_IMMERSION_LINE, PRIVATE_RESPOND_RULE, PRIVATE_NO_REPEAT_RULE, PRIVATE_NO_STAMP_RULE, CHAT_TIMING_RULE, CHAT_FULL_EXAMPLE, PRIVATE_HUMAN_FEEL_RULE, CHAT_OWN_PACE_RULE, PRIVATE_NICKNAME_RULE, PROACTIVE_OPEN_RULE, PERIOD_CARE_RULE, NOTES_ROMANCE_RULE } from "./chat-alive";
 
 export const BUILTIN_PRESET_ID = "builtin_default_v1";
 export const BUILTIN_PRESET_VERSION = 266; // 升版本會用出廠內容重寫使用者的內建預設副本（自定義會丟），非必要不升
@@ -432,15 +432,13 @@ export function createBuiltinPreset(): PresetConfig {
                     "",
                     "## Chat Messages",
                     "Logic:",
-                    "- **Message Splitting**: Decide how many messages to send based on your role setup, personality, speaking style, and preferred way of expression. Separate each message with one blank line.",
-                    CHAT_STYLE_RULE,
-                    CHAT_HUMAN_FEEL_RULE,
+                    PRIVATE_HUMAN_FEEL_RULE,
                     CHAT_OWN_PACE_RULE,
-                    CHAT_NICKNAME_RULE,
-                    CHAT_RESPOND_RULE,
-                    CHAT_NO_REPEAT_RULE,
+                    PRIVATE_NICKNAME_RULE,
+                    PRIVATE_RESPOND_RULE,
+                    PRIVATE_NO_REPEAT_RULE,
                     CHAT_TIMING_RULE,
-                    "- **No timestamp output**: 不要在回覆裡輸出任何時間戳或時間標籤（例如 `[2026-05-22 14:30]`、`(14:30)`、`今天 14:30` 等）。系統會自動給每條訊息附加時間，你自己再輸出會重複顯示。",
+                    PRIVATE_NO_STAMP_RULE,
                     "【格式】",
                     "可發多條訊息，每條訊息之間用一個【空行】分隔",
                     "",

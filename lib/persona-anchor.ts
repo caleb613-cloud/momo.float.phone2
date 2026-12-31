@@ -6,7 +6,9 @@ import type { Character } from "./character-types";
 import { buildCharLanguageLine } from "./char-language";
 import { buildRelationshipLine, describeMeetMode, getMeetMode, meetNoteTail } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
-import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
+import { SERIOUS_LINE } from "./private-hints";
+import { PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "./private-talk";
+import { CALL_TURN_LINES } from "./writing-habits";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
@@ -103,7 +105,7 @@ export function countRecentApologies(history: Array<{ role: string; content?: st
  * alreadySaid：同一輪裡緊挨著的「現實世界」段。那裡已經寫了關係、世界觀、能不能見面時，這裡不再重複一次
  * （同樣的話隔幾則講兩遍只是佔位置；那段的寫法比這裡的標籤更完整）。
  */
-export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string; /** 語音、視訊通話 */ call?: boolean; /** 有指派表情包時才有（lib/sticker-rule.ts） */ stickers?: string }): string {
+export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string; /** 語音、視訊通話 */ call?: boolean; /** 她這一輪是認真的（lib/private-hints.ts） */ serious?: boolean; /** 有指派表情包時才有（lib/sticker-rule.ts） */ stickers?: string }): string {
     const { character, userName, aiSelf } = input;
     const said = input.alreadySaid ?? "";
     const lines: string[] = [];
@@ -128,7 +130,8 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
     lines.push(aiSelf
         ? "回到你自己，照你的人設回應。"
         : "回到你自己：句式、停頓和反應都是你的，就算遮住名字，熟悉你的人也認得出是你。不必每句都端著，閒聊可以隨口，沒話時應一聲就好。");
-    lines.push("這一輪照做：", ...(input.call ? CALL_TURN_LINES : aiSelf ? AI_SELF_TURN_LINES : CHAT_TURN_LINES));
+    lines.push("這一輪照做：", ...(input.call ? CALL_TURN_LINES : aiSelf ? PRIVATE_TURN_LINES_AI_SELF : PRIVATE_TURN_LINES));
     if (input.stickers && !input.call) lines.push(input.stickers);
+    if (input.serious) lines.push(SERIOUS_LINE);
     return `【回話前的提醒】\n${lines.join("\n")}`;
 }

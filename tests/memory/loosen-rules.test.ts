@@ -1,8 +1,9 @@
 // 放寬的幾條：帶新內容的反問、調侃可以；補償、記住了、乖乖的不再禁；前文用過的清單很短、每一項都完整
+import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adaptChatOutputRules, CHAT_RESPOND_RULE, PREV3_CHAT_RESPOND_RULE } from "../../lib/chat-alive";
+import { adaptChatOutputRules, CHAT_RESPOND_RULE, PRIVATE_RESPOND_RULE, PREV3_CHAT_RESPOND_RULE } from "../../lib/chat-alive";
 import { PROSE_DEFAULTS } from "../../lib/house-prose";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { collectUsedPhrases, usedPhrasesNote, USED_PHRASES_MAX_CHARS } from "../../lib/story-continuity";
@@ -10,7 +11,9 @@ import { CALL_TURN_LINES, CHAT_TALK_RULES } from "../../lib/writing-habits";
 
 test("不重講對方的話：三處意思一樣；存著上一版出廠原文的換新，自己改過的不動", () => {
   for (const text of [CHAT_TALK_RULES, CALL_TURN_LINES[2], CHAT_RESPOND_RULE]) { assert.match(text, /照抄/); assert.match(text, /換句話重講/); assert.match(text, /原句加個?問號丟回去/); assert.match(text, /帶新內容的反問、調侃[^\n]*可以/); }
-  assert.equal(adaptChatOutputRules("chat_output_format", PREV3_CHAT_RESPOND_RULE, false), CHAT_RESPOND_RULE);
+  // 私聊只講一次，在每輪那段
+  assert.match(PRIVATE_TURN_LINES.join("\n"), /照抄對方的話、把對方說過做過的事換句話重講、原句加個問號丟回去（帶新內容的反問、調侃、看法可以/);
+  assert.equal(adaptChatOutputRules("chat_output_format", PREV3_CHAT_RESPOND_RULE, false), PRIVATE_RESPOND_RULE);
   assert.equal(adaptChatOutputRules("chat_output_format", `${PREV3_CHAT_RESPOND_RULE}我加的`, false), `${PREV3_CHAT_RESPOND_RULE}我加的`);
 });
 

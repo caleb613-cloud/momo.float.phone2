@@ -146,7 +146,8 @@ import { simulatesTyping } from "./typing-speed";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { usedOpeningsText } from "./proactive-openings";
-import { buildOpenerHint, buildPaceHint, buildRhythmHint, needsAnswer } from "./chat-rhythm";
+import { buildOpenerHint, buildPaceHint, buildRhythmHint, needsAnswer, openerHints, PACE_OWN_LIMITS, paceHints } from "./chat-rhythm";
+import { HINTS_MAX, isSerious, lastInnerText, lastTurnText, pickHints, type Hint, type HintKind } from "./private-hints";
 import { todayLines } from "./date-anchors";
 import { meetsOffline, specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
@@ -2403,6 +2404,10 @@ export type PrivateChatTailContext = {
     preview?: boolean;
     /** 不知道幾點才會送出的快照：畫面上那句「此刻」不帶 */
     noLiveNow?: boolean;
+    /** 之後才會用到的（稍後送出的快照、微信雲端先排好的）：她到時候說什麼還不知道，不寫「這次是認真的」 */
+    forLater?: boolean;
+    /** 微信雲端排時段用：同一段聊天只是後面接上空白的幾則、時間不同，看字的提示共用這一份（tag：接了哪幾則） */
+    sharedTalk?: { tag: string; saved: Map<string, TalkHints> };
 
     /** 她最新這句就是在更正、取消（見 her-corrections）；沒有就不帶 */
     corrections?: string[];
@@ -2474,6 +2479,66 @@ function repeatsHeldTopic(ctx: PrivateChatTailContext, text: string): boolean {
     return words.some(word => text.includes(word));
 }
 
+const onlinePrivate = (ctx: PrivateChatTailContext) => !ctx.isOfflineMode && !ctx.isCall && ctx.resolvedAppId === "chat";
+type PrivateHints = { serious: boolean; of: (...kinds: HintKind[]) => string[] };
+/** 同一次組裝只算一次；微信雲端按時段重算會換一份 ctx */
+const hintsByContext = new WeakMap<PrivateChatTailContext, PrivateHints>();
+/** 線上打字私聊：有犯才送的提示一起算，最多三條（lib/private-hints.ts）。各段再拿自己那幾條，放的位置跟以前一樣 */
+function privateHints(ctx: PrivateChatTailContext): PrivateHints {
+    const known = hintsByContext.get(ctx);
+    if (known) return known;
+    const { history, character, userIdentity } = ctx, now = ctx.now.getTime();
+    const userName = userIdentity?.name?.trim() || "對方", rested = restedFor(ctx), cooling = coolingFor(ctx);
+    const everyState = repeatedStates(history, { now });
+    const make = (kind: HintKind, lines: readonly string[]): Hint[] => lines.filter(Boolean).map(text => ({ kind, text }));
+    const { said, serious, everyOverused, talk } = talkHints(ctx, rested, cooling, everyState);
+    const states = everyState.filter(state => state.talk.test(said)), overused = everyOverused.filter(word => said.includes(word));
+    const held = (text: string) => [...rested.map(item => item.word), ...cooling.flatMap(plan => plan.words), ...everyOverused].some(word => text.includes(word)) || urgesCancelled(character.id, text, now);
+    const picked = pickHints([
+        ...make("callEnd", callEndLines(history, userName, { now })),
+        ...make("stale", staleStateLines(staleStates(history, now), userName)),
+        ...make("sharp", [ctx.sharp ?? ""]),
+        ...make("overused", restedTopicLines(rested, overused, userName).slice(restedTopicLines(rested, [], userName).length)),
+        ...make("states", repeatedStateLines(states, userName)),
+        // 今天主動提過的約定一整天都算（她換了話題之後才擋），不看上一輪
+        ...make("cooling", coolingLines(cooling.filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word)))), userName)),
+        ...talk,
+    ], serious);
+    // 改聊哪幾類最不重要，還有空位、真的要放那一段時才算（要翻日程和她取消過的事，比較慢）
+    const others = () => picked.length < HINTS_MAX && (states.length || overused.length) && !serious && !needsAnswer(history)
+        ? otherTopicsLine(otherTopics(character.id, { now: ctx.now, messages: history, remembers: Boolean(ctx.memories?.trim()), userName, held })) : [];
+    const hints: PrivateHints = { serious, of: (...kinds) => kinds.flatMap(kind => kind === "others" ? others() : picked.filter(hint => hint.kind === kind).map(hint => hint.text)) };
+    hintsByContext.set(ctx, hints);
+    return hints;
+}
+export type TalkHints = { said: string; serious: boolean; everyOverused: string[]; talk: Hint[] };
+/** 只看聊天內容、跟現在幾點無關的那些：微信雲端會把同一段聊天按時段重算幾百次，同一段只算一次 */
+const talkHintsByHistory = new WeakMap<ChatMessage[], Map<string, TalkHints>>();
+function talkHints(ctx: PrivateChatTailContext, rested: RestedTopic[], cooling: CoolingPlan[], everyState: ReturnType<typeof repeatedStates>): TalkHints {
+    const { history, character, userIdentity } = ctx, saved = ctx.sharedTalk?.saved ?? talkHintsByHistory.get(history) ?? new Map<string, TalkHints>();
+    talkHintsByHistory.set(history, saved);
+    const key = JSON.stringify([ctx.sharedTalk?.tag, everyState.map(state => state.name), cooling.map(plan => plan.words), rested.map(item => item.word), ctx.proactiveTurn, ctx.forLater]);
+    const known = saved.get(key);
+    if (known) return known;
+    const skip = topicSkip(ctx), restedWords = rested.map(item => item.word);
+    const said = lastTurnText(history), inner = lastInnerText(history), shown = withoutUnseenRetractions(history);
+    const serious = !ctx.proactiveTurn && !ctx.forLater && isSerious(history, () => [character.persona, character.personality, userIdentity?.bio, userIdentity?.customSettings, ctx.memories, ctx.pins].filter(Boolean).join("\n"));
+    const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
+    const everyOverused = overusedTopics(history, skip).filter(word => !covered(word) && !isStateTalk(word, everyState));
+    const count = replyCountOf(loadChatSessions().find(item => item.id === ctx.session.id) ?? ctx.session);
+    const innerAgain = repeatedInnerTopics(history, skip).filter(word => inner.includes(word));
+    const make = (kind: HintKind, lines: readonly string[]): Hint[] => lines.filter(Boolean).map(text => ({ kind, text }));
+    const result: TalkHints = { said, serious, everyOverused, talk: [
+        ...make("saying", openerHints(shown, { skip: [...skip, ...restedWords], covered: word => isStateTalk(word, everyState), onlyIn: said })),
+        ...make("rhythm", [buildRhythmHint(shown, character.name)]),
+        ...make("tired", tiredWordLine(tiredWords(history, [...skip, ...everyOverused, ...restedWords]).filter(word => said.includes(word) && !covered(word) && !isStateTalk(word, everyState)))),
+        ...make("inner", innerAgain.length ? [`你最近幾輪的內心都繞著${innerAgain.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
+        ...make("pace", paceHints(shown, { fixedCount: count.limited && count.min === count.max })),
+    ] };
+    saved.set(key, result);
+    return result;
+}
+
 /** 算出某一段的內容（可能多則或沒有）。微信雲端按時段重算 PRIVATE_CHAT_TAIL_TIMED_KEYS 也走這裡。 */
 export function renderPrivateChatTailSection(
     key: PrivateChatTailKey,
@@ -2488,9 +2553,13 @@ export function renderPrivateChatTailSection(
     const quiet = (text: string) => restedFor(ctx).some(item => text.includes(item.word)) || coolingFor(ctx).some(plan => plan.words.some(word => text.includes(word))) || urgesCancelled(character.id, text, now.getTime()) ? [] : [text];
     switch (key) {
         case "corrections":
-            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : []), ...(ctx.calls ? [ctx.calls] : []), ...(ctx.sharp ? [ctx.sharp] : [])];
+            return [...(ctx.corrections?.length ? [`${CORRECTION_TITLE(userName)}\n${ctx.corrections.map(line => `- ${line}`).join("\n")}`] : []), ...(ctx.lookup ? [ctx.lookup] : []), ...(ctx.calls ? [ctx.calls] : []), ...(onlinePrivate(ctx) ? privateHints(ctx).of("sharp") : ctx.sharp ? [ctx.sharp] : [])];
         case "restedTopics": {
             const rested = restedFor(ctx);
+            if (onlinePrivate(ctx)) {
+                const lines = [...restedTopicLines(rested, [], userName), ...privateHints(ctx).of("overused", "states", "callEnd", "others", "stale", "tired", "cooling", "inner")];
+                return lines.length ? [`### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}`] : [];
+            }
             const cooling = coolingFor(ctx);
             // 線下一段很長，用過的詞另外有「前文用過的不再寫」管，這裡只帶她說過的
             const skip = topicSkip(ctx);
@@ -2651,11 +2720,16 @@ export function renderPrivateChatTailSection(
         }
         case "rhythm": {
             // 此刻的節奏：對方這輪的長短、情緒、連發和前幾輪比有明顯變化才帶（本機計算，最多兩點）
+            if (onlinePrivate(ctx)) return privateHints(ctx).of("rhythm");
             const rhythm = buildRhythmHint(withoutUnseenRetractions(historyForPrompt), character.name);
             return rhythm ? [rhythm] : [];
         }
         case "opener": {
             // 他最近幾輪一直用同一個說法、同一句起頭時，點出來請他別再用（沒重複就不帶）
+            if (onlinePrivate(ctx)) {
+                const pace = privateHints(ctx).of("pace").join("");
+                return [privateHints(ctx).of("saying").join(""), pace && pace + PACE_OWN_LIMITS].filter(Boolean);
+            }
             const opener = buildOpenerHint(withoutUnseenRetractions(historyForPrompt), { skip: [...topicSkip(ctx), ...restedFor(ctx).map(item => item.word)], openerOnly: ctx.isOfflineMode, covered: word => isStateTalk(word, repeatedStates(historyForPrompt, { now: now.getTime() })) });
             // 每輪都一樣幾則、每則都是工整長句：他會照自己前面的樣子接，有犯才點（通話另外有句數規則）
             const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session);
@@ -2663,6 +2737,7 @@ export function renderPrivateChatTailSection(
             return [opener, pace].filter(Boolean);
         }
         case "followUp": {
+            if (onlinePrivate(ctx) && privateHints(ctx).serious) return []; // 她在認真說事：不岔去問別的
             // 接續上次：隔了一段時間她才回來，空白前她說過要去做的事，可以問後來怎麼樣（便利貼已記著的不重複）
             const followUp = buildFollowUpLine(historyForPrompt, userName, ctx.pins ?? "");
             return followUp && !repeatsHeldTopic(ctx, followUp) ? quiet(followUp) : [];
@@ -2696,6 +2771,7 @@ export function renderPrivateChatTailSection(
                 conflict: isChatHeated(historyForPrompt) || countRecentApologies(historyForPrompt) >= 2,
                 alreadySaid: state.realWorldMessage,
                 call: ctx.isCall,
+                serious: onlinePrivate(ctx) && privateHints(ctx).serious,
                 stickers: privateStickerRule(loadCustomStickers(character.id).map(sticker => sticker.name),
                     list => state.llmMessages.some(message => typeof message.content === "string" && message.content.includes(`表情包：${list}`))),
             }), chatTone()].filter(Boolean).join("\n\n")];
@@ -3054,6 +3130,8 @@ export async function buildChatPromptMessages(
         skipAiSelfBlock: true,
         // 線上、線下私聊的後段自己放（會看最新的聊天更新）；自訂 App 任務沒有那一段，由組裝處放
         skipRestedTopics: session.isGroup || isOfflineMode || resolvedAppId === "chat",
+        // 跟 appendPrivateChatTail 放「回話前的提醒」的條件一樣（通話照通話那份）
+        rulesNearLatest: !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !effectiveAppTags?.some(tag => tag === "voice" || tag === "video"),
         enableVision: config.enableImageRecognition,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,
@@ -3103,6 +3181,7 @@ export async function buildChatPromptMessages(
         groupAftertalk: Boolean(options?.groupAftertalk),
         saidWake: Boolean(options?.saidWake),
         noLiveNow: Boolean(options?.snapshotForLater),
+        forLater: Boolean(options?.snapshotForLater),
         ...(options?.preview ? { preview: true } : {}),
         isCall: effectiveAppTags?.some(tag => tag === "voice" || tag === "video") === true,
         // 最後說話的是她才算在回她：點生成續寫、系統事件觸發的都不附

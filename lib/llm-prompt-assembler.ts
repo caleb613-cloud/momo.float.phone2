@@ -198,6 +198,8 @@ export interface AssemblerInput {
     hers?: readonly string[];
     /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
     skipRestedTopics?: boolean;
+    /** 線上打字私聊：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
+    rulesNearLatest?: boolean;
 }
 
 /** 對話紀錄就是這個 App 自己的：最近幾句裡有她當下寫的 */
@@ -765,7 +767,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags[0] === "chat" && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     const readEmoji = activeTags[0] === "chat" ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
@@ -952,7 +954,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf, !input.rulesNearLatest), character.id, charIsAiSelf, input.offlineStyle), character.id)));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;

@@ -14,7 +14,7 @@ import {
   adaptChatOutputRules,
   adaptFactoryTone,
   CHAT_IMMERSION_LINE,
-  CHAT_RESPOND_RULE,
+  PRIVATE_RESPOND_RULE,
   LEGACY_CHAT_FLEXIBLE_RULE,
   LEGACY_CHAT_FULL_EXAMPLE,
   LEGACY_CHAT_IMMERSION_LINE,
@@ -123,16 +123,16 @@ test("私聊：出廠與舊版原文換新，改過的行原樣保留", () => {
     "</chat_output_format>",
   ].join("\n");
   const upgraded = adaptChatOutputRules("chat_output_format", legacy, false);
-  assert.ok(upgraded.includes(CHAT_RESPOND_RULE));
+  assert.ok(upgraded.includes(PRIVATE_RESPOND_RULE));
   assert.ok(!/Flexible Response|No Repetition|\*\*Timing\*\*/.test(upgraded));
 
   const customFlexible = "- **Flexible Response**: 我自己寫的版本，不要動。";
   const custom = legacy.replace(LEGACY_CHAT_FLEXIBLE_RULE, customFlexible);
   const kept = adaptChatOutputRules("chat_output_format", custom, false);
   assert.ok(kept.includes(customFlexible));
-  assert.ok(!kept.includes(CHAT_RESPOND_RULE));
+  assert.ok(!kept.includes(PRIVATE_RESPOND_RULE));
   // 改過的預設可以自己按「加進去」補上接話
-  assert.ok(missingChatRules(custom).includes(CHAT_RESPOND_RULE));
+  assert.ok(missingChatRules(custom).includes(PRIVATE_RESPOND_RULE));
 
   assert.equal(adaptFactoryTone(LEGACY_CHAT_IMMERSION_LINE), CHAT_IMMERSION_LINE);
   const customImmersion = LEGACY_CHAT_IMMERSION_LINE.replace("大部分1-4句話", "大部分1-2句話");

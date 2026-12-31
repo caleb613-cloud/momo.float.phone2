@@ -65,6 +65,7 @@ import {
   privateChatTimeContextText,
   renderPrivateChatTailSection,
   type PrivateChatTailContext,
+  type TalkHints,
   type PrivateChatTailKey,
 } from "./chat-engine";
 import { isAiSelfCharacter } from "./real-world/prompt";
@@ -816,7 +817,7 @@ export function buildWeixinCloudPromptMessages(
     ...(context.timeContext ? { timeContext: { ...context.timeContext } } : {}),
     ...(typeof context.promptNow === "number" ? { now: context.promptNow } : {}),
     // 現實世界段由私聊後段自己放（同小手機私聊），組裝器不另放本體段
-    ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true } : {}),
+    ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true, rulesNearLatest: true } : {}),
   });
   dropCallFormats(messages); // 微信那邊撥不了電話
   appendWeixinCloudPrivateChatTail(messages, context, options?.tailMode ?? "inline");
@@ -1076,6 +1077,7 @@ async function buildWeixinCloudPrivateChatTail(
   });
   const fresh: number[][][] = [];
   const ongoing: number[][][] = [];
+  const sharedTalk = new Map<string, TalkHints>();
   let sliceStartedAt = Date.now();
   for (let i = 0; i < count; i += 1) {
     // 同步在小手機前景跑：每算一小段就讓出主執行緒，不卡畫面
@@ -1089,17 +1091,17 @@ async function buildWeixinCloudPrivateChatTail(
     try {
       nowRealityLines = buildPrivateChatRealWorldParts({ ...input.realWorld, now: t }).nowRealityLines;
     } catch { /* 現實資訊失敗不影響回覆 */ }
-    const render = (history: ChatMessage[]) => keys.map(key => {
+    const render = (tag: string, history: ChatMessage[]) => keys.map(key => {
       try {
-        return renderPrivateChatTailSection(key, { ...ctx, now: t, history, nowRealityLines }).map(dict.addText);
+        return renderPrivateChatTailSection(key, { ...ctx, now: t, history, nowRealityLines, sharedTalk: { tag, saved: sharedTalk } }).map(dict.addText);
       } catch {
         return [];
       }
     });
     // 她隔了一陣子才傳來：這一輪是她剛傳的（間隔從同步時最後一則算）
-    fresh.push(render([...ctx.history, synthetic("user", at, "u")]));
+    fresh.push(render("fresh", [...ctx.history, synthetic("user", at, "u")]));
     // 微信上正聊著：她傳、他剛回過一則（沒有內心、不同開頭），她又傳來
-    ongoing.push(render([...ctx.history, synthetic("user", at - 3 * 60_000, "p"), synthetic("assistant", at - 2 * 60_000, "a"), synthetic("user", at, "u")]));
+    ongoing.push(render("ongoing", [...ctx.history, synthetic("user", at - 3 * 60_000, "p"), synthetic("assistant", at - 2 * 60_000, "a"), synthetic("user", at, "u")]));
     swapNeedles.forEach((item, index) => {
       let value = item.needle;
       try { value = item.at(t); } catch { /* 換不了就留原字 */ }
@@ -1518,6 +1520,7 @@ export async function buildWeixinCloudPromptContext(params: {
         nowRealityLines: [],
         statusRegionMode: getStatusRegionConfig(params.session.id).mode,
         proactiveTurn: false,
+        forLater: true,
         calls: callLines({ people: [params.character], history: [], userName: params.userIdentity?.name?.trim() || "對方", place: "none" }),
       },
       { realWorld: { ...realWorldInput, realityOnly: true }, hasNowBlock, currentSchedule },

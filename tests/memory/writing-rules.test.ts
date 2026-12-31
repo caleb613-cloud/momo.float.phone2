@@ -1,4 +1,5 @@
 // 像人說話的寫法規則：每種請求真的帶到、各只一次；綁了文風世界書也帶得到；以前存的出廠原文換新、她改過的不動
+import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { newChar, setModel } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -48,12 +49,12 @@ test("旁白不硬湊對比、姿勢接著上一刻、吃的用的不老是同�
 test("以前存的出廠原文換成新的；自己改過的那一行一個字不動", () => {
   const swap = (id: string, text: string) => factory.adaptPresetFactoryText(alive.adaptChatOutputRules(id, text, false));
   const chat = swap("chat_output_format", [alive.PREV2_CHAT_RESPOND_RULE, alive.PREV_CHAT_NO_REPEAT_RULE].join("\n"));
-  assert.equal(chat, [alive.CHAT_RESPOND_RULE, alive.CHAT_NO_REPEAT_RULE].join("\n"));
+  assert.equal(chat, [alive.PRIVATE_RESPOND_RULE, alive.PRIVATE_NO_REPEAT_RULE].join("\n"));
   assert.equal(swap("chat_output_format", chat), chat, "換過的不再變");
   // 收進共用那份的兩條：整行仍是出廠原文的拿掉，她改過的留著
   const old = [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NO_EMPTY_WORDS_RULE, alive.CHAT_NO_CATCHPHRASE_RULE, alive.CHAT_NICKNAME_RULE, alive.CHAT_TIMING_RULE];
-  assert.equal(swap("chat_output_format", old.join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NICKNAME_RULE, alive.CHAT_TIMING_RULE].join("\n"));
-  assert.equal(swap("chat_output_format", [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NO_EMPTY_WORDS_RULE].join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NICKNAME_RULE].join("\n"), "更早的版本補上稱呼");
+  assert.equal(swap("chat_output_format", old.join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.PRIVATE_NICKNAME_RULE, alive.CHAT_TIMING_RULE].join("\n"));
+  assert.equal(swap("chat_output_format", [alive.CHAT_OWN_PACE_RULE, alive.CHAT_NO_EMPTY_WORDS_RULE].join("\n")), [alive.CHAT_OWN_PACE_RULE, alive.PRIVATE_NICKNAME_RULE].join("\n"), "更早的版本補上稱呼");
   assert.ok(swap("chat_output_format", `${alive.CHAT_NO_CATCHPHRASE_RULE}我加的`).includes("我加的"));
   const mine = `${alive.PREV2_CHAT_RESPOND_RULE}還有我加的。`;
   assert.equal(swap("chat_output_format", mine), mine);
@@ -189,7 +190,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const talk = ["在嗎", "在", "吃了沒"].map((content, i) => ({ id: `m${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: at(i) }));
   const priv = async (options: object) => (await buildChatPromptMessages(session, talk as never, { noLiveLocation: true, ...options } as never)).llmMessages;
   const last = (messages: ReadonlyArray<{ content: unknown }>, lines: readonly string[]) => { assert.equal(times(textOf(messages), lines.join("\n")), 1); return textOf(messages).length - textOf(messages).indexOf(lines[2]); };
-  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), name === "通話" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, name);
+  for (const [name, options] of [["私聊", { appTags: ["chat", "text"] }], ["追發", { appTags: ["chat", "text", "followup"], followUpCount: 1 }], ["通話", { appTags: ["chat", "voice"] }]] as const) assert.ok(last(await priv(options), name === "通話" ? CALL_TURN_LINES : PRIVATE_TURN_LINES) < (name === "通話" ? 1300 : 2200), name);
   const gid = chat.createGroupSession("港口群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!;
   const real = globalThis.fetch; let sent: { content: unknown }[] = [];
   globalThis.fetch = (async (url: string, init: { body: string }) => { if (!sent.length) sent = JSON.parse(init.body).messages; return real(url, init as never); }) as never;
