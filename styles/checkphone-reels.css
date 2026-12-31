@@ -50,7 +50,7 @@
   overflow: hidden;
   padding: 0 8px;
   color: var(--cph-ink);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -77,7 +77,7 @@
   padding: 0 10px;
 }
 .cp-fullscreen-inner[data-app-open] .cp-douyin-detail-topbar button[aria-label] { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none !important; box-shadow: none; color: white !important; }
-.cp-douyin-detail-topbar span { color: white; font-size: calc(17px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); }
+.cp-douyin-detail-topbar span { color: white; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); }
 .cp-douyin-detail-layer { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
 .cp-douyin-visual {
   position: absolute;
@@ -97,7 +97,7 @@
   max-height: 46%;
   overflow: hidden;
   color: rgb(255 255 255 / 86%);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   text-align: center;
   white-space: pre-wrap;
@@ -125,7 +125,7 @@
   border: 0;
   background: none;
   color: white;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.2;
 }
 .cp-douyin-rail-item[data-liked] svg { color: var(--cp-douyin-like); fill: currentColor; }
@@ -137,7 +137,7 @@
   right: 70px;
   bottom: calc(66px + var(--cp-bottom, 34px));
   z-index: 2;
-  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.45;
   color: white;
 }
@@ -150,15 +150,15 @@
   height: 32px;
   border-radius: 50%;
   background: rgb(255 255 255 / 22%);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
-.cp-douyin-author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--app-text-scale, 1)); }
+.cp-douyin-author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .cp-douyin-title { margin-bottom: 3px; overflow-wrap: anywhere; }
 .cp-douyin-caption { position: relative; max-height: calc(1.45em * 3); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; color: rgb(255 255 255 / 88%); }
 .cp-douyin-caption[data-expanded] { max-height: 38vh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 .cp-douyin-caption-measure { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 .cp-douyin-more { padding: 0; border: 0; background: none; color: rgb(255 255 255 / 74%); font: inherit; }
-.cp-douyin-plays { margin-top: 8px; font-size: calc(12px * var(--app-text-scale, 1)); color: rgb(255 255 255 / 80%); }
+.cp-douyin-plays { margin-top: 8px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: rgb(255 255 255 / 80%); }
 
 .cp-douyin-video-commentbar {
   position: absolute;
@@ -178,17 +178,17 @@
   border-radius: 999px;
   background: rgb(255 255 255 / 14%);
   color: rgb(255 255 255 / 78%);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* ── 留言視窗：跟 Instagram 頁同一個，只多了回覆往內縮和一句說明 ── */
 .cp-douyin-detail .cp-instagram-comment[data-reply] { margin-left: 34px; }
 .cp-douyin-reply-name { color: var(--cph-sub, inherit); }
-.cp-douyin-sheet-note { margin: 6px 0 4px; color: var(--cph-text); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.5; text-align: center; }
+.cp-douyin-sheet-note { margin: 6px 0 4px; color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.5; text-align: center; }
 .cp-douyin-detail .cp-instagram-comment-input span { display: block; line-height: 34px; } /* 名字長時收成刪節號 */
 /* 展開長文案時，後面的畫面描述退淡，不跟文案疊在一起 */
 .cp-douyin-visual { transition: opacity .18s; }
 .cp-douyin-detail-layer:has(.cp-douyin-caption[data-expanded]) .cp-douyin-visual > * { opacity: .16; }
 /* 帳號很長時不碰到右邊的按鈕（右邊兩顆比左邊寬，標題照樣置中） */
 .cp-douyin-module .cp-instagram-header-stack { max-width: min(168px, calc(100% - 196px)); }
-.cp-douyin-none { color: var(--cph-text); font-size: calc(14px * var(--app-text-scale, 1)); }
+.cp-douyin-none { color: var(--cph-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }

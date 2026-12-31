@@ -1593,7 +1593,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round"><rect x="2" y="3" width="20" height="18" rx="2" /><path d="M8 12h8M8 16h5" /></svg>
                     </div>
                     <div className="music-empty-text">沒有歌單</div>
-                    <div className="music-empty-text" style={{ fontSize: "calc(11px*var(--app-text-scale,1))", opacity: 0.5 }}>請先在設定中登入網易雲帳號</div>
+                    <div className="music-empty-text" style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", opacity: 0.5 }}>請先在設定中登入網易雲帳號</div>
                 </div>
             ) : (
                 <div className="music-playlist-grid">
@@ -2074,7 +2074,7 @@ function MusicCssEditor({ onClose, onSave }: { onClose: () => void; onSave: (css
                 <div className="music-settings-hint">輸入 CSS 程式碼，覆蓋音樂頁面任意樣式</div>
                 <textarea
                     className="music-settings-input"
-                    style={{ height: 280, resize: "none", fontFamily: "'SF Mono', 'Menlo', 'Monaco', monospace", fontSize: "calc(13px*var(--app-text-scale,1))", lineHeight: 1.6, padding: "12px 14px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
+                    style={{ height: 280, resize: "none", fontFamily: "'SF Mono', 'Menlo', 'Monaco', monospace", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", lineHeight: 1.6, padding: "12px 14px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
                     value={css}
                     onChange={e => setCss(e.target.value)}
                     placeholder="/* 在此輸入自訂 CSS... */"

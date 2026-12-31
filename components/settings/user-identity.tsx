@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
@@ -96,13 +97,7 @@ export function UserIdentitySettings() {
 
     useEffect(() => {
         setSubpageRightAction("identity",
-            <button
-                onClick={addIdentity}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增身份</span>
-            </button>
+            <HeaderAction label="新增身份" items={[{ label: "新增身份", icon: Plus, onSelect: addIdentity }]} />
         );
         return () => setSubpageRightAction("identity", null);
     }, [addIdentity, setSubpageRightAction]);
@@ -117,10 +112,6 @@ export function UserIdentitySettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
-            </div>
-
             {identities.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
@@ -154,7 +145,7 @@ export function UserIdentitySettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
+                                <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{identity.name || "未命名身份"}</span>
                                 <span className="menu-desc truncate">{identity.occupation || identity.bio || identity.gender || "未填寫身份資訊"}</span>
                             </div>
                             <div className="flex items-end justify-between gap-2">

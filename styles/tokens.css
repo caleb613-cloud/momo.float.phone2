@@ -195,6 +195,15 @@
   --phone-case-highlight: rgba(255, 255, 255, 0.5);
   --app-font-family: "SF Pro Text", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla";
   --app-text-scale: 1;
+  /* 全站字級，新畫面只用這七級：calc(var(--type-help) * var(--app-text-scale, 1))。
+     這裡只放大小、不先乘倍率，倍率設在哪一層都跟著放大。scripts/qa/type-scale.cjs 會擋別的大小。 */
+  --type-note: 11px;   /* 註解：時間、筆數、角標 */
+  --type-help: 13px;   /* 說明、按鈕、分頁、段名 */
+  --type-body: 15px;   /* 內文、清單項目 */
+  --type-title: 17px;  /* 頁面標題 */
+  --type-large: 20px;  /* 大標 */
+  --type-number: 26px; /* 數字、封面 */
+  --type-cover: 36px;  /* 最大的數字、封面 */
   /* 主屏頂部外邊距：收緊頂部留白（僅容器外邊距，不影響圖示/元件格子定位）。 */
   --home-grid-top-offset: 64px;
   --home-row-gap-y: 3px;

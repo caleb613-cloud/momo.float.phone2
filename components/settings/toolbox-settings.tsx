@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useRef, useContext } from "react";
 import type { ChangeEvent } from "react";
 import { Plus, Trash2, Search, Wrench, AlertCircle, MoreHorizontal, Upload, Download, ChevronDown, ChevronRight } from "lucide-react";
@@ -152,7 +153,6 @@ export function ToolboxSettings() {
     const [draftInternal, setDraftInternal] = useState<InternalCapabilityConfig | null>(null);
     // 打開編輯視窗當下的內容，用來分辨使用者改了哪些欄位
     const editOriginalRef = useRef<object | null>(null);
-    const toolsMenuRef = useRef<HTMLDivElement | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [confirmDeleteType, setConfirmDeleteType] = useState<"rest" | "restPackage" | "composite" | "compositePackage" | "mcp">("rest");
     const [isDiscovering, setIsDiscovering] = useState(false);
@@ -162,7 +162,6 @@ export function ToolboxSettings() {
     const [shownUserName] = useState(() => resolveUserIdentity()?.name);
     const show = (text: string | undefined) => fillCardNames(text, "角色", shownUserName);
     const [mcpNotice, setMcpNotice] = useState<{ title: string; message: string; error?: boolean } | null>(null);
-    const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
     const [showExportDialog, setShowExportDialog] = useState(false);
     const [exportSelection, setExportSelection] = useState<string[]>([]);
     const [toolboxImportMessage, setToolboxImportMessage] = useState<string | null>(null);
@@ -861,62 +860,15 @@ export function ToolboxSettings() {
         }
     }
 
-    // 點選單旁邊只關選單，那一下不往後面的卡片傳
-    useEffect(() => {
-        if (!toolsMenuOpen) return;
-        const closeOutside = (event: MouseEvent) => {
-            // 「匯入工具」用程式去點隱藏的檔案欄位，那一下要放行
-            if (event.target === importFileRef.current) return;
-            if (toolsMenuRef.current?.contains(event.target as Node)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            setToolsMenuOpen(false);
-        };
-        window.addEventListener("click", closeOutside, true);
-        return () => window.removeEventListener("click", closeOutside, true);
-    }, [toolsMenuOpen]);
-
     useEffect(() => {
         setSubpageRightAction("toolbox", (
-            <div className="relative" ref={toolsMenuRef}>
-                <button
-                    type="button"
-                    aria-label="工具選單"
-                    onClick={() => setToolsMenuOpen(open => !open)}
-                    className="modal-header-btn modal-header-btn-muted toolbox-tap toolbox-tap-header"
-                >
-                    <MoreHorizontal size={20} />
-                </button>
-                {toolsMenuOpen && (
-                    <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[132px] rounded-[14px] border border-[color-mix(in_srgb,var(--c-text-title)_14%,transparent)] bg-[var(--c-panel)] p-1 shadow-xl">
-                        <button
-                            type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
-                            onClick={() => {
-                                setToolsMenuOpen(false);
-                                importFileRef.current?.click();
-                            }}
-                        >
-                            <Upload size={14} />
-                            匯入工具
-                        </button>
-                        <button
-                            type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs text-[var(--c-text-title)] hover:bg-[var(--c-input)]"
-                            onClick={() => {
-                                setToolsMenuOpen(false);
-                                openExportDialog();
-                            }}
-                        >
-                            <Download size={14} />
-                            匯出工具
-                        </button>
-                    </div>
-                )}
-            </div>
+            <HeaderAction label="工具選單" icon={MoreHorizontal} items={[
+                { label: "匯入工具", icon: Upload, onSelect: () => importFileRef.current?.click() },
+                { label: "匯出工具", icon: Download, onSelect: openExportDialog },
+            ]} />
         ));
         return () => setSubpageRightAction("toolbox", null);
-    }, [setSubpageRightAction, toolsMenuOpen, restPackages, restTools, compositePackages, compositeTools, mcpServers]);
+    }, [setSubpageRightAction, restPackages, restTools, compositePackages, compositeTools, mcpServers]);
 
     const editRestPackage = draftRestPackage;
     const isNewRestPackage = !!draftRestPackage && !editRestPackageId;
@@ -1700,7 +1652,7 @@ export function ToolboxSettings() {
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="menu-desc ml-1">AI 參數定義</label>
-                            <pre className="ui-group-card max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed">
+                            <pre className="ui-group-card max-h-[220px] overflow-auto whitespace-pre-wrap break-words font-mono text-[length:var(--type-note)] leading-relaxed">
                                 {JSON.stringify(editCustomAppTool.parameterSchema || { type: "object", properties: {} }, null, 2)}
                             </pre>
                         </div>

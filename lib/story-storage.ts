@@ -451,6 +451,7 @@ export type StoryCharacterSettings = {
   presetName?: string;
   extraPrompt?: string;
   customPromptEntries?: StoryPromptEntry[];
+  /** 以前「大預設的條目」存的勾選：已經不用，資料留著 */
   enabledPresetPromptIds?: string[];
   minChars?: number;
   maxChars?: number;
