@@ -2,7 +2,7 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
-## 2027-01-01 規則換新版，補上介面檢查（分支 claude/project-thread-usxcx1；退回點 main 6f627a77）
+## 2027-01-01 規則換新版，補上介面檢查（PR #470；分支 claude/project-thread-usxcx1；退回點 main 6f627a77）
 
 - `CLAUDE.md` 整份換成負責人定的新版，#469 的內容已併進去。
 - 新增 `.claude/skills/float-ui-check/SKILL.md`，改畫面前先讀。
