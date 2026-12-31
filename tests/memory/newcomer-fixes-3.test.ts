@@ -142,8 +142,8 @@ test("21 沒接通就取消：他不自動回；接通後掛斷、私聊來電�
     const replies = (content: string, declined?: boolean) => {
         let count = 0, hidden = 0;
         const stored = [{ content: "[我取消了語音通話]" }, { content: "嗯" }, { content }];
-        new Function("setCallMinimized", "needsInitialScrollRef", "prevMsgCountRef", "syncMessagesFromStorage", "loadChatMessages", "session", "isCallCancelMarker", "triggerReply", `return ${body}`)(
-            () => { }, {}, {}, () => { }, (_: string, limit: number) => stored.slice(-limit), { id: "s" }, isCallCancelMarker, () => { count += 1; })(() => { hidden += 1; }, declined);
+        new Function("setCallMinimized", "setPast", "needsInitialScrollRef", "prevMsgCountRef", "syncMessagesFromStorage", "loadChatMessages", "session", "isCallCancelMarker", "triggerReply", `return ${body}`)(
+            () => { }, () => { }, {}, {}, () => { }, (_: string, limit: number) => stored.slice(-limit), { id: "s" }, isCallCancelMarker, () => { count += 1; })(() => { hidden += 1; }, declined);
         assert.equal(hidden, 1);
         return count;
     };

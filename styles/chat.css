@@ -2063,6 +2063,7 @@
 
 .chat-app-card-title {
   padding: 18px 18px 0;
+  padding-inline-start: calc(18px + .08em); /* 抵掉最後一個字後面的字距 */
   text-align: center;
   color: var(--cac-ink);
   font-size: calc(18px*var(--app-text-scale,1));
@@ -2075,6 +2076,7 @@
 
 .chat-app-card-subtitle {
   padding: 8px 18px 0;
+  padding-inline-start: calc(18px + .22em);
   text-align: center;
   color: var(--cac-ink-mute);
   font-size: calc(10.5px*var(--app-text-scale,1));
@@ -3272,6 +3274,21 @@ button.chat-call-heart > svg { right: auto; left: 6px; bottom: 8px; }
 
 .chat-load-more-button:active {
   transform: scale(0.96);
+}
+
+/* 看很久以前那一段時，最下面的兩顆 */
+.chat-past-nav {
+  align-self: center;
+  display: flex;
+  gap: 12px;
+}
+.chat-past-nav .chat-load-more-button {
+  position: relative;
+}
+.chat-past-nav .chat-load-more-button::before {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
 }
 
 .chat-load-more-button svg {

@@ -79,6 +79,7 @@ import { dispatchChatMessageNotice, noticeText } from "@/lib/chat-notification-e
 import { shouldSendChatInputOnEnter } from "@/lib/chat-input-keyboard";
 import { useChatBottomReserve } from "./use-chat-bottom-reserve";
 import { ChatFloatingDay, useTodayKey } from "./chat-day";
+import { pastSlice, pastWindowAround, widenPastWindow, type PastWindow } from "@/lib/chat-past-window";
 import { holdRowPosition, leaveBottom, useKeepBottomOnImageLoad, useScrollElement } from "./scroll-hold";
 import { dayStampRows } from "@/lib/chat-day-stamps";
 import { CHAT_VIEWPORT_DEFAULT_MODE, resolveChatViewportMode, useChatPortalTarget, useChatViewport, type ChatViewportMode } from "./use-chat-viewport";
@@ -251,7 +252,7 @@ function hasOfflineHtmlPreview(text: string): boolean {
 // 聊天室的一列訊息：deps 每一項都沒變就沿用上次畫好的結果，不重建整列。
 // 以前載入更早的訊息、收到新回覆、串流每一幀都會把畫面上全部泡泡重畫一次，聊越久越卡。
 // 這則資料壞了、畫不出來時只有這一列顯示說明，整個聊天室照常。
-/** 從搜尋結果最多往回跳幾則 */
+/** 往回跳超過這麼多則，就只畫那一則前後，不從那則一路畫到最新（幾千則手機會卡住） */
 const JUMP_MAX_MESSAGE_COUNT = 1000;
 
 const ChatMessageRow = memo(function ChatMessageRow({ render }: { deps: readonly unknown[]; render: () => React.ReactNode }) {
@@ -624,6 +625,14 @@ type PendingMessageJump = {
     messageId: string;
     fallbackMessageId?: string;
 };
+
+/** 同一次回覆拆成幾則時，畫面上可能只留第一則：回那一則的 id */
+function sameReplyId(list: readonly ChatMessage[], target: ChatMessage): string | undefined {
+    const keyOf = (msg: ChatMessage) => msg.role === "assistant" && msg.responseBatchId && msg.rawResponseText?.trim()
+        ? `${msg.responseRoundId || ""}\x1f${msg.responseBatchId}\x1f${msg.rawResponseText}` : "";
+    const key = keyOf(target);
+    return key ? list.find(msg => keyOf(msg) === key)?.id : undefined;
+}
 
 const TRANSIENT_MESSAGE_PREFIX = "ui-transient-";
 const LOOKUP_ROW_ID = `${TRANSIENT_MESSAGE_PREFIX}lookup`;
@@ -1388,6 +1397,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const [liveCSS, setLiveCSS] = useState(session.customCSS || "");
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
+    // 正在看很久以前的那一段；messages 照舊是最新的那幾則，收發訊息、生成都不受影響
+    const [past, setPast] = useState<PastWindow | null>(null);
     const [stickerReady, setStickerReady] = useState(false);
     const [character, setCharacter] = useState<Character | null>(() => {
         const chars = loadCharacters();
@@ -2219,6 +2230,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     useEffect(() => {
         setUserIdentity(resolveUserIdentity(session.contactId, "chat"));
         setTransientMessages([]);
+        setPast(null);
         setOfflineMode(kvGet(CHAT_OFFLINE_MODE_PREFIX + session.id) === "1");
         setOfflineVisibleCount(OFFLINE_INITIAL_LOAD);
         offlineTextInputRef.current?.clear();
@@ -2378,19 +2390,67 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         loadMoreHoldRef.current = holdRowPosition(el, target, () => { if (loadMoreAnchorRef.current === anchor) restoreScrollAnchor(anchor); }, stopLoadMoreAnchorTracking);
     }, [restoreScrollAnchor, stopLoadMoreAnchorTracking]);
 
+    // 看著的那一段每次都從存著的拿：改字、刪除、回應表情跟著變
+    const pastView = useMemo(() => past && pastSlice(loadChatMessages(session.id), past),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [messages, past, session.id]);
+    const shownMessages = pastView?.messages ?? messages;
+    const viewingPast = pastView !== null;
+
+    /** 上下要多出訊息之前，記住現在看到哪一則 */
+    const holdScrollPlace = useCallback(() => {
+        stopLoadMoreAnchorTracking();
+        const el = scrollRef.current;
+        if (!el) return;
+        leaveBottom(el);
+        loadMoreAnchorRef.current = captureScrollAnchor();
+        loadMoreScrollRestoreRef.current = { scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };
+    }, [captureScrollAnchor, stopLoadMoreAnchorTracking]);
+
+    const widenPast = (side: "older" | "newer") => {
+        if (!past) return;
+        const next = widenPastWindow(loadChatMessages(session.id), past, side, LOAD_MORE_COUNT);
+        if (!next) return;
+        holdScrollPlace();
+        setPast(next);
+    };
+
+    const backToLatest = useCallback(() => {
+        stopLoadMoreAnchorTracking();
+        loadMoreScrollRestoreRef.current = null;
+        needsInitialScrollRef.current = true;
+        isNearBottomRef.current = true;
+        setPast(null);
+    }, [stopLoadMoreAnchorTracking]);
+
+    // 往下看到最新一則、或後面的都刪掉了：接回平常的樣子，停在原地
+    useLayoutEffect(() => {
+        if (!past || pastView?.hasNewer) return;
+        if (pastView) {
+            holdScrollPlace();
+            isNearBottomRef.current = false;
+            visibleMessagesRef.current = pastView.messages;
+            hasMoreRef.current = pastView.hasOlder;
+            setHasMore(pastView.hasOlder);
+            setMessages(pastView.messages);
+        } else needsInitialScrollRef.current = true;
+        setPast(null);
+    }, [holdScrollPlace, past, pastView]);
+
+    // 她送出新的一則：帶回最新，看得到自己剛傳的
+    const lastOwnId = useMemo(() => [...messages].reverse().find(msg => msg.role === "user" && !isTransientMessage(msg))?.id, [messages]);
+    const seenOwnIdRef = useRef(lastOwnId);
+    useLayoutEffect(() => {
+        if (!lastOwnId || seenOwnIdRef.current === lastOwnId) return;
+        seenOwnIdRef.current = lastOwnId;
+        if (past) backToLatest();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [lastOwnId]);
+
     const loadMore = useCallback(() => {
         if (!hasMore || loadingMoreRef.current) return;
-        stopLoadMoreAnchorTracking();
+        holdScrollPlace();
         loadingMoreRef.current = true;
-        const el = scrollRef.current;
-        if (el) {
-            leaveBottom(el);
-            loadMoreAnchorRef.current = captureScrollAnchor();
-            loadMoreScrollRestoreRef.current = {
-                scrollHeight: el.scrollHeight,
-                scrollTop: el.scrollTop,
-            };
-        }
         const allMsgs = loadChatMessages(session.id);
         const currentCount = messages.length;
         const nextCount = Math.min(currentCount + LOAD_MORE_COUNT, allMsgs.length);
@@ -2408,18 +2468,18 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         hasMoreRef.current = nextHasMore;
         setHasMore(nextHasMore);
         setMessages(nextMessages);
-    }, [captureScrollAnchor, hasMore, messages.length, session.id, stopLoadMoreAnchorTracking]);
+    }, [hasMore, holdScrollPlace, messages.length, session.id, stopLoadMoreAnchorTracking]);
     // useLayoutEffect: runs synchronously after DOM mutation, before browser paint
     // Prevents flash of wrong scroll position, works reliably under transform: scale()
     const displayMessages = useMemo(() => {
-        return [...messages, ...transientMessages]
+        return [...shownMessages, ...(viewingPast ? [] : transientMessages)]
             .map((msg, index) => ({ msg, index }))
             .sort((a, b) => {
                 const orderDiff = compareChatMessages(a.msg, b.msg);
                 return orderDiff !== 0 ? orderDiff : a.index - b.index;
             })
             .map(item => item.msg);
-    }, [messages, transientMessages]);
+    }, [shownMessages, transientMessages, viewingPast]);
 
     useLayoutEffect(() => {
         const el = scrollRef.current;
@@ -2515,9 +2575,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
     }, []);
     useLayoutEffect(() => {
-        if (!streamPreview && !offlineStreamPreview) return;
+        if ((!streamPreview && !offlineStreamPreview) || viewingPast) return;
         followStreamScroll();
-    }, [streamPreview, offlineStreamPreview, offlineMode, followStreamScroll]);
+    }, [viewingPast, streamPreview, offlineStreamPreview, offlineMode, followStreamScroll]);
 
     // 解除安裝時清理掛起的流式預覽 rAF 幀，防止切會話後回撥殘留觸發 setState
     useEffect(() => {
@@ -5203,9 +5263,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     /** 「重試失敗」那行是重試哪一則 */
     const failedRetryRef = useRef<{ lineId: string; msgId: string; reason: string } | null>(null);
     const handleRetry = async (msgId: string, confirmed = false, ask = false, reason = "") => {
-        const msgIndex = messages.findIndex(m => m.id === msgId);
-        if (msgIndex === -1 || messages[msgIndex].role !== "assistant") return;
-        if (!confirmed && (ask || retryNeedsConfirm(messages, msgId))) {
+        const known = viewingPast ? loadChatMessages(session.id) : messages;
+        const target = known.find(m => m.id === msgId);
+        if (target?.role !== "assistant") return;
+        if (!confirmed && (ask || retryNeedsConfirm(known, msgId))) {
             setActiveMessageId(null);
             openRetryDialog("retry", msgId);
             return;
@@ -5222,7 +5283,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 等的時候這則已經不在了：沒有要重來的，信也不動
         if (!loadChatMessages(session.id).some(m => m.id === msgId)) { setActiveMessageId(null); return; }
         // 那次回覆夾著的信也當沒寫過
-        const withdrawn = session.isGroup ? [] : withdrawHisLetters(session.contactId, messages[msgIndex].createdAt);
+        const withdrawn = session.isGroup ? [] : withdrawHisLetters(session.contactId, target.createdAt);
         // 這則和後面的先收起來當舊版本，再從聊天紀錄拿掉
         setActiveMessageId(null);
         const started = beginRegenerate(session.id, msgId, withdrawn);
@@ -6027,7 +6088,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         regenerateFailed: (lineId: string) => rowEventHandlersRef.current.regenerateFailed(lineId),
     }), []);
     // 沒回成、後面沒有人再說話：那一行按得到「重新生成」。重試某一則沒成的，離開過就不知道是哪一則了，照舊長按重試
-    const failedLine = isGenerating || revealState ? null : failureToRetry(projectedMessages);
+    const failedLine = viewingPast || isGenerating || revealState ? null : failureToRetry(projectedMessages);
     // 正在回、上一輪沒回成、多選、會自己回、晚點才回、睡覺或忙碌、只能圍觀、禁言、封鎖：不用按星星，或按了也沒用
     const noStarNeeded = isMultiSelectMode || isGenerating || !!revealState || !!failedLine || !!replyHold || !!session.isBlacklisted
             || headerPresence?.status === "sleep" || headerPresence?.status === "dnd" || headerPresence?.status === "busy"
@@ -6179,7 +6240,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         const targets = listChatMessagesToDelete(id, kind !== "one");
         if (targets.length === 0) return null;
-        if (kind === "retry" && !retryNeedsConfirm(messages, id)) return describeLastRetry();
+        if (kind === "retry" && !retryNeedsConfirm(viewingPast ? loadChatMessages(session.id) : messages, id)) return describeLastRetry();
         // 通話裡的訊息收在通話列，不在可選清單裡，但畫面上展開看得到
         const visibleIds = new Set(visibleSelectableMessageIds);
         voiceCallGroups.memberSet.forEach(index => visibleIds.add(getStoredActionMessageId(projectedMessages[index])));
@@ -6245,12 +6306,27 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const allMsgs = loadChatMessages(session.id);
         const targetIndex = allMsgs.findIndex(msg => msg.id === messageId);
         if (targetIndex < 0) return;
-        // 畫面是從那則一路畫到最新：太久以前的一次要畫幾千則，手機會卡住
+        stopLoadMoreAnchorTracking();
+        loadMoreScrollRestoreRef.current = null;
+        loadingMoreRef.current = false;
+        needsInitialScrollRef.current = false;
+        // 接著關面板會重讀一次：不先說「不在底部」，會被收回最近的幾則，跳不過去
+        isNearBottomRef.current = false;
+        const jumpTo = (list: ChatMessage[]) => {
+            const fallbackMessageId = sameReplyId(list, allMsgs[targetIndex]);
+            pendingSearchJumpRef.current = {
+                messageId,
+                ...(fallbackMessageId && fallbackMessageId !== messageId ? { fallbackMessageId } : {}),
+            };
+        };
         if (allMsgs.length - targetIndex > JUMP_MAX_MESSAGE_COUNT) {
-            showChatToast(`這則在 ${(allMsgs.length - targetIndex).toLocaleString("zh-TW")} 則以前，太遠了，還不能直接跳過去`);
+            const next = pastWindowAround(allMsgs, targetIndex, LOAD_MORE_COUNT);
+            jumpTo(pastSlice(allMsgs, next)?.messages ?? []);
+            setPast(next);
             return;
         }
 
+        setPast(null);
         let nextCount = Math.min(INITIAL_LOAD, allMsgs.length);
         while (allMsgs.length - nextCount > targetIndex) {
             nextCount = Math.min(allMsgs.length, nextCount + LOAD_MORE_COUNT);
@@ -6264,29 +6340,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             ? Math.min(computedStartIndex, currentStartIndex)
             : computedStartIndex;
         const nextMessages = allMsgs.slice(startIndex);
-        const targetMsg = allMsgs[targetIndex];
-        const batchKey = targetMsg?.role === "assistant" && targetMsg.responseBatchId && targetMsg.rawResponseText?.trim()
-            ? `${targetMsg.responseRoundId || ""}\x1f${targetMsg.responseBatchId}\x1f${targetMsg.rawResponseText}`
-            : "";
-        const fallbackMessageId = batchKey
-            ? nextMessages.find(msg => (
-                msg.role === "assistant" &&
-                msg.responseBatchId &&
-                msg.rawResponseText?.trim() &&
-                `${msg.responseRoundId || ""}\x1f${msg.responseBatchId}\x1f${msg.rawResponseText}` === batchKey
-            ))?.id
-            : undefined;
-
-        stopLoadMoreAnchorTracking();
-        loadMoreScrollRestoreRef.current = null;
-        loadingMoreRef.current = false;
-        needsInitialScrollRef.current = false;
-        // 接著關面板會重讀一次：不先說「不在底部」，會被收回最近的幾則，跳不過去
-        isNearBottomRef.current = false;
-        pendingSearchJumpRef.current = {
-            messageId,
-            ...(fallbackMessageId && fallbackMessageId !== messageId ? { fallbackMessageId } : {}),
-        };
+        jumpTo(nextMessages);
 
         const nextHasMore = startIndex > 0;
         visibleMessagesRef.current = nextMessages;
@@ -6299,6 +6353,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const returnFromCall = (hide: () => void, declined?: boolean) => {
         hide();
         setCallMinimized(false);
+        setPast(null);
         needsInitialScrollRef.current = true;
         prevMsgCountRef.current = 0;
         syncMessagesFromStorage();
@@ -6306,7 +6361,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (!declined && !isCallCancelMarker(loadChatMessages(session.id, 1)[0]?.content)) triggerReply();
     };
 
-    const editingMessage = editingMessageId ? messages.find(m => m.id === editingMessageId) : null;
+    const editingMessage = editingMessageId ? shownMessages.find(m => m.id === editingMessageId) : null;
     const editingSystemInstruction = editingMessage ? isSystemInstructionMessage(editingMessage) : false;
 
     // 群聊通話沒有縮小懸浮窗，維持原有的整屏早退渲染
@@ -6609,11 +6664,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         )}
                     </div>
                 )}
-                {!offlineMode && hasMore && (
+                {!offlineMode && (pastView ? pastView.hasOlder : hasMore) && (
                     <button
                         type="button"
                         className="chat-sys-msg chat-load-more-button"
-                        onClick={loadMore}
+                        onClick={pastView ? () => widenPast("older") : loadMore}
                     >
                         <span>檢視更多訊息</span>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -7164,7 +7219,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     );
                 })}
                 {/* 流式生成預覽：生成中即時顯示原文增量，結束後由正式訊息替換 */}
-                {!offlineMode && streamPreview && (
+                {!offlineMode && !viewingPast && streamPreview && (
                     <div className="chat-stream-preview" data-ui="stream-preview">
                         {session.isGroup && streamPreview.parts && streamPreview.parts.length > 0 ? (
                             /* 按空行定型：寫完的段落立即成為獨立氣泡（與最終拆條同規則），只有最後一段帶游標打字 */
@@ -7215,9 +7270,15 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         ) : null}
                     </div>
                 )}
+                {!offlineMode && viewingPast && (
+                    <div className="chat-past-nav">
+                        <button type="button" className="chat-sys-msg chat-load-more-button" onClick={() => widenPast("newer")}>看後面的訊息</button>
+                        <button type="button" className="chat-sys-msg chat-load-more-button" onClick={backToLatest}>回到最新</button>
+                    </div>
+                )}
                 {/* Scroll anchor: browser keeps this in view when content above changes height */}
                 <div style={{ overflowAnchor: 'auto', minHeight: 1, flexShrink: 0 }}>
-                    {!offlineMode && <StarHint messages={messages} quiet={noStarNeeded} unsaved={isMessageUnsaved} />}
+                    {!offlineMode && !viewingPast && <StarHint messages={messages} quiet={noStarNeeded} unsaved={isMessageUnsaved} />}
                 </div>
             </div>
 
