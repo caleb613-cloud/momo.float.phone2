@@ -403,7 +403,7 @@ export function storyTurnNotes(input: StoryTurnNotesInput): string {
   return [
     used && yieldTo ? `${used}\n${yieldTo}` : used,
     storyJoinNote(texts[texts.length - 1], who),
-    quiet ? (canAdvance ? (input.noThoughts ? withoutThoughts : (text: string) => text)(storyAdvanceNote(names, Math.max(1, streak), userAbsent)) : "") : storyFollowNote(names),
+    quiet ? (canAdvance ? (input.noThoughts ? withoutThoughts : (text: string) => text)(storyAdvanceNote(names, Math.max(1, streak), userAbsent)) : "") : userAbsent ? "" : storyFollowNote(names),
   ].filter(Boolean).join("\n\n");
 }
 

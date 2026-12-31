@@ -432,7 +432,7 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
     ...(alone && DREAM_WAKE_STYLE_FOCUS[style] ? [DREAM_WAKE_STYLE_FOCUS[style]] : []),
   ];
   const systemPrompt = [
-    `你是「${name}」。你剛做了一場夢，醒來就忘了，現在${userName}偷偷看到了這場夢的殘影。請以「${name}」的內心與你們的關係，寫出這場夢。`,
+    `你是「${name}」。你剛做了一場夢，醒來就忘了，現在${userName}偷偷看到了這場夢的殘影。請以「${name}」${bansThoughts(DREAM_STYLE_FOCUS[style]) ? "當下的表現" : "的內心"}與你們的關係，寫出這場夢。`,
     ...(realWorld ? ["", realWorld] : []),
     "",
     ...dreamMaterialLines(ctx),

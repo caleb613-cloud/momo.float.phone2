@@ -20,6 +20,8 @@ const LINE_FIXES: ReadonlyMap<string, string> = new Map([
   ["- 指定誰擲：stat_check里加who欄位，如{\"stat\":\"cha\",\"who\":\"{{user}}\"}或{\"stat\":\"str\",\"who\":\"謝長安\"}——用於只適合特定人的行動", "- 指定誰擲：stat_check裡加who欄位（只能填隊伍成員的名字），如{\"stat\":\"cha\",\"who\":\"{{user}}\"}——用於只適合特定人的行動"],
   ["- 指定誰擲：stat_check里加who，如{\"stat\":\"cha\",\"who\":\"{{user}}\"}——用於只適合特定人的行動", "- 指定誰擲：stat_check裡加who（只能填隊伍成員的名字），如{\"stat\":\"cha\",\"who\":\"{{user}}\"}——用於只適合特定人的行動"],
   ["- 分頭行動 → 物件：{\"{{user}}\":\"酒吧\",\"謝長安\":\"廢棄磨坊\"}（使用者也用 {{user}}，其他用角色名）", "- 分頭行動 → 物件：{\"{{user}}\":\"酒吧\"}（使用者用 {{user}}；其他隊員照樣各寫一項，用隊員的名字）"],
+  ["- 分割槽用單個 # 開頭：#區域1 #區域2 …、#主線、#檔案；區域內的節點用 ## 開頭：##L2節點1、##L3節點1。數字直接寫數字。", "- 區塊用單個 # 開頭：#區域1 #區域2 …、#主線、#檔案；區域內的節點用 ## 開頭：##L2節點1、##L3節點1。數字直接寫數字。"],
+  ["- NPC中應有較多富有魅力的男性角色，但也要穿插其他型別（女性、老人等）來豐富世界", "- NPC中應有較多富有魅力的男性角色，但也要穿插其他類型（女性、老人等）來豐富世界"],
 ]);
 /** 裁定的輸出範例：move_to 引號裡又放引號，照抄就不是正確的 JSON。只在整行其他部分也是出廠原文時換 */
 const RESOLVE_MOVE = '"move_to":"節點名 或 {"{{user}}":"節點名","角色名":"節點名"}"';
@@ -28,7 +30,8 @@ const RESOLVE_EXAMPLE_TAIL = `${RESOLVE_MOVE},"world_events":["世界各處事�
 
 export function upgradeDMPrompt(text: string): string {
   if (!text) return text;
-  return text.split("\n").map(line => {
+  return text.split("\n").map(raw => {
+    const line = raw.startsWith('{"narration":"') ? raw.replace('"text":"臺詞"', '"text":"台詞"') : raw;
     if (line.startsWith(RESOLVE_EXAMPLE_HEAD) && line.endsWith(RESOLVE_EXAMPLE_TAIL)) return line.replace(RESOLVE_MOVE, () => '"move_to":""');
     return LINE_FIXES.get(line) ?? line;
   }).join("\n");

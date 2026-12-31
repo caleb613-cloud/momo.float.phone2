@@ -86,7 +86,7 @@ export const DEFAULT_WORLD_GEN_PROMPT = `你是RPG世界架構師兼DM。使用�
 
 NPC創作指導：
 - personality欄位要寫一段有畫面感的人物描寫（5-8句），包含外貌特徵、性格、經歷、說話方式、小習慣等，讓人一讀就能記住這個角色
-- NPC中應有較多富有魅力的男性角色，但也要穿插其他型別（女性、老人等）來豐富世界
+- NPC中應有較多富有魅力的男性角色，但也要穿插其他類型（女性、老人等）來豐富世界
 - 每個NPC的人設應該有差異，避免同質化
 
 只輸出下面這種"標籤塊"純文本格式，不要 JSON、不要 markdown 程式碼塊、不要任何額外說明文字。
@@ -94,7 +94,7 @@ NPC創作指導：
 格式規則：
 - 每個欄位單獨一行：[欄位名]值；值可以多行（下一行若不是新的 [欄位] 或 # 標題，就算上一欄位的續行）。
 - 引用詞語/對話一律用中文引號「」，不要用英文引號。
-- 分割槽用單個 # 開頭：#區域1 #區域2 …、#主線、#檔案；區域內的節點用 ## 開頭：##L2節點1、##L3節點1。數字直接寫數字。
+- 區塊用單個 # 開頭：#區域1 #區域2 …、#主線、#檔案；區域內的節點用 ## 開頭：##L2節點1、##L3節點1。數字直接寫數字。
 
 嚴格按下面示例的欄位名和層級輸出（這裡只給 2 個區域作示例）：
 
@@ -543,7 +543,7 @@ export const DEFAULT_DM_SCENE_PROMPT = `你是RPG世界的DM。你控制旁白�
 【完結判定】當你覺得故事已經完美收束時，設ending:true。不要在劇情高潮時突然結束，要讓故事自然落幕。
 
 只輸出JSON：
-{"narration":"雨水沿著屋簷滴落，青石板路泛著冷光。\\n\\n酒館門口的風鈴輕輕晃動，像是在提醒來客這裡並不太平。\\n\\n櫃檯後的老闆抬起頭，看了隊伍一眼。","npc_lines":[{"speaker":"NPC名","text":"臺詞"}],"situation":"角色們看到的（傳給角色AI）","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地與貴族周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"用鑰匙開門","requires":"古老鑰匙"},{"label":"直接離開"}],"journal":"這輪日誌","gained":["獲得的物品"],"lost":["使用/失去的物品"],"advance":false,"ending":false,"move_to":"如果移動了則填目的地節點名，否則留空","world_events":["此刻世界各處正在發生的事件，每條包含地點和事件描述，3-5條"]}`;
+{"narration":"雨水沿著屋簷滴落，青石板路泛著冷光。\\n\\n酒館門口的風鈴輕輕晃動，像是在提醒來客這裡並不太平。\\n\\n櫃檯後的老闆抬起頭，看了隊伍一眼。","npc_lines":[{"speaker":"NPC名","text":"台詞"}],"situation":"角色們看到的（傳給角色AI）","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地與貴族周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"用鑰匙開門","requires":"古老鑰匙"},{"label":"直接離開"}],"journal":"這輪日誌","gained":["獲得的物品"],"lost":["使用/失去的物品"],"advance":false,"ending":false,"move_to":"如果移動了則填目的地節點名，否則留空","world_events":["此刻世界各處正在發生的事件，每條包含地點和事件描述，3-5條"]}`;
 
 export type DMSceneResult = {
   narration: string;
@@ -1294,7 +1294,7 @@ export const DEFAULT_DM_RESOLVE_PROMPT = `你是RPG世界的DM。這是裁定階
 【完結判定】當你覺得故事已經完美收束時，設ending:true。不要在劇情高潮時突然結束，要讓故事自然落幕。
 
 只輸出JSON：
-{"narration":"火光在牆上跳了兩下，照得每個人的神情都忽明忽暗。\\n\\n隊伍各自的行動在同一刻撞在一起，讓原本僵持的局勢突然鬆動。\\n\\n門外傳來的腳步聲，說明新的變化已經逼近。","npc_lines":[{"speaker":"NPC名","text":"臺詞"}],"situation":"新局勢描述","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"直接離開"}],"journal":"日誌","gained":["獲得物品"],"lost":["失去物品"],"advance":false,"ending":false,"move_to":"","world_events":["世界各處事件"]}`;
+{"narration":"火光在牆上跳了兩下，照得每個人的神情都忽明忽暗。\\n\\n隊伍各自的行動在同一刻撞在一起，讓原本僵持的局勢突然鬆動。\\n\\n門外傳來的腳步聲，說明新的變化已經逼近。","npc_lines":[{"speaker":"NPC名","text":"台詞"}],"situation":"新局勢描述","choices":[{"label":"保持警惕前進","stat_check":{"stat":"per"}},{"label":"{{user}}優雅地周旋","stat_check":{"stat":"cha","who":"{{user}}"}},{"label":"直接離開"}],"journal":"日誌","gained":["獲得物品"],"lost":["失去物品"],"advance":false,"ending":false,"move_to":"","world_events":["世界各處事件"]}`;
 
 async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const dmLog = dmLogger();

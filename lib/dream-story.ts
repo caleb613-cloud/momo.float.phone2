@@ -330,11 +330,11 @@ export function buildDreamStoryMessages(
   const recentDreams = awake || (opened && !basis.seed && !basis.direction) ? [] : ctx.recentDreams ?? [];
   const system = [
     ...(awake
-      ? [`你是「${name}」。你剛做完一場夢，夢裡有${userName}。那只是一場夢：旁白不跳出來解說哪裡不合理、為什麼會這樣。`, `請以「${name}」的內心與你們的關係，用小說的筆法寫他醒來之後。`]
+      ? [`你是「${name}」。你剛做完一場夢，夢裡有${userName}。那只是一場夢：旁白不跳出來解說哪裡不合理、為什麼會這樣。`, `請以「${name}」${noThoughts ? "當下的表現" : "的內心"}與你們的關係，用小說的筆法寫他醒來之後。`]
       : [
           `你是「${name}」。你要寫的是一場夢，${userName}也在裡面：隔得再遠的人也可以面對面，而且不必解釋；${isLoose(basis) || normalizeDreamStyle(story.style) === "hazy" ? "" : "時間、地點和"}前後的動作要連得起來。`,
           dreamAwarenessLine(story.aware === true, name),
-          `請以「${name}」的內心與你們的關係，用小說的筆法把這場夢一段一段寫下去。`,
+          `請以「${name}」${noThoughts ? "當下的表現" : "的內心"}與你們的關係，用小說的筆法把這場夢一段一段寫下去。`,
         ]),
     ...(realWorld ? ["", ...(awake ? [] : ["（下面這段只是給你的背景說明，不要寫進正文）"]), realWorld] : []),
     ...(material.length ? ["", ...material] : []),

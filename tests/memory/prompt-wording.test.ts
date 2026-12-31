@@ -18,7 +18,7 @@ const factory = createBuiltinPreset().prompts.map(p => currentPresetText(p.ident
 test("換字不碰會被解析的標籤：每個條目換完，方括號、角括號、井號標題都跟原本一樣", () => {
   // 群聊範例和路人範例換的是裡面的句子，標籤照舊
   const tags = (text: string) => (text.match(/\[[^\]\n]{1,24}\]|<\/?[a-z_]+>|^#[^\s#].*$/gm) ?? []).join("|");
-  for (const text of factory) assert.equal(tags(reword(text)), tags(text.replace("- 點贊用逗號分隔", "- [NPC點贊] 裡的暱稱用逗號分隔"))); // 這行特地補上標籤原字
+  for (const text of factory) assert.equal(tags(reword(text)), tags(text.replace("- 點贊用逗號分隔", "- [NPC點贊] 裡的暱稱用逗號分隔").replace("[回覆 \"羨慕，下次帶我~\"]", "[回覆 \"評論中的原文片段\"]").replace("#發訊息/私信:", "#發訊息/私訊:"))); // 這幾行特地換過：補標籤原字、範例引用的評論改成說明、小標題不是標籤
   assert.ok(!WORDING.some(([from]) => /\[(?:領取轉賬|轉賬|NPC點贊|發帖時間)/.test(from)));
 });
 
@@ -54,4 +54,18 @@ test("狀態數值：送出的沒有範例數字，格式照舊；自訂契約�
   assert.equal(resolveStatusRegionSection({ mode: "native", contract: "", renderHtml: "" } as never), SENT_STATUS_REGION_SECTION);
   assert.match(SENT_STATUS_REGION_SECTION, /【格式】\[好感度:X\]\[佔有慾:X\]\[焦慮值:X\]/); assert.doesNotMatch(SENT_STATUS_REGION_SECTION, /佔有慾:60/);
   assert.match(NATIVE_STATUS_REGION_SECTION, /佔有慾:60/);
+});
+
+test("範例和場合：不催睡、不討好、不帶原本的句子；圍觀群不送「照她剛寫的」；夢境側重動作不叫他寫內心", async () => {
+  const all = factory.map(reword).join("\n");
+  for (const gone of ["這麼晚還不睡", "寶寶我錯了", "好嘞", "不肯放過人的網", "玩笑整蠱", "戲劇鋪墊", "安靜下來的書", "臺詞"]) assert.ok(!all.includes(gone), gone);
+  const { storyTurnNotes } = await import("../../lib/story-continuity");
+  const turns = [{ role: "user", content: "走吧" }, { role: "assistant", content: "他坐下。" }, { role: "user", content: "我站起來" }] as never;
+  const note = (userAbsent: boolean) => storyTurnNotes({ turns, names: { char: "周遠", user: "小滿" }, who: "周遠", userAbsent } as never);
+  assert.match(note(false), /剛寫的這一步為準/); assert.doesNotMatch(note(true), /剛寫的這一步為準/);
+  const { plainTalkFor, BODY_NUMBERS_RULE } = await import("../../lib/plain-talk");
+  assert.ok(plainTalkFor(["chat"]).includes(BODY_NUMBERS_RULE)); for (const tag of ["checkphone", "xiaohongshu", "moments", "add_friend"]) assert.ok(!plainTalkFor([tag]).includes(BODY_NUMBERS_RULE), tag);
+  const { buildDreamStoryMessages, newDreamStory } = await import("../../lib/dream-story");
+  const dream = (style: string) => buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "", wakeReality: "" } as never, { ...newDreamStory("c1", "海邊"), style } as never, { kind: "continue" } as never).map(m => String(m.content)).join("\n");
+  assert.match(dream("action"), /當下的表現與你們的關係/); assert.match(dream("inner"), /的內心與你們的關係/);
 });
