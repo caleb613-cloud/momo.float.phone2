@@ -162,6 +162,9 @@ type Taste = { kind: string; object: string };
 function tasteOf(plain: string, fallback?: "U" | "C"): Taste | null {
   const hit = LIKING.exec(plain);
   if (!hit || doer(plain, plain.slice(hit.index), fallback) !== "U") return null;
+  // 「她說她朋友喜歡抹茶」：喜歡的是朋友，不是她
+  const from = plain.lastIndexOf("U", hit.index), between = plain.slice(from + 1, hit.index);
+  if (from >= 0 && [...plain.slice(from, hit.index).matchAll(THIRD)].some(one => one.index > 0 && !/[跟和與陪幫替對給][^，]*$/.test(between.slice(0, one.index - 1)))) return null;
   const after = plain.slice(hit.index + hit[0].length).replace(/^[死慘上]?(?:它|(?:這|那)(?:個|家|間|種|款|味|道)?)?[的了過吧啊耶喔哦啦]*(?:它|(?:這|那)(?:個|家|間|種|款|味|道)?$)?/, "");
   return { kind: TASTE(hit[0]), object: segments(after).join("").length ? after : plain.slice(0, hit.index) };
 }

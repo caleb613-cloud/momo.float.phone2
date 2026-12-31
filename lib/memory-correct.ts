@@ -1,5 +1,6 @@
 // lib/memory-correct.ts — 她改口時怎麼改舊的那條：真的在講同一件事才換，沒被新的取代的小句留著，看不準就兩條都留。
 // 模型指的代號和寫的新句子都不直接信，程式自己核對。只看字，不打 API。
+import { vagueCure } from "./core-safety";
 import { factsConflict } from "./memory-same-thing";
 import { canon, flatNot, longestRun, movesThings } from "./memory-stance";
 import { otherName, withCalls, type Calls } from "./memory-calls";
@@ -84,6 +85,8 @@ const STAYS = /還是|不變|沒變|不改|沒改|不用改|照舊|一樣|不是
 
 /** 回改好的整條；不是同一件事、或看不準的回 null。said：她改口的那幾句 */
 export function correctedText(old: string, next: string, said: readonly string[], names: readonly string[] = [], him?: Him): string | null {
+  // 「過敏已經好了」沒講是哪一種：寫明的那條留著，新的另外存
+  if (vagueCure(next, old, [...names, "使用者", "對方"])) return null;
   const plain = (text: string) => names.filter(Boolean).reduce((out, name) => out.split(name).join(""), canon(text).replace(/（[^）]*）/g, ""));
   const bare = (text: string) => plain(text).replace(DATE, "").replace(COMMON, "");
   // 舊的和新的說的不是同一個人：「阿凱養了一隻狗」換不掉她養的貓
