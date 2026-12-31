@@ -1,4 +1,5 @@
 import { compareTime } from "./time-order";
+import { dropStoryDraft } from "./story-tail";
 import { ROUND_SUMMARY_MAX, clipAtSentence, privateSummaries, privateSummaryLine, withoutPrivateSummaries } from "./round-summary";
 import { loadChatMessages, loadChatSessions, type ChatSession } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
@@ -267,11 +268,12 @@ export function parseOfflineResponse(rawText: string, summaryTag: string): Parse
     const trimmed = rawText.trim();
     const effectiveSummaryTag = summaryTag.trim() || "summary";
     const summary = extractXmlField(trimmed, [effectiveSummaryTag, "summary"]);
-    let content = extractXmlField(trimmed, ["content"]);
+    const body = dropStoryDraft(trimmed);
+    let content = extractXmlField(body, ["content"]);
     if (!content) {
         // 無 <content> 標籤時回退到剝掉摘要標籤後的全文
         // 只剩標籤、裡面一個字都沒有的，不算有正文
-        content = stripXmlField(stripXmlField(trimmed, effectiveSummaryTag), "summary").replace(/<\/?content>/gi, "").trim();
+        content = stripXmlField(stripXmlField(body, effectiveSummaryTag), "summary").replace(/<\/?content>/gi, "").trim();
     }
     return {
         rawText: trimmed,
