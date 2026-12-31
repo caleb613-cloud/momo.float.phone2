@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { currentPresetName } from "@/lib/preset-brand-lines";
 import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
@@ -677,24 +678,10 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             return;
         }
         setSubpageRightAction("presets",
-            <div className="flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="settings-pill"
-                >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>匯入預設</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={addPreset}
-                    className="settings-pill is-primary"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新增預設</span>
-                </button>
-            </div>
+            <HeaderAction label="新增或匯入" items={[
+                { label: "新增預設", icon: Plus, onSelect: addPreset },
+                { label: "匯入預設", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+            ]} />
         );
         return () => setSubpageRightAction("presets", null);
     }, [addPreset, setSubpageRightAction, viewMode]);

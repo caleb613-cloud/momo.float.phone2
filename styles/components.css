@@ -4636,9 +4636,6 @@ button.quick-action-select-shell > span {
   position: absolute;
   inset: -16px -6px;
 }
-.toolbox-tap-header::after {
-  inset: -8px;
-}
 
 /* ── Icon Button ── */
 .ui-icon-btn {
@@ -6874,6 +6871,19 @@ button.quick-action-select-shell > span {
 .wb-select-bar { flex-wrap: wrap; }
 .wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
 .wb-select-actions .mem-select-btn { flex: 1; }
+/* 清單上方的「多選」：小字，按得到 44px */
+.wb-list-pick { position: relative; min-width: 44px; padding: 6px 8px; border: 0; background: none; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.4; text-align: right; cursor: pointer; }
+.wb-list-pick::after { position: absolute; inset: -8px 0; content: ""; }
+/* 剛刪掉的那一列：縮小，按得到 44px */
+.wb-undo { padding-block: 2px; }
+.wb-undo .mem-select-btn { position: relative; min-height: 32px; padding-inline: 12px; }
+.wb-undo .mem-select-btn::after { position: absolute; inset: -6px 0; content: ""; }
+
+/* 標題列右上角那一顆（components/ui/header-action.tsx） */
+.header-action { position: relative; }
+.header-action-menu { top: calc(100% + 6px); right: 0; z-index: 50; min-width: 148px; padding: 6px; border: 1px solid var(--c-panel-border); border-radius: 18px; background: var(--c-panel); }
+.header-action-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--c-text-title); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); white-space: nowrap; cursor: pointer; }
+.header-action-menu > button:active { background: var(--c-input); }
 
 /* 「加入世界書」：書多時只捲清單，按鈕留在下面 */
 .wb-add-list {

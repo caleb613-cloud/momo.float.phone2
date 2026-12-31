@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
@@ -96,13 +97,7 @@ export function UserIdentitySettings() {
 
     useEffect(() => {
         setSubpageRightAction("identity",
-            <button
-                onClick={addIdentity}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增身份</span>
-            </button>
+            <HeaderAction label="新增身份" items={[{ label: "新增身份", icon: Plus, onSelect: addIdentity }]} />
         );
         return () => setSubpageRightAction("identity", null);
     }, [addIdentity, setSubpageRightAction]);

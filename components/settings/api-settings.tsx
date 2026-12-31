@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { withoutSecrets } from "@/lib/plain-error";
 import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
@@ -174,13 +175,7 @@ export function ApiSettings() {
 
     useEffect(() => {
         setSubpageRightAction("api",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增 API 方案</span>
-            </button>
+            <HeaderAction label="新增 API 方案" items={[{ label: "新增 API 方案", icon: Plus, onSelect: addConfig }]} />
         );
         return () => setSubpageRightAction("api", null);
     }, [addConfig, setSubpageRightAction]);

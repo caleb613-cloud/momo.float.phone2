@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { serverErrorText } from "@/lib/server-error-text";
 import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore } from "react";
 import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
@@ -339,13 +340,7 @@ export function VoiceSettings() {
 
     useEffect(() => {
         setSubpageRightAction("voice",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增語音方案</span>
-            </button>
+            <HeaderAction label="新增語音方案" items={[{ label: "新增語音方案", icon: Plus, onSelect: addConfig }]} />
         );
         return () => setSubpageRightAction("voice", null);
     }, [addConfig, setSubpageRightAction]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
 import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check } from "lucide-react";
 import { Alert } from "@/components/ui/feedback";
@@ -320,24 +321,10 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             return;
         }
         setSubpageRightAction("regex",
-            <div className="flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="settings-pill"
-                >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>匯入正則</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={addGroup}
-                    className="settings-pill is-primary"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新增正則</span>
-                </button>
-            </div>
+            <HeaderAction label="新增或匯入" items={[
+                { label: "新增正則", icon: Plus, onSelect: addGroup },
+                { label: "匯入正則", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+            ]} />
         );
         return () => setSubpageRightAction("regex", null);
     }, [addGroup, setSubpageRightAction, viewMode]);
