@@ -2,6 +2,11 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2027-01-01 提示詞第五批：照片和梗圖分開看、閒聊不逐點回（退回點 ab8a2c44）
+
+- 主責：Claude。照負責人給的清單做，逐項在 `docs/qa/prompt-tidy/gemini-0101.md`。只有打字的私聊、群聊多這兩段（`lib/chat-read.ts`）；說明文字裡的「接住」換成白話。
+- 不多打 API，存檔、召回、解析標籤沒動。測試 `tests/memory/prompt-wording.test.ts`。沒試過：真模型、真機。
+
 ## 2027-01-01 提示詞第三、四批修正（退回點：第三批 23c7e943，第四批 d3eb7280）
 
 - 主責：Claude。第三批是 PR #475；第四批照 Gemini 第五到第七份清單，對過程式才改。逐項在 `docs/qa/prompt-tidy/gemini-0101.md`。

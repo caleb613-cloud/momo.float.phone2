@@ -3,12 +3,18 @@
 // 新的寫法用整理過後的樣子比：各 App 的整理（prompt-once*）先做，這裡最後做，兩邊不會互相對不上。
 import { createBuiltinPreset } from "./builtin-preset";
 import { PRIVATE_HUMAN_FEEL_RULE, PRIVATE_HUMAN_FEEL_RULE_AI_SELF } from "./chat-alive";
+import { PICK_WHAT_MATTERS, READ_PICTURE } from "./chat-read";
 import { currentPresetText } from "./preset-current";
 import type { Message, Names } from "./prompt-pack";
 import { pack } from "./prompt-pack";
 
 /** [原本的一截, 現在的]：夠長、只會對到說明文字 */
 export const WORDING: ReadonlyArray<readonly [string, string]> = [
+  // 接在原句後面的兩句：照片和梗圖分開看、閒聊不逐點回
+  ["禁止解釋或問是什麼意思，看不懂就照前後文自然接。", `禁止解釋或問是什麼意思，看不懂就照前後文自然接。${READ_PICTURE("對方")}`],
+  ["先好好回應，禁止急著收尾，禁止趕對方去睡。", `先好好回應，禁止急著收尾，禁止趕對方去睡。${PICK_WHAT_MATTERS("對方")}`],
+  // 「接住」是安慰範本的詞，說明文字裡也不用
+  ["接住對方的具體那句話自然", "針對對方那句話自然"], ["按具體語境接住對方那句話自然", "按具體語境針對對方那句話自然"], ["接住便籤裡的具體點自然", "針對便籤裡的細節自然"],
   // 會把角色帶歪的
   ["只在劇情有充分理由時使用（衝突升級、玩笑整蠱、秩序管理等），不要無緣無故頻繁使用。", "只在符合角色人設與當下情境、且有充分理由時才偶爾使用（例如真實衝突或群內秩序管理），禁止無故或頻繁使用。"],
   ["執行管理操作前後，角色可以用普通訊息表達態度（警告、求情、嘲諷等），讓操作有戲劇鋪墊。", "執行管理操作前後，照各角色原本的口吻自然反應，禁止刻意營造浮誇的戲劇效果。"],

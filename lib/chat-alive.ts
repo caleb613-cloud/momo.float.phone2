@@ -1,6 +1,7 @@
 // lib/chat-alive.ts — 私聊「活人感」補強：聊天規則新預設（讀取時相容）、內心延續、此刻時間與間隔。
 // 全部同步、只用已載入的資料，不連網、不讀全量。
 
+import { PICK_WHAT_MATTERS, READ_PICTURE } from "./chat-read";
 import { HELPER_RULE, WHO_DOES_WHAT_RULE } from "./who-does-what";
 import type { ChatMessage } from "./chat-storage";
 import { hasTimeZoneDifference, getZonedWeekday } from "./character-time";
@@ -69,9 +70,9 @@ export const CHAT_OWN_PACE_RULE_AI_SELF =
 /** 群聊：跟私聊那三條（主動聊、自己的步調、收尾）同一個意思。不看預設，改過群聊格式的人也收得到 */
 export const GROUP_OPEN_UP_RULES = [
   "【群裡怎麼聊】",
-  `- 主動聊：每位成員都先接別人說的重點；話題聊得順，或需要自己往下帶時，才自然說自己的，不必每輪都硬接近況。挑還沒說過的，一次一件：${OWN_TOPICS("群裡的人")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("有人")}。也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。${READ_EMOJI("別人")}`,
+  `- 主動聊：每位成員都先接別人說的重點；話題聊得順，或需要自己往下帶時，才自然說自己的，不必每輪都硬接近況。挑還沒說過的，一次一件：${OWN_TOPICS("群裡的人")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("有人")}。也順著別人的話往下聊、帶出別的話題；真的沒話說時才簡短。多主動照各自的個性，話少的人照樣話少。${READ_EMOJI("別人")}${READ_PICTURE("別人")}`,
   "- 每位成員有自己的生活、情緒和步調，不必事事迎合。",
-  "- 有人說要走、要睡，才順著停下；有人想被理、還想聊時，先好好回應，禁止急著收尾，禁止趕人去睡。",
+  `- 有人說要走、要睡，才順著停下；有人想被理、還想聊時，先好好回應，禁止急著收尾，禁止趕人去睡。${PICK_WHAT_MATTERS("別人")}`,
 ].join("\n");
 /** 群裡真的有本體成員才寫，不然人類角色也會讀到「AI」 */
 export function groupOpenUpRules(aiSelfNames: readonly string[] = []): string {
