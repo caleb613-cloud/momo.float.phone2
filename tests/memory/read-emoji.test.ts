@@ -68,3 +68,13 @@ test("怎麼看她的 emoji：私聊、本體、主動、群聊各一次；他�
   assert.equal(adaptChatOutputRules("chat_output_format", PREV3_CHAT_HUMAN_FEEL_RULE, false), CHAT_HUMAN_FEEL_RULE);
   assert.equal(adaptChatOutputRules("chat_output_format", `${PREV3_CHAT_HUMAN_FEEL_RULE}我加的`, false), `${PREV3_CHAT_HUMAN_FEEL_RULE}我加的`);
 });
+
+test("線下、語音和視訊通話、群聊線下和群通話：同一句也送到，只送一次；線下敘述照舊不寫 emoji", async () => {
+  const KEEP = "只管看懂，敘述裡禁止因此寫 emoji。";
+  for (const [send, scenes] of [[solo, [["chat", "offline"], ["chat", "voice"], ["chat", "video"]]], [group, [["group_chat", "offline"], ["group_chat", "voice"], ["group_chat", "video"]]]] as const) for (const tags of scenes) {
+    const text = textOf(await send(["🥹"], [...tags]));
+    assert.equal(text.match(RULE)?.length, 1, tags.join("/"));
+    assert.equal(text.split(KEEP).length - 1, tags[1] === "offline" ? 1 : 0, tags.join("/"));
+  }
+  for (const tags of [["chat", "text"], ["chat", "text", "followup"]]) assert.ok(!textOf(await solo(["🥹"], tags)).includes(KEEP));
+});

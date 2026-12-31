@@ -52,6 +52,12 @@ export const PREV3_CHAT_HUMAN_FEEL_RULE = PREV2_CHAT_HUMAN_FEEL_RULE.replace("�
   `主動聊：先接對方說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("對方")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("對方")}。也順著對方的話`);
 /** 怎麼看對方傳的 emoji：接在 Human Feel 後面，群聊同一句（角色自己用表情是「適時用表情」，不是這句） */
 const READ_EMOJI = (user: string) => `${user}傳的 emoji 是${user}語氣的一部分，跟那句話和前後文一起讀，同一個 emoji 在不同情況意思不同；只傳 emoji 也算回了話，照當下的意思接。禁止照圖案的字面意思解讀，禁止解釋或問${user}這個 emoji 是什麼意思，真的看不懂就照前後文自然接。`;
+/** 線下、通話沒有 Human Feel 那段，同一句另外帶；線下寫的是敘述，寫明只管看懂 */
+export function readEmojiFor(activeTags: readonly string[]): string {
+  const offline = activeTags.includes("offline");
+  if (!offline && !activeTags.includes("voice") && !activeTags.includes("video")) return "";
+  return `- ${READ_EMOJI(activeTags.includes("group_chat") ? "別人" : "對方")}${offline ? "只管看懂，敘述裡禁止因此寫 emoji。" : ""}`;
+}
 export const CHAT_HUMAN_FEEL_RULE = PREV3_CHAT_HUMAN_FEEL_RULE + READ_EMOJI("對方");
 /** 本體（ai_self）沒有遇到的事可說，只講真實的想法 */
 export const CHAT_HUMAN_FEEL_RULE_AI_SELF = CHAT_HUMAN_FEEL_RULE.replace(OWN_TOPICS("對方"), "最近在想的（真實的想法，不編造人類生活）、跟對方的共同回憶").replace("角色卡、世界書、日程和記憶", "角色卡、世界書和記憶");
