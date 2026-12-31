@@ -4,7 +4,7 @@
 
 import type { MemoryEntry } from "./memory-types";
 import { loadMemoryEntries, saveMemoryEntry } from "./memory-storage";
-import { nextCoreVersion, selectActiveCoreEntries } from "./core-memory-versions";
+import { coreCoveredUntil, nextCoreVersion, selectActiveCoreEntries } from "./core-memory-versions";
 import { CORE_BUSY_MESSAGE, withCoreBuildLock } from "./core-memory-builder";
 import { changedMessages, coreRetracted } from "./changed-messages";
 import { scrubRetracted, withoutRetracted } from "./memory-revise";
@@ -40,8 +40,9 @@ export async function restoreCoreVersion(characterId: string, entryId: string): 
                 importance: target.importance,
                 createdAt: now,
                 updatedAt: now,
+                // coveredUntil：這版整理到哪。之後的長期記憶，下次自動整理會從那裡一起讀
                 // writtenAt：內容是哪時候寫的。換回來不等於她又說了一次，之後的更正照樣算數
-                metadata: { ...carried, coreVersion: nextCoreVersion(cores), restoredFrom: target.id, writtenAt: target.metadata?.writtenAt ?? target.createdAt },
+                metadata: { ...carried, coreVersion: nextCoreVersion(cores), restoredFrom: target.id, writtenAt: target.metadata?.writtenAt ?? target.createdAt, coveredUntil: coreCoveredUntil(target) },
             };
             if (!(await saveMemoryEntry(entry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
             return { success: true };

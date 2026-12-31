@@ -74,6 +74,14 @@ export function nextCoreVersion(cores: MemoryEntry[]): number {
     return (latest ? coreVersionOf(latest) ?? 0 : 0) + 1;
 }
 
+/** 這一版整理到哪個時間。舊資料沒記：用那批最晚一條的時間，再沒有就用寫下的時間 */
+export function coreCoveredUntil(entry: MemoryEntry): string {
+    const at = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : "";
+    const wrote = at(entry.metadata?.writtenAt) || entry.createdAt;
+    const last = at(String(entry.metadata?.timeSpan ?? "").split(" ~ ")[1]);
+    return at(entry.metadata?.coveredUntil) || (last && last < wrote ? last : wrote);
+}
+
 /** 超出保留數量的舊版本 id（只刪沒被改過的自動版本；舊資料、手動與使用者改過的都不動）。 */
 export function coreVersionsToPrune(cores: MemoryEntry[], keep = CORE_VERSIONS_TO_KEEP): string[] {
     return versionedAutoCores(cores).slice(keep).filter(isAutoCoreEntry).map(entry => entry.id);

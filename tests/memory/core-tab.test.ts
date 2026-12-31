@@ -13,10 +13,10 @@ import { retrieveCoreMemoriesForPrompt } from "../../lib/memory-service";
 import { loadMemoryConfig } from "../../lib/memory-storage";
 import { loadBindingConfig, saveUserIdentities } from "../../lib/settings-storage";
 import { restoreCoreVersion } from "../../lib/core-memory-restore";
-import { runCoreMemoryPipeline } from "../../lib/core-memory-builder";
-import { getLastCoreSummarizedTimestamp, loadMemoryEntries, saveMemoryEntry, setLastCoreSummarizedTimestamp } from "../../lib/memory-storage";
+import { maybeRunCoreMemoryPipeline, runCoreMemoryPipeline } from "../../lib/core-memory-builder";
+import { getLastCoreSummarizedTimestamp, migrateMemoryConfig, loadMemoryEntries, saveMemoryEntry, setLastCoreSummarizedTimestamp } from "../../lib/memory-storage";
 import { saveCognitionBlock } from "../../lib/memory-cognition";
-import { CORE_RETRACTED_KEY } from "../../lib/changed-messages";
+import { CORE_RETRACTED_KEY, coreRetracted } from "../../lib/changed-messages";
 import { kvSet } from "../../lib/kv-db";
 import { currentVersionFirst } from "../../lib/character-version-storage";
 import { saveApiConfigs, saveBindingConfig } from "../../lib/settings-storage";
@@ -293,4 +293,116 @@ test("換回舊版：她後來更正過的，照樣標成以前的說法（再�
         if (from !== `mem_core_${id}_2`) assert.match(await sent(), /豆豆（這是以前的說法；小滿後來說「豆豆是貓啦 不是狗」/);
         await new Promise(done => setTimeout(done, 5));
     }
+});
+
+// ── 換回舊版的三個洞：收回的不跟著回來、中間的大事自己補回來、安全的事留著 ──
+const recent = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const coreV = (id: string, n: number, minutes: number, content: string, metadata: Record<string, unknown> = {}) =>
+    core(`mem_core_${id}_${n}`, 1, { characterId: id, content, createdAt: recent(minutes), updatedAt: recent(minutes), metadata: { coreVersion: n, ...metadata } });
+const active = async (id: string) => versions.versionedAutoCores(await cores(id))[0];
+const pause = () => new Promise(done => setTimeout(done, 5));
+const COG = JSON.stringify({ user_likes: ["她喜歡貓"] });
+const reply = (text: string) => setModel(p => kind(p) === "core" ? text : COG);
+
+async function retractedRun() {
+    const { id } = newChar();
+    const v1 = coreV(id, 1, 300, `${STAY}小滿其實偷偷辭掉了書店的工作。兩人約好每年一起看海。`), v2 = coreV(id, 2, 200, `${STAY}小滿其實偷偷辭掉了書店的工作。`);
+    const only = coreV(id, 3, 150, "小滿其實偷偷辭掉了書店的工作。"), none = { ...coreV(id, 9, 400, `小滿其實偷偷辭掉了書店的工作。${STAY}`), metadata: {} };
+    for (const entry of [v1, v2, only, none]) await saveMemoryEntry(entry);
+    setLastCoreSummarizedTimestamp(id, recent(100));
+    kvSet(CORE_RETRACTED_KEY, JSON.stringify({ [id]: [{ id: "r0", before: SECRET }] }));
+    await put(id, `${id}_n`, "她考上研究所", { createdAt: recent(1) });
+    return { id, v1, v2, only, none };
+}
+test("收回：核心和認知都整理完、名單清掉後，換回舊版也不會回來；別的一句都沒少，不多打 API，也不另存原文", async () => {
+    const { id, v1, v2, only, none } = await retractedRun();
+    reply("兩人在一起。她考上研究所。");
+    assert.equal((await runCoreMemoryPipeline(id, "阿澈")).success, true);
+    assert.equal(calls.length, 2); assert.deepEqual(coreRetracted(id), [], "名單清掉了");
+    const now = await cores(id), text = (one: MemoryEntry) => now.find(entry => entry.id === one.id)?.content;
+    assert.equal(text(v2), STAY); assert.equal(text(none), STAY, "沒有版本號的舊核心也清"); assert.equal(text(only), "");
+    assert.ok(!text(v1) || text(v1) === `${STAY}兩人約好每年一起看海。`);
+    assert.ok(!JSON.stringify(await cores(id)).includes("書店"));
+    assert.equal((await restoreCoreVersion(id, v2.id)).success, true); assert.equal((await active(id)).content, STAY);
+    const empty = await restoreCoreVersion(id, only.id); assert.equal(empty.success, false); assert.match(empty.error ?? "", /收回/);
+});
+test("收回：別的記憶也講到的，舊版照留", async () => {
+    const { id, v2 } = await retractedRun();
+    await put(id, `${id}_other`, "小滿其實偷偷辭掉了書店的工作", { createdAt: recent(500) });
+    reply("兩人在一起。"); await runCoreMemoryPipeline(id, "阿澈");
+    assert.equal((await cores(id)).find(entry => entry.id === v2.id)!.content, v2.content);
+});
+test("收回：清舊版清到一半失敗，名單留著，下次補清", async () => {
+    const { id, v2, none } = await retractedRun(); reply("兩人在一起。");
+    let n = 0; idbFaults.op = (action, row) => { if (action === "put" && row?.type === "core" && String(row.content).includes("紀念日") && ++n === 2) throw new Error("寫不進去"); };
+    assert.equal((await runCoreMemoryPipeline(id, "阿澈")).success, true); idbFaults.op = undefined;
+    assert.equal(n, 2, "真的壞在第二版"); assert.equal(coreRetracted(id).length, 1, "名單還在");
+    // 這時候換回也不會帶回來
+    assert.equal((await restoreCoreVersion(id, v2.id)).success, true); assert.ok(!(await active(id)).content.includes("書店"));
+    await pause(); await put(id, `${id}_n2`, "她買了新沙發", { createdAt: new Date().toISOString() }); reply("兩人在一起。");
+    assert.equal((await runCoreMemoryPipeline(id, "阿澈")).success, true);
+    assert.deepEqual(coreRetracted(id), []); assert.ok(!JSON.stringify(await cores(id)).includes("書店"));
+    assert.equal((await cores(id)).find(entry => entry.id === none.id)!.content, STAY);
+});
+
+/** 舊版寫到 300 分鐘前；之後 200 分鐘前同居、100 分鐘前整理過第二版 */
+async function gapped(meta: Record<string, unknown> = {}) {
+    const { id } = newChar({}, { autoBuildCoreEnabled: true, coreSummarizationInterval: 2 });
+    const v1 = coreV(id, 1, 300, "兩人三月開始交往。", meta), v2 = coreV(id, 2, 100, "兩人三月開始交往，五月同居。");
+    await saveMemoryEntry(v1); await saveMemoryEntry(v2);
+    await put(id, `${id}_old`, "兩人三月開始交往", { createdAt: recent(400) });
+    await put(id, `${id}_gap`, "小滿和阿澈五月搬進同一間房子同居", { createdAt: recent(200) });
+    setLastCoreSummarizedTimestamp(id, recent(100));
+    return { id, v1, v2 };
+}
+const later = async (id: string, name: string) => { await pause(); await put(id, `${id}_${name}`, `她今天去了${name}`, { createdAt: new Date().toISOString() }); };
+test("換回後，中間的大事下次自動整理會讀到：次數照舊、不提早、API 一樣兩次，認知不重算", async () => {
+    for (const meta of [{}, { coveredUntil: recent(300) }]) {
+        const { id, v1 } = await gapped(meta);
+        assert.equal((await restoreCoreVersion(id, v1.id)).success, true);
+        setModel(() => "不該被叫到"); await later(id, "書店"); await maybeRunCoreMemoryPipeline(id, "阿澈");
+        assert.equal(calls.length, 0, "還沒到次數");
+        await later(id, "海邊"); const seen: Record<string, string> = {};
+        setModel(p => { seen[kind(p)] = p; return kind(p) === "core" ? "兩人三月開始交往，五月同居。" : COG; });
+        await maybeRunCoreMemoryPipeline(id, "阿澈");
+        assert.deepEqual(calls.map(kind), ["core", "cog"]);
+        assert.match(seen.core, /五月搬進同一間房子同居/); assert.match(seen.core, /海邊/); assert.ok(!seen.core.includes("- 兩人三月開始交往\n"), "更早的不重讀");
+        assert.doesNotMatch(seen.cog, /五月搬進同一間房子同居/); assert.match(seen.cog, /海邊/);
+        // 補完了，下一次不再重讀
+        await later(id, "山上"); await later(id, "夜市"); setModel(p => { seen[kind(p)] = p; return kind(p) === "core" ? "核心" : COG; });
+        await maybeRunCoreMemoryPipeline(id, "阿澈"); assert.equal(calls.length, 2); assert.doesNotMatch(seen.core, /五月搬進同一間房子同居/);
+    }
+});
+test("換回後一次讀不完的：下次接著讀，一條都不跳過；認知照自己的進度走", async () => {
+    const { id, v1 } = await gapped(); const long = "很長的經過".repeat(2000);
+    for (let i = 0; i < 4; i++) await put(id, `${id}_big${i}`, `大事${i}號${long}`, { createdAt: recent(190 - i) });
+    assert.equal((await restoreCoreVersion(id, v1.id)).success, true);
+    const read = new Set<string>(), cog = new Set<string>();
+    for (let round = 0; round < 4; round++) {
+        await later(id, `地方${round}甲`); await later(id, `地方${round}乙`);
+        setModel(p => { for (const hit of p.matchAll(/大事\d號|地方\d[甲乙]|同居/g)) (kind(p) === "core" ? read : cog).add(hit[0]); return kind(p) === "core" ? "兩人三月開始交往。" : COG; });
+        await maybeRunCoreMemoryPipeline(id, "阿澈"); assert.equal(calls.length, 2, `第 ${round + 1} 次`);
+    }
+    for (const want of ["同居", "大事0號", "大事1號", "大事2號", "大事3號", ...[0, 1, 2, 3].flatMap(i => [`地方${i}甲`, `地方${i}乙`])]) assert.ok(read.has(want), want);
+    assert.ok(![...cog].some(item => /大事|同居/.test(item))); assert.equal(cog.size, 8);
+});
+
+test("安全的事留著：不管用哪份提示詞都寫明；存著上一版預設的換成新的，她自己改過的不動", async () => {
+    const LINE = /會影響安全的事（過敏、不能吃的、身體狀況）[^\n]*有根據、還成立的照舊留著/;
+    assert.match(types.DEFAULT_CORE_MEMORY_PROMPT, LINE);
+    for (const custom of ["", "你是一個核心記憶整理助手。把事情都寫下來：{{events}}"]) {
+        const { id } = newChar({}, custom ? { coreMemoryPrompt: custom } : {}); await put(id, `${id}_lt`, "她考上研究所"); await saveMemoryEntry(coreV(id, 1, 50, "小滿對花生過敏。兩人在一起。"));
+        let prompt = ""; setModel(p => { if (kind(p) === "core") { prompt = p; return "小滿對花生過敏。兩人在一起。"; } return "{}"; });
+        await runCoreMemoryPipeline(id, "阿澈", { force: true });
+        assert.match(prompt.slice(prompt.indexOf("【核心記憶放什麼】")), LINE); assert.match((await active(id)).content, /花生過敏/);
+    }
+    assert.match(types.PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT, /- 目前核心記憶裡仍然成立的內容；被新記憶推翻的要改成最新狀態\n\n不要寫進來的/);
+    assert.equal(migrateMemoryConfig({ configVersion: 2, coreMemoryPrompt: types.PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT }).coreMemoryPrompt, types.DEFAULT_CORE_MEMORY_PROMPT);
+    const own = `${types.PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT}\n她自己加的一句`;
+    assert.equal(migrateMemoryConfig({ configVersion: 2, coreMemoryPrompt: own }).coreMemoryPrompt, own);
+});
+test("畫面：清完變空的舊版不給換回，寫明原因", async () => {
+    const page = await screen([version(1, { content: "" }), version(2, { content: "【mem_core_v2】" })]);
+    page.toggle()!.props.onClick();
+    assert.equal(page.button("換回這版").length, 0); assert.ok(page.show().some(node => words(node) === "這一版的內容都來自收回過的訊息"));
 });

@@ -1381,6 +1381,8 @@ export function MemoryBankPage({
                 <div className="ts-12 leading-[1.7]">
                     {isBox(entry) && !entry.content.trim()
                         ? <span className="text-secondary">還沒整合成一段經過，盒裡滿 4 條時會自動整合</span>
+                        : previousCoreIds.has(entry.id) && !entry.content.trim()
+                        ? <span className="text-secondary">這一版的內容都來自收回過的訊息</span>
                         : expandedId === entry.id
                         ? entry.content
                         : entry.content.length > 100
@@ -1388,7 +1390,7 @@ export function MemoryBankPage({
                             : entry.content
                     }
                 </div>
-                {previousCoreIds.has(entry.id) && !selectMode && (
+                {previousCoreIds.has(entry.id) && !selectMode && entry.content.trim() && (
                 <button
                     type="button"
                     className="mem-select-btn"
