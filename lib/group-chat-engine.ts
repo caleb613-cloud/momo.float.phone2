@@ -98,6 +98,7 @@ import { isShortTermSourceAllowed } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recallForPreview } from "./prompt-preview-recall";
 import { simpleLLMCall } from "./api-helpers";
+import { checkTopicSummary } from "./memory-spot-check";
 import { formatGroupTopics, isGroupTopicRunning, loadGroupTopics, pickTopicBoxes, runGroupTopicBatch, type TopicLine } from "./group-topic-boxes";
 import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { shareTopicsToMembers } from "./group-topic-share-runner";
@@ -410,6 +411,7 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
         prompt => simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
         {
             ...options,
+            check: (summary, batch) => checkTopicSummary(summary, session.id, batch.map(line => line.id), userName!),
             alive: ids => loadChatSessions().some(item => item.id === session.id) && existingChatMessageIds(ids).size === new Set(ids).size,
             // 請求途中有原文被收回或改掉：這份摘要不能用
             unchanged: batch => {
