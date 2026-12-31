@@ -163,13 +163,6 @@ input[type="checkbox"].float-check.float-check:checked {
 .cocreate-checkbox-field { --check-on: color-mix(in srgb, var(--cc-switch) 45%, #fff); }
 .cp-black-market-studio-check { --check-on: var(--bm-red); }
 
-/* 世界書列表的標題列：窄螢幕縮小留白，字不折行 */
-.wb-list-head > *, .wb-list-head button { white-space: nowrap; }
-@media (max-width: 359px) {
-  .wb-list-head > div { gap: 6px; }
-  .wb-list-head > div > button { padding-inline: 10px; gap: 4px; }
-}
-
 .offline-push-revamp-notice {
   width: min(82%, 330px);
   max-width: 330px;
@@ -6872,7 +6865,7 @@ button.quick-action-select-shell > span {
 .wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
 .wb-select-actions .mem-select-btn { flex: 1; }
 /* 清單上方的「多選」：小字，按得到 44px */
-.wb-list-pick { position: relative; min-width: 44px; padding: 6px 8px; border: 0; background: none; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.4; text-align: right; cursor: pointer; }
+.wb-list-pick { position: relative; align-self: flex-end; margin-bottom: -10px; min-width: 44px; padding: 6px 8px; border: 0; background: none; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.4; text-align: right; cursor: pointer; }
 .wb-list-pick::after { position: absolute; inset: -8px 0; content: ""; }
 /* 剛刪掉的那一列：縮小，按得到 44px */
 .wb-undo { padding-block: 2px; }

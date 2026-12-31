@@ -45,3 +45,8 @@ test("設定各頁的標題列都用同一顆，沒有自己排大按鈕", () =>
         assert.equal(actions.length, 1, page); assert.match(actions[0], /^"[\w]+",\s*\(?\s*<HeaderAction /, page);
     }
 });
+
+test("設定各頁的標題都在標題列，不在頁面裡再放一個大標", () => {
+    assert.doesNotMatch(readFileSync("components/phone-settings-app.tsx", "utf8"), /currentPage === "worldbook"[^;]*\? ""/);
+    for (const page of ["worldbook-manager", "preset-manager", "regex-manager", "api-settings", "voice-settings", "user-identity", "image-generation-settings"]) assert.doesNotMatch(readFileSync(`components/settings/${page}.tsx`, "utf8"), /<h2 [^>]*ts-28/, page);
+});

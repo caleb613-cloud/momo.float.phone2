@@ -874,12 +874,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="wb-list-head flex items-center justify-between">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">世界書</h2>
-                        {books.length > 0 && !selectMode && (
-                            <button type="button" className="wb-list-pick" onClick={() => setSelectMode(true)}>多選</button>
-                        )}
-                    </div>
+                    {books.length > 0 && !selectMode && <button type="button" className="wb-list-pick" onClick={() => setSelectMode(true)}>多選</button>}
                     {own && books.length > 0 && <p className="menu-desc ts-12 mx-2 !mt-0">{own.note}</p>}
                     {/* 收起之後平常不出現，按「多選」時還在這裡 */}
                     {lastDelete && undoHidden === selectMode && (

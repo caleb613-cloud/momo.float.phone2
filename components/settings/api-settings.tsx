@@ -412,10 +412,6 @@ export function ApiSettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
-            </div>
-
             <div className="flex flex-col gap-3">
             <section className="ui-config-card api-zone" style={{ padding: "12px" }}>
             <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>

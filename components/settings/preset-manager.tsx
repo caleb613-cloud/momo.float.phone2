@@ -1119,9 +1119,6 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "prose" ? <HouseProsePage /> : viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">預設</h2>
-                    </div>
                     <HouseProseRow onOpen={() => setViewMode("prose")} />
 
                     {presets.length === 0 ? (

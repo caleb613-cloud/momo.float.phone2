@@ -112,10 +112,6 @@ export function UserIdentitySettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">使用者身份</h2>
-            </div>
-
             {identities.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">

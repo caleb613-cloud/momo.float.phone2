@@ -558,10 +558,6 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             <input type="file" accept=".json" className="hidden" ref={ruleFileInputRef} onChange={handleRuleImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">正則規則</h2>
-                    </div>
-
                     {groups.length === 0 ? (
                         <div className="ui-empty mt-2">
                             <div className="ui-icon-circle">
