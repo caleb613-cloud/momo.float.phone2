@@ -135,8 +135,8 @@
 
 /* 選單疊在亮天空上：淡白玻璃、深藍字、細亮邊（和聊天室天空段的對方泡泡同一種）；深色照舊用夜藍玻璃 */
 :where(:root:not([data-float-theme="dark"])) :is(.phone-shell, .chat-info-root) .chat-list-page .chat-list-menu {
-  --sky-menu: var(--mist-sheet);
-  --sky-menu-back: blur(16px);
+  --sky-menu: var(--mist-panel);
+  --sky-menu-back: var(--mist-lift);
   --sky-paper: var(--sky-ink);
   --sky-muted: rgb(26 36 60 / 82%);
   --sky-line: rgb(26 36 60 / 12%);
@@ -175,7 +175,7 @@
 }
 .phone-shell .chat-app .chat-list-page .chat-list-tab {
   min-height: 28px;
-  padding: 0 14px;
+  padding: 0 14px 1px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--sky-paper);
@@ -307,6 +307,7 @@
   --sky-rim: var(--mist-rim);
   --sky-glass: var(--mist-glass);
   --sky-panel: var(--mist-sheet);
+  --sky-panel-back: var(--mist-lift);
   --sky-press: rgb(40 60 112 / 8%);
   --sky-btn-edge: var(--mist-edge);
   --sky-fill: var(--mist-fill);

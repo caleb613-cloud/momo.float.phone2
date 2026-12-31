@@ -185,7 +185,7 @@
 .interview-sheet { flex: none; box-sizing: border-box; width: min(100%, 42rem); margin-inline: auto; padding: 0 var(--issue-gutter) 40px; }
 .interview-sheet > .interview-strip:first-child { margin-top: 11px; border-top: 1px solid var(--issue-line); }
 .interview-back-issues { padding-top: 26px; }
-.interview-none { padding: 44px 0; text-align: center; color: var(--issue-caption); letter-spacing: .08em; line-height: 1.8; }
+.interview-none { padding: 44px 0; text-align: center; color: var(--issue-caption); letter-spacing: .08em; text-indent: .08em; line-height: 1.8; }
 .interview-rows { padding-top: 8px; }
 .interview-rows li { position: relative; }
 .interview-rows li + li { border-top: 1px solid var(--issue-hair); }

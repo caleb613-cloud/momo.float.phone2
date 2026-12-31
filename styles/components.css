@@ -1719,6 +1719,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .card-label {
+  text-wrap-style: balance;
   font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
@@ -2938,6 +2939,7 @@ button.quick-action-select-shell > span {
 }
 
 .menu-label {
+  text-wrap-style: balance;
   font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
@@ -3466,7 +3468,7 @@ button.quick-action-select-shell > span {
   gap: 6px;
   min-height: 36px;
   max-width: 100%;
-  padding: 7px 10px;
+  padding: 6.5px 10px 7.5px;
   position: relative;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -4257,6 +4259,7 @@ button.quick-action-select-shell > span {
 }
 
 .menu-desc {
+  text-wrap-style: pretty; /* 折行不要只剩一個字；不用 text-wrap，它會把單行加「…」的攤開 */
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
@@ -6830,7 +6833,7 @@ button.quick-action-select-shell > span {
   gap: 6px;
   min-height: 44px;
   min-width: 44px;
-  padding: 0 16px;
+  padding: 0 16px 1px;
   border-radius: 22px;
   border: 1px solid var(--c-panel-border);
   background: var(--c-input);
@@ -6921,7 +6924,7 @@ button.quick-action-select-shell > span {
 /* 標題列右上角那一顆（components/ui/header-action.tsx） */
 .header-action { position: relative; }
 .header-action-menu { top: calc(100% + 6px); right: 0; z-index: 50; min-width: 148px; padding: 6px; border: 1px solid var(--c-panel-border); border-radius: 18px; background: var(--c-panel); }
-.header-action-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--c-text-title); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); white-space: nowrap; cursor: pointer; }
+.header-action-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px 1px; border: 0; border-radius: 12px; background: none; color: var(--c-text-title); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); white-space: nowrap; cursor: pointer; }
 .header-action-menu > button:active { background: var(--c-input); }
 
 /* 「加入世界書」：書多時只捲清單，按鈕留在下面 */
@@ -7215,3 +7218,6 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
   --system-edge: var(--ui-hairline);
   background-color: var(--c-page-body-bg);
 }
+
+/* 320 寬：並排的按鈕左右少留一點，兩個字才不會折成兩行 */
+@media (max-width: 360px) { .phone-shell .ui-btn.ui-btn:is(.flex-1, .w-full), .chat-info-root .ui-btn.ui-btn:is(.flex-1, .w-full) { padding-inline: 8px; } }

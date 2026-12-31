@@ -382,7 +382,7 @@
 .adv-stream { flex: 1; min-height: 0; overflow-y: auto; margin: 9px 0 13px; padding: 12px 32px 22px 26px; display: flex; flex-direction: column; gap: 14px; mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent); }
 .adventure-shell:not([data-adventure-theme="0"]) .adv-stream { padding-inline: 16px; }
 .adv-bar { padding: 6px 20px calc(var(--adv-bar) + 6px); flex: none; }
-.adv-bar[data-done] { padding-top: 18px; text-align: center; color: var(--adv-dim); letter-spacing: .1em; }
+.adv-bar[data-done] { padding-top: 18px; text-align: center; color: var(--adv-dim); letter-spacing: .1em; text-indent: .1em; }
 .adv-state { display: flex; align-items: center; justify-content: flex-end; gap: 14px; min-height: 38px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: var(--adv-dim); }
 .adv-state span { flex: 1; line-height: 1.5; }
 .adv-state button { flex: none; min-height: 44px; margin: -3px 0; padding: 0 2px; display: flex; align-items: center; gap: 3px; border: 0; background: none; color: var(--adv-fg); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); cursor: pointer; }

@@ -302,10 +302,15 @@
   --bubble-self-line: rgb(255 255 255 / 17%);
 }
 
-/* 淺色的卡片：霧藍玻璃配深字，滑到天空、夕陽、雲海都是同一種。設定、現實世界、角色檔案、訊息、聯絡人、主頁、
-   聊天資訊、聊天的彈窗和表情包管理都用這一組，只在這裡改。深色、使用者自己的配色不走這裡 */
+/* 系統介面淺色的玻璃，三種厚度，只在這裡改：
+   薄 --mist-glass 卡片（不模糊；捲動區有遮罩，backdrop-filter 在裡面讀不到天空）；
+   中 --mist-panel 選單、底部面板；厚 --mist-sheet 彈出視窗。中和厚都要配 --mist-lift，把後面的天空提亮再化開。
+   設定、現實世界、角色檔案、訊息、聯絡人、主頁、聊天資訊、聊天的彈窗、資源庫、外觀都用這一組。深色、使用者自己的配色不走這裡 */
 :root {
-  --mist-glass: rgb(204 218 241 / 70%);
+  --mist-glass: rgb(236 244 255 / 63%);
+  --mist-panel: rgb(238 245 255 / 80%);
+  --mist-lift: blur(14px) brightness(1.5) saturate(1.3);
+  --mist-hair: .67px;                            /* 亮邊：3 倍螢幕上是兩條細點 */
   --mist-rim: rgb(255 255 255 / 40%);
   --mist-ink: rgb(24 34 58);
   --mist-soft: rgb(39 50 77);
@@ -315,12 +320,16 @@
   --mist-field-edge: rgb(24 34 58 / 24%);
   --mist-fill: rgb(40 60 112 / 14%);             /* 選中、主要按鈕 */
   --mist-on: rgb(226 235 250 / 88%);             /* 卡片外面的主要按鈕、選中的分頁 */
-  --mist-sheet: rgb(214 226 246 / 88%);          /* 彈窗、面板：厚一點 */
+  --mist-sheet: rgb(238 245 255 / 83%);
   --mist-solid: rgb(208 220 242);                /* 浮在清單上的列 */
   --mist-danger: rgb(104 14 28);
   --mist-danger-dark: #ffcfc8;                   /* 深色玻璃上的刪除類 */
   --mist-good: rgb(12 60 42);
   --mist-warn: rgb(82 42 2);
+}
+/* 不能提亮後面時，回到比較實的底，字才讀得到 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --mist-panel: rgb(214 226 246 / 88%); --mist-sheet: rgb(214 226 246 / 88%); }
 }
 
 /* 沿用美化包的主題訊號與 :root 權重，讓自訂色票優先。 */

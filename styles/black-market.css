@@ -1159,6 +1159,7 @@
   text-align: center;
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.26em;
+  text-indent: 0.26em;
   opacity: 0.58;
   animation: cpBlackMarketWarn 3.2s infinite;
 }

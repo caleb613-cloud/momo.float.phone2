@@ -293,10 +293,10 @@ body:has(.phone-shell:not([data-custom-font], [data-type-mode="sans"], [data-fon
 :where(html:not([data-float-theme="dark"])) .watch-overlay[data-call-art="sky"] {
   --ca-ink: #1a2440;
   --ca-soft: #26314e;
-  --ca-glass: var(--mist-glass);
+  --ca-glass: rgb(204 218 241 / 70%);
   --ca-line: var(--mist-rim);
   --ca-halo: none;
-  --ca-got: var(--mist-glass);
+  --ca-got: rgb(204 218 241 / 70%);
   --ca-got-line: var(--mist-rim);
   & .watch-compose { --ca-ink: #fff; }
 }

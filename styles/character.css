@@ -8,7 +8,7 @@
   --cs-glass-light: rgb(255 255 255 / 6%);
   --cs-rail-glass: rgb(195 213 255 / 11%); /* 分頁列是 12% 白，這裡帶一點藍，底色才跟設計圖一樣 */
   --cs-rail-line: rgb(255 255 255 / 24%) rgb(255 255 255 / 21%);
-  --cs-rail-filter: blur(10px) contrast(.8) brightness(.44) saturate(2.3);
+  --cs-rail-filter: blur(4px) contrast(.8) brightness(.44) saturate(2.3); /* 化開少一點，看得到雲紋 */
   --cs-edge: rgb(255 255 255 / 24%);
   --cs-edge-side: rgb(255 255 255 / 19%); /* 玻璃左右兩側的亮邊比上下淡 */
   --cs-text: calc(var(--type-help) * var(--app-text-scale, 1)); /* 內頁的字：跟首頁按鈕同大 */
@@ -501,7 +501,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
 .cs-stack .cs-btn { flex: none; background: var(--ui-press); }
 .cs-stack .cs-btn-primary { background: rgb(255 255 255 / 10%); }
 .cs-stack .cs-btn-plain { background: transparent; }
-.cs-mini { position: relative; flex: none; min-width: 44px; min-height: 30px; padding: 2px 14px; border: 1px solid var(--cs-edge); border-radius: 99px; color: var(--c-text-title); font-size: var(--cs-small); letter-spacing: .04em; white-space: nowrap; }
+.cs-mini { position: relative; flex: none; min-width: 44px; min-height: 30px; padding: 1.5px 14px 2.5px; border: 1px solid var(--cs-edge); border-radius: 99px; color: var(--c-text-title); font-size: var(--cs-small); letter-spacing: .04em; white-space: nowrap; }
 .cs-mini::after { content: ""; position: absolute; inset: -8px 0; }
 .cs-mini:disabled { opacity: .55; }
 .cs-formats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding-block: 8px; }
@@ -603,7 +603,7 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   --cs-glass: var(--mist-glass);
   --cs-glass-light: var(--mist-glass);
   --cs-sheet: var(--mist-sheet);
-  --cs-sheet-back: blur(14px);
+  --cs-sheet-back: var(--mist-lift);
   --cs-edge: var(--mist-edge);
   --cs-field: var(--mist-field);
   --cs-field-edge: var(--mist-field-edge);
@@ -615,8 +615,12 @@ section:has(.phone-shell[data-app="characters"]) + .phone-shell-notice {
   .cs-choices button { color: var(--c-text); &[aria-pressed="true"] { color: var(--c-text-title); } }
   &:is(.cs-file) > :not(.cs-panel) .cs-btn { background: var(--cs-glass); }
   &:not(.cs-file), .cs-panel { border-color: var(--mist-rim); }
+  .cs-panel { border-width: var(--mist-hair); }
+  &:is(.cs-sheet) { --cs-sheet: var(--mist-panel); }
   :is(.cs-btn-primary, .wt-btn, .ui-btn-primary) { color: var(--c-text-title); }
   :is(.cs-btn-primary, .wt-btn-primary:not([aria-pressed]), .ui-btn-primary) { border-color: rgb(24 34 58 / 54%); background: var(--mist-fill); }
+  /* 面板裡的「生成」這種主要按鈕：只留一圈框 */
+  &:is(.cs-sheet) .cs-btn-primary { background: none; }
   :is(.wt-btn-danger, .ui-btn-danger) { border-color: rgb(104 14 28 / 52%); color: var(--c-danger); }
   :is(.cs-input, .wt-paper-input, .wt-paper-textarea)::placeholder { color: color-mix(in srgb, var(--c-text-title) 74%, transparent); -webkit-text-fill-color: currentColor; }
 }
