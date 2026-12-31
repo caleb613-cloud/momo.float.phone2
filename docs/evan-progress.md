@@ -2,6 +2,11 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2027-01-01 她說沒去的事不再拿出來（same-topic、chat-notice、design-five 合成 claude/chat-batch 一起上）
+
+- 她說沒去、取消、不想、結束了的那句，不算她還在聊；他當下可以回一句，回過之後就請他別再拿出來。她真的去了、在聊細節、或後來自己又聊起來的照舊放行（`lib/rested-topics.ts` 的 `herStand`，`overusedTopics`、`tiredWords` 同一個判斷）。
+- 先紅後改：`tests/memory/not-going.test.ts`。不多打 API。沒試過真的模型。
+
 ## 2026-12-31 通話斷掉，他都以為是她掛的（分支 claude/same-topic，等 Even 對）
 
 - 送給模型的那一份改成「[語音通話結束，時長 00:13]」，不寫誰結束的；沒按掛斷鍵就離開的，新紀錄多一個欄位 `callDropped`，送出時寫「通話中途斷了」。語音、視訊、群通話都一樣，記憶整理和其他 App 讀到的也一樣。存著的字、畫面上的膠囊不變；舊紀錄沒有欄位，用中性的。

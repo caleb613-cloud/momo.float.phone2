@@ -145,7 +145,7 @@ function wordEdges(text: string): Set<number> | null {
 export const isPlainChar = (char: string): boolean => PLAIN.has(char);
 
 /** 每一輪他說的話裡，在至少 min 輪都出現、又不是常用詞的詞（長的優先） */
-export function repeatedWords(turns: string[][], min = 3, skip: string[] = []): string[] {
+export function repeatedWords(turns: string[][], min = 3, skip: string[] = [], only: (word: string) => boolean = () => true): string[] {
   const seen = new Map<string, { turns: Set<number>; alone: number; total: number }>();
   turns.forEach((lines, turn) => {
     for (const line of lines) for (const segment of line.match(/[\u4e00-\u9fff]+/g) ?? []) {
@@ -165,7 +165,7 @@ export function repeatedWords(turns: string[][], min = 3, skip: string[] = []): 
   });
   const picked: string[] = [];
   const found = [...seen].filter(([word, hit]) => hit.turns.size >= (word.length === 2 ? min + 1 : min) && hit.alone / hit.total < 0.5
-    && !skip.some(item => item && (item.includes(word) || word.includes(item))))
+    && !skip.some(item => item && (item.includes(word) || word.includes(item))) && only(word))
     .sort((a, b) => b[0].length - a[0].length || b[1].turns.size - a[1].turns.size);
   for (const [word] of found) if (!picked.some(item => item.includes(word) || word.includes(item))) picked.push(word);
   return picked.slice(0, 3);
@@ -271,33 +271,69 @@ export const staleStateLines = (states: ReadonlyArray<{ name: string; minutes: n
   states.map(state => `${userName}說${state.name}是 ${ago(state.minutes)}前的事，之後沒再提：禁止當成${userName}現在還這樣，禁止再照這個催${userName}、笑${userName}。`);
 
 const RECENT_TURNS = 8;
-function hisTurns(history: readonly Line[], speaker?: string): { turns: string[][]; talking: string } {
-  const turns: string[][] = [];
-  let batch: string | undefined, open = false;
-  const hers: string[] = [];
-  for (const line of history.slice(-160)) {
-    if (speechOf(line, "user")) { open = false; hers.push(spokenText(line.content)); continue; }
-    if (!speechOf(line, "assistant") || (speaker && line.senderCharacterId !== speaker)) continue;
-    if (!open || (line.responseBatchId && line.responseBatchId !== batch)) turns.push([]);
-    open = true; batch = line.responseBatchId;
-    turns.at(-1)!.push(saidIn(line));
+
+// ── 她說沒去、取消、結束了：那件事不算她還在聊 ─────────────────────────────
+
+const GO = "(?:去|來|參加|約|弄|辦|成|打算|計畫)";
+/** 說沒有這回事、不做了、已經過了；「要不要去」「想不想吃」是在問，不算 */
+const CALLED_OFF = new RegExp(`沒(?:有)?(?:要|想|打算)?(?:再)?${GO}|沒(?:有)?(?:說|講)(?:過)?(?:要|想|過)|(?<![要想去])不(?:太)?(?:想|要|用|會|打算)?(?:再)?(?:${GO}|[吃喝看玩買做]了)|(?<!想)不想(?:了|再|[吃喝看玩買做]|$)|取消|作罷|泡湯|改天|改期|延期|算了|沒了|不了$|結束|散了|[吃喝看玩做弄辦]完了|過去了`);
+/** 她在說怎麼樣：真的去了、在聊細節 */
+const DETAIL = /好[吃喝玩看聽笑嫩香辣燙冷熱累]|難[吃喝看聽]|超|很|這麼|那麼|[太真]的?[好香嫩辣燙累]|開心|去了|好(?:好|可)/;
+const ENDS = /結束|散了|完了|過去了/;
+
+/** 這件事她最後一次說到時怎麼說：在聊、說沒有或結束了、沒說到；at：第幾則 */
+function herStand(hers: ReadonlyArray<{ text: string; at: number }>, word: string): { stand: "talking" | "off" | "none"; at: number } {
+  for (let i = hers.length - 1; i >= 0; i -= 1) {
+    if (!hers[i].text.includes(word)) continue;
+    const parts = clausesOf(hers[i].text), about = (part: string) => part.includes(word);
+    const off = parts.findIndex((part, n) => {
+      // 直接說沒有那件事：「沒有烤肉啦」「不烤肉了」；「沒有烤肉好吃」是在比
+      const none = new RegExp(`(?:沒有?(?:在|要|想)?|不(?:想|要)?|哪有)${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(part) && !DETAIL.test(part);
+      const m = none ? null : CALLED_OFF.exec(part);
+      if ((!none && !m) || /[你妳他她？?]|嗎$/.test(part) || (m && DETAIL.test(part.replace(m[0], "")))) return false;
+      if (about(part)) return !(m && ENDS.test(m[0]) && DETAIL.test(hers[i].text));
+      // 「本來要烤肉，後來取消了」：這半句沒說是哪件事，就是在說前半句那件
+      return !!m && n > 0 && about(parts[n - 1]) && !DETAIL.test(parts[n - 1])
+        && [...part.replace(m[0], "")].filter(char => /[\u4e00-\u9fff]/.test(char) && !PLAIN.has(char)).length < 2;
+    });
+    const again = off >= 0 && parts.slice(off + 1).some(part => about(part) && DETAIL.test(part));
+    return { stand: off >= 0 && !again ? "off" : "talking", at: hers[i].at };
   }
-  return { turns: turns.slice(-RECENT_TURNS), talking: hers.slice(-6).join("\n") };
+  return { stand: "none", at: -1 };
 }
 
-/** 他最近一直掛在嘴上的詞：不是不能講那件事，是別再用同一個詞。她最近也在說的不算 */
+function hisTurns(history: readonly Line[], speaker?: string): { turns: string[][]; talking: (word: string) => boolean; off: (word: string) => boolean } {
+  const turns: string[][] = [];
+  let batch: string | undefined, open = false, lastHis = -1;
+  const hers: Array<{ text: string; at: number }> = [];
+  history.slice(-160).forEach((line, at) => {
+    if (speechOf(line, "user")) { open = false; hers.push({ text: spokenText(line.content), at }); return; }
+    if (!speechOf(line, "assistant") || (speaker && line.senderCharacterId !== speaker)) return;
+    if (!open || (line.responseBatchId && line.responseBatchId !== batch)) turns.push([]);
+    open = true; batch = line.responseBatchId; lastHis = at;
+    turns.at(-1)!.push(saidIn(line));
+  });
+  const recent = hers.slice(-6).map(item => item.text).join("\n");
+  // 剛說沒去、他還沒回：這次可以回一句，回過之後就不再拿出來
+  const off = (word: string) => { const { stand, at } = herStand(hers, word); return stand === "off" && at < lastHis; };
+  return { turns: turns.slice(-RECENT_TURNS), talking: word => recent.includes(word) && !off(word), off };
+}
+
+/** 他最近一直掛在嘴上的詞：不是不能講那件事，是別再用同一個詞。她最近也在說的不算（說沒有、取消、結束了的不是在說） */
 export function tiredWords(history: readonly Line[], skip: string[], speaker?: string): string[] {
   const { turns, talking } = hisTurns(history, speaker);
-  return repeatedShortWords(turns.map(lines => lines.join("\n")), word => COMMON_WORDS.has(word) || talking.includes(word) || skip.some(item => item && (item.includes(word) || word.includes(item))), { window: RECENT_TURNS, limit: 2 });
+  return repeatedShortWords(turns.map(lines => lines.join("\n")), word => COMMON_WORDS.has(word) || talking(word) || skip.some(item => item && (item.includes(word) || word.includes(item))), { window: RECENT_TURNS, limit: 2 });
 }
 export const tiredWordLine = (words: string[], who = "你"): string[] => words.length ? [`${words.map(word => `「${word}」`).join("、")}${who}最近用過好幾次，這次換別的說法。`] : [];
 
 /** 他最近幾輪一直帶到的事；她自己最近也在聊的不算 */
 export function overusedTopics(history: readonly Line[], skip: string[], speaker?: string): string[] {
-  const { turns: recent, talking } = hisTurns(history, speaker);
+  const { turns: recent, talking, off } = hisTurns(history, speaker);
   // 一般的事講到第三輪才算；期待的事第二輪就算
   const eager = repeatedWords(recent.map(lines => lines.filter(line => LOOKING_FORWARD.test(line))), 2, skip);
-  return [...new Set([...eager, ...repeatedWords(recent, 3, skip)])].slice(0, 4).filter(word => !talking.includes(word));
+  // 她說過沒去、取消的：他再提一次就算
+  const gone = repeatedWords(recent, 1, skip, off);
+  return [...new Set([...gone, ...eager, ...repeatedWords(recent, 3, skip)])].slice(0, 4).filter(word => !talking(word));
 }
 
 // ── 放進提示詞的那幾句 ─────────────────────────────
