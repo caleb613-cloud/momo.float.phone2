@@ -2318,7 +2318,7 @@ export function ChatSettingsPanel({
                                 value={draftContract}
                                 onChange={e => setDraftContract(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 110, fontSize: 12, lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 110, fontSize: "var(--type-note)", lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             <div className="mt-3 flex items-baseline justify-between px-1">
@@ -2329,7 +2329,7 @@ export function ChatSettingsPanel({
                                 value={draftRender}
                                 onChange={e => setDraftRender(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 180, fontSize: 12, lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 180, fontSize: "var(--type-note)", lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             <div className="mt-3 flex items-center justify-between px-1">
@@ -2343,7 +2343,7 @@ export function ChatSettingsPanel({
                                 value={statusPreviewRaw}
                                 onChange={e => setStatusPreviewRaw(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 56, fontSize: 11, lineHeight: 1.5, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 56, fontSize: "var(--type-note)", lineHeight: 1.5, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             {previewHtml.trim() && (

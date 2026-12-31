@@ -15,4 +15,4 @@
 .character-view-people { padding: 0 0 12px 14px; }
 .character-view-action { align-self: flex-start; margin: 10px 0 12px; }
 /* 角色全隱藏時接的那一句（日曆的人選列下面） */
-.calendar-all-hidden { margin: 0; padding: 2px 18px 10px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+.calendar-all-hidden { margin: 0; padding: 2px 18px 10px; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }

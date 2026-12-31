@@ -1412,7 +1412,7 @@ function CharListView({
           <div className="border-b border-[#999] pb-0.5 mb-1">ROUTING SLIP</div>
           <div><strong>TO:</strong> Agent {hash % 99}</div>
           <div className="mt-2">Needs clearance.</div>
-          {hash % 2 !== 0 && <div className="char-stamp-red" style={{ top: 20, right: -15, fontSize: "calc(12px*var(--app-text-scale,1))", transform: 'rotate(10deg)' }}>URGENT</div>}
+          {hash % 2 !== 0 && <div className="char-stamp-red" style={{ top: 20, right: -15, fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", transform: 'rotate(10deg)' }}>URGENT</div>}
         </>
       );
     } else if (item.type === 'torn') {

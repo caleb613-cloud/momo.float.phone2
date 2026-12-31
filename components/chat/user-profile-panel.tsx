@@ -333,9 +333,9 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             {/* Data Stats inline */}
                             <div className="flex items-center justify-between w-full ts-12 text-[var(--c-text-title)] mt-0.5">
                                 <span className="opacity-80">聊天 <span className="opacity-100">{userStats.chats}</span></span>
-                                <span className="opacity-20 text-[calc(10px*var(--app-text-scale,1))] transform scale-y-125">|</span>
+                                <span className="opacity-20 text-[length:calc(var(--type-note)*var(--app-text-scale,1))] transform scale-y-125">|</span>
                                 <span className="opacity-80">朋友圈 <span className="opacity-100">{userStats.moments}</span></span>
-                                <span className="opacity-20 text-[calc(10px*var(--app-text-scale,1))] transform scale-y-125">|</span>
+                                <span className="opacity-20 text-[length:calc(var(--type-note)*var(--app-text-scale,1))] transform scale-y-125">|</span>
                                 <span className="opacity-80">訪客 <span className="opacity-100">{userStats.visitors}</span></span>
                             </div>
                         </div>
@@ -421,7 +421,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <Keyboard size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">Enter 傳送</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">開啟後 Enter 傳送，Shift+Enter 換行</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70 text-balance">開啟後 Enter 傳送，Shift+Enter 換行</span>
                             </div>
                             <Toggle checked={enterToSendEnabled} onChange={handleEnterToSendToggle} label="Enter 傳送" />
                         </div>
@@ -430,7 +430,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <Vibrate size={18} className="text-[var(--c-icon)] opacity-70" strokeWidth={1.25}/>
                             <div className="flex flex-col flex-1 text-left gap-0.5">
                                 <span className="ts-14 text-[var(--c-text-title)]">語音／視訊來電震動</span>
-                                <span className="ts-11 text-[var(--c-text)] opacity-70">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
+                                <span className="ts-11 text-[var(--c-text)] opacity-70 text-balance">角色來電等待接聽時手機震動（iOS 網頁不支援震動）</span>
                             </div>
                             <Toggle checked={callVibrationEnabled} onChange={handleCallVibrationToggle} label="語音／視訊來電震動" />
                         </div>
@@ -1318,7 +1318,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                     <span className="menu-label flex-1">{personalCloudActive ? "已部署" : "未部署"}</span>
                                     <button
                                         type="button"
-                                        className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[12px]"
+                                        className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[length:var(--type-note)]"
                                         onClick={() => {
                                             sessionStorage.setItem("mascot-settings-mode", "cloud");
                                             window.dispatchEvent(new CustomEvent("mascot-navigate", { detail: { app: "settings", mode: "cloud" } }));

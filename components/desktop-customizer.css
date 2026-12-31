@@ -38,13 +38,13 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 }
 .ac-entry .ac-signature { color: var(--c-icon-active); padding-right: 6px; }
 .ac-entry > :nth-child(2) { display: grid; flex: 1; gap: 3px; }
-.ac-entry strong { font-size: calc(18px * var(--app-text-scale, 1)); }
-.ac-entry small { font-size: calc(12px * var(--app-text-scale, 1)); color: var(--c-text); }
+.ac-entry strong { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
+.ac-entry small { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: var(--c-text); }
 .appearance-editor {
   position: absolute;
   inset: 0;
   color: var(--c-text-title);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   --ac-muted: color-mix(in srgb, var(--c-text-title) 19%, var(--c-text));
   --ac-panel: color-mix(in srgb, var(--c-panel) 96%, var(--ui-sky));
@@ -148,7 +148,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   gap: 4px;
   min-width: 0;
   border-radius: calc(var(--ui-radius-card) - 4px);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--ac-muted);
 }
 .ac-options button[aria-pressed="true"] {
@@ -175,8 +175,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-sheet .theme-controls { padding: 12px; }
 .ac-type-test { gap: 16px; padding: 12px 16px; }
 .ac-sheet .ac-type-test h3, .ac-sheet .ac-type-test p { margin: 0; }
-.ac-sheet .ac-type-test h3 { font-size: calc(19px * var(--app-text-scale, 1)); }
-.ac-sheet .ac-type-test p { font-size: calc(15px * var(--app-text-scale, 1)); }
+.ac-sheet .ac-type-test h3 { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
+.ac-sheet .ac-type-test p { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .ac-shortcut, .ac-add-wallpaper {
   display: flex;
   align-items: center;
