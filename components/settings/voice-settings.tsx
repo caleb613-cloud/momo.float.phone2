@@ -26,7 +26,7 @@ const DEFAULT_MINIMAX_BASE_URL = MINIMAX_BASE_URL_OPTIONS[0].baseUrl;
 const GLOBAL_MINIMAX_BASE_URL = MINIMAX_BASE_URL_OPTIONS[1].baseUrl;
 const MINIMAX_SPEED_MIN = 0.5;
 const MINIMAX_SPEED_MAX = 2.0;
-const MINIMAX_SPEED_STEP = 0.1;
+const MINIMAX_SPEED_STEP = 0.05;
 const DEFAULT_SPEECH_SPEED = 1.0;
 // Minimax voice_setting.pitch：半音，官方範圍 ±12，0 為原聲
 const MINIMAX_PITCH_MIN = -12;
@@ -888,7 +888,7 @@ export function VoiceSettings() {
                                                 <div className="flex flex-col gap-1">
                                                     <div className="flex items-center justify-between px-1">
                                                         <label className="menu-desc">語速</label>
-                                                        <span className="menu-label font-medium">{(config.speechSpeed ?? DEFAULT_SPEECH_SPEED).toFixed(1)}×</span>
+                                                        <span className="menu-label font-medium">{(config.speechSpeed ?? DEFAULT_SPEECH_SPEED).toFixed(2)}×</span>
                                                     </div>
                                                     <input
                                                         type="range"
@@ -896,7 +896,7 @@ export function VoiceSettings() {
                                                         max={MINIMAX_SPEED_MAX}
                                                         step={MINIMAX_SPEED_STEP}
                                                         value={config.speechSpeed ?? DEFAULT_SPEECH_SPEED}
-                                                        onChange={(e) => updateConfig(config.id, { speechSpeed: Number(e.target.value) })}
+                                                        onChange={(e) => updateConfig(config.id, { speechSpeed: Math.round(Number(e.target.value) * 100) / 100 })}
                                                         className="ui-slider w-full"
                                                         style={{ touchAction: "pan-y" }}
                                                         aria-label="Minimax 語速"

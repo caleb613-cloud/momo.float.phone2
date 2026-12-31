@@ -1,6 +1,7 @@
 // lib/chat-storage.ts
 
-import { DELETED_PREVIEW } from "./chat-line-notes";
+import { clipText } from "./clip-text";
+import { DELETED_PREVIEW, isTechnicalNotice } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
 import { moveReplaced } from "./replaced-replies";
@@ -140,6 +141,10 @@ export type ChatMessage = {
     rawResponseText?: string; // Assistant raw response before parsing/splitting
     responseRoundId?: string; // Group-chat whole-round id shared across all bubbles in one assistant turn
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
+    /** 失敗說明背後的原始錯誤（金鑰已遮），只給她在「看完整訊息」看 */
+    noticeDetail?: string;
+    /** 「定時訊息沒有送出」那一行：她原本排的那一筆和開始送的時間，重新傳送用（見 timed-wake-failed） */
+    timedWake?: { wake: import("./timed-wake-storage").TimedWakeSchedule; startedAt: number; unsure?: true };
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
     /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
@@ -253,6 +258,7 @@ export type ChatMessage = {
         xiaohongshuCoverIcon?: string;
         xiaohongshuTone?: string;
         callDuration?: string;    // 通話時長（如 05:23）
+        callDropped?: boolean;    // 沒按掛斷鍵通話就結束了（離開畫面、被切掉）；舊紀錄沒有
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
         rescuedVoices?: Record<string, string>; // 從原文補救出來的語音條：要唸的字 → 合成好的音訊（rescued-voice.ts）
@@ -785,7 +791,7 @@ function isSessionPreviewCandidate(msg: ChatMessage): boolean {
     if (isReadingDiscussMessage(msg)) return false;
     if (msg.mediaData?.letterEvent) return msg.mediaData.letterEvent !== "wrote";
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return false;
-    if (msg.mediaType === "tool_notice") return false;
+    if (msg.mediaType === "tool_notice" || isTechnicalNotice(msg)) return false;
     if (msg.mediaType === "memory_write_request") return false;
     if (msg.role === "tool") return false;
     if (msg.nativeToolCalls?.length && !hasPreviewText(msg.content)) return false;
@@ -2332,7 +2338,7 @@ export function editChatMessage(messageId: string, newContent: string) {
         _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], content: newContent };
         markMessagesChanged();
         dbPutMessage(_messagesCache[msgIdx]);
-        syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, newContent.slice(0, 50));
+        syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, clipText(newContent, 50));
 
         const sessionId = _messagesCache[msgIdx].sessionId;
         const lastMsg = getLastVisibleSessionMessage(sessionId);
