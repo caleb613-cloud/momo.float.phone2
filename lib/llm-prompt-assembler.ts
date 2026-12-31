@@ -7,12 +7,13 @@ import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
-import { BODY_NUMBERS_RULE, PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
+import { plainTalkFor, wantsPlainTalk } from "./plain-talk";
 import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
 import type { OfflineStyle } from "./chat-offline-bridge";
 import { tidyAppMessages } from "./prompt-once-more";
+import { tidyWording } from "./prompt-wording";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { foldProseInline } from "./prompt-fold";
 import { toneRule } from "./tone-rule";
@@ -200,7 +201,7 @@ export interface AssemblerInput {
     hers?: readonly string[];
     /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
     skipRestedTopics?: boolean;
-    /** 線上私聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk、call-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
+    /** 線上私聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
     rulesNearLatest?: boolean;
 }
 
@@ -776,7 +777,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const readEmoji = activeTags[0] === "chat" ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
     // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
@@ -1357,6 +1358,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     }
 
     tidyAppMessages(finalPayload, { char: character.name, user: resolvedUserName });
+    // 聊天、線下、劇情、小紅書還有自己的整理，用字留到那之後才換
+    if (!["chat", "story", "xiaohongshu"].includes(activeTags[0])) tidyWording(finalPayload, { char: character.name, user: resolvedUserName });
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
     return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
@@ -1990,7 +1993,7 @@ export interface GroupAssemblerInput {
     cocreateWriteActions?: string;
     cocreateReadActions?: string;
     groupTools?: string;
-    /** 線上群聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk、call-talk），前面不再放【聊天怎麼說話】 */
+    /** 線上群聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】 */
     rulesNearLatest?: boolean;
     groupRoster?: string;
     /** 群聊公共話題盒（已排好、有上限的一段）；放在聊天紀錄後面 */
@@ -2192,7 +2195,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: groupOpenUpRules(members.filter(member => isAiSelfCharacter(member.character.id)).map(member => member.character.name)), role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
-    blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books

@@ -61,7 +61,7 @@ test("禁用詞拆小組：逐詞比對，一個都沒少、沒重複；多的�
   // 只看清單那幾行：套話、不容、副詞、身體反應、網文腔、大陸用語；組名和「改寫……」那半句不算詞
   const wordsOf = (text: string) => { const lines = text.split("\n"), from = lines.findIndex(line => line.startsWith("【禁用套話】")), listed = lines.filter((line, i) => i > from && /^- (?:嘴角勾起|佔有、霸總：|身體反應：|眼神、聲音、外貌：|氣氛、感嘆：|油膩樣板：|極端的深情話：|塑料詞：|貼標籤：|解剖詞：|「不容拒絕」|猛地|禁止用現成的身體反應|禁止網文腔|禁止大陸用語)/.test(line));
     return listed.flatMap(line => line.slice(2).replace(/^(?:佔有、霸總|身體反應|眼神、聲音、外貌|氣氛、感嘆|油膩樣板|極端的深情話|塑料詞|貼標籤|解剖詞)：/, "").replace(/。(?:改寫|要表現|要親近|情緒再重|寫看得到|寫這個人|寫外表)[^。]*。$/, "").replace(/。$/, "").split(/[、；：]/)).map(word => word.trim()).sort(); };
-  const before = wordsOf(textAt(history.versions.at(-1)!, "common")), now = wordsOf(PROSE_DEFAULTS.common);
+  const before = wordsOf(textAt(history.versions.at(-1)!, "common").replace("吞拆入腹", "拆吃入腹")), now = wordsOf(PROSE_DEFAULTS.common);
   assert.ok(before.length > 90, String(before.length)); 
   const left = [...now]; for (const word of before.filter(word => !["不輕不重", "不偏不倚"].includes(word))) { const at = left.indexOf(word); assert.ok(at >= 0, word); left.splice(at, 1); }
   const triple = PROSE_DEFAULTS.common.split("\n").find(line => line.startsWith("- 「不A不B」"))!; assert.match(triple, /不輕不重、不偏不倚、不急不慢、不慌不忙都算/);
@@ -146,7 +146,7 @@ test("這一版存著、自己刪掉幾條新加的：不補回；換段那幾�
   try {
     const drop = (text: string, head: string) => text.split("\n").filter(line => !line.startsWith(head)).join("\n");
     saveProse("common", drop(PROSE_DEFAULTS.common, "- 禁止連著否定")); saveProse("fiction", drop(PROSE_DEFAULTS.fiction, "- 換段看時機"));
-    const sent = houseProse("story"); assert.doesNotMatch(sent, /禁止連著否定|換段看時機/); assert.match(sent, /禁止翻譯腔[\s\S]*禁止寫成碎行現代詩/);
+    const sent = houseProse("story"); assert.doesNotMatch(sent, /禁止連著否定|換段看時機/); assert.match(sent, /禁止翻譯腔/); assert.match(sent, /禁止寫成碎行現代詩/);
     reset(); for (const kind of ["first", "diary", "interview", "cocreate", "base"] as const) { assert.doesNotMatch(houseProse(kind), /換段看時機/); assert.match(houseProse(kind), /禁止連著否定/); }
     assert.match(houseProse("dream"), /換段看時機/);
     assert.match(LONG_TURN_LINES.join("\n"), /「沒有……也沒有……」這類連著否定（「不A不B」套話也算）、寫他沒有做什麼/);

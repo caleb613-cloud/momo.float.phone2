@@ -13,7 +13,7 @@ import { recentPrivateChatLines } from "./app-character-context";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { withBodyNumbers } from "./plain-talk";
-import { houseProse } from "./house-prose";
+import { houseProse, titledProse } from "./house-prose";
 import { tidyStrategyMessages } from "./prompt-once";
 import { appStyle, appStyleRule } from "./app-styles";
 import { lengthDemandText, lengthTokenCap } from "./length-limits";
@@ -518,7 +518,7 @@ type Ask = { brief: Brief; system: string; user: string; maxTokens?: number; pro
 
 function askMessages({ brief, system, user, prose = "scene" }: Ask) {
     // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
-    const house = prose === "none" ? "" : withBodyNumbers(houseProse("story", [], { canReply: prose === "scene" }));
+    const house = prose === "none" ? "" : titledProse(withBodyNumbers(houseProse("story", [], { canReply: prose === "scene" })));
     const messages = [
         { role: "system" as const, content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
         { role: "user" as const, content: toneAfter(user) },
@@ -569,7 +569,7 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
         `- 光影、聲音、溫度、場景裡的物件和${c}的動作、神情、對白交織著寫；挑一個瞬間放慢寫特寫，其他動作讓人看得懂就好，禁止一步一步交代。`,
         "- 段落分明、標點正確；對白另起一段、用「」。",
         `- 場上${u}以外的配角可以說話、行動。`,
-        "- 輕輕、微微、故意這類詞一段最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。",
+        "- 輕輕、微微、故意這類詞一輪最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。",
         `- ${u}的言行只照${u}實際選的、寫的，不替${u}說話、決定反應或編沒發生過的事。`,
         `- ${whoseFactRule(c, u, "這一局另外定了世界、身分的，以這一局為準")}`,
         "- 繁體中文（台灣用語）。",
@@ -605,7 +605,7 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- ${c}只知道這一局裡看到、聽到的事，禁止說出${u}沒透露過的背景、習慣或喜好。`,
         `${c}怎麼追：`,
         `- 每一段先有一件兩人之間真的在發生的事：眼前的麻煩、工作、天氣、路人，或上一段留下的事。${c}的在意從他怎麼處理這件事裡露出來，可以很小，也可以他自己沒察覺。禁止只靠說好聽的話。`,
-        `- 先接住${u}上一個回應，再往下寫；那個回應要真的影響他怎麼做。`,
+        `- 先回應${u}上一個舉動，再往下寫；那個舉動要真的影響他怎麼做。`,
         "- 禁止重複他做過的事；換個地點、換個說法但做同一件事也算重複。",
         "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或另有打算。",
         "- 禁止每一段都收在一句漂亮話，禁止把相遇那件事的梗一直拿出來講。",

@@ -7,8 +7,7 @@ import { buildCharLanguageLine } from "./char-language";
 import { buildRelationshipLine, describeMeetMode, getMeetMode, meetNoteTail } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
 import { SERIOUS_LINE } from "./private-hints";
-import { PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "./private-talk";
-import { CALL_ONCE_LINES } from "./call-talk";
+import { PRIVATE_CALL_LINES, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "./private-talk";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
@@ -130,7 +129,7 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
     lines.push(aiSelf
         ? "回到你自己，照你的人設回應。"
         : "回到你自己：句式、停頓和反應都是你的，就算遮住名字，熟悉你的人也認得出是你。不必每句都端著，閒聊可以隨口，沒話時應一聲就好。");
-    lines.push("這一輪照做：", ...(input.call ? CALL_ONCE_LINES : aiSelf ? PRIVATE_TURN_LINES_AI_SELF : PRIVATE_TURN_LINES));
+    lines.push("這一輪照做：", ...(input.call ? PRIVATE_CALL_LINES : aiSelf ? PRIVATE_TURN_LINES_AI_SELF : PRIVATE_TURN_LINES));
     if (input.stickers && !input.call) lines.push(input.stickers);
     if (input.serious) lines.push(SERIOUS_LINE);
     return `【回話前的提醒】\n${lines.join("\n")}`;

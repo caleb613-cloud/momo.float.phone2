@@ -2,17 +2,34 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
-## 2027-01-01 其他模式的提示詞精簡（分支 claude/project-thread-hkovso，一批一個提交；退回點 main c508a489）
+## 2027-01-01 其他模式的提示詞精簡（分支 claude/project-thread-hkovso，一批一個提交；底 main 3e26018a；上線後退回點也是它）
 
 負責人要求：照私聊的做法整理其他模式。順序是線下和劇情、群聊和圍觀、夢境和漫卷、通話、日記／訪談／共創。每一批做完給 Even 對，**Even 說可以才上線**，等的時候繼續做下一批。
 
 - 規矩：同一件事只講一次，留在離最新訊息最近的那處；禁止的事一件不少、不改弱、不加新的；打架又拿不準的列出來問；線下和劇情的文風效果不變；群聊長短照私聊那句，通話、線下、劇情不套用；看情況才出現的提示沒犯不送、最多三條；格式說明、改過的預設、世界書、記憶都不動，不多打 API。
-- **第一批 線下和劇情：做完，等 Even 對。** 做法在 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/offline-story.md`，測試 `tests/memory/slim-offline-story.test.ts`。「禁止、不要、不得」：私聊線下 159 → 98，群聊線下 167 → 108，圍觀群線下 164 → 105，劇情 184 → 123。其他 90 種情境一字不差。整套測試全過。真模型、真機沒試。更新說明還沒加，上線時補。
-- **第二批 群聊和圍觀（打字）：做完，等 Even 對。** 提示怎麼挑在 `lib/group-talk.ts`，對照表 `docs/slim-talk/group.md`，測試 `tests/memory/slim-group.test.ts`。禁止清單 PR 474 先上線了，這裡用同一份（`GROUP_TURN_LINES`）。次數：群聊 155 → 127，圍觀群 134 → 107。長短改成私聊那句。提示改成沒犯不送、全群最多三條、同一個毛病併成一條。其他 96 種情境一字不差。真模型、真機沒試。
-- **第三批 夢境和漫卷：做完，等 Even 對。** 夢境跟文筆提醒重複的留最後那份，漫卷在內建文風裡收成一條；清單共用 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/dream-vn.md`，測試 `tests/memory/slim-dream-vn.test.ts`。次數：夢境約 130 → 70 到 78，漫卷 126 → 72。其他情境一字不差。真模型、真機沒試。
-- **第四批 通話：做完，等 Even 對。** 私聊、群聊、圍觀群的語音和視訊。清單在 `lib/call-talk.ts`，對照表 `docs/slim-talk/call.md`，測試 `tests/memory/slim-call.test.ts`。次數：私聊 97、98 → 76、77，群聊 106、107 → 85、86，圍觀群 88、89 → 67、68。15 個字那句不套用。提示改成沒犯不送、最多三條。其他 88 種情境一字不差。真模型、真機沒試。
-- **第五批 日記、訪談、共創：做完，等 Even 對。** 跟漫卷同一個做法，在內建文風裡收成一條。對照表 `docs/slim-talk/diary-interview-cocreate.md`，測試 `tests/memory/slim-diary-apps.test.ts`。次數：日記 87 → 41，訪談 82 → 36，共創 78 → 30。其他 97 種情境一字不差。真模型、真機沒試。
-- 五批都做完，都還沒上線。已併進 main 23c7e94（PR 474），那邊的改動都留著。下一步：Even 對過，再併一次最新 main、重跑整套測試和打包、補更新說明再上。
+- **第一批 線下和劇情：做完。** 做法在 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/offline-story.md`，測試 `tests/memory/slim-offline-story.test.ts`。「禁止、不要、不得」：私聊線下 159 → 98，群聊線下 167 → 108，圍觀群線下 164 → 105，劇情 184 → 123。其他 90 種情境一字不差。整套測試全過。真模型、真機沒試。更新說明還沒加，上線時補。
+- **第二批 群聊和圍觀（打字）：做完。** 提示怎麼挑在 `lib/group-talk.ts`，對照表 `docs/slim-talk/group.md`，測試 `tests/memory/slim-group.test.ts`。禁止清單 PR 474 先上線了，這裡用同一份（`GROUP_TURN_LINES`）。次數：群聊 155 → 127，圍觀群 134 → 107。長短改成私聊那句。提示改成沒犯不送、全群最多三條、同一個毛病併成一條。其他 96 種情境一字不差。真模型、真機沒試。
+- **第三批 夢境和漫卷：做完。** 夢境跟文筆提醒重複的留最後那份，漫卷在內建文風裡收成一條；清單共用 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/dream-vn.md`，測試 `tests/memory/slim-dream-vn.test.ts`。次數：夢境約 130 → 70 到 78，漫卷 126 → 72。其他情境一字不差。真模型、真機沒試。
+- **第四批 通話：做完。** 私聊、群聊、圍觀群的語音和視訊。清單跟 main 合成同一份（`lib/private-talk.ts` 的 `PRIVATE_CALL_LINES`、`GROUP_CALL_LINES`），對照表 `docs/slim-talk/call.md`，測試 `tests/memory/slim-call.test.ts`。次數：私聊 97、98 → 76、77，群聊 106、107 → 85、86，圍觀群 88、89 → 67、68。15 個字那句不套用。提示改成沒犯不送、最多三條。其他 88 種情境一字不差。真模型、真機沒試。
+- **第五批 日記、訪談、共創：做完。** 跟漫卷同一個做法，在內建文風裡收成一條。對照表 `docs/slim-talk/diary-interview-cocreate.md`，測試 `tests/memory/slim-diary-apps.test.ts`。次數：日記 87 → 41，訪談 82 → 36，共創 78 → 30。其他 97 種情境一字不差。真模型、真機沒試。
+- **合 main 3e26018a（#475 到 #477）：做完。** 內建文風的字全用 main 的；`LONG_BANS_ABOVE`、`inHouse`、`call-talk.ts` 拿掉，各只留一份；冠封號用 main 的完整版。#474 到 #477 改過的每一句都還送得到，併掉的列在 `docs/slim-talk/merge-check.md`，測試 `tests/memory/merge-check.test.ts`。合完之後通話整包跟 main 一字不差。
+- **內建文風重排（負責人 2027-01-01 指定）：做完。** 順序在 `lib/house-prose.ts` 的 `ORDER`，搬兩條在 `moveLines`，標題前面的「### 」最後才加（`titledProse`）。零刪減，出廠文字和存檔沒動。她自己加的標題留在原本那段後面。測試 `tests/memory/prose-reorder.test.ts`：換回原本的順序跟重排前一字不差。
+- **現在：分支推上去了，負責人要拿 main 3e26018a 逐句比過才上。在那之前不合 main、不上線。** 比過之後：再併一次最新 main、重跑、補更新說明（#475 到 #477 和這五批、重排一起寫）、上線。
+- 發現但沒改：文風世界書裡有「身高、體重」那條時，內建那條還會再送一次，main 原本就這樣。
+- 沒試過：真模型、真機。
+
+## 2027-01-01 提示詞第五批：照片和梗圖分開看、閒聊不逐點回（退回點 ab8a2c44）
+
+- 主責：Claude。照負責人給的清單做，逐項在 `docs/qa/prompt-tidy/gemini-0101.md`。只有打字的私聊、群聊多這兩段（`lib/chat-read.ts`）；說明文字裡的「接住」換成白話。
+- 不多打 API，存檔、召回、解析標籤沒動。測試 `tests/memory/prompt-wording.test.ts`。沒試過：真模型、真機。
+
+## 2027-01-01 提示詞第三、四批修正（退回點：第三批 23c7e943，第四批 d3eb7280）
+
+- 主責：Claude。第三批是 PR #475；第四批照 Gemini 第五到第七份清單，對過程式才改。逐項在 `docs/qa/prompt-tidy/gemini-0101.md`。
+- 換字和換範例集中在 `lib/prompt-wording.ts`，送出前整行換；自己改過的行、存檔、解析標籤不動，禁止沒有變少。
+- 不多打 API，召回和計分沒動，已存的資料沒改。
+- 測試 `tests/memory/prompt-wording.test.ts`、`apps-tidy.test.ts`。
+- 沒試過：真模型、真機。
 
 ## 2027-01-01 提示詞第二輪修正：群聊禁止只送一份等（分支 claude/project-thread-cia0yv；退回點 main 9be6f5f1）
 
@@ -37,6 +54,7 @@
 - 沒動、只列出：棲所 5 處偏心（禁改）、聊天裡 App 卡片的標題和副標、外觀的桌面裝扮面板、提示小字條、自己換的桌布。通話和日記釘在原本的顏色。
 - 沒試過：iPhone 真機、自己換的桌布和自訂配色只看過程式沒有實際量。
 - 整套和打包結果寫在 PR。
+
 ## 2027-01-01 記憶 17 點再查一次，補上漏的（分支 claude/project-thread-ttaz4r；退回點 main 04d00f34）
 
 - 主責：Claude。`docs/handoff-memory.md` 的 17 點和測試 a 到 k 逐條對過，漏的是第 1、6、8、11、14、17 點和測試 j、k，都補了，其他原本就有做到。對照表在 `docs/memory-gate.md` 最下面。

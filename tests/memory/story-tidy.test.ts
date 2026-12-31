@@ -13,7 +13,6 @@ import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
-import { LONG_TURN_LINES } from "../../lib/writing-habits";
 import { NOT_FOR_USER_RULE, OFFLINE_PERSON_RULES } from "../../lib/chat-offline-bridge";
 import { tidyOfflineMessages, tidyStoryMessages } from "../../lib/prompt-once";
 import { storyLengthRule } from "../../lib/length-limits";
@@ -59,6 +58,7 @@ const each = async (kinds: Kind[], run: (text: string, name: string, kind: Kind,
 };
 const OFFLINE: Kind[] = ["私聊線下", "群聊線下"], STORY: Kind[] = ["劇情", "劇情多人"];
 
+/** 每輪那段：內建文風整份有送時，禁止那條縮成「照上面的」 */
 type Row = { when: string; old: string; to: string; keys: string[] };
 const rows = JSON.parse(readFileSync(new URL("./fixtures/story-tidy-map.json", import.meta.url), "utf8")) as Row[];
 test("原本每一條都有去處：對照表的關鍵字真的在送出去的整包裡", async () => {

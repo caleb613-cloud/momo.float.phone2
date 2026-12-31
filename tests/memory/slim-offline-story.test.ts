@@ -11,7 +11,7 @@ import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
-import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
+import { houseProse, PROSE_DEFAULTS, saveProse, titledProse } from "../../lib/house-prose";
 import { FOLD_IN_PLACE, FOLD_TO_TURN, shippedLine, TURN_BANS_HEAD } from "../../lib/prompt-fold";
 import { tidyOfflineMessages } from "../../lib/prompt-once";
 import { bits, REWORDED } from "./helpers/prose-bits";
@@ -51,7 +51,7 @@ async function pack(kind: Kind, style = "inner"): Promise<string> {
 test("原本內建文風和每輪那段的每一句，整包裡都還在（說法換過的列在這裡）", async () => {
   for (const kind of KINDS) for (const style of ["inner", "action"]) {
     const text = await pack(kind, style), missing: string[] = [];
-    const was = [houseProse("story", [], { canReply: kind !== "圍觀", noThoughts: style === "action" }), ...LONG_TURN_LINES].join("\n");
+    const was = [titledProse(houseProse("story", [], { canReply: kind !== "圍觀", noThoughts: style === "action" })), ...LONG_TURN_LINES].join("\n");
     for (const bit of bits(was)) if (!text.includes(bit) && !(REWORDED[bit] && text.includes(REWORDED[bit])) && !(kind === "圍觀" && /使用者/.test(bit))) missing.push(bit);
     assert.deepEqual([...new Set(missing)], [], `${kind}・${style}`);
   }
@@ -69,7 +69,7 @@ test("搬到最後那段的，整包只有一份；簡短版不再另外送", as
     }
     for (const { start } of FOLD_IN_PLACE) assert.ok(shippedLine(start), `出廠沒有這一行了：${start}`);
     assert.match(turn, /同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）、拿對方說過的同一個詞反覆念。/, "只有每輪那段才有的照留");
-    assert.doesNotMatch(text, /【(?:禁用 AI 腔|敘事與收尾)】[^\n]*\n【/, "搬空的標題不留");
+    assert.doesNotMatch(text, /^(?:### )?【(?:禁用 AI 腔|敘事與收尾)】/m, "搬空的標題不留");
   }
 });
 
@@ -88,7 +88,7 @@ test("她改過、刪掉的行不動，那一條照送簡短版；整份關掉�
   const flip = shippedLine("- 禁止先否定再翻轉的句子")!, mine = `${flip}我加的`;
   saveProse("common", PROSE_DEFAULTS.common.replace(flip, mine));
   let text = await pack("私聊線下");
-  assert.equal(times(text, mine), 1); assert.match(text, /- 「不是……而是……」、同一種身體反應/); assert.match(text, /【禁用 AI 腔】敘述和對白都一樣/, "她的行還在，標題就留著");
+  assert.equal(times(text, mine), 1); assert.match(text, /- 「不是……而是……」、同一種身體反應/); assert.match(text, /### 【禁用 AI 腔】\n敘述和對白都一樣/, "她的行還在，標題就留著");
   saveProse("common", PROSE_DEFAULTS.common.replace(`${flip}\n`, ""));
   text = await pack("劇情"); assert.match(text, /- 「不是……而是……」、同一種身體反應/);
   chat.saveChatAppSettings({ ...chat.loadChatAppSettings(), houseProse: false });

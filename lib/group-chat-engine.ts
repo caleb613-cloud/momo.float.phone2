@@ -12,7 +12,8 @@ import { foldDroppedTurns, keptWords } from "./story-continuity";
 import { resolveContextRangeMode } from "./context-range";
 import { storyTurnNotes } from "./story-continuity";
 import { mergeTurnProse } from "./house-prose";
-import { GROUP_TURN_LINES } from "./private-talk";
+import { GROUP_CALL_LINES, GROUP_TURN_LINES } from "./private-talk";
+import { tidyWording } from "./prompt-wording";
 import { tidyChatMessages, tidyOfflineMessages } from "./prompt-once";
 import { buildOfflineTurnReminder, noteOfflineFocus, offlineFocusTurn, OFFLINE_LENGTH_MARKER, hasOfflineWriting, resolveSessionOfflineStyle } from "./chat-offline-bridge";
 import { ChatSession, ChatMessage, loadChatMessages, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, existingChatMessageIds, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, resolveVisionImagePromptLimit } from "./chat-storage";
@@ -137,7 +138,6 @@ import { buildCharacterTimeContext, buildGroupTimeContext, getSystemTimeZone, no
 import { buildLifePromptLine, otherTopics, otherTopicsLine } from "./char-life";
 import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from "./group-now";
 import { buildCareLines, offlineNowLine } from "./chat-alive";
-import { CALL_ONCE_LINES } from "./call-talk";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
 import { bothSides, GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
@@ -728,7 +728,7 @@ async function buildGroupChatPromptMessages(
             timeAware: privateTimeAware,
         }),
     }));
-    // 線上群聊：禁止的事收在最後那段（打字 group-talk、通話 call-talk），前面不再放【聊天怎麼說話】；線下、自訂 App 照舊
+    // 線上群聊（含通話）：禁止的事收在最新訊息旁邊那一份（private-talk），前面不再放【聊天怎麼說話】；線下、自訂 App 照舊
     const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
     /** 線上群聊、圍觀群自己的（打字和通話），不是自訂 App 借用的 */
     const online = !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat"), typed = online && !inCall;
@@ -890,7 +890,7 @@ async function buildGroupChatPromptMessages(
     // 最常犯的毛病和前文糾偏：線上群聊每輪都帶（圍觀群也是），跟此刻、關心合成一段
     const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
         row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? [GROUP_TURN_HEAD, ...(online && inCall ? CALL_ONCE_LINES : inCall ? CALL_TURN_LINES : typed ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? [GROUP_TURN_HEAD, ...(online ? (inCall ? GROUP_CALL_LINES : GROUP_TURN_LINES) : inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });
@@ -944,6 +944,7 @@ async function buildGroupChatPromptMessages(
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages);
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("text")) tidyChatMessages(llmMessages, { char: "角色們", user: userName }, { group: true, absent: session.isSpectator === true });
+    tidyWording(llmMessages, { char: "角色們", user: userName });
     return { llmMessages, config, preset, regexes, nameToId, memberNames, enabledTools, userName, appTags: activeAppTags };
 }
 

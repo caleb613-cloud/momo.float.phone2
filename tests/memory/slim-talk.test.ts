@@ -12,7 +12,8 @@ import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { currentPresetText } from "../../lib/preset-current";
 import { needsAnswer } from "../../lib/chat-rhythm";
 import { HINTS_MAX, isSerious, pickHints, SERIOUS_LINE, type HintKind } from "../../lib/private-hints";
-import { PRIVATE_LENGTH_LINE, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "../../lib/private-talk";
+import { PRIVATE_CALL_LINES, PRIVATE_LENGTH_LINE, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "../../lib/private-talk";
+import { reword } from "../../lib/prompt-wording";
 import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 type Any = any;
@@ -42,7 +43,7 @@ test("原本每一條禁止都還在：對照表的關鍵字真的在送出去�
   assert.ok(rows.length >= 45);
   for (const { rule, now, keys } of rows) for (const key of keys) {
     assert.ok(text.includes(key.replaceAll("{{char}}", "周遠").replaceAll("{{user}}", "小滿")), `${rule} 少了「${key}」`);
-    assert.ok((now.startsWith("每輪") ? turn : factory).includes(key), `${rule}：「${key}」不在${now}`);
+    assert.ok((now.startsWith("每輪") ? turn : reword(factory)).includes(key), `${rule}：「${key}」不在${now}`);
   }
 });
 
@@ -58,12 +59,16 @@ test("舊的兩份裡「：」後面列的每個例子，新的一個都沒少",
   }
 });
 
-test("同一條只講一次；私聊不再送【聊天怎麼說話】和群聊那份", async () => {
+test("同一條只講一次；私聊、通話都不再送【聊天怎麼說話】和群聊那份", async () => {
   const text = await sent(history(["在幹嘛"]));
   assert.equal(times(text, "【聊天怎麼說話】"), 0);
   for (const line of CHAT_TURN_LINES) assert.equal(times(text, line), 0);
   for (const line of PRIVATE_TURN_LINES) assert.equal(times(text, line), 1);
   for (const part of ["我一直都在", "客服口吻", "收下了", "加個問號", "算你贏", "原地超度", "大當家", "大工程師", "救贖", "小爺", "第幾次", "佔上風", "與其說", "到底是誰", "講道理", "說明書", "高冷", "好不好、行不行", "一律說成昨天", "剛好看到", "每次長篇", "15 個字", "接龍"]) assert.equal(times(text, part), 1, part);
+  const call = await sent(history(["喂"]), ["chat", "voice"]);
+  assert.doesNotMatch(call, /【聊天怎麼說話】/);
+  for (const line of PRIVATE_CALL_LINES) assert.equal(times(call, line), 1);
+  for (const line of PRIVATE_TURN_LINES.slice(0, -2)) assert.ok(PRIVATE_CALL_LINES.includes(line), "禁止跟打字那份一條不少");
 });
 
 test("三份合計比原本短、禁止類變少；長短只有一句", () => {

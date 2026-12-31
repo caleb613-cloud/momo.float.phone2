@@ -7,7 +7,7 @@ import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { withBodyNumbers } from "./plain-talk";
-import { houseProse } from "./house-prose";
+import { houseProse, titledProse } from "./house-prose";
 import { foldProseInline } from "./prompt-fold";
 import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, type DreamStyle } from "./style-texts";
 import { appWorldBooks, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
@@ -259,9 +259,6 @@ const NO_QUOTE = "禁止照抄聊天裡的原句（連續八個字以上相同�
 export const dreamNoQuoteRule = (userName: string, use?: DreamChatUse) => use === "memory"
   ? `上面的私聊和記憶是這場夢的素材：只挑一件最近真的發生過的事，寫成夢裡的一段故事，細節可以變。${NO_QUOTE}`
   : `上面的資料和記憶只用來知道你是誰、怎麼對${userName}。禁止拿你們聊過的事、記憶裡的事當整場的主題或情節（${userName}自己寫進夢裡的除外）。${NO_QUOTE}`;
-/** 抽了方向（不是最近的回憶）的夢：這句放最後一則，離輸出最近；前面素材那條就只講記憶，不講兩次 */
-export const DREAM_NO_CHAT_TOPIC = "禁止拿你們聊過的事當主題或情節";
-export const dreamMemoryOnly = (line: string): string => line.replace("禁止拿你們聊過的事、記憶裡的事當整場的主題或情節", "禁止拿記憶裡的事當整場的主題或情節");
 /** 白天的影子：最後幾句私聊，只准一閃而過 */
 const DREAM_SHADOW_RULE = "這幾句只是白天留下的影子：整場最多化成一個一閃而過的物件或畫面，出現過就不再提，也可以不用。禁止變成主題、劇情或對白。";
 const SHADOW_MESSAGES = 4;
@@ -423,7 +420,7 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
-  const house = foldProseInline(withBodyNumbers(houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) })), Boolean(toneRule()));
+  const house = titledProse(foldProseInline(withBodyNumbers(houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) })), Boolean(toneRule())));
   // alone：另外補寫的那次請求沒有前面那些共用的禁止，自己帶
   const planLines = (alone = false) => [...dreamDirectionLines(plan, names, { alone }), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);
@@ -436,10 +433,10 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
     ...(alone && DREAM_WAKE_STYLE_FOCUS[style] ? [DREAM_WAKE_STYLE_FOCUS[style]] : []),
   ];
   const systemPrompt = [
-    `你是「${name}」。你剛做了一場夢，醒來就忘了，現在${userName}偷偷看到了這場夢的殘影。請以「${name}」的內心與你們的關係，寫出這場夢。`,
+    `你是「${name}」。你剛做了一場夢，醒來就忘了，現在${userName}偷偷看到了這場夢的殘影。請以「${name}」${bansThoughts(DREAM_STYLE_FOCUS[style]) ? "當下的表現" : "的內心"}與你們的關係，寫出這場夢。`,
     ...(realWorld ? ["", realWorld] : []),
     "",
-    ...dreamMaterialLines(ctx).map(line => (remembering ? line : dreamMemoryOnly(line))),
+    ...dreamMaterialLines(ctx),
     "",
     plainTalkAndRested(character.id, userName),
     ...(house ? ["", house] : []),
@@ -471,7 +468,7 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
       { role: "system" as const, content: systemPrompt },
       // 選的寫法放在最後一則，離輸出最近；整包只講這一次
       { role: "user" as const, content: toneAfter([
-        `請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向${remembering ? "" : `；${DREAM_NO_CHAT_TOPIC}`}。`,
+        `請寫出${name}剛忘掉的那場夢，方向是「${dreamDirectionLabel(direction)}」，每個片段都照這個方向。`,
         ...DREAM_PEEK_STYLE_FOCUS[style],
         whoseFactRule(name, userName, "夢的方向另外定了世界、身分的，以夢為準"),
       ].join("\n")) },

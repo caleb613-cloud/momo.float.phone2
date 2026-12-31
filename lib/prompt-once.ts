@@ -88,6 +88,9 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
   let full = false;
   if (absent) {
     for (const rule of [HAPPENED_RULE, USER_SPEECH_RULE]) p.line(rule, null);
+    // 她不在場：沒有「她的新輸入」；不寫她出現、不被察覺，每輪那條講完整了
+    p.line("assistant是之前線下模式返回給系統的正文，user是{{user}}的新輸入。", "assistant是之前線下模式返回給系統的正文；{{user}}不在場，這一輪由群成員自己往下演。");
+    p.line("- 若當前處於群聊線下模式：以第三人稱旁觀鏡頭描寫群成員之間的線下互動，{{user}}不得出現在場景中，也不得被角色感知。", "- 若當前處於群聊線下模式：以第三人稱旁觀鏡頭描寫群成員之間的線下互動。");
   } else if (p.hasLine(NOT_FOR_USER_RULE)) {
     const body = notForUserBody().replace("禁止編{{user}}的處境或沒發生過的事。", "禁止編{{user}}的處境，或{{user}}沒說、沒做、沒遇到的事。").replace(/。$/, "");
     full = p.turn(OFFLINE_TURN, told, `- **不代寫{{user}}**：${body}；${KEEP_TO_USER}。\n- `);
@@ -185,9 +188,6 @@ export function tidyChatMessages(messages: Message[], names: Names, { group = fa
     p.line(GROUP_QUESTION_RULE, absent ? null : GROUP_QUESTION_RULE.replace("不要所有人都回應；誰回、誰接話、誰不出聲，照各自的人設和彼此的關係。", "不要所有人都回應。"));
   }
   if (absent) {
-    // 推進不等於吵架：矛盾要有根據，管理操作偶爾才用
-    p.line("- 禁止原地寒暄或互相客套湊數；每輪都要讓關係、資訊或情緒有實際推進。", "- 禁止原地寒暄或互相客套湊數；每輪讓對話往下走，帶出新的話題、近況或互動，禁止為了推進憑空製造矛盾和敵意。");
-    p.line("- 角色之間的私交、矛盾、聯盟按各自人設自然發酵，包括使用群管理操作互相制衡。", "- 角色之間的私交、矛盾、聯盟按各自人設自然發酵；群管理操作符合人設和當下情境時，偶爾才用。");
     // 她不在群裡：沒有「回應她」這回事
     p.line(GROUP_EACH_OTHER_RULE, "- 互相之間應該接話、展開話題；真的有話接才接");
     p.line("## 線下模式\n- 若當前處於群聊線下模式：以第三人稱旁觀鏡頭描寫群成員之間的線下互動，{{user}}不得出現在場景中，也不得被角色感知。", null);
@@ -202,7 +202,7 @@ const STRATEGY = "攻略本」";
 export function tidyStrategyMessages(messages: Message[], names: Names): void {
   const p = pack(messages, names), cut = (from: string, to: string) => p.turn(STRATEGY, from, to);
   if (p.has(PROSE_LINES.breaks)) cut("對白另起一段、用「」。", "對白用「」。");
-  if (p.has(PROSE_LINES.adverbs, PROSE_LINES.repeat, PROSE_LINES.detail)) cut("- 輕輕、微微、故意這類詞一段最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。\n", "");
+  if (p.has(PROSE_LINES.adverbs, PROSE_LINES.repeat, PROSE_LINES.detail)) cut("- 輕輕、微微、故意這類詞一輪最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。\n", "");
   if (p.has(PROSE_LINES.notForUser)) cut("的，不替{{user}}說話、決定反應或編沒發生過的事。", "的，不編沒發生過的事。");
   if (p.has(PROSE_LINES.mold)) cut("要符合他的性格，禁止變成另一個人。", "要符合他的性格。");
   if (p.has(PROSE_LINES.knows)) cut("- {{char}}只能照自己看到、聽到的行動，禁止說破", "- 禁止說破");
@@ -252,8 +252,7 @@ export function tidyStoryMessages(messages: Message[], names: Names, { multi = f
   if (p.has(JOIN)) p.line("- 回覆要承接上一輪劇情，推動場景繼續向前發展", null);
   if (p.has(OFFLINE_WRITING_RULES[3])) p.line(LEGACY_STORY_TONE_RULE, null);
   // 狀態列、小劇場兩樣都開：放哪裡，方案和欄位順序已經寫了（只開一樣時照舊，那行還管「沒要求就不寫」）
-  const order = "<content> → <story_status> → <story_theater> → <summary>，每個都要寫";
-  if (p.turn(STORY_SETTINGS, `${order}。`, `${order}；狀態列和小劇場不要放進 <content> 裡。`)) p.line(STORY_TAIL_PLACEMENT_RULE, null);
+  if (p.has("→ <story_status> → <story_theater> → <summary> →")) p.line(STORY_TAIL_PLACEMENT_RULE, null);
   noThoughtTurn(p, STORY_TURN);
   tidyShared(p, STORY_TURN);
 }

@@ -35,7 +35,7 @@ export const CHAT_TALK_RULES = [
   "- 發生過的事禁止當成沒發生，前後說法要一致。提到過去的事，日期要對得上；不確定是哪天就說得模糊，禁止一律說成昨天。",
   "- 禁止知道沒人說過的事，也禁止用剛好看到、剛好聽見帶過去。",
 ].join("\n");
-/** 自訂 App 借用通話時才送（一般通話用 call-talk）：句數照通話格式，不講打字 */
+/** 自訂 App 借用通話時才送（一般通話用 private-talk）：句數照通話格式，不講打字 */
 export const CALL_TALK_RULES = CHAT_TALK_RULES
   .replace("照真人傳簡訊、講電話那樣：口語，長短隨意，一兩個字、沒說完都行。", "照真人講電話那樣：口語，沒說完也行；一次說幾句照上面的通話格式。")
   .replace("平常怎麼打字就怎麼打。", "平常怎麼說話就怎麼說。");
@@ -54,7 +54,7 @@ export function wantsShortTalk(tags: readonly string[]): boolean {
   return SHORT_TALK_TAGS.has(tags[0]) || (tags[0] === "cocreate" && !tags.includes("write")) || (tags[0] === "diary" && !tags.includes("entries"));
 }
 
-/** 自訂 App 借用群聊通話時每輪最後（一般通話用 call-talk） */
+/** 自訂 App 借用群聊通話時每輪最後（一般通話用 private-talk） */
 export const CALL_TURN_LINES: readonly string[] = [
   CHAT_CHECK,
   "- 前面的對話出現過下面這些毛病，這一輪就停用、改回來，禁止因為前面這樣寫就跟著寫。",
@@ -92,7 +92,7 @@ export const LONG_TURN_LINES: readonly string[] = [
 /**
  * 夢境每輪最後用的那一份：同一套禁止，只換放法。
  * check：「已經發生的事」講明是這場夢的前文，不是跟使用者聊過的事（那些禁止拿來當情節）。
- * bans：不管內建文風有沒有送，離輸出最近的這裡都整條照列（Amber 要留）。
+ * bans：內建文風沒送、改過時整條照列；照出廠送時由 prompt-fold 換成完整的那幾條。
  * 「前文出現過也停用」和角色卡、世界書優先，夢境在最後各講一次（dream-story.ts）。
  */
 export function dreamTurnLines(shipped: boolean, awake = false): { check: string; bans: string; voice: string } {

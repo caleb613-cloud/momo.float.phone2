@@ -3,7 +3,7 @@
 // 每條禁止和它的改法都整條帶過去，前面那份拿掉；其他只把同一行裡重複的「禁止」收成一個。
 // 出廠整行一字不差才動：她改過、清空、關掉，或世界書裡已經有的那一行對不上，最後那段就照原本的簡短版送。純字串比對，存著的不回寫。
 import { OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
-import { HOUSE_PROSE_LEAD, PROSE_DEFAULTS, PROSE_LINES } from "./house-prose";
+import { editHouseProse, MIND_BANS, PROSE_DEFAULTS, PROSE_LINES } from "./house-prose";
 import type { Pack } from "./prompt-pack";
 import { TONE_RULE } from "./tone-rule-text";
 import { swapWholeLines } from "./whole-line";
@@ -23,7 +23,7 @@ export const FOLD_TO_TURN: readonly Fold[] = [
   { start: "- 禁止翻譯腔的連接詞", to: "翻譯腔的連接詞：在於……而非在於……、換句話說、也就是說、值得一提的是、某種程度上。直接把事情說出來。" },
   { start: "- 禁止用破折號", to: "用破折號製造停頓，要停就斷句。" },
   { start: "- 禁止用現成的身體反應", brief: "攥緊手／瞪大眼／瞳孔一縮這類現成反應", to: "用現成的身體反應起筆或交代情緒：攥緊手、瞪大眼、瞳孔一縮、倒抽一口氣、身體一僵、眉頭一皺。改寫這個人此刻才有的反應。" },
-  { start: "- 禁止沉默蔓延", brief: "旁白替角色的情緒下註解", to: "讓抽象的東西自己動起來的句子：沉默蔓延、情緒翻湧。寫看得到的動作和東西。\n- 旁白替他解說心事、解釋動機、替情緒下註解：只有他自己知道、他甚至……、無時無刻不在提醒他……、這份溫柔底下藏著……；提醒讀者：他沒注意到、他不知道的是。" },
+  { start: "- 禁止沉默蔓延", brief: "旁白替角色的情緒下註解", to: "讓抽象的東西自己動起來的句子：沉默蔓延、情緒翻湧。寫看得到的動作和東西。\n- 替他解說心事或動機、替情緒下註解的旁白：只有他自己知道、他甚至……、無時無刻不在提醒他……、這份溫柔底下藏著……；提醒讀者：他沒注意到、他不知道的是。" },
   { start: "- 禁止第一句先替整段下結論", to: "第一句先替整段下結論。開頭從他的新反應、動作或直接回話切進去，讓事情往前走一點。" },
   { start: "- 禁止在段尾補一句", brief: "段尾點題或昇華", to: "在段尾補一句點題、昇華、總結或預告。停在一個具體的動作、眼前的細節或順口的一句上，可以沒說完。" },
   { start: "- 禁止習慣性用表態", brief: "表態承諾收尾、好不好／行不行收尾", to: "習慣性用表態、承諾、宣誓、好不好、行不行收尾，平常收尾擺出等對方回話的樣子。寫完就停；真的有事要問照樣問，到了真的需要使用者回應的時刻，寫到那裡停下來等。" },
@@ -54,13 +54,11 @@ export const FOLD_IN_PLACE: readonly Fold[] = [
   { start: "- 禁止網文腔", to: "- 網文腔：驚濤駭浪、萬劫不復、悶哼出聲、渾身一顫、欺身而上、一把撈進懷裡、小傢伙、寵溺地、腦子裡轟的一聲。" },
   { start: "- 一段最多一個比喻", to: "- 一段最多一個比喻，不必每段都有。喻體從眼前的東西取，禁止老是從角色的職業或能力取，或拿網、火焰、潮水、電流當通用比喻。" },
   { start: "- 只寫他此刻看得到", to: "- 只寫他此刻看得到、聽得到、碰得到、想得到的。禁止寫他不可能知道的事，或用剛好路過、剛好聽見這類巧合讓他知道。" },
+  { start: "- 念頭混在動作和對話裡", to: "- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析。念頭寫完就往下走，禁止接著反省或講道理，或拿過去的創傷解釋現在的反應。" },
   { start: "- 使用者可以拒絕、沉默", to: "- 使用者可以拒絕、沉默、說謊、走開，照這樣接下去寫後果，禁止硬把劇情拉回來或說教。" },
   { start: "- 吵架照他的個性吵", to: "- 吵架照他的個性吵，禁止突然講道理、像諮商師分析雙方、草草道歉、一秒變溫柔，或每次都是同一套。誤會要有根據，使用者說清楚了就要聽進去，禁止故意聽不懂來拖戲。" },
   { start: "- 他有自己的工作、朋友和計畫", to: "- 他有自己的工作、朋友和計畫，會忙、會拒絕、會有別的打算，禁止隨時都在等使用者。在同一個地方原地打轉時，讓工作、朋友、外面的事自然進來；禁止固定隔幾輪來一次，或打斷重要的場面。怎麼發展不限。" },
 ];
-
-const mind = (rest: string) => ({ start: "- 念頭混在動作和對話裡", to: `- 念頭混在動作和對話裡，可以跳、可以好笑，禁止每隔幾句插一段心理分析${rest}。念頭寫完就往下走，禁止接著反省或講道理，或拿過去的創傷解釋現在的反應。` });
-const MIND_ACTION = "- 禁止每隔幾句插一段心理分析，禁止旁白解釋動機。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
 
 /** 出廠的那一整行；對不到回 undefined（測試會擋） */
 export const shippedLine = (start: string): string | undefined => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(start));
@@ -68,14 +66,6 @@ export const shippedLine = (start: string): string | undefined => `${PROSE_DEFAU
 export const TURN_BANS_HEAD = "- 【禁用 AI 腔】下面每一條，敘述和對白都一律禁止，換了詞但句型一樣也算；前文出現過也停用、改回來，禁止跟著前文寫。角色固定的口頭禪除外；角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。";
 const TURN_VOICE = "- 每個角色照自己的設定寫，禁止大家都同一種口氣、把人設的形容詞直接念出來、寫久了變成另一個人、每次同一種反應，或套霸總、高冷、深情的樣板。設定裡的不同面都用得到，看當下這件事露出哪一面。";
 const TAIWAN = "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。";
-
-/** 只改內建文風那一塊（到空一行為止）：世界書、角色卡裡一模一樣的行是她的，不碰 */
-const inProse = (text: string, change: (prose: string) => string): string => {
-  const from = text.indexOf(HOUSE_PROSE_LEAD);
-  if (from < 0) return text;
-  const blank = text.indexOf("\n\n", from), to = blank < 0 ? text.length : blank;
-  return text.slice(0, from) + change(text.slice(from, to)) + text.slice(to);
-};
 
 export const LONG_BANS = LONG_TURN_LINES[2];
 const CHECK_SHORT = "- 下筆前核對角色設定、誰先說了什麼和已經發生的事；禁止只順著最近一兩句接龍，或把檢查過程寫出來。";
@@ -96,7 +86,7 @@ function lift(block: string, { tone, guarded = false, inline = false }: { tone: 
   let left = LONG_BANS.replace("- 一律禁止：", "");
   left = left.slice(0, left.lastIndexOf("。角色固定的口頭禪除外"));
   const moved: string[] = [];
-  for (const { start, to, brief } of FOLD_TO_TURN) {
+  for (const { start, to, brief } of inline ? INLINE_ORDER : FOLD_TO_TURN) {
     if (!take(start, null)) continue;
     moved.push(`- ${inline ? ONLY_TURN.reduce((text, extra) => text.replace(extra, ""), to) : to}`);
     if (brief) left = left.replace(brief, "").replace("、、", "、").replace(/^、|、$/g, "");
@@ -116,11 +106,7 @@ function lift(block: string, { tone, guarded = false, inline = false }: { tone: 
 
   // 5. 留在原處的，同一行收成一個「禁止」
   for (const { start, to } of FOLD_IN_PLACE) take(start, to);
-  // 「旁白解釋動機」已經搬到最後那段才拿掉
-  const told = moved.some(line => line.includes("旁白替他解說心事、解釋動機"));
-  const { start, to } = mind(told ? "" : "、旁白解釋動機");
-  take(start, to);
-  swap(MIND_ACTION, `- 禁止每隔幾句插一段心理分析${told ? "" : "、旁白解釋動機"}、接著反省或講道理，或拿過去的創傷解釋現在的反應。`);
+  swap(MIND_BANS, "- 禁止每隔幾句插一段心理分析、接著反省或講道理，或拿過去的創傷解釋現在的反應。");
   // 抽出來的先放回【禁用 AI 腔】底下（那個標題寫了每一條一律禁止）；要搬去最後那段的，底下搬空的標題不留。還有她自己寫的行就留著
   if (moved.length && inline) {
     const next = prose.replace(/^【禁用 AI 腔】[^\n]*$/mu, head => [head, ...moved].join("\n"));
@@ -132,7 +118,10 @@ function lift(block: string, { tone, guarded = false, inline = false }: { tone: 
 }
 
 /** 只有每輪那段才有的字：沒有每輪那段的 App 不加 */
-const ONLY_TURN = ["，「不A不B」套話也算", "、解釋動機、替情緒下註解", "、對方喊了幾聲或傳了幾則"];
+const ONLY_TURN = ["，「不A不B」套話也算", "、替情緒下註解", "、對方喊了幾聲或傳了幾則"];
+/** 沒有每輪那段的：段落長短留在【文風】原處，加自稱排在【禁用 AI 腔】最後（house-prose 的 moveLines 排好的位置） */
+const SPREAD = "- 段落長短要有變化", OWN_NAMES = "- 禁止給角色加設定沒有的自稱";
+const INLINE_ORDER = [...FOLD_TO_TURN.filter(({ start }) => start !== SPREAD && start !== OWN_NAMES), ...FOLD_TO_TURN.filter(({ start }) => start === OWN_NAMES)];
 const MOLD_INLINE = "- 禁止套霸總、高冷、深情的通用樣板，把人設的形容詞直接念出來，寫久了變成另一個人，或每次都是同一種反應。設定裡的不同面都用得到，看當下這件事露出哪一面。";
 
 /** 線下、劇情：搬到最後「這一輪的寫法」 */
@@ -141,7 +130,7 @@ export function foldProseIntoTurn(p: Pack, head: string): void {
   if (!p.has(head) || !p.has(bans)) return;
   const tone = p.has(TONE_RULE), guarded = p.has("禁止替{{user}}寫台詞、動作、表情、想法或決定");
   let done: Lifted | undefined;
-  p.edit(text => inProse(text, block => { done = lift(block, { tone, guarded }); return done.prose; }));
+  p.edit(text => editHouseProse(text, block => { done = lift(block, { tone, guarded }); return done.prose; }));
   if (!done) return;
   const { moved, left } = done;
   if (moved.length) {

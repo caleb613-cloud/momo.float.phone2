@@ -6,7 +6,7 @@ import test, { afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
-import { houseProse, PROSE_DEFAULTS, saveProse, type HouseProseKind } from "../../lib/house-prose";
+import { houseProse, PROSE_DEFAULTS, saveProse, type HouseProseKind, titledProse } from "../../lib/house-prose";
 import { previewInterviewMagazinePromptPayload } from "../../lib/interview-magazine-engine";
 import { assemblePromptPayload } from "../../lib/llm-prompt-assembler";
 import { FOLD_TO_TURN, shippedLine } from "../../lib/prompt-fold";
@@ -32,10 +32,13 @@ const PLACES: Array<[string, HouseProseKind, () => string | Promise<string>, num
 
 test("每一句都還在，收成一條、留在內建文風裡；不加原本沒有的", async () => {
   for (const [name, kind, make, most] of PLACES) {
-    const text = await make(), was = houseProse(kind);
+    const text = await make(), was = titledProse(houseProse(kind));
     assert.deepEqual([...new Set(bits(was).filter(bit => !text.includes(bit) && !(REWORDED[bit] && text.includes(REWORDED[bit]))))], [], name);
-    for (const { start } of FOLD_TO_TURN) assert.equal(times(text, shippedLine(start)!), 0, `${name} ${start}`);
-    assert.equal(times(text, "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止"), 1, name); assert.ok(bans(text) <= most, `${name} ${bans(text)}`);
+    for (const { start } of FOLD_TO_TURN) {
+      // 段落長短照 2027-01-01 的重排留在【文風】，接在「重要的地方寫細」後面
+      if (start === "- 段落長短要有變化") assert.match(text, /\n- 重要的地方寫細[^\n]*\n- 段落長短要有變化，禁止每段一樣長，禁止每段都照總說、分點、總結寫。\n/); else assert.equal(times(text, shippedLine(start)!), 0, `${name} ${start}`);
+    }
+    assert.equal(times(text, "### 【禁用 AI 腔】\n敘述和對白都一樣，每一條一律禁止"), 1, name); assert.ok(bans(text) <= most, `${name} ${bans(text)}`);
     // 每輪提醒才有的、這個 App 原本沒送的那幾條，都沒有帶進來
     assert.doesNotMatch(text, /對方喊了幾聲|也停用、改回來|同一種身體反應換說法|下筆前核對/, name);
     for (const { start, to } of FOLD_TO_TURN) if (!was.includes(shippedLine(start)!)) assert.equal(times(text, to.split("。")[0]), 0, `${name} 多了 ${start}`);

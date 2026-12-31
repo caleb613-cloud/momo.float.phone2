@@ -1,5 +1,5 @@
 import "./helpers/env";
-import { LONG_TURN_LINES } from "../../lib/writing-habits";
+import { dreamTurnLines } from "../../lib/writing-habits";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TONE_RULE } from "../../lib/tone-rule-text";
@@ -39,8 +39,9 @@ test("醒來那段：只留文筆，不提夢裡進行中的事；醒來寫到�
 test("提醒本身：通用、簡短、不放可以照抄的例句，自己也不用破折號", () => {
   const names = { char: "角色甲", user: "使用者乙" }, text = dreamProseReminder(names, false, true);
   assert.ok(text.split("\n").length <= 6);
-  // 「不是……而是……」那串禁止整條留在最後（Amber 2026-12-31 要補回來的），其他的照樣要短
-  const bans = LONG_TURN_LINES[2].slice("- 一律禁止：".length, LONG_TURN_LINES[2].indexOf("。角色固定"));
+  // 沒照出廠送、改過時整條照列；照出廠送由 prompt-fold 換成完整的那幾條（slim-dream-vn.test.ts）
+  const bans = dreamTurnLines(true).bans;
+  assert.match(bans, /不是……而是……[\s\S]*同一種身體反應換說法一直寫[\s\S]*數對方喊了幾聲[\s\S]*同一個詞反覆念/);
   assert.ok(text.includes(bans)); assert.ok(text.replace(bans, "").length < 300, String(text.length));
   assert.doesNotMatch(text.replace(bans, "").replace("【內建文風】", "").replace("「個性如此」", ""), /[「『—]/);
   // 內建文風關掉、改過的：那邊寫的收不到，整條禁止照列

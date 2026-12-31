@@ -110,7 +110,7 @@ test("入夢：連開 20 場都換方向，整份提示詞照那個方向，私�
     assert.ok(s.sent[1].content.includes(`方向是「${dreamDirectionLabel(dream.direction!)}」`));
     // 每一種片段都不能把夢拉回聊過的事
     assert.match(beforeWake, memory ? /禁止照抄聊天裡的原句[\s\S]*【記憶】[^\n]*出自這場夢圍著的那一件事/ : /【記憶】[^\n]*照這場夢的方向新編[^\n]*禁止從上面的記憶或你們聊過的事取材/);
-    if (!memory) assert.match(beforeWake, /禁止拿記憶裡的事當整場的主題或情節/);
+    if (!memory) assert.match(beforeWake, /禁止拿你們聊過的事、記憶裡的事當整場的主題或情節/);
     assert.match(beforeWake, /【醒來】[^\n]*禁止提到你們聊過的內容/);
     assert.match(beforeWake, /【詩】需要才用[^\n]*出自這場夢的方向/);
     assert.match(beforeWake, /【字幕】[^\n]*這場夢裡正在發生的事/);

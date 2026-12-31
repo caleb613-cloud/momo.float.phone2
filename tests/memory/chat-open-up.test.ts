@@ -39,7 +39,7 @@ test("跟主動聊相反的舊句子拿掉；短句為主、有長有短和各�
   assert.equal(alive.adaptChatOutputRules("chat_output_format", alive.PREV3_CHAT_STYLE_RULE, false, true), alive.CHAT_STYLE_RULE);
   for (const lines of [PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF]) for (const part of ["禁止每次長篇", "快慢照個性跟著當下的心情", "直接報告自己的心情"]) assert.ok(lines.join("\n").includes(part), part);
   const long = Array.from({ length: 3 }, () => [{ role: "user", content: "嗯" }, { role: "assistant", content: "話".repeat(24) }]).flat();
-  assert.match(buildPaceHint([...long, { role: "user", content: "好" }] as never), /這一輪縮短/);
+  assert.match(buildPaceHint([...long, { role: "user", content: "好" }] as never), /各則長短自然錯開/);
   assert.ok(houseProse("story").includes("不必每一輪都有新東西"), "劇情的文風不變");
 });
 

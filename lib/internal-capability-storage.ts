@@ -126,7 +126,7 @@ const NOTE_WALL_USAGE_GUIDE = [
     "",
     "活人感要求：",
     "- 傳送便籤時像順手貼下的生活碎片：口語、具體、去精緻，可吐槽、疑問、玩笑、碎碎念；不要作文腔、總結腔、AI味。",
-    "- 傳送便籤評論時短一點，接住便籤裡的具體點自然回應；可以調侃、追問、附和、輕懟，別客服腔、別一味誇。",
+    "- 傳送便籤評論時短一點，針對便籤裡的細節自然回應；可以調侃、追問、附和、輕懟，別客服腔、別一味誇。",
     "- 禁止講大道理、爹味說教、強行昇華；禁止“引用原文+這句太真實了”這類套話。",
     "",
     "動作：檢視便籤列表",
@@ -155,19 +155,19 @@ const NOTE_WALL_USAGE_GUIDE = [
     "  - paper (string): plain|cream|pink|blue|kraft，預設 plain",
     "  - tape (string): none(透明膠)|masking|stripe|flower，預設 none",
     "  - font (string): default|huangyou|shangshangqian|huiwen，預設 default",
-    "  - isAnonymous (boolean): 是否匿名。即使匿名，也要填寫 authorName，前臺會顯示匿名",
+    "  - isAnonymous (boolean): 是否匿名。即使匿名，也要填寫 authorName，前台會顯示匿名",
     "示例：",
-    '[執行動作:傳送便籤({"authorName":"落款名","summary":"逃課念頭","body":"今天只想把書包留在門口，假裝鈴聲沒有響過。\\n如果有人問我去哪了，就說我去曬太陽了。","paper":"cream","tape":"masking","font":"huiwen","isAnonymous":false})]',
+    '[執行動作:傳送便籤({"authorName":"落款名","summary":"〈4 到 18 字的具體短題〉","body":"〈第一段具體內容〉\\n〈第二段內容〉","paper":"cream","tape":"masking","font":"huiwen","isAnonymous":false})]',
     "",
     "動作：傳送便籤評論",
     "描述：以當前角色身份回覆某張便籤。",
     "參數：",
-    "  - noteId (string): 要回復的便籤 noteId",
+    "  - noteId (string): 要回覆的便籤 noteId",
     "  - authorName (string): 評論顯示的落款名，由你自己決定",
-    "  - body (string): 評論內容，20-160字更自然；短、口語、接住具體點，別客服腔或總結腔",
+    "  - body (string): 評論內容，20-160字更自然；短、口語、針對細節，別客服腔或總結腔",
     "  - isAnonymous (boolean): 是否匿名。即使匿名，也要填寫 authorName",
     "示例：",
-    '[執行動作:傳送便籤評論({"noteId":"便籤noteId","authorName":"落款名","body":"看到這裡時突然很想接一句：這張便籤我會記得。","isAnonymous":false})]',
+    '[執行動作:傳送便籤評論({"noteId":"便籤noteId","authorName":"落款名","body":"〈針對這張便籤的一句回應〉","isAnonymous":false})]',
     "",
     "檢視類動作會返回結果，你可以基於結果繼續決定是否傳送便籤或便籤評論。傳送類動作會直接執行，執行時只輸出執行動作指令，不要附加閒聊內容。",
 ].join("\n");
@@ -362,7 +362,7 @@ const NOTE_WALL_NOTE_PARAMETER_SCHEMA = JSON.stringify({
         },
         isAnonymous: {
             type: "boolean",
-            description: "是否匿名。即使匿名，也要填寫 authorName，前臺會顯示匿名",
+            description: "是否匿名。即使匿名，也要填寫 authorName，前台會顯示匿名",
         },
     },
     required: ["summary", "body"],
@@ -373,7 +373,7 @@ const NOTE_WALL_COMMENT_PARAMETER_SCHEMA = JSON.stringify({
     properties: {
         noteId: {
             type: "string",
-            description: "要回復的便籤 noteId",
+            description: "要回覆的便籤 noteId",
         },
         authorName: {
             type: "string",
@@ -381,7 +381,7 @@ const NOTE_WALL_COMMENT_PARAMETER_SCHEMA = JSON.stringify({
         },
         body: {
             type: "string",
-            description: "評論內容，20-160字更自然；短、口語、接住具體點，別客服腔或總結腔",
+            description: "評論內容，20-160字更自然；短、口語、針對細節，別客服腔或總結腔",
         },
         isAnonymous: {
             type: "boolean",
