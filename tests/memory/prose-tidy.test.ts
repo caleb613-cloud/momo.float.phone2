@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import * as bridge from "../../lib/chat-offline-bridge";
 import * as chat from "../../lib/chat-storage";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
+import { withBodyNumbers } from "../../lib/plain-talk";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
@@ -47,7 +48,8 @@ test("出廠過的每一版（最早到上一版）存著、又加了自己一�
     // 上一版整份：換完就跟現在的一樣，一條不多一條不少
     const last = history.versions.at(-1)!;
     saveProse("common", `${textAt(last, "common")}\n`); saveProse("fiction", `${textAt(last, "fiction")}\n`);
-    const saved = houseProse("story"); reset();
+    // 身高體重那條是後來加的：存舊版的由送出前那一步補（tests/memory/no-deal-talk.test.ts）
+    const saved = withBodyNumbers(houseProse("story")); reset();
     // 她存的順序照舊，沒有【敘事與收尾】那個小標；其他一樣
     const sorted = (text: string) => text.split("\n").filter(line => line && !line.startsWith("【敘事與收尾】")).sort();
     assert.deepEqual(sorted(saved), sorted(houseProse("story")));

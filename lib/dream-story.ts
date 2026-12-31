@@ -6,6 +6,7 @@ import { recallForPreview, type PromptPreview, type RecallMemories } from "./pro
 import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
+import { withBodyNumbers } from "./plain-talk";
 import { houseProse, houseProseAsShipped, houseProseEnabled, mergeHouseProse, PROSE_NOT_FOR_USER, PROSE_STOP } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { dreamLengthRule, lengthLimitText } from "./length-limits";
@@ -320,7 +321,7 @@ export function buildDreamStoryMessages(
   const awake = isWakeTurn(story, action);
   // 不代寫、說停就停：最後一則有更完整的一條（醒來那段不講說停，照送）
   const noThoughts = bansThoughts(DREAM_STYLE_FOCUS[normalizeDreamStyle(story.style)]), calm = noThoughts ? withoutThoughts : (text: string) => text;
-  const house = houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts });
+  const house = withBodyNumbers(houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts }));
   const merged = houseProseEnabled(), shipped = houseProseAsShipped();
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");

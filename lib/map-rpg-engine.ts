@@ -4,7 +4,7 @@
 import { firstChatApi } from "./chat-api-configs";
 import { toneAfter } from "./tone-rule";
 import { tidyCompanionMessages, tidyDungeonMaster, tidyWorldGen } from "./prompt-once-apps";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { PLAIN_TALK_RULE, withBodyNumbers } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
 import type { WorldSkeleton, WorldSkeletonInput, EventScene, GameSave, WorldNPC, QuestLine, EncounterSeed, CharacterAgent, AgentDecision, RichRegion, Declaration, CharStats } from "./map-types";
@@ -867,7 +867,7 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
   const { system: scenePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, withBodyNumbers(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
   ];
   dmLog("DM場景·傳送", formatDebugMessages(messages, apiConfig));
@@ -1301,7 +1301,7 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   const { system: resolvePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, withBodyNumbers(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
   ];
   dmLog("DM裁決·傳送", formatDebugMessages(messages, apiConfig));
@@ -1629,7 +1629,7 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   const { system: endingPrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT), buildDMUserMsg(ctx, true));
   const playerName = dmPlayerName(ctx);
   const messages = [
-    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, houseProse("base"), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, withBodyNumbers(houseProse("base")), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
   ];
 

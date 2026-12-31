@@ -4,7 +4,7 @@ import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
 import { houseProse } from "./house-prose";
 import { appStyleRule, savedAppStyle } from "./app-styles";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { PLAIN_TALK_RULE, withBodyNumbers } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 import { clipText } from "./clip-text";
@@ -802,7 +802,7 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
     system: buildHostSystemPrompt(context, [
       "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
       "你不新增使用者事實，不編造參考材料以外的背景。",
-      houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] }),
+      withBodyNumbers(houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] })),
     ]),
     user: [
       briefing,

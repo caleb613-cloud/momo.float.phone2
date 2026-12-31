@@ -10,6 +10,7 @@
 // HTML（含 ```html）交給沙盒框就地渲染，其他程式碼按等寬塊顯示；塊內不做標記解析。
 
 import { dropEmptyFences, unwrapModelFence } from "../model-wrap";
+import { isQuotedReference } from "../quoted-speech";
 import type { MixFilterRule } from "./types";
 
 export type MixProseSegmentType = "dialogue" | "thought" | "accent" | "narration";
@@ -225,11 +226,13 @@ function parseInline(line: string): MixProseSegment[] {
     let cursor = 0;
     INLINE_RE.lastIndex = 0;
     for (let match = INLINE_RE.exec(line); match; match = INLINE_RE.exec(line)) {
+        const said = match[1] ?? match[2];
+        // 引用的詞不是對白：不切開，跟著前後的敘述一起
+        if (said !== undefined && isQuotedReference(line, match.index, match.index + match[0].length)) continue;
         if (match.index > cursor) {
             segments.push({ type: "narration", text: line.slice(cursor, match.index) });
         }
         // 「」與雙引號都是對白，一律按「」渲染，看不出模型當時掉沒掉格式
-        const said = match[1] ?? match[2];
         if (said !== undefined) segments.push({ type: "dialogue", text: `「${said}」`, inner: parseAccentRuns(said) });
         else if (match[3] !== undefined) segments.push({ type: "thought", text: match[3], inner: parseAccentRuns(match[3]) });
         else segments.push({ type: "accent", text: match[4] });

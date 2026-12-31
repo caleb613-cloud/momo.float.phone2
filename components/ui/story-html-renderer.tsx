@@ -10,6 +10,7 @@ import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { isBlankStoryTail } from "@/lib/story-tail";
 import { replaceStoryAccents } from "@/lib/story-accent";
 import { quoteVoiceEmotions } from "@/lib/voice-emotion";
+import { isQuotedReference } from "@/lib/quoted-speech";
 import { groupVoiceQuotes, readStoryVoiceSegments, type StoryVoiceSegment, type VoiceQuote } from "@/lib/story-voice-groups";
 
 export type { StoryVoiceSegment };
@@ -269,12 +270,13 @@ function MarkdownSegment({
             : parseLegacyStoryVoiceMarker(legacyInner);
         // 同一段同一個人連著說的幾句一起唸：先看哪幾句是一組
         const quotes: VoiceQuote[] = voiceIdPrefix
-            ? [...source.matchAll(spokenPattern)].map((match) => ({ start: match.index, end: match.index + match[0].length, ...parseSpoken(match[1], match[2]) })).filter((quote) => quote.text)
+            ? [...source.matchAll(spokenPattern)].filter((match) => match[1] == null || !isQuotedReference(source, match.index, match.index + match[0].length)).map((match) => ({ start: match.index, end: match.index + match[0].length, ...parseSpoken(match[1], match[2]) })).filter((quote) => quote.text)
             : [];
         const voiceGroups = groupVoiceQuotes(source, quotes, { character: voiceCharacter, user: voiceUser, userPronoun: voiceUserPronoun });
         const voiceEmotions = quoteVoiceEmotions(source, quotes, voiceGroups);
         const voicePrepared = voiceIdPrefix
-            ? source.replace(spokenPattern, (_whole, standardInner: string | undefined, legacyInner: string | undefined) => {
+            ? source.replace(spokenPattern, (_whole, standardInner: string | undefined, legacyInner: string | undefined, offset: number) => {
+                if (standardInner != null && isQuotedReference(source, offset, offset + _whole.length)) return _whole;
                 const parsed = parseSpoken(standardInner, legacyInner);
                 if (!parsed.text) return _whole;
                 const group = `${voiceIdPrefix}:${voiceGroups.indexOf(voiceGroups[voiceIndex])}`;
@@ -296,7 +298,8 @@ function MarkdownSegment({
             })
             // 沒開語音也標出對白：旁白用灰字、對白用正文色（見 story.css .story-dialogue）
             // 裡面帶 Markdown 或 HTML 的不包，照原本的管線處理
-            : source.replace(/「(?![^」\n]*~~)([^」\n*_<>`]+)」/g, (_whole, inner: string) => {
+            : source.replace(/「(?![^」\n]*~~)([^」\n*_<>`]+)」/g, (_whole, inner: string, offset: number) => {
+                if (isQuotedReference(source, offset, offset + _whole.length)) return _whole;
                 const token = `STORYVOICEPLACEHOLDER${voicePlaceholders.length}END`;
                 voicePlaceholders.push({ token, raw: _whole, html: `<span class="story-dialogue">「${accented(inner)}」</span>` });
                 return token;
