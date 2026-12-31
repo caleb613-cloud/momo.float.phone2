@@ -1,6 +1,7 @@
 import { unwrapModelFence } from "./model-wrap";
 import { dropStoryDraft } from "./story-tail";
 import type { VnFrame, VnOptions, VnParsedResponse } from "./vn-types";
+import { isQuotedReference } from "./quoted-speech";
 
 export const VN_PARSER_VERSION = 1;
 
@@ -244,6 +245,7 @@ export function splitChoice(choice: string): { type: "dialogue" | "narration"; t
     const after = text.slice(at + match[0].length);
     // 「看向「入口」的牌子」這種是名稱，不是說話
     const spoken = /[。！？!?…~～，]$/.test(said) || !before.trim() || /[：:，,。]\s*$|[說道問喊答]$/.test(before);
+    if (isQuotedReference(text, at, at + match[0].length)) continue;
     if (!spoken && (NAMING_BEFORE.test(before.trim()) || (after.trim() && !/^[。，,！!？?]/.test(after.trim())))) continue;
     addAction(before);
     parts.push({ type: "dialogue", text: said });

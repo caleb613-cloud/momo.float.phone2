@@ -158,7 +158,7 @@ test("每日上限：來過就不再抽當天的，改設定、關了再開也�
 
 test("到點真的送：只有 1 個請求、不給工具、不接追問，也不重送", async () => {
     const now = Date.now(), { id, sid } = room({}, now - 10 * HOUR), hour = new Date(now + HOUR);
-    kvSet(RANDOM_VISITS_KEY, JSON.stringify({ people: { [id]: { on: true, from: "00:00", to: "23:59", cap: 1 } }, days: { [id]: [{ day: zoneDay(+hour), visits: [{ id: `timed_wake_${sid}_x`, at: +hour }] }] } }));
+    kvSet(RANDOM_VISITS_KEY, JSON.stringify({ people: { [id]: { on: true, from: "00:00", to: "23:59", cap: 1 } }, days: { [id]: [...(zoneDay(now) === zoneDay(+hour) ? [] : [{ day: zoneDay(now), visits: [] }]), { day: zoneDay(+hour), visits: [{ id: `timed_wake_${sid}_x`, at: +hour }] }] } }));
     syncRandomVisits(now); assert.equal(wakes(id)[0].fireAt, +hour); setModel(() => "樓下的貓又來了\n\n我蹲著看了半天");
     const bodies: string[] = [], real = globalThis.fetch; globalThis.fetch = ((url: string, init: { body: string }) => { bodies.push(init.body); return real(url, init as never); }) as never;
     startFollowUpService();

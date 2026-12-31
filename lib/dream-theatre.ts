@@ -6,6 +6,7 @@ import { toneAfter } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
+import { withBodyNumbers } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, type DreamStyle } from "./style-texts";
 import { appWorldBooks, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
@@ -421,7 +422,7 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
-  const house = houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) });
+  const house = withBodyNumbers(houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) }));
   // alone：另外補寫的那次請求沒有前面那些共用的禁止，自己帶
   const planLines = (alone = false) => [...dreamDirectionLines(plan, names, { alone }), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);

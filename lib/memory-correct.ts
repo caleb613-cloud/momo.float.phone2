@@ -10,7 +10,7 @@ const COMMON = /不?喜歡|最愛|偏好|想要|覺得|取消|改[到成為約]|
 const DATE = /(?:[上下這]個?)?(?:週|周|星期|禮拜)[一二三四五六日天末]|今天|明天|後天|昨天|今晚|明晚|[\d一二三四五六七八九十]+[月日號點](?:[\d一二三四五六七八九十]+[日號分])?(?:半)?/g;
 const CUE = /記錯|說錯|搞錯|弄錯|寫錯|不對|不是|改[成到約去在]|換成|其實|更正|才對|才是|取消|不[去要]了/;
 
-const datesOf = (text: string) => text.match(DATE) ?? [];
+const datesOf = (text: string): string[] => text.match(DATE) ?? [];
 const chars = (text: string) => new Set(text);
 const shared = (a: string, b: string) => { const other = chars(b); return [...chars(a)].filter(char => other.has(char)).length; };
 
@@ -78,6 +78,10 @@ const continues = (piece: string, before: string): boolean => {
   return done ? before.includes(done[1]) : /^(?:之後|結束|然後|接著|順便|順道|回來|回程|出來)/.test(text);
 };
 
+/** 她說的是全部一起改：「兩個都改」「都延到週日」 */
+const ALL = /[兩三四]\p{Script=Han}?都|都[要先]?(?:改|延|提前|往後|換|取消)|全部|全都|一起[改延換]/u;
+const STAYS = /還是|不變|沒變|不改|沒改|不用改|照舊|一樣|不是/;
+
 /** 回改好的整條；不是同一件事、或看不準的回 null。said：她改口的那幾句 */
 export function correctedText(old: string, next: string, said: readonly string[], names: readonly string[] = [], him?: Him): string | null {
   const plain = (text: string) => names.filter(Boolean).reduce((out, name) => out.split(name).join(""), canon(text).replace(/（[^）]*）/g, ""));
@@ -104,6 +108,34 @@ export function correctedText(old: string, next: string, said: readonly string[]
   };
   const replaced = olds.map(piece => news.some(one => same(piece, one)));
   if (!replaced.some(Boolean)) return null;
+  // 很像的兩件事都對上了（南港看展、華山看展）：只改她說的那件，另一件有自己的地點或對象、她又沒提到的不動；分不出是哪件就都不動
+  const own = (piece: string) => [...bare(piece)].filter(char => /[\p{L}\p{N}]/u.test(char) && !next.includes(char)).join("");
+  const heads: number[] = [], headOf = new Map<number, number>(), moved = new Set<number>();
+  olds.forEach((piece, i) => {
+    if (!replaced[i]) return;
+    if (heads.length && continues(piece, olds[heads[heads.length - 1]])) headOf.set(i, heads[heads.length - 1]);
+    else heads.push(i);
+  });
+  if (heads.length > 1 && heads.some(i => datesOf(olds[i]).length) && heads.some(i => own(olds[i]))) {
+    const all = said.some(line => ALL.test(line));
+    /** 她的話裡提到這件、而且說的是同一天 */
+    const named = (piece: string) => said.flatMap(line => line.split(/[，,。；;！!？?\s]/)).some(part => {
+      const mine = own(piece), at = datesOf(part);
+      return Boolean(mine) && (mine.length === 1 ? part.includes(mine) : longestRun(mine, canon(part)) !== null) && !STAYS.test(part) && at.every(date => datesOf(next).includes(date));
+    });
+    const hits = new Map(heads.map(i => [i, new Set<string>([...chars(bare(next))].filter(char => !/[看買做打玩過完約]/.test(char) && olds[i].includes(char) && !heads.every(j => olds[j].includes(char))))]));
+    const best = heads.filter(i => hits.get(i)!.size && heads.every(j => j === i || (hits.get(j)!.size < hits.get(i)!.size && [...hits.get(j)!].every(char => hits.get(i)!.has(char)))));
+    const exact = heads.filter(i => !own(olds[i]));
+    const main = best.length ? best : exact;
+    if (!main.length && !all && !heads.some(i => named(olds[i]))) return null;
+    for (const i of heads) {
+      if (main.includes(i)) continue;
+      if (all || named(olds[i])) moved.add(i);
+      else if (own(olds[i])) replaced[i] = false;
+    }
+    if (!main.length || all) for (const i of heads) if (replaced[i] && own(olds[i])) moved.add(i);
+    for (const [i, head] of headOf) if (!replaced[head]) replaced[i] = false;
+  }
   // 被改掉的說法：留下的小句裡有它，就是還在講錯的
   const wrong = olds.filter((_, i) => replaced[i]).flatMap(piece => bare(piece).match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter(word => ![...word].some(char => next.includes(char)));
   const oldDates = [...new Set(olds.filter((_, i) => replaced[i]).flatMap(datesOf))], newDates = datesOf(next);
@@ -115,6 +147,12 @@ export function correctedText(old: string, next: string, said: readonly string[]
   const out: string[] = [];
   let put = false;
   olds.forEach((piece, i) => {
+    if (moved.has(i)) {
+      // 跟著一起改的那件：只換自己的日期，別的都留著
+      const at = [...new Set(datesOf(piece))];
+      out.push(at.length === 1 && newDates.length === 1 ? piece.split(at[0]).join(newDates[0]) : piece);
+      return;
+    }
     if (replaced[i]) {
       // 同一件事的第二句，還寫了別的（「週五看完牙醫要買蛋糕」）：留著，只換日期
       if (put) { if (onlyDate(piece)) out.push(redate(piece)); return; }
