@@ -31,9 +31,11 @@ const args = (tags: string[], books: unknown[], preset = createBuiltinPreset()) 
 const one = (tags: string[], books: unknown[] = [], preset?: ReturnType<typeof createBuiltinPreset>) => { newChar(); return textOf(assemblePromptPayload({ ...args(tags, books, preset), character: { id: "c1", name: "阿澈", persona: "船長" } } as never)); };
 const group = (tags: string[], books: unknown[] = []) => { newChar(); return textOf(assembleGroupPromptPayload({ ...args(tags, books), groupName: "群", members: [{ character: { id: "c1", name: "阿澈", persona: "船長" }, worldBooks: books }] } as never)); };
 const times = (text: string, rule: RegExp | string) => text.split(rule).length - 1;
+/** 內建文風收成一條的（prompt-fold）：標題寫了一律禁止，行首就不再寫一次「禁止」 */
+const banned = (rest: string) => new RegExp(`(?:禁止|\\n- )${rest}`);
 
 test("不先肯定、打分數、捧場，也不簽收：私聊、群聊、通話和每種長文各一次，綁了文風世界書也有", () => {
-  const rule = /禁止先肯定、打分數、捧場/;
+  const rule = banned("先肯定、打分數、捧場");
   for (const tags of [["chat", "text"], ["chat", "voice"], ["chat", "video"], ...LONG]) for (const books of [[], BOOK]) assert.equal(times(one(tags, books), rule), 1, `${tags.join("/")} ${books.length}`);
   for (const tags of [["group_chat", "text"], ["group_chat", "voice"], ["group_chat", "video"], ["group_chat", "offline"]]) for (const books of [[], BOOK]) assert.equal(times(group(tags, books), rule), 1, tags.join("/"));
   for (const tags of [["checkphone"], ["moments", "post"], ["calendar"]]) assert.equal(times(one(tags), rule), 0, tags.join("/"));
@@ -42,7 +44,7 @@ test("不先肯定、打分數、捧場，也不簽收：私聊、群聊、通�
 test("旁白不硬湊對比、姿勢接著上一刻、吃的用的不老是同一種：長文都有，綁了書也有", () => {
   for (const tags of LONG) for (const books of [[], BOOK]) {
     const text = one(tags, books), where = `${tags.join("/")} ${books.length}`;
-    assert.equal(times(text, "禁止硬湊對比來評角色"), 1, where); assert.equal(times(text, "禁止幾輪都用同一種"), 1, where);
+    assert.equal(times(text, banned("硬湊對比來評角色")), 1, where); assert.equal(times(text, "禁止幾輪都用同一種"), 1, where);
     assert.equal(times(text, "朝向、姿勢、手上拿的東西接著上一刻"), /diary|interview|cocreate/.test(tags[0]) ? 0 : 1, where);
   }
   for (const text of [one(["chat", "text"]), group(["group_chat", "text"])]) assert.equal(times(text, "禁止幾輪都用同一種"), 1);
@@ -88,7 +90,7 @@ test("改過內建文風的人：沒動過的舊原文送出時換新，自己�
 test("長文：第一句不下結論、不宣誓收尾、動作只留有用的、配角和巧合；綁了文風世界書也有，各一次", () => {
   for (const tags of LONG) for (const books of [[], BOOK]) {
     const text = one(tags, books), where = `${tags.join("/")} ${books.length}`, fiction = !/diary|interview|cocreate/.test(tags[0]);
-    for (const rule of ["禁止第一句先替整段下結論", "禁止習慣性用表態、承諾、宣誓收尾", "拿掉也不影響的景物不寫"]) assert.equal(times(text, rule), 1, `${where} ${rule}`);
+    for (const rule of [banned("第一句先替整段下結論"), banned("習慣性用表態、承諾、宣誓"), "拿掉也不影響的景物不寫"]) assert.equal(times(text, rule), 1, `${where} ${rule}`);
     for (const rule of ["禁止為了回到兩人世界", "剛好路過、剛好聽見", "像諮商師分析雙方", "約好的時間還沒到，禁止自己跳過去"]) assert.equal(times(text, rule), fiction ? 1 : 0, `${where} ${rule}`);
     assert.equal(times(text, "禁止一律說成昨天"), tags[0] === "cocreate" ? 0 : 1, where);
   }
@@ -215,11 +217,11 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
 });
 
 test("長文：每個毛病自己一條，綁了文風世界書補得到；日記、信、專訪不送當面對話那兩條；夢境不送「外面的事進來」", () => {
-  const rules = ["禁止先否定再翻轉的句子", "禁止拿倒是、反倒、偏偏、居然硬做轉折", "禁止用現成的身體反應起筆", "禁止用好不好、行不行收尾", "禁止套霸總、高冷、深情的通用樣板", "同一層意思換句話講好幾遍", "或顯得複雜，替角色添加"];
+  const rules = [banned("先否定再翻轉的句子"), banned("拿倒是、反倒、偏偏、居然硬做轉折"), banned("用現成的身體反應起筆"), "好不好、行不行收尾", "禁止套霸總、高冷、深情的通用樣板", "同一層意思換句話講好幾遍", "或顯得複雜，替角色添加"];
   for (const tags of LONG) for (const books of [[], BOOK]) {
     const text = one(tags, books), alone = /diary|interview/.test(tags[0]), where = `${tags.join("/")} ${books.length}`;
     for (const rule of rules) assert.equal(times(text, rule), 1, `${where} ${rule}`);
-    for (const rule of ["對白禁止像說明書", "逼人承認"]) assert.equal(times(text, rule), alone ? 0 : 1, `${where} ${rule}`);
+    for (const rule of [/對白(?:禁止)?像說明書/, "逼人承認"]) assert.equal(times(text, rule), alone ? 0 : 1, `${where} ${rule}`);
     assert.equal(times(text, "發生過的事禁止當成沒發生"), tags[0] === "cocreate" ? 0 : 1, where);
   }
   for (const books of [[], BOOK]) { assert.match(houseProse("story", books), /原地打轉時[^\n]*禁止固定隔幾輪來一次/); assert.doesNotMatch(houseProse("dream", books), /原地打轉時/); assert.doesNotMatch(houseProse("first", books), /逼人承認/); }
@@ -241,7 +243,7 @@ test("按過「加進去」的、存著出廠小說筆法的：送出時換成�
 });
 
 test("補進來的禁止：長文每種 App 各一次；線上只有「我在」、要命；每輪那段沒變長；舊出廠原文換新，改過的不動", () => {
-  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "禁止拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止接著反省或講道理"];
+  const words = ["囚籠、牢籠", "吞拆入腹", "拿「女人」代稱使用者", "單獨一句「我在」", "無時無刻不在提醒他", "他不知道的是", "拿網、火焰、潮水、電流當通用比喻", "連續三段寫同一種東西", "交代力道和分寸", "倍兒"], fiction = ["禁止接著反省或講道理"];
   for (const tags of LONG) { const text = one(tags), story = !/diary|interview|cocreate/.test(tags[0]); for (const word of words) assert.equal(times(text, word), 1, `${tags.join("/")} ${word}`); for (const word of fiction) assert.equal(times(text, word), story ? 1 : 0, `${tags.join("/")} ${word}`); }
   for (const word of ["單獨一句「我在」", "要命"]) assert.equal(times(CHAT_TALK_RULES, word), 1, word);
   assert.doesNotMatch(CHAT_TALK_RULES, /囚籠|女人|五感/); assert.match(SHORT_TALK_RULE, /霸總套話/); assert.doesNotMatch([...CHAT_TURN_LINES, ...LONG_TURN_LINES].join(), /囚籠|實詞|乖乖/);

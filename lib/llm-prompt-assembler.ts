@@ -14,6 +14,8 @@ import { restedBlock } from "./rested-topics";
 import type { OfflineStyle } from "./chat-offline-bridge";
 import { tidyAppMessages } from "./prompt-once-more";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
+import { foldProseInline } from "./prompt-fold";
+import { toneRule } from "./tone-rule";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
@@ -764,7 +766,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
+    const prose = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
+    const house = activeTags[0] === "vn" ? foldProseInline(prose, Boolean(toneRule())) : prose;
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags[0] === "chat" && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });

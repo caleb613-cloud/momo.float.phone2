@@ -1,5 +1,6 @@
-// lib/prompt-fold.ts — 線下、劇情送出前：內建文風跟「這一輪的寫法」講同一件事的，合成一條，只留在最後那段（離輸出最近）。
-// 每條禁止和它的改法都整條帶過去，前面那份拿掉；其他只把同一行裡重複的「禁止」收成一個。對照表：docs/slim-talk/offline-story.md。
+// lib/prompt-fold.ts — 線下、劇情、夢境送出前：內建文風跟最後那段講同一件事的，合成一條，只留在最後那段（離輸出最近）。
+// 漫卷沒有最後那段，就在內建文風裡收成一條（foldProseInline）。對照表：docs/slim-talk/offline-story.md、dream-vn.md。
+// 每條禁止和它的改法都整條帶過去，前面那份拿掉；其他只把同一行裡重複的「禁止」收成一個。
 // 出廠整行一字不差才動：她改過、清空、關掉，或世界書裡已經有的那一行對不上，最後那段就照原本的簡短版送。純字串比對，存著的不回寫。
 import { OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 import { HOUSE_PROSE_LEAD, PROSE_DEFAULTS, PROSE_LINES } from "./house-prose";
@@ -76,49 +77,42 @@ const inProse = (text: string, change: (prose: string) => string): string => {
   return text.slice(0, from) + change(text.slice(from, to)) + text.slice(to);
 };
 
-export function foldProseIntoTurn(p: Pack, head: string): void {
-  const [check, again, bans, voice] = LONG_TURN_LINES;
-  if (!p.has(head) || !p.has(bans)) return;
-  /** 內建文風那一塊的整行換掉；null 是拿掉。回傳有沒有換到 */
-  const prose = (from: string, to: string | null): boolean => {
-    let hit = false;
-    p.edit(text => inProse(text, block => { const next = swapWholeLines(block, from, to); hit ||= next !== block; return next; }));
-    return hit;
-  };
-  const take = (start: string, to: string | null) => { const from = shippedLine(start); return from !== undefined && prose(from, to); };
+export const LONG_BANS = LONG_TURN_LINES[2];
+const CHECK_SHORT = "- 先在心裡對一次角色設定和已經發生的事再寫；禁止只順著最近一兩句接龍，或把檢查過程寫出來。";
+const JOIN_STATE = "禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。", JOIN_SHORT = "禁止退回更早的狀態、重寫上一段寫過的動作，或沒有交代就變成另一種狀態。";
+
+type Lifted = { prose: string; /** 要放到最後那段的 */ moved: string[]; /** 簡短版裡還沒被整條取代的 */ left: string; /** 「照自己的設定寫」那條也搬走了 */ voice: boolean };
+/**
+ * 內建文風那一塊：每輪那段也會講的整條抽出來，其他同一行收成一個「禁止」。
+ * tone：台灣用語那段有送；guarded：別處有完整的「不代寫」；inline：沒有每輪那段的 App，不抽走「照自己的設定寫」，也不帶每輪那段才有的字。
+ */
+function lift(block: string, { tone, guarded = false, inline = false }: { tone: boolean; guarded?: boolean; inline?: boolean }): Lifted {
+  let prose = block;
+  /** 出廠的整行換掉；null 是拿掉。回傳有沒有換到 */
+  const swap = (from: string, to: string | null): boolean => { const next = swapWholeLines(prose, from, to), hit = next !== prose; prose = next; return hit; };
+  const take = (start: string, to: string | null) => { const from = shippedLine(start); return from !== undefined && swap(from, to); };
 
   // 1. 每輪那條簡短的清單，換成內建文風裡完整的那幾條
-  let left = bans.replace("- 一律禁止：", "");
-  const except = left.slice(left.lastIndexOf("。角色固定的口頭禪除外") + 1);
-  left = left.slice(0, -except.length - 1);
+  let left = LONG_BANS.replace("- 一律禁止：", "");
+  left = left.slice(0, left.lastIndexOf("。角色固定的口頭禪除外"));
   const moved: string[] = [];
   for (const { start, to, brief } of FOLD_TO_TURN) {
     if (!take(start, null)) continue;
-    moved.push(`- ${to}`);
+    moved.push(`- ${inline ? ONLY_TURN.reduce((text, extra) => text.replace(extra, ""), to) : to}`);
     if (brief) left = left.replace(brief, "").replace("、、", "、").replace(/^、|、$/g, "");
-  }
-  if (moved.length) {
-    p.turn(head, check, "- 先在心裡對一次角色設定和已經發生的事再寫；禁止只順著最近一兩句接龍，或把檢查過程寫出來。");
-    p.turn("【從這裡接】", "禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。", "禁止退回更早的狀態、重寫上一段寫過的動作，或沒有交代就變成另一種狀態。");
-    p.turn(head, again, TURN_BANS_HEAD);
-    p.turn(head, bans, [...moved, ...(left ? [`- ${left}。`] : [])].join("\n"));
   }
 
   // 2. 照自己的設定寫：格式的「口吻」、內建文風的「樣板」、每輪那條
-  if (take("- 禁止套霸總", null)) {
-    p.turn(head, voice, p.line(OFFLINE_WRITING_RULES[3], null) ? `${TURN_VOICE}說話方式、用詞和情緒反應照人設與目前的關係，不要變成通用的文藝腔。` : TURN_VOICE);
-  }
+  const voice = inline ? take("- 禁止套霸總", MOLD_INLINE) && false : take("- 禁止套霸總", null);
 
   // 3. 不代寫使用者：每輪那行最完整，內建文風那句和「替使用者回答」不再送
-  if (p.has("禁止替{{user}}寫台詞、動作、表情、想法或決定")) {
-    prose(PROSE_LINES.notForUser, null);
-    prose(PROSE_LINES.wait, PROSE_LINES.wait.replace("禁止替使用者回答，也禁止跳過或一句話帶過", "禁止跳過或一句話帶過"));
+  if (guarded) {
+    swap(PROSE_LINES.notForUser, null);
+    swap(PROSE_LINES.wait, PROSE_LINES.wait.replace("禁止替使用者回答，也禁止跳過或一句話帶過", "禁止跳過或一句話帶過"));
   }
 
   // 4. 台灣用語：最後那段講過的字不再列；沒有那段（她關掉）就整條照送
-  if (p.has(TONE_RULE)) {
-    if (take("- 禁止大陸用語", null)) prose(TAIWAN, "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。也禁止說：質量（指品質）、軟件、立馬、賊、整（指做）、搞、倍兒。");
-  }
+  if (tone && take("- 禁止大陸用語", null)) swap(TAIWAN, `${TAIWAN}也禁止說：質量（指品質）、軟件、立馬、賊、整（指做）、搞、倍兒。`);
 
   // 5. 留在原處的，同一行收成一個「禁止」
   for (const { start, to } of FOLD_IN_PLACE) take(start, to);
@@ -126,7 +120,46 @@ export function foldProseIntoTurn(p: Pack, head: string): void {
   const told = moved.some(line => line.includes("旁白替他解說心事、解釋動機"));
   const { start, to } = mind(told ? "" : "、旁白解釋動機");
   take(start, to);
-  prose(MIND_ACTION, `- 禁止每隔幾句插一段心理分析${told ? "" : "、旁白解釋動機"}、接著反省或講道理，或拿過去的創傷解釋現在的反應。`);
-  // 底下搬空的標題不留；還有她自己寫的行就留著
-  if (moved.length) p.edit(text => inProse(text, block => block.replace(/^【(?:禁用 AI 腔|敘事與收尾)】[^\n]*\n(?=【)/gmu, "")));
+  swap(MIND_ACTION, `- 禁止每隔幾句插一段心理分析${told ? "" : "、旁白解釋動機"}、接著反省或講道理，或拿過去的創傷解釋現在的反應。`);
+  // 抽出來的先放回【禁用 AI 腔】底下（那個標題寫了每一條一律禁止）；要搬去最後那段的，底下搬空的標題不留。還有她自己寫的行就留著
+  if (moved.length && inline) {
+    const next = prose.replace(/^【禁用 AI 腔】[^\n]*$/mu, head => [head, ...moved].join("\n"));
+    // 她把那個標題改掉了：放不回去就整塊照原本的送
+    if (next === prose) return { prose: block, moved: [], left, voice: false };
+    prose = next.replace(/^【敘事與收尾】[^\n]*\n(?=【)/gmu, "");
+  } else if (moved.length) prose = prose.replace(/^【(?:禁用 AI 腔|敘事與收尾)】[^\n]*\n(?=【)/gmu, "");
+  return { prose, moved, left, voice };
 }
+
+/** 只有每輪那段才有的字：沒有每輪那段的 App 不加 */
+const ONLY_TURN = ["，「不A不B」套話也算", "、解釋動機、替情緒下註解", "、對方喊了幾聲或傳了幾則"];
+const MOLD_INLINE = "- 禁止套霸總、高冷、深情的通用樣板，把人設的形容詞直接念出來，寫久了變成另一個人，或每次都是同一種反應。設定裡的不同面都用得到，看當下這件事露出哪一面。";
+
+/** 線下、劇情：搬到最後「這一輪的寫法」 */
+export function foldProseIntoTurn(p: Pack, head: string): void {
+  const [check, again, bans, voice] = LONG_TURN_LINES;
+  if (!p.has(head) || !p.has(bans)) return;
+  const tone = p.has(TONE_RULE), guarded = p.has("禁止替{{user}}寫台詞、動作、表情、想法或決定");
+  let done: Lifted | undefined;
+  p.edit(text => inProse(text, block => { done = lift(block, { tone, guarded }); return done.prose; }));
+  if (!done) return;
+  const { moved, left } = done;
+  if (moved.length) {
+    p.turn(head, check, CHECK_SHORT);
+    p.turn("【從這裡接】", JOIN_STATE, JOIN_SHORT);
+    p.turn(head, again, TURN_BANS_HEAD);
+    p.turn(head, bans, [...moved, ...(left ? [`- ${left}。`] : [])].join("\n"));
+  }
+  if (done.voice) p.turn(head, voice, p.line(OFFLINE_WRITING_RULES[3], null) ? `${TURN_VOICE}說話方式、用詞和情緒反應照人設與目前的關係，不要變成通用的文藝腔。` : TURN_VOICE);
+}
+
+/** 夢境：內建文風照出廠送時才用。bans、voice 放進最後的文筆提醒；「前文出現過也停用」和角色卡、世界書優先由夢境自己的最後兩句講 */
+export function foldDreamProse(house: string, tone: boolean): { prose: string; bans: string[]; voice: string } | undefined {
+  const { prose, moved, left, voice } = lift(house, { tone });
+  if (!moved.length || !voice) return undefined;
+  return { prose, bans: ["- 【禁用 AI 腔】下面每一條，敘述和對白都一律禁止，換了詞但句型一樣也算：", ...moved, ...(left ? [`- ${left}。`] : [])], voice: TURN_VOICE };
+}
+export const shortJoin = (text: string): string => text.replace(JOIN_STATE, JOIN_SHORT);
+
+/** 漫卷：沒有每輪那段，內建文風本來就在最靠近輸出的地方；同一件事收成一條，不搬走 */
+export const foldProseInline = (house: string, tone: boolean): string => (house ? lift(house, { tone, inline: true }).prose : house);
