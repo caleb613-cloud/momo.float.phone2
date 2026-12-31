@@ -34,15 +34,17 @@ test("刪除以下：等雲端的時候又傳來的留著；確認時列出的�
 
 test("多選：通話前後各選一則，不會連整段通話一起刪；中間真的看不到的紀錄照樣一起刪", () => {
     const { sid } = newChar();
-    const pick = (rows: storage.ChatMessage[], left: storage.ChatMessage, right: storage.ChatMessage, inCall: storage.ChatMessage[]) => localFn(ROOM, { has: "if (selectedMessageIds.size === 0) return [];" }, {
+    const pick = (rows: storage.ChatMessage[], left: storage.ChatMessage, right: storage.ChatMessage, inCall: storage.ChatMessage[], hearts: storage.ChatMessage[]) => localFn(ROOM, { has: "if (selectedMessageIds.size === 0) return [];" }, {
         ...storage, session: { id: sid }, selectedMessageIds: new Set([left.id, right.id]), visibleSelectableMessageIds: [left.id, right.id],
-        projectedMessages: rows, voiceCallGroups: { memberSet: new Set(inCall.map(m => rows.indexOf(m))) },
+        projectedMessages: rows, callHearts: { beside: new Map([["call", hearts]]) }, voiceCallGroups: { memberSet: new Set(inCall.map(m => rows.indexOf(m))) },
     })() as string[];
     const left = say(sid, "前");
+    // 放到膠囊旁邊的愛心看得到，一樣不跟著刪
+    const heart = say(sid, "", { role: "assistant", innerMonologue: "想聽聽聲音" });
     const call = [say(sid, "[我發起了語音通話]", { role: "system" }), say(sid, "通話裡說的"), say(sid, "[我結束通話了語音通話]", { role: "system" })];
     const hidden = say(sid, "", { role: "assistant", mediaType: "tool_call" });
     const right = say(sid, "後");
-    assert.deepEqual(new Set(pick(storage.loadChatMessages(sid), left, right, call)), new Set([left.id, right.id, hidden.id]));
+    assert.deepEqual(new Set(pick(storage.loadChatMessages(sid), left, right, call, [heart])), new Set([left.id, right.id, hidden.id]));
 });
 
 test("聊天室刪掉後才等到的回覆：不寫回來、不跳來電、不去生圖，也不會讓聊天室又出現", async () => {

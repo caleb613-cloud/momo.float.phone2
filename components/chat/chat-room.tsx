@@ -1,7 +1,10 @@
 "use client";
 
+import { callLineKind, hasOwnPicture, heartsBesideCalls } from "@/lib/call-rows";
+import { findStickerByName } from "@/lib/sticker-data";
+import { findCustomStickerByName } from "@/lib/custom-sticker-storage";
 import { clipText } from "@/lib/clip-text";
-import { loadFollowUpSchedule } from "@/lib/chat-storage";
+import { getChatMessagePreview, loadFollowUpSchedule } from "@/lib/chat-storage";
 import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
 import { VERSION_LOCK_TEXT } from "@/lib/reply-versions-store";
 import { noteReplaced } from "@/lib/replaced-replies";
@@ -111,7 +114,7 @@ import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, resolveBin
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
-import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating } from "@/lib/follow-up-service";
+import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating, resendTimedWake } from "@/lib/follow-up-service";
 import { StarHint } from "@/components/chat/star-hint";
 import { isKeyboardAutoSendEnabled } from "@/lib/keyboard-auto-send-config";
 import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismiss-auto-send";
@@ -175,9 +178,10 @@ import {
     saveStoryLaunchTarget,
     updateStorySession,
 } from "@/lib/story-storage";
-import { ErrorText } from "@/components/ui/error-text";
-import { RegenerateButton } from "@/components/ui/regenerate-button";
-import { failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
+import { ChatNoticeLine } from "./chat-notice-line";
+import { isTechnicalNotice, isTimedNotice, noticeKind, noticeView, staleNotices } from "@/lib/chat-line-notes";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { failureDetail, failureToRetry, isReplyFailureLine, openReplyFailures, pushReplyFailure } from "@/lib/reply-failure";
 
 // ── Call system message detection ──────────────────────────
 // Call messages are stored with user/assistant role for correct prompt alternation,
@@ -443,7 +447,6 @@ const EMPTY_GROUP_REPLY_NOTICE = "⚠️ 這次的回覆沒有一段對得上群
 const OFFLINE_GENERATION_DONE_EVENT = "chat-offline-generation-done";
 
 const CUT_OFFLINE_MESSAGE = "這段沒寫完就停了，先留住前面；可以接著傳「繼續」，或把預設裡的回覆長度上限調高";
-const PARTIAL_OFFLINE_MESSAGE = "收到一半斷線了，先留住前面那段；長按可以重試（會再算一次）";
 
 const activeGenerationRuns = new Map<string, ActiveGenerationRun>();
 const activeOfflineGenerationRuns = new Map<string, ActiveOfflineRun>();
@@ -640,24 +643,6 @@ type OfflineTextInputHandle = {
 
 function isTransientMessage(msg: Pick<ChatMessage, "id"> | string): boolean {
     return (typeof msg === "string" ? msg : msg.id).startsWith(TRANSIENT_MESSAGE_PREFIX);
-}
-
-function copyTextToClipboard(text: string): void {
-    const fallbackCopy = () => {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0";
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        try { document.execCommand("copy"); } catch {}
-        document.body.removeChild(ta);
-    };
-    if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).catch(fallbackCopy);
-    } else {
-        fallbackCopy();
-    }
 }
 
 function MemoryWriteRequestCard({
@@ -3551,8 +3536,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     };
 
     /** 沒回成的那行：前一次留下的換掉 */
-    const showReplyFailure = (content: string, mediaType?: "tool_notice") => {
-        const { message, dropped } = pushReplyFailure(session.id, content, mediaType);
+    const showReplyFailure = (content: string, mediaType?: "tool_notice", error?: unknown) => {
+        const { message, dropped } = pushReplyFailure(session.id, content, mediaType, error);
         setMessages(prev => [...prev.filter(item => !dropped.includes(item.id)), message]);
     };
     /** 這次回成了：之前的失敗說明收掉 */
@@ -3562,14 +3547,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setMessages(prev => prev.filter(item => !ids.includes(item.id)));
     };
 
-    const persistToolNotice = (content?: string) => {
+    const persistToolNotice = (content?: string, error?: unknown) => {
         if (!content) return;
-        if (isReplyFailureLine(content)) { showReplyFailure(content, "tool_notice"); return; }
+        if (isReplyFailureLine(content)) { showReplyFailure(content, "tool_notice", error); return; }
+        const noticeDetail = failureDetail(error);
         const msg = pushChatMessage({
             sessionId: session.id,
             role: "system",
             content,
             mediaType: "tool_notice",
+            ...(noticeDetail ? { noticeDetail } : {}),
         });
         setMessages(prev => [...prev, msg]);
     };
@@ -3852,7 +3839,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            showReplyFailure(`⚠️ ${errorPrefix}：${explainRequestFailure(error)}`);
+            showReplyFailure(`⚠️ ${errorPrefix}：${explainRequestFailure(error)}`, undefined, error);
         } finally {
             journal.end();
             releaseTab?.();
@@ -4485,7 +4472,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         } catch (error: any) {
             if (error instanceof GenerationBusyError) { if (ask) showChatToast(error.message, 5000); return; }
             if (!isCurrentGeneration() || isAbortLikeError(error)) return;
-            showReplyFailure(`⚠️ ${formatFailureLine(error)}`);
+            showReplyFailure(`⚠️ ${formatFailureLine(error)}`, undefined, error);
         } finally {
             journal.end();
             releaseTab?.();
@@ -4911,6 +4898,16 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setTheaterMode(false);
     };
 
+    /** 線下沒回成的那一行：只在畫面上，下一次送出或重試就收掉 */
+    const [offlineNotice, setOfflineNotice] = useState<{ content: string; noticeDetail?: string; redo: { send: string } | { turnId: string } } | null>(null);
+    const showOfflineNotice = (content: string, redo: { send: string } | { turnId: string }, error?: unknown) =>
+        setOfflineNotice({ content, noticeDetail: failureDetail(error), redo });
+    const redoOffline = (redo: { send: string } | { turnId: string }) => {
+        if ("turnId" in redo) { void handleOfflineRetryFrom(redo.turnId); return; }
+        // 送失敗時字放回輸入框了：重送就清掉
+        if (handleOfflineSend(redo.send)) offlineTextInputRef.current?.setText("");
+    };
+
     const handleOfflineSend = (inputText: string): boolean => {
         if (isOfflineGenerating || activeOfflineGenerationRuns.has(session.id)) {
             showChatToast("線下回覆產生中");
@@ -4924,6 +4921,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setShowEmojiPanel(false);
         setShowStickerPanel(false);
         setRichModal(null);
+        setOfflineNotice(null);
         setPendingOfflineUserText(currentText);
         offlineGenerationInputRef.current = currentText;
         setIsOfflineGenerating(true);
@@ -4972,7 +4970,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 if (!assistantContent) throw new Error("AI 沒有返回線下正文");
                 if (result.interrupted) {
                     journal.markPartial();
-                    showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
                 } else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
                 else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
                 const saved = appendChatOfflineTurn({
@@ -4988,12 +4985,14 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 unfinished: Boolean(result.interrupted || result.cut),
                 });
                 setOfflineTurns(prev => [...prev, saved]);
+                if (result.interrupted) showOfflineNotice(PARTIAL_REPLY_NOTICE, { turnId: saved.id });
                 if (!session.isGroup) settleChatMemory(session.contactId, 2);
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
                 if (offlineTextInputRef.current) offlineTextInputRef.current.setText(currentText);
                 else giveBackInput(`offline:${session.id}`, currentText);
-                showChatToast(error instanceof GenerationBusyError ? error.message : `線下生成失敗：${explainRequestFailure(error)}`, 5000);
+                if (error instanceof GenerationBusyError) showChatToast(error.message, 5000);
+                else showOfflineNotice(`⚠️ ${formatFailureLine(error)}`, { send: currentText }, error);
             } finally {
                 journal.end();
                 releaseTab?.();
@@ -5104,6 +5103,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         setRichModal(null);
         saveChatOfflineTurns(session.id, baseTurns);
         setOfflineTurns(baseTurns);
+        setOfflineNotice(null);
         setPendingOfflineUserText(retryInput);
         offlineGenerationInputRef.current = retryInput;
         setIsOfflineGenerating(true);
@@ -5149,7 +5149,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (!isCurrentOfflineRun()) return;
             const assistantContent = result.content.trim() || result.rawText.trim();
             if (!assistantContent) throw new Error("AI 沒有返回線下正文");
-            if (result.interrupted) showChatToast(PARTIAL_OFFLINE_MESSAGE, 6000);
+            if (result.interrupted) { /* 下面那一行說 */ }
             else if (result.cut) showChatToast(CUT_OFFLINE_MESSAGE, 6000);
             else if (!result.summary.trim()) showChatToast(`未提取到 <${result.summaryTag}> 摘要`);
             savedRetry = true;
@@ -5168,10 +5168,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             });
             noteReplaced(session.id, [saved], [[targetTurn]]);
             setOfflineTurns([...baseTurns, saved]);
+            if (result.interrupted) showOfflineNotice(PARTIAL_REPLY_NOTICE, { turnId: saved.id });
             if (!session.isGroup) settleChatMemory(session.contactId, 2);
         } catch (error: any) {
             if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
-            showChatToast(error instanceof GenerationBusyError ? error.message : `線下重試失敗，原本那段放回來了：${explainRequestFailure(error)}`, 5000);
+            if (error instanceof GenerationBusyError) showChatToast(error.message, 5000);
+            else showOfflineNotice(`⚠️ 重試失敗：${explainRequestFailure(error)}`, { turnId }, error);
         } finally {
             releaseTab?.();
             // 沒重寫成（失敗或按了停止）：原本那段放回來，不會兩頭空
@@ -5899,7 +5901,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             live: new Set(liveBatches ? liveBatches.split("\n") : []), previous: projectionCacheRef.current,
         });
         projectionCacheRef.current = cache;
-        return projected;
+        // 失敗說明最多顯示一行；收掉的不佔位置
+        const stale = staleNotices(projected);
+        return stale.size ? projected.filter(msg => !stale.has(msg.id)) : projected;
     }, [dedupedMessages, liveBatches, normalizeDisplayParts, renderDisplayText]);
 
     // Build a map: startMsgId → { startIdx, endIdx, duration }
@@ -5950,13 +5954,43 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
         return { groups, memberSet };
     }, [projectedMessages]);
+    const callLineOf = (msg: RenderChatMessage) => {
+        const shown = getMessageDisplayContent(msg);
+        return callLineKind(msg, isHiddenChatFlowMessage(msg, shown), getChatFlowVisibleContent(msg, shown));
+    };
+    /** 通話裡有圖的貼圖、照片：跟聊天室一樣畫出來 */
+    const callPictureOf = (msg: RenderChatMessage) => hasOwnPicture(msg, label =>
+        Boolean(findCustomStickerByName(msg.senderCharacterId || session.contactId, label) || findStickerByName(label)?.emoji));
+    // 那一輪只有打電話、沒有文字：愛心放在那通的膠囊旁邊，原位不再留一行
+    const callHearts = useMemo(() => {
+        const beside = heartsBesideCalls(projectedMessages, voiceCallGroups.groups,
+            msg => uiRole(msg) === "assistant" && !msg.mediaType && !!(msg.innerMonologue || msg.statusPanel) && !getChatFlowVisibleContent(msg, getMessageDisplayContent(msg)),
+            msg => isHiddenChatFlowMessage(msg, getMessageDisplayContent(msg)));
+        return { beside, ids: new Set([...beside.values()].flat().map(msg => msg.id)) };
+    }, [getMessageDisplayContent, projectedMessages, voiceCallGroups]);
+    const isRowHidden = useCallback((msg: RenderChatMessage) => (callHearts.ids.has(msg.id) && !msg.reasoningText)
+        || isHiddenChatFlowMessage(msg, getMessageDisplayContent(msg)), [callHearts, getMessageDisplayContent]);
 
     // 信的小字點一下就打開那封信
     const [openedLetter, setOpenedLetter] = useState<{ letter: FutureLetter; kind: "letter" | "reply" | "sent"; opening: boolean } | null>(null);
     /** 失敗那行的「重新生成」：跟按「請對方回覆」一樣；重試某一則沒成的，再重試那一則 */
     const regenerateFailed = (lineId: string) => {
+        if (messages.some(item => item.id === lineId && isTimedNotice(item))) {
+            void resendTimedWake(session.id, lineId).then(result => {
+                if (result === "waiting") showChatToast("上次那則可能還在路上，等一下再看");
+                else if (result === "busy") showChatToast("他正在回，等一下再按");
+                else if (result === "arrived") showChatToast("上次那則其實有送到");
+            });
+            return;
+        }
         const retry = failedRetryRef.current;
         if (retry?.lineId === lineId) { void handleRetry(retry.msgId, Boolean(retry.reason), false, retry.reason); return; }
+        // 下面本來就有那次回覆的（收到一半、動作沒做完、重試沒成）：重試它
+        const line = messages.find(item => item.id === lineId);
+        if (line && (noticeKind(line.content) !== "fail" || line.content.startsWith("⚠️ 重試失敗"))) {
+            const last = [...messages].reverse().find(item => item.role === "user" || (item.role === "assistant" && !item.mediaType?.startsWith("tool_")));
+            if (last?.role === "assistant") { void handleRetry(last.id); return; }
+        }
         if (!session.isGroup) bypassReplyHoldOnce(session.id);
         void triggerAIResponse();
     };
@@ -5993,7 +6027,6 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     }), []);
     // 沒回成、後面沒有人再說話：那一行按得到「重新生成」。重試某一則沒成的，離開過就不知道是哪一則了，照舊長按重試
     const failedLine = isGenerating || revealState ? null : failureToRetry(projectedMessages);
-    const failedLineId = failedLine && (!failedLine.content.startsWith("⚠️ 重試失敗") || failedRetryRef.current?.lineId === failedLine.id) ? failedLine.id : null;
     // 正在回、上一輪沒回成、多選、會自己回、晚點才回、睡覺或忙碌、只能圍觀、禁言、封鎖：不用按星星，或按了也沒用
     const noStarNeeded = isMultiSelectMode || isGenerating || !!revealState || !!failedLine || !!replyHold || !!session.isBlacklisted
             || headerPresence?.status === "sleep" || headerPresence?.status === "dnd" || headerPresence?.status === "busy"
@@ -6011,11 +6044,74 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
     const chatTimeDayKey = useTodayKey();
     const dayStamps = useMemo(() => dayStampRows(projectedMessages.flatMap((msg, index) => {
         const inCall = voiceCallGroups.memberSet.has(index);
-        if (inCall ? !voiceCallGroups.groups.some(g => g.startIdx === index) : isHiddenChatFlowMessage(msg, getMessageDisplayContent(msg))) return [];
+        if (inCall ? !voiceCallGroups.groups.some(g => g.startIdx === index) : isRowHidden(msg)) return [];
         return [{ index, createdAt: msg.createdAt }];
-    })), [getMessageDisplayContent, projectedMessages, voiceCallGroups]);
+    })), [isRowHidden, projectedMessages, voiceCallGroups]);
+    // 點愛心展開的狀態列和內心獨白：訊息旁邊、通話膠囊旁邊、通話裡的都用這一支
+    const renderFoldedPanel = (msg: RenderChatMessage) => {
+        // 內心卡片只展示本輪實際輸出的狀態值；舊資料沒有 freshStateValues 時回退到合併快照
+        const cardStateValues = msg.freshStateValues ?? msg.stateValues;
+        return (
+            <>
+                {(msg.statusPanel || (!msg.innerMonologue && cardStateValues && cardStateValues.length > 0)) && (
+                    <div className="chat-status-bare">
+                        {!msg.innerMonologue && cardStateValues && cardStateValues.length > 0 && (
+                            <StateValuesPanel stateValues={cardStateValues} />
+                        )}
+                        {msg.statusPanel && (
+                            msg.statusRegionMode === "custom" && statusRegionCfg.renderHtml.trim() ? (
+                                <CustomStatusFrame html={statusRegionCfg.renderHtml} raw={msg.statusPanel} />
+                            ) : (
+                                <BilingualTextBlock text={msg.displayProjected ? msg.statusPanel : renderDisplayText(msg.statusPanel, 6, false)} mode="markdown" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
+                            )
+                        )}
+                    </div>
+                )}
+                {/* Inner monologue card (sticky note / journal style) */}
+                {msg.innerMonologue && (
+                    <div className="chat-thought-card">
+                        {/* Decorative washi tape */}
+                        <div className="chat-thought-tape-left" />
+                        <div className="chat-thought-tape-right" />
+                        {/* Title */}
+                        <div className="chat-thought-title">
+                            💭 內心獨白
+                        </div>
+                        {/* State values panel */}
+                        {cardStateValues && cardStateValues.length > 0 && (
+                            <StateValuesPanel stateValues={cardStateValues} />
+                        )}
+                        <div className="chat-thought-body">
+                            <BilingualTextBlock text={msg.displayProjected ? msg.innerMonologue : renderDisplayText(msg.innerMonologue, 6, false)} mode="markdown" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
+                        </div>
+                        {/* Signature */}
+                        <div className="chat-thought-sig">
+                            — {session.isGroup ? (senderNameNow(msg) || "群成員") : (character?.name || "TA")}
+                        </div>
+                    </div>
+                )}
+            </>
+        );
+    };
+    const renderCallHeart = (msg: RenderChatMessage) => (
+        <span key={msg.id} className="chat-call-heart-spot"
+            onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, msg.id); }}
+            onPointerUp={handleMessagePointerUp}
+            onPointerCancel={handleMessagePointerCancel}
+            onPointerLeave={handleMessagePointerCancel}
+            onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}>
+            <button type="button" className="chat-monologue-heart chat-call-heart" {...(expandedMonologueId === msg.id ? { "data-active": "" } : {})}
+                onClick={(e) => { e.stopPropagation(); if (activeMessageId !== msg.id) setExpandedThinkingId(prev => prev === msg.id ? null : msg.id); }}
+                title="檢視摺疊狀態" aria-label={session.isGroup ? `${senderNameNow(msg) || "群成員"}的摺疊狀態` : "檢視摺疊狀態"}>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 14s-6-4-6-8c0-2.5 1.5-4 3.5-4 1 0 2 .5 2.5 1.5C8.5 2.5 9.5 2 10.5 2 12.5 2 14 3.5 14 6c0 4-6 8-6 8z" fill="currentColor"/>
+                </svg>
+            </button>
+            {activeMessageId === msg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(msg)))}
+        </span>
+    );
     const renderDayStamp = (createdAt: string) => (
-        <div className="flex justify-center w-full">
+        <div className="chat-day-row flex justify-center w-full">
             <span className="chat-sys-msg chat-day-stamp select-none" data-day-stamp="">{formatDayStamp(createdAt)}</span>
         </div>
     );
@@ -6033,13 +6129,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             if (voiceCallGroups.memberSet.has(idx)) return;
             const storedId = getSelectableStoredMessageId(msg);
             if (!storedId || seen.has(storedId)) return;
-            const displayContent = getMessageDisplayContent(msg);
-            if (isHiddenChatFlowMessage(msg, displayContent)) return;
+            if (isRowHidden(msg)) return;
             seen.add(storedId);
             ids.push(storedId);
         });
         return ids;
-    }, [getMessageDisplayContent, getSelectableStoredMessageId, projectedMessages, voiceCallGroups.memberSet]);
+    }, [isRowHidden, getSelectableStoredMessageId, projectedMessages, voiceCallGroups.memberSet]);
 
     const multiDeleteTargetIds = useMemo(() => {
         if (selectedMessageIds.size === 0) return [];
@@ -6052,6 +6147,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         });
         // 夾在中間的通話點開就看得到，不算「看不到的紀錄」，不跟著刪
         const callIds = new Set([...voiceCallGroups.memberSet].map(index => projectedMessages[index].displaySourceId || projectedMessages[index].id));
+        for (const msg of [...callHearts.beside.values()].flat()) callIds.add(msg.displaySourceId || msg.id);
 
         for (let i = 0; i < visibleSelectableMessageIds.length - 1; i += 1) {
             const leftId = visibleSelectableMessageIds[i];
@@ -6068,7 +6164,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         }
 
         return [...targets];
-    }, [projectedMessages, selectedMessageIds, session.id, visibleSelectableMessageIds, voiceCallGroups.memberSet]);
+    }, [callHearts, projectedMessages, selectedMessageIds, session.id, visibleSelectableMessageIds, voiceCallGroups.memberSet]);
 
     // 每次重畫都重數一次：確認視窗開著時又來了新訊息，則數要跟著對
     const deletePrompt = (() => {
@@ -6086,6 +6182,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         // 通話裡的訊息收在通話列，不在可選清單裡，但畫面上展開看得到
         const visibleIds = new Set(visibleSelectableMessageIds);
         voiceCallGroups.memberSet.forEach(index => visibleIds.add(getStoredActionMessageId(projectedMessages[index])));
+        for (const msg of [...callHearts.beside.values()].flat()) visibleIds.add(getStoredActionMessageId(msg));
         const hidden = targets.filter(msg => msg.id !== id && !visibleIds.has(msg.id)).length;
         return describeChatDelete(kind, targets.length, hidden);
     })();
@@ -6504,6 +6601,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 )}
                             </div>
                         )}
+                        {offlineNotice && !isOfflineGenerating && (!("turnId" in offlineNotice.redo) || offlineTurns.some(turn => "turnId" in offlineNotice.redo && turn.id === offlineNotice.redo.turnId)) && (
+                            <div className="flex justify-center w-full">
+                                <ChatNoticeLine view={noticeView(offlineNotice)} onRedo={() => redoOffline(offlineNotice.redo)} />
+                            </div>
+                        )}
                     </div>
                 )}
                 {!offlineMode && hasMore && (
@@ -6524,10 +6626,12 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     if (vcGroup) {
                         const isExpanded = expandedVoiceCallIds.has(vcGroup.startId);
                         const groupMessages = projectedMessages.slice(vcGroup.startIdx, vcGroup.endIdx + 1);
-                        const chatCount = groupMessages.filter(m => uiRole(m) !== "system").length;
+                        const besideHearts = callHearts.beside.get(vcGroup.startId) ?? [];
+                        const chatCount = groupMessages.filter(m => uiRole(m) !== "system" && callLineOf(m) === "bubble").length;
                         return (
-                            <div key={`vc-${vcGroup.startId}`} className="flex flex-col gap-2">
+                            <div key={`vc-${vcGroup.startId}`} className="chat-call-row flex flex-col gap-4">
                                 {dayStamps.has(idx) && renderDayStamp(msg.createdAt)}
+                                <div className="chat-call-line">
                                 <div
                                     onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, `vc-${vcGroup.startId}`); }}
                                     onPointerUp={(e) => handleMessagePointerUp(e)}
@@ -6571,6 +6675,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         setDeleteRequest({ kind: "call", id: vcGroup.startId, callMessages: groupMessages });
                                     })}
                                 </div>
+                                {besideHearts.length > 0 && <span className="chat-call-hearts">{besideHearts.map(renderCallHeart)}</span>}
+                                </div>
+                                {besideHearts.filter(heart => heart.id === expandedMonologueId).map(heart => <div key={heart.id}>{renderFoldedPanel(heart)}</div>)}
                                 {isExpanded && (
                                     <div className="chat-vc-group-border">
                                         {groupMessages.map((gMsg) => (
@@ -6598,6 +6705,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         {activeMessageId === gMsg.id && renderDeleteOnlyContextMenu(() => handleDeleteMessage(getStoredActionMessageId(gMsg)))}
                                                     </div>
                                                 </div>
+                                            ) : callLineOf(gMsg) === "none" ? null : callLineOf(gMsg) === "heart" ? (
+                                                <div key={gMsg.id} className="chat-call-quiet">
+                                                    {renderCallHeart(gMsg)}
+                                                    {expandedMonologueId === gMsg.id && renderFoldedPanel(gMsg)}
+                                                </div>
                                             ) : (
                                                 <div key={gMsg.id} className={`flex ${gMsg.role === "user" ? "justify-end" : "justify-start"}`} data-call-line={gMsg.role}>
                                                     <div className="flex flex-col min-w-0">
@@ -6617,14 +6729,24 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                                 }
                                                             }}
                                                             onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(gMsg.id, { x: e.clientX, y: e.clientY }); }}
-                                                            className={`chat-bubble-role-${gMsg.role} py-2 px-3 rounded-md break-words relative cursor-pointer`}
+                                                            className={`chat-bubble-role-${gMsg.role} ${callPictureOf(gMsg) ? "chat-bubble-media rounded-none" : "py-2 px-3 rounded-md"} break-words relative cursor-pointer`}
+                                                            {...(callPictureOf(gMsg) ? { "data-media": gMsg.mediaType } : {})}
                                                             {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                         >
-                                                            <BilingualTextBlock
-                                                                text={gMsg.displayProjected ? gMsg.content : renderDisplayText(gMsg.content, gMsg.role === "user" ? 1 : 2, false)}
+                                                            {callPictureOf(gMsg) ? (
+                                                                <MessageBubble
+                                                                    msg={gMsg}
+                                                                    charName={character?.name}
+                                                                    userName={userIdentity?.name || "你"}
+                                                                    onShowDetail={setMediaDetailMsg}
+                                                                    characterId={gMsg.senderCharacterId || session.contactId}
+                                                                    onUpdate={handleBubbleUpdate}
+                                                                />
+                                                            ) : <BilingualTextBlock
+                                                                text={gMsg.mediaType && !gMsg.content.trim() ? getChatMessagePreview(gMsg) : gMsg.displayProjected ? gMsg.content : renderDisplayText(gMsg.content, gMsg.role === "user" ? 1 : 2, false)}
                                                                 mode="markdown"
                                                                 defaultExpanded={session.collapseBilingualTranslation !== false ? false : true}
-                                                            />
+                                                            />}
                                                             {activeMessageId === gMsg.id && renderBubbleContextMenu(gMsg, { allowMultiSelect: false })}
                                                         </div>
                                                     </div>
@@ -6649,8 +6771,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx -= 1) {
                         if (voiceCallGroups.memberSet.has(prevIdx)) continue;
                         const candidate = projectedMessages[prevIdx];
-                        const candidateDisplayContent = getMessageDisplayContent(candidate);
-                        if (isHiddenChatFlowMessage(candidate, candidateDisplayContent)) continue;
+                        if (isRowHidden(candidate)) continue;
                         prevVisibleMsg = candidate;
                         prevVisibleIdx = prevIdx;
                         break;
@@ -6658,6 +6779,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const showDay = dayStamps.has(idx);
                     // 中間隔著通話膠囊或日期：不是連著說的，重新算一組
                     const afterBreak = startsAfterBreak(idx, prevVisibleIdx, i => voiceCallGroups.memberSet.has(i), showDay);
+                    // 上面是日期、通話或一行小字：隔 12，不是 6／7
+                    const afterNote = afterBreak || (!!prevVisibleMsg && uiRole(prevVisibleMsg) === "system");
                     const isConsecutive = prevVisibleMsg && !afterBreak && !shouldShowTimestamp(msg.createdAt, prevVisibleMsg.createdAt) && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
                         && (!session.isGroup || prevVisibleMsg.senderCharacterId === msg.senderCharacterId);
                     // The LINE layout shares a sender label and avatar for up to three
@@ -6672,10 +6795,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // Hide bubbles with no visible content (empty text, stripped music tags, etc.)
                     const visibleContent = getChatFlowVisibleContent(renderMsg, bubbleDisplayContent);
                     const isVisualMedia = isChatVisualMedia(renderMsg);
-                    const hiddenEmpty = isHiddenChatFlowMessage(renderMsg, bubbleDisplayContent);
-                    const hasFoldedPanel = !!(renderMsg.statusPanel || renderMsg.innerMonologue);
-                    // 內心卡片只展示本輪實際輸出的狀態值；舊資料沒有 freshStateValues 時回退到合併快照
-                    const cardStateValues = msg.freshStateValues ?? msg.stateValues;
+                    const hiddenEmpty = isRowHidden(renderMsg);
+                    const heartMoved = callHearts.ids.has(msg.id);
+                    const hasFoldedPanel = !heartMoved && !!(renderMsg.statusPanel || renderMsg.innerMonologue);
                     const isSilentThought = !visibleContent && !renderMsg.mediaType && hasFoldedPanel && msg.role !== "user";
                     const isStandaloneHtmlPreview = !renderMsg.mediaType && isStandaloneHtmlPreviewContent(bubbleDisplayContent);
                     const isMediaBubble = (renderMsg.mediaType && CHAT_MEDIA_BUBBLE_TYPES.has(renderMsg.mediaType)) || isStandaloneHtmlPreview;
@@ -6700,10 +6822,11 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     // render 內讀到的值都要列進 deps；事件處理走 rowEvents（永遠呼叫最新版本），
                     // 選單只在被長按的那列出現，那列每次都重畫，選單內的處理函式不會過期。
                     const rowIsActive = activeMessageId === msg.id;
-                    const canRegenerate = msg.id === failedLineId;
+                    const notice = isTechnicalNotice(msg) ? noticeView(msg) : null;
+                    const canRegenerate = !!notice && !isGenerating && !revealState;
                     const rowDeps = [
-                        canRegenerate,
-                        renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender,
+                        canRegenerate, heartMoved,
+                        renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender, afterNote,
                         rowIsActive ? activeRowRenderToken : false,
                         editingMessageId === msg.id, highlightMessageId === msg.id, expandedMonologueId === msg.id,
                         isMultiSelectable, isMultiSelected, isBlacklistEventExpanded, voiceTextIds.has(msg.id),
@@ -6719,7 +6842,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             {showDay && renderDayStamp(msg.createdAt)}
                             {/* 思維鏈觸發條（Claude app 風格）：點選開啟底部彈窗 */}
                             {renderMsg.reasoningText && msg.role !== "user" && uiRole(msg) !== "system" && (
-                                <div className="chat-msg-wrapper" data-role={uiRole(msg)} data-reasoning-row="" style={{ marginBottom: -8 }}>
+                                <div className="chat-msg-wrapper" data-role={uiRole(msg)} data-reasoning-row="" data-after-note={afterNote || undefined} style={{ marginBottom: -8 }}>
                                     <div className="w-[40px] shrink-0" />
                                     <button
                                         type="button"
@@ -6740,6 +6863,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 {...(isEmptyBubble && renderMsg.reasoningText ? { "data-reasoning-empty": "" } : {})}
                                 {...(isConsecutive ? { "data-consecutive": "" } : {})}
                                 data-follow-up={followsSender || undefined}
+                                data-after-note={afterNote || undefined}
                                 {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                 {...(highlightMessageId === msg.id ? { "data-highlight": "" } : {})}
                                 {...multiSelectWrapperProps}
@@ -6778,6 +6902,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                         onContextMenu={(e) => { e.preventDefault(); rowEvents.openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); }}
                                         className={msg.mediaData?.letterEvent
                                             ? "chat-sys-msg chat-day-stamp chat-letter-note relative cursor-pointer"
+                                            : notice
+                                            ? "chat-notice-row relative cursor-pointer"
                                             : isCompactSystemInstruction
                                             ? "chat-sys-msg break-all max-w-[90%] relative cursor-pointer"
                                             : isSystemInstruction
@@ -6828,7 +6954,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                         const displayTarget = target === userIdentity?.name ? "你" : target;
                                                         return `${displaySender} 拍了拍 ${displayTarget}`;
                                                     })()
-                                                    : msg.content.startsWith("⚠️") ? <span className="chat-error-text"><ErrorText text={msg.content} />{canRegenerate && <RegenerateButton onClick={() => rowEvents.regenerateFailed(msg.id)} />}</span> : formatSysMsgForUI(msg.content, msg)}
+                                                    : notice ? <ChatNoticeLine view={notice} onRedo={canRegenerate ? () => rowEvents.regenerateFailed(msg.id) : undefined} pressed={() => longPressTriggeredRef.current} /> : formatSysMsgForUI(msg.content, msg)}
                                             </>
                                         )}
                                         {activeMessageId === msg.id && (msg.mediaData?.letterEvent
@@ -7031,44 +7157,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 否則 [狀態列] 原文直接走 markdown/內聯 HTML，讓 AI 直出的卡片自己當外框）。
                                 狀態值跟內心獨白走（留在便利貼裡）；這輪沒有內心獨白時便利貼不出現，
                                 數值裸放在狀態列上方。 */}
-                            {hasFoldedPanel && expandedMonologueId === msg.id
-                                && (renderMsg.statusPanel || (!renderMsg.innerMonologue && cardStateValues && cardStateValues.length > 0)) && (
-                                <div className="chat-status-bare">
-                                    {!renderMsg.innerMonologue && cardStateValues && cardStateValues.length > 0 && (
-                                        <StateValuesPanel stateValues={cardStateValues} />
-                                    )}
-                                    {renderMsg.statusPanel && (
-                                        msg.statusRegionMode === "custom" && statusRegionCfg.renderHtml.trim() ? (
-                                            <CustomStatusFrame html={statusRegionCfg.renderHtml} raw={renderMsg.statusPanel} />
-                                        ) : (
-                                            <BilingualTextBlock text={msg.displayProjected ? renderMsg.statusPanel : renderDisplayText(renderMsg.statusPanel, 6, false)} mode="markdown" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
-                                        )
-                                    )}
-                                </div>
-                            )}
-                            {/* Inner monologue card (sticky note / journal style) */}
-                            {hasFoldedPanel && expandedMonologueId === msg.id && renderMsg.innerMonologue && (
-                                <div className="chat-thought-card">
-                                    {/* Decorative washi tape */}
-                                    <div className="chat-thought-tape-left" />
-                                    <div className="chat-thought-tape-right" />
-                                    {/* Title */}
-                                    <div className="chat-thought-title">
-                                        💭 內心獨白
-                                    </div>
-                                    {/* State values panel */}
-                                    {cardStateValues && cardStateValues.length > 0 && (
-                                        <StateValuesPanel stateValues={cardStateValues} />
-                                    )}
-                                    <div className="chat-thought-body">
-                                        <BilingualTextBlock text={msg.displayProjected ? renderMsg.innerMonologue : renderDisplayText(renderMsg.innerMonologue, 6, false)} mode="markdown" defaultExpanded={session.collapseBilingualTranslation !== false ? false : true} />
-                                    </div>
-                                    {/* Signature */}
-                                    <div className="chat-thought-sig">
-                                        — {session.isGroup ? (senderNameNow(msg) || "群成員") : (character?.name || "TA")}
-                                    </div>
-                                </div>
-                            )}
+                            {hasFoldedPanel && expandedMonologueId === msg.id && renderFoldedPanel(msg)}
                         </div>
                         )} />
                     );
