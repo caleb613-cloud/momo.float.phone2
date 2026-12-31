@@ -214,7 +214,12 @@ test("專注、背單字：帶現在時間、使用者資料、世界觀；沒�
   }
   await setWorldView("default");
   saveUserIdentities([{ id: "u1", name: USER_NAME, bio: "長".repeat(900) } as never]);
-  for (const text of await ask()) assert.ok(text.length < 950 && !text.includes("長".repeat(900)) && !text.includes("世界觀"));
+  for (const text of await ask()) {
+    // 只數她的簡介留了多少：固定規則長短會變，不拿整段的字數來守
+    const kept = text.split("長").length - 1;
+    assert.ok(kept > 0 && kept <= 400, `簡介留了 ${kept} 字`);
+    assert.ok(!text.includes("世界觀"));
+  }
   saveUserIdentities([{ id: "u1", name: USER_NAME } as never]);
   for (const text of await ask()) assert.ok(!text.includes("的資料：") && !text.includes("undefined"));
   const { generateCompanionText } = await import("../../lib/companion-line");
