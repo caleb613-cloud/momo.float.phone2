@@ -8,6 +8,7 @@ import {
     DEFAULT_SUMMARIZATION_PROMPT,
     FICTION_SOURCES,
     LEGACY_DEFAULT_CORE_MEMORY_PROMPT,
+    PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT,
     LEGACY_DEFAULT_SUMMARIZATION_PROMPT,
     LEGACY_SPLIT_SUMMARIZATION_PROMPT,
     LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT,
@@ -516,6 +517,7 @@ export async function getMemoryCountByType(
  */
 export function migrateMemoryConfig(stored: Partial<MemoryConfig>): MemoryConfig {
     const merged: MemoryConfig = { ...DEFAULT_MEMORY_CONFIG, ...stored };
+    if (stored.coreMemoryPrompt?.trim() === PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT.trim()) merged.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
     if ((stored.configVersion ?? 1) >= 2) return merged;
     if (stored.longTermTokenBudget === undefined || stored.longTermTokenBudget === OLD_DEFAULT_LONG_TERM_BUDGET) {
         merged.longTermTokenBudget = DEFAULT_MEMORY_CONFIG.longTermTokenBudget;

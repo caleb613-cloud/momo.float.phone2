@@ -30,6 +30,7 @@ import { MEMORY_ITEM_MAX_CHARS, extractJson, findDuplicate, mergeDuplicateInto, 
 import {
     loadMemoryConfig,
     loadMemoryEntries,
+    loadMemoryEntriesByType,
     patchMemoryEntry,
     saveMemoryBatch,
     markSummaryDone,
@@ -54,6 +55,7 @@ import { addLinks, buildAutoLinks, loadTemperament, saveInferredTemperament } fr
 import { consolidateRooms } from "./memory-consolidation";
 import { findTopicOverlap } from "./group-topic-share";
 import { changedMessages, settleChangedMessages, type ChangedMessage } from "./changed-messages";
+import { markPatches, retractedIn } from "./core-retract-marks";
 import { buildCorrectedRecord, buildReviseRecord, dropClauses, parseRevisions, planRevisions, removeReviseRecord, resolveRevisions, revisionSection, saveReviseRecords, sourceIds, sourceMessagesOf, spoken, withSources } from "./memory-revise";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { chatMessageTexts, existingChatMessageIds } from "./chat-storage";
@@ -850,7 +852,7 @@ async function summarizeChunk(
         await saveTextMergeRecords(characterId, textMerges);
         const before = new Map(revisions.targets.map(entry => [entry.id, entry]));
         const swapRecords = swaps.map(({ half, entry }, i) => buildCorrectedRecord(half, entry.content, now, 100 + i));
-        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => buildReviseRecord(before.get(edit.id)!, edit, now, i)), ...correctedRecords, ...swapRecords, ...taken.map(({ entry, content }, i) => buildCorrectedRecord(entry, content, now, 200 + i))]);
+        await saveReviseRecords(characterId, [...revised.edits.map((edit, i) => ({ ...buildReviseRecord(before.get(edit.id)!, edit, now, i), ...(edit.changes.some(change => change.after === null) ? { coreMarked: true } : {}) })), ...correctedRecords, ...swapRecords, ...taken.map(({ entry, content }, i) => buildCorrectedRecord(entry, content, now, 200 + i))]);
         // 改過的訊息跟她口頭更正一樣記下舊的說法，核心、常駐認知才不會照舊的講；收回的不記（那句不能再留著）
         const editedFix = (current: MemoryEntry, edit: (typeof revised.edits)[number]) => {
             if (edit.content === null || edit.changes.some(change => change.after === null) || currentContent(current) === edit.content) return {};
@@ -882,6 +884,9 @@ async function summarizeChunk(
                 await removeReviseRecord(characterId, swapRecords[i].id).catch(() => { /* 多一筆紀錄不影響記憶 */ });
             }
         }
+        // 因為收回被改掉、拿掉的：整理範圍有包到那條的核心版本記一個記號，跟記憶一起存；存不進去就整批下次再來
+        const takenBackFrom = retractedIn(characterId, revised.edits.map(edit => ({ entry: before.get(edit.id)!, changes: edit.changes })));
+        const corePatches = takenBackFrom.length ? markPatches(await loadMemoryEntriesByType(characterId, "core", { strict: true }), takenBackFrom) : [];
         // 整批寫成同一筆交易：寫到一半關掉不會只存一半，下次重整理也就不會多一份
         const mark = progress ? { summaryFrom: progress.from, summaryThrough: latest, ...(progress.late.length ? { summaryLate: progress.late } : {}) } : null;
         const marked = (entry: MemoryEntry): MemoryEntry => mark ? { ...entry, metadata: { ...(entry.metadata ?? {}), ...mark } } : entry;
@@ -896,7 +901,7 @@ async function summarizeChunk(
             id: half.id,
             change: (current: MemoryEntry): MemoryEntry | null => current.content !== half.content ? null : { ...current, content: entry.content, embedding: entry.embedding, importance: Math.max(current.importance, entry.importance), updatedAt: now, metadata: { ...(current.metadata ?? {}), ...entry.metadata, contentEditedAt: now } },
         }));
-        const saved = await saveMemoryBatch(toSave.map(marked), [...revisePatches, ...halfPatches, ...taken.map(({ entry, change }) => ({ id: entry.id, change })), ...[...touches].map(([id, changes]) => ({
+        const saved = await saveMemoryBatch(toSave.map(marked), [...revisePatches, ...corePatches, ...halfPatches, ...taken.map(({ entry, change }) => ({ id: entry.id, change })), ...[...touches].map(([id, changes]) => ({
             id,
             change: (current: MemoryEntry) => marked(changes.reduce((entry, change) => change(entry), current)),
         }))], () => {

@@ -91,7 +91,7 @@ test("別的記憶也提到的照留；太短的話不會誤刪；沒收回時�
     assert.equal(calls.length, 2);
 });
 
-test("留底可以一筆一筆復原，加回現在這版；舊版核心還在", async () => {
+test("留底可以一筆一筆復原，加回現在這版；舊版核心還在，只少收回的那句", async () => {
     const { id } = await setup();
     setModel(p => kind(p) === "core" ? "她養了一隻貓。" : cog());
     await runCoreMemoryPipeline(id, "阿澈");
@@ -105,7 +105,7 @@ test("留底可以一筆一筆復原，加回現在這版；舊版核心還在",
     assert.ok((await loadCognitionState(id)).user_likes.some(item => item.text === "她把日記藏在鞋盒裡" && item.seen === 3));
     assert.match((await loadProfile(id)).profile.habits ?? "", /鞋盒/);
     assert.equal(loadReviseRecords(id).filter(record => record.from).length, 0);
-    assert.ok((await loadMemoryEntries(id)).some(entry => entry.content === OLD_CORE));
+    assert.ok((await loadMemoryEntries(id)).some(entry => entry.id === `mem_core_1_${id}` && entry.content === "我們在一起半年了。她養了一隻貓。她怕打雷。"));
 });
 
 test("失敗不會漏：核心失敗整份等下次；核心好了、認知失敗，下次只補認知；先復原了就不再拿掉", async () => {

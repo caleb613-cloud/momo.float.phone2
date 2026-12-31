@@ -251,6 +251,8 @@ export type ReviseRecord = {
     /** 改完那刻的 updatedAt：還一樣才整條換回去 */
     afterUpdatedAt: string;
     /** 從核心記憶或常駐認知拿掉的那幾句（entry.content 就是拿掉的字）；沒有就是一般記憶 */
+    /** 舊版核心的記號已經存好了，不用再補（core-retract-marks） */
+    coreMarked?: boolean;
     from?: { kind: "core" } | CognitionFrom | { kind: "profile"; field: string };
 };
 
