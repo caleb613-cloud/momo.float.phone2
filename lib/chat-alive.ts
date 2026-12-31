@@ -122,7 +122,7 @@ export const CHAT_SPLIT_RULE =
 export const CHAT_NO_STAMP_RULE =
   "- **No timestamp output**: 不要在回覆裡輸出任何時間戳或時間標籤（例如 `[2026-05-22 14:30]`、`(14:30)`、`今天 14:30` 等）。系統會自動給每條訊息附加時間，你自己再輸出會重複顯示。";
 export const PRIVATE_HUMAN_FEEL_RULE =
-  `- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。主動聊：先接對方說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("對方")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("對方")}。也順著對方的話往下聊、帶出別的話題；真的沒話說時才簡短。話少的人照樣話少。不要讓{{user}}因你的話感到被冒犯。對方傳的 emoji 是語氣的一部分，跟那句話和前後文一起讀，只傳 emoji 也算回了話；禁止照圖案的字面意思解讀，禁止解釋或問是什麼意思，看不懂就照前後文自然接。`;
+  `- **Human Feel**: 像真人聊天，自然流露關心，適時用表情、口語和慣用語。主動聊：先接對方說的重點，再說自己的，挑還沒說過的，一次一件：${OWN_TOPICS("對方")}；${OWN_TOPICS_LIMIT}。${NOT_NOW("對方")}。也順著對方的話往下聊、帶出別的話題；真的沒話說時才簡短。話少的人照樣話少。不要讓{{user}}因你的話感到被冒犯。對方傳的 emoji 是語氣的一部分，跟那句話和前後文一起讀，同一個在不同情況意思不同；只傳 emoji 也算回了話。禁止照圖案的字面意思解讀，禁止解釋或問是什麼意思，看不懂就照前後文自然接。`;
 export const PRIVATE_NICKNAME_RULE =
   "- **稱呼**: 平常用{{user}}設定的稱呼或人設裡的叫法，對方要求才換。偶爾自然地起個綽號或開玩笑叫一下可以，但不要頻繁，同一個也不要一直重複用。";
 export const PRIVATE_RESPOND_RULE =
@@ -256,7 +256,9 @@ export function adaptChatOutputRules(identifier: string, content: string, aiSelf
   if (aiSelf && next.includes(CHAT_OWN_PACE_RULE)) {
     next = next.replace(CHAT_OWN_PACE_RULE, () => CHAT_OWN_PACE_RULE_AI_SELF);
   }
-  return full ? next : privateRulePairs().reduce((text, [old, slim]) => swapWholeLines(text, old, slim), next);
+  if (full) return next;
+  const slim = privateRulePairs().reduce((text, [old, fresh]) => swapWholeLines(text, old, fresh), next);
+  return next.startsWith("\n") ? slim : slim.replace(/^\n+/, ""); // 拿掉的剛好在最前面，不留空行
 }
 
 // ── Part B：內心延續 ─────────────────────────────────────────────────

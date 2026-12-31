@@ -3,7 +3,7 @@ process.env.TZ = "Asia/Taipei";
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adaptChatOutputRules, CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE_AI_SELF, GROUP_OPEN_UP_RULES, PREV2_CHAT_HUMAN_FEEL_RULE, SAID_ONCE_RULE } from "../../lib/chat-alive";
+import { adaptChatOutputRules, CHAT_HUMAN_FEEL_RULE, PRIVATE_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE_AI_SELF, GROUP_OPEN_UP_RULES, PREV2_CHAT_HUMAN_FEEL_RULE, SAID_ONCE_RULE } from "../../lib/chat-alive";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { CALL_TURN_LINES, CHAT_TALK_RULES } from "../../lib/writing-habits";
 import { loadChatMessages, loadChatSessions, pushChatMessage } from "../../lib/chat-storage";
@@ -48,7 +48,7 @@ test("手上的事說過一次就好，有變化或她問起才再提；語音�
 });
 
 test("她存著的出廠那行自動換新，改過的不動", () => {
-  assert.equal(adaptChatOutputRules("chat_output_format", `前\n${PREV2_CHAT_HUMAN_FEEL_RULE}\n後`, false), `前\n${CHAT_HUMAN_FEEL_RULE}\n後`);
+  assert.equal(adaptChatOutputRules("chat_output_format", `前\n${PREV2_CHAT_HUMAN_FEEL_RULE}\n後`, false), `前\n${PRIVATE_HUMAN_FEEL_RULE}\n後`);
   assert.equal(adaptChatOutputRules("chat_output_format", `前\n${PREV2_CHAT_HUMAN_FEEL_RULE}多講貓\n後`, false), `前\n${PREV2_CHAT_HUMAN_FEEL_RULE}多講貓\n後`);
 });
 
@@ -56,5 +56,5 @@ test("上一輪的說法和理由都禁止再用：完整版、短版同步，�
   assert.match(CHAT_TALK_RULES, /自己上一輪用過的說法和理由，這一輪禁止再用，換句話講也算；對方不買單，就接對方的新重點。/);
   assert.match(CALL_TURN_LINES.join("\n"), /沿用自己上一輪的說法和理由（換句話講也算；對方不買單就接對方的新重點）/);
   const text = await send("嗯");
-  assert.equal(text.split("自己上一輪用過的說法和理由").length, 2); assert.doesNotMatch(text, /不要連用超過兩輪/);
+  assert.equal(text.split("自己上一輪的說法和理由，換句話也算；對方不買單就接新的重點").length, 2); assert.doesNotMatch(text, /不要連用超過兩輪/);
 });

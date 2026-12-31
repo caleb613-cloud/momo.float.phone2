@@ -123,7 +123,8 @@ test("匯入對話：不存在的時差不算出跨年的日期；正常的照�
 test("出廠規則：同一行自己加過字的整行留著；沒動過的照樣換新", () => {
     const mine = `${LEGACY_CHAT_STYLE_RULE}但只對會議生效`;
     assert.equal(adaptChatOutputRules("chat_output_format", mine, false), mine);
-    assert.ok(adaptChatOutputRules("chat_output_format", `甲\r\n${LEGACY_CHAT_STYLE_RULE}\r\n乙`, false).includes(CHAT_STYLE_RULE));
+    assert.ok(adaptChatOutputRules("chat_output_format", `甲\r\n${LEGACY_CHAT_STYLE_RULE}\r\n乙`, false, true).includes(CHAT_STYLE_RULE));
+    assert.doesNotMatch(adaptChatOutputRules("chat_output_format", `甲\r\n${LEGACY_CHAT_STYLE_RULE}\r\n乙`, false), /Style/);
     assert.ok(!adaptChatOutputRules("chat_output_format", LEGACY_CHAT_HUMAN_FEEL_RULE, false).includes("Behave like"));
     const group = `${factory.PREV_GROUP_TENSION_RULE}但他從不這樣。`;
     assert.equal(factory.adaptGroupChatFactoryText(group), group);
