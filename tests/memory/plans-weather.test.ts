@@ -73,8 +73,7 @@ test("天氣：資料照給（她問幾度答得出來），平常不提、不�
   const group = buildRealWorldGroupBlock([{ id: "c1", name: "阿澈" }], "小滿", { readWeather: () => entry as never });
   for (const text of [solo, group]) {
     assert.match(text, /23°C/); assert.equal(text.split("天氣怎麼提").length, 2);
-    assert.match(text, /天氣是給你判斷用的[^\n]*其他時候禁止提，也禁止寫成特地打開天氣來看[^\n]*禁止照念城市名加度數、降雨機率；[^\n]*問幾度才講數字/);
-    assert.doesNotMatch(text, /天氣明顯特別/);
+    assert.match(text, /天氣是給你判斷用的[^\n]*天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句，特別的天氣提過一次就好；沒什麼變化時禁止提，也禁止寫成特地打開天氣來看[^\n]*禁止照念城市名加度數、降雨機率；[^\n]*問幾度才講數字/);
   }
   assert.doesNotMatch(buildRealWorldGroupBlock([{ id: "c1", name: "阿澈" }], "小滿", { readWeather: () => null }), /天氣怎麼提/);
   void calls;
