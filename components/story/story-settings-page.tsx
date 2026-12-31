@@ -10,9 +10,6 @@ import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
 import { StoryPaginationManager, type StoryBranchCreateInput } from "@/components/story/story-pagination-manager";
 import { downloadFile } from "@/lib/download-utils";
 import type { Character } from "@/lib/character-types";
-import type { PresetConfig } from "@/lib/settings-types";
-import { currentPresetName } from "@/lib/preset-brand-lines";
-import { STORY_TAGS, promptFitsTags } from "@/lib/prompt-tags";
 import { effectiveStorySettings, proseSchemesFor, storyProseShown, upgradeStoryProsePrompt } from "@/lib/story-storage";
 import { userPronouns } from "@/lib/user-pronouns";
 import type { StoryCharacterSettings, StoryGroup, StoryProseStyleScheme, StoryQuickInputScheme, StorySchemeRepository, StorySession, StoryTailScheme, StoryUiPrefs } from "@/lib/story-storage";
@@ -53,7 +50,6 @@ type StorySettingsPageProps = {
   settings: StoryCharacterSettings;
   /** 文風、狀態列、小劇場、快捷輸入的方案，所有角色共用 */
   schemeRepo: StorySchemeRepository;
-  boundPreset: PresetConfig | null;
   foldTags: string;
   contextExcludedTags: string;
   onClose: () => void;
@@ -447,14 +443,6 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
   useEffect(() => {
     setFontUrlDraft(props.uiPrefs.customFontUrl || "");
   }, [props.activeSessionId, props.uiPrefs.customFontUrl]);
-  const presetPrompts = useMemo(
-    () => (props.boundPreset?.prompts || []).filter((item) => !item.marker && item.content?.trim()),
-    [props.boundPreset],
-  );
-  // 只列劇情會送的；存著的選擇（含沒列出來的）不動
-  const availablePrompts = useMemo(() => presetPrompts.filter((item) => promptFitsTags(item, STORY_TAGS)), [presetPrompts]);
-  const selectedPromptIds = normalized.enabledPresetPromptIds ?? presetPrompts.filter((item) => item.enabled).map((item) => item.identifier);
-
   const pronouns = userPronouns(props.userGender);
   const patchSettings = (updates: Partial<StoryCharacterSettings>) => {
     // 沒選過文風的，改別的設定時不要順便替她選一個
@@ -542,7 +530,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
     reading: [props.uiPrefs.customFontDataUrl || props.uiPrefs.customFontUrl ? "自己的字型" : "原本的字型", props.uiPrefs.wallpaper ? "有桌布" : "沒有桌布", `自動閱讀${onOff(props.uiPrefs.autoReadingEnabled)}`, `語音${onOff(props.uiPrefs.voiceEnabled)}`].join("・"),
     input: [`快捷輸入${onOff(props.uiPrefs.quickInputEnabled)}`, `小手機${onOff(normalized.floatingPhoneEnabled)}`].join("・"),
     tail: [nameOf(repo.statusSchemes, normalized.activeStatusSchemeId), nameOf(repo.theaterSchemes, normalized.activeTheaterSchemeId)].join("・"),
-    advanced: [entryCount ? `${entryCount} 條專屬條目` : "沒有專屬條目", props.boundPreset?.name || "還沒選大預設"].join("・"),
+    advanced: entryCount ? `${entryCount} 條專屬條目` : "沒有專屬條目",
   };
 
   if (view === "catalog") {
@@ -745,21 +733,6 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
             ))}
             {!normalized.customPromptEntries?.length ? <p className="story-settings-empty">還沒有。</p> : null}
           </div>
-        </SettingCard>
-        <SettingCard title="大預設的條目" hint={props.boundPreset?.name || "還沒選大預設"}>
-          {availablePrompts.length ? (
-            <div className="story-preset-prompt-list">
-              {availablePrompts.map((prompt) => (
-                <label key={prompt.identifier}>
-                  <input type="checkbox" checked={selectedPromptIds.includes(prompt.identifier)} onChange={(event) => {
-                    const next = event.target.checked ? [...selectedPromptIds, prompt.identifier] : selectedPromptIds.filter((id) => id !== prompt.identifier);
-                    patchSettings({ enabledPresetPromptIds: Array.from(new Set(next)) });
-                  }} />
-                  <span><strong>{currentPresetName(prompt.name) || prompt.identifier}</strong></span>
-                </label>
-              ))}
-            </div>
-          ) : <p className="story-settings-empty">到「API 套用規則」給劇情選一組預設，這裡就能挑要用哪幾條。</p>}
         </SettingCard>
         <SettingCard title="標籤" hint="用逗號分開">
           <label className="story-settings-field"><span>收起來的標籤</span><input value={props.foldTags} onChange={(event) => props.onTagsChange(event.target.value, props.contextExcludedTags)} placeholder="think,thinking,story_status,story_theater" /></label>

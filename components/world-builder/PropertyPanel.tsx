@@ -187,7 +187,7 @@ export default function PropertyPanel({ selected, onUpdate, onDelete, onArray }:
               [2, "Z", "var(--wb-axis-z)"],
             ] as const).map(([axis, label, color]) => (
               <div key={axis} style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 3 }}>
-                <span style={{ color, fontSize: "calc(11px*var(--app-text-scale,1))", width: 14, textAlign: "center" }}>{label}</span>
+                <span style={{ color, fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", width: 14, textAlign: "center" }}>{label}</span>
                 <input
                   className="wb-scale-slider"
                   type="range"

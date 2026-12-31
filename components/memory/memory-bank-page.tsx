@@ -1235,7 +1235,7 @@ export function MemoryBankPage({
                                 key={option.id}
                                 type="button"
                                 className={`mem-origin-badge${categoryFilter === option.id ? " is-manual" : ""}`}
-                                style={{ border: "none", flexShrink: 0, height: 26, padding: "0 12px", fontSize: 12, letterSpacing: 0 }}
+                                style={{ border: "none", flexShrink: 0, height: 26, padding: "0 12px", fontSize: "var(--type-note)", letterSpacing: 0 }}
                                 aria-pressed={categoryFilter === option.id}
                                 onClick={() => setCategoryFilter(option.id)}
                             >

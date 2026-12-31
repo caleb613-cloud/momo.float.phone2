@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { serverErrorText } from "@/lib/server-error-text";
 import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore } from "react";
 import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
@@ -339,13 +340,7 @@ export function VoiceSettings() {
 
     useEffect(() => {
         setSubpageRightAction("voice",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增語音方案</span>
-            </button>
+            <HeaderAction label="新增語音方案" items={[{ label: "新增語音方案", icon: Plus, onSelect: addConfig }]} />
         );
         return () => setSubpageRightAction("voice", null);
     }, [addConfig, setSubpageRightAction]);
@@ -749,10 +744,6 @@ export function VoiceSettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">語音 API</h2>
-            </div>
-
             {configs.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
@@ -786,7 +777,7 @@ export function VoiceSettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
+                                <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{config.defaultVoice || config.model || config.provider || "未設定音色"}</span>
                             </div>
                             <div className="flex gap-2 shrink-0 items-center justify-end">

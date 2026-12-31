@@ -42,7 +42,7 @@
 .music-now-bar-artist,
 .music-player-header-artist,
 .music-float-artist {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 2px;
     white-space: nowrap;
@@ -102,7 +102,7 @@
     border-radius: 20px;
     background: rgba(0, 0, 0, 0.7);
     color: #fff;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
     animation: wp-toast-in 200ms ease;
@@ -164,7 +164,7 @@
 .music-tab {
     position: relative;
     padding: 8px 16px;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     letter-spacing: 1px;
     color: var(--c-music-accent);
@@ -248,7 +248,7 @@
 
 
 .music-song-title {
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     letter-spacing: 0.2px;
 }
 
@@ -258,7 +258,7 @@
 
 
 .music-song-duration {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
@@ -375,7 +375,7 @@
 }
 
 .music-empty-text {
-    font-size: calc(13px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     letter-spacing: .025em;
     line-height: 1.5;
@@ -569,7 +569,7 @@
 
 
 .music-now-bar-title {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 
@@ -663,7 +663,7 @@
 }
 
 .music-player-header-title {
-    font-size: calc(13.5px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
 }
 
@@ -919,7 +919,7 @@
 }
 
 .music-player-lyric-line {
-    font-size: calc(14.4px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     line-height: 1.8;
     color: var(--c-music-accent);
     text-align: center;
@@ -928,7 +928,7 @@
 
 .music-player-lyric-line[data-active] {
     color: var(--c-music-accent);
-    font-size: calc(16.2px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     transform: scale(1.02);
 }
@@ -955,7 +955,7 @@
     border: none;
     background: var(--c-music-accent-dim);
     color: var(--c-music-accent);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     transition: opacity 0.15s;
 }
@@ -997,7 +997,7 @@
 }
 
 .music-player-time {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-variant-numeric: tabular-nums;
     min-width: 32px;
@@ -1243,7 +1243,7 @@
 }
 
 .music-float-title {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     letter-spacing: 0.3px;
 }
@@ -1449,7 +1449,7 @@
 }
 
 .music-playlist-detail-name {
-    font-size: calc(14.4px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     display: flex;
@@ -1458,7 +1458,7 @@
 }
 
 .music-playlist-detail-count {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--c-music-accent);
 }
@@ -1472,7 +1472,7 @@
     border: none;
     background: var(--c-music-accent-dim);
     color: var(--c-music-text);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     flex-shrink: 0;
     transition: opacity 0.15s;
@@ -1515,7 +1515,7 @@
     position: absolute;
     top: 4px;
     right: 4px;
-    font-size: calc(10.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     background: color-mix(in srgb, var(--c-music-bg) 80%, transparent);
     color: var(--c-music-white);
     padding: 1px 5px;
@@ -1523,7 +1523,7 @@
 }
 
 .music-playlist-name {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     margin-top: 4px;
     overflow: hidden;
@@ -1569,13 +1569,13 @@
 
 .music-section-head h3 {
     margin: 0;
-    font-size: calc(13.5px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
 .music-section-head span {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -1622,7 +1622,7 @@
 
 .music-hot-rank {
     color: var(--c-music-accent);
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-variant-numeric: tabular-nums;
 }
 
@@ -1631,7 +1631,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .music-hot-desc {
@@ -1641,7 +1641,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .music-chart-grid {
@@ -1675,7 +1675,7 @@
 .music-chart-sub,
 .music-chart-track {
     color: var(--c-music-accent);
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.45;
 }
 
@@ -1684,7 +1684,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 /* Playlist detail header */
@@ -1696,7 +1696,7 @@
     border: none;
     color: var(--c-music-text);
     font-family: inherit;
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     cursor: pointer;
     padding: 4px 0 12px;
@@ -1716,7 +1716,7 @@
 }
 
 .music-playlist-back-count {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-weight: 400;
 }
@@ -1765,7 +1765,7 @@
 }
 
 .music-settings-header h2 {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     margin: 0;
@@ -1801,13 +1801,13 @@
 }
 
 .music-settings-label {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     font-weight: var(--float-weight, 400);
 }
 
 .music-settings-hint {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     line-height: 1.5;
 }
@@ -1885,7 +1885,7 @@
     background: var(--c-music-surface);
     box-shadow: 0 4px 12px var(--c-music-accent-dim);
     color: var(--c-music-text);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     font-family: inherit;
     transition: all 0.2s;
@@ -1927,7 +1927,7 @@
 }
 
 .music-confirm-text {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     padding: 4px 0 12px;
     line-height: 1.5;
@@ -1936,7 +1936,7 @@
 .music-settings-result {
     padding: 10px 14px;
     border-radius: 10px;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     animation: music-fade-in 0.3s var(--ease-out);
 }
 
@@ -1959,7 +1959,7 @@
     color: var(--c-music-accent);
     background: none;
     border: none;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     font-family: inherit;
     padding: 8px 0;
@@ -1992,7 +1992,7 @@
 
 .music-qr-status {
     text-align: center;
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 4px;
 }
@@ -2005,12 +2005,12 @@
 }
 
 .music-qr-nickname {
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
 }
 
 .music-qr-badge {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     padding: 2px 8px;
     border-radius: 10px;
     background: var(--c-music-accent-dim);
@@ -2070,7 +2070,7 @@
     align-items: center;
     gap: 8px;
     padding: 16px 18px 12px;
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     border-bottom: 1px solid var(--c-music-surface);
@@ -2082,7 +2082,7 @@
 }
 
 .music-queue-count {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--c-music-accent);
     opacity: 0.7;
@@ -2117,7 +2117,7 @@
 
 .music-queue-item-idx {
     width: 22px;
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     text-align: center;
     flex-shrink: 0;
@@ -2136,7 +2136,7 @@
 }
 
 .music-queue-item-title {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -2148,7 +2148,7 @@
 }
 
 .music-queue-item-artist {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 1px;
     white-space: nowrap;
@@ -2215,7 +2215,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 16px 18px 12px;
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     border-bottom: 1px solid var(--c-music-surface);
@@ -2244,7 +2244,7 @@
 .music-playlist-picker-loading {
     padding: 32px 0;
     text-align: center;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     opacity: 0.6;
 }
@@ -2280,7 +2280,7 @@
 }
 
 .music-playlist-picker-name {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -2288,7 +2288,7 @@
 }
 
 .music-playlist-picker-count {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 2px;
 }
@@ -2302,7 +2302,7 @@
     transform: translateX(-50%);
     padding: 8px 20px;
     border-radius: 20px;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     z-index: 60;
     backdrop-filter: blur(16px);
     animation: musicFadeIn 0.2s ease-out;
@@ -2365,7 +2365,7 @@
 .mini-app-titlebar:active { cursor: grabbing; }
 
 .mini-app-title {
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -2470,7 +2470,7 @@
 .music-playlist-play-all i {
     font-style: normal;
     font-weight: 400;
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     opacity: 0.85;
     margin-left: 2px;
 }
@@ -2478,7 +2478,7 @@
 /* Header page title (tabs moved to the bottom bar) */
 .music-header-title {
     text-align: center;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     letter-spacing: .025em;
@@ -2508,7 +2508,7 @@
     background: none;
     border: none;
     color: var(--c-music-accent);
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     padding: 4px 0;
@@ -2572,14 +2572,14 @@
 }
 
 .music-greet-hello {
-    font-size: calc(19.8px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-large) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     letter-spacing: .005em;
 }
 
 .music-greet-sub {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -2594,7 +2594,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 12px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     text-align: left;
@@ -2641,7 +2641,7 @@
 .music-daily-open:active { opacity: .75; }
 
 .music-daily-date {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     letter-spacing: .065em;
     color: color-mix(in srgb, var(--ui-apricot) 68%, var(--c-music-text));
     font-weight: var(--float-weight, 400);
@@ -2649,14 +2649,14 @@
 }
 
 .music-daily-title {
-    font-size: calc(16.2px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-white);
     text-shadow: 0 2px 8px var(--c-music-overlay);
 }
 
 .music-daily-sub {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     margin-top: 2px;
     min-width: 0;
@@ -2730,7 +2730,7 @@
     position: absolute;
     top: 6px;
     right: 6px;
-    font-size: calc(10.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     background: color-mix(in srgb, var(--c-music-bg) 80%, transparent);
@@ -2740,7 +2740,7 @@
 }
 
 .music-rail-name {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     margin-top: 4px;
     line-height: 1.4;
@@ -2755,7 +2755,7 @@
 /* ── Home: chart cards & hot search ── */
 .music-chart-name {
     color: var(--c-music-text);
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     margin-bottom: 2px;
 }
@@ -2769,7 +2769,7 @@
 }
 
 .music-chart-freq {
-    font-size: calc(10.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     align-self: flex-start;
     white-space: nowrap;
@@ -2785,7 +2785,7 @@
 .music-song-idx {
     width: 20px;
     text-align: center;
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
@@ -2896,7 +2896,7 @@
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: calc(17px*var(--app-text-scale,1));
+    font-size: calc(var(--type-title) * var(--app-text-scale, 1));
     outline: 2px solid rgba(255, 255, 255, 0.12);
     outline-offset: 2px;
 }
@@ -2912,14 +2912,14 @@
 }
 
 .music-me-id b {
-    font-size: calc(16.2px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     display: block;
 }
 
 .music-me-id span {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 3px;
     display: inline-block;
@@ -2937,14 +2937,14 @@
 }
 
 .music-week-eyebrow {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     letter-spacing: .06em;
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     font-weight: var(--float-weight, 400);
 }
 
 .music-week-big {
-    font-size: calc(14.4px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
     margin-top: 5px;
@@ -2956,7 +2956,7 @@
 }
 
 .music-week-sub {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     margin-top: 3px;
 }
@@ -2995,7 +2995,7 @@
 }
 
 .music-week-bar span {
-    font-size: calc(10.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     max-width: 100%;
     overflow: hidden;
@@ -3004,7 +3004,7 @@
 }
 
 .music-week-note {
-    font-size: calc(10.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     margin-top: 8px;
 }
@@ -3104,7 +3104,7 @@
 }
 
 .mp-song {
-    font-size: calc(17px*var(--app-text-scale,1));
+    font-size: calc(var(--type-title) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     letter-spacing: 0.04em;
     color: var(--c-music-text);
@@ -3126,7 +3126,7 @@
     gap: 4px;
     max-width: 100%;
     color: var(--c-music-accent);
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     margin-top: 3px;
     padding: 0;
@@ -3204,7 +3204,7 @@
 }
 
 .mp-lyric-peek {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: rgba(220, 232, 255, 0.6);
     display: flex;
     flex-direction: column;
@@ -3218,7 +3218,7 @@
 }
 
 .mp-lyric-peek span {
-    font-size: calc(9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     opacity: 0.6;
     letter-spacing: 0.02em;
@@ -3254,7 +3254,7 @@
 }
 
 .mp-lyric-line {
-    font-size: calc(15.3px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     letter-spacing: 0.08em;
     line-height: 1.7;
@@ -3279,7 +3279,7 @@
 }
 
 .mp-lyric-line[data-active] {
-    font-size: calc(18.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-title) * var(--app-text-scale, 1));
     color: #ffffff;
     letter-spacing: 0.1em;
     text-shadow: 0 0 10px rgba(235, 245, 255, 0.9), 0 0 30px rgba(170, 200, 255, 0.6), 0 0 66px rgba(130, 170, 245, 0.35);
@@ -3334,7 +3334,7 @@
 .mp-times {
     display: flex;
     justify-content: space-between;
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-variant-numeric: tabular-nums;
     padding-top: 2px;
@@ -3408,7 +3408,7 @@
     border: 1px solid var(--c-music-surface-solid);
     background: var(--c-music-surface);
     color: var(--c-music-text);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     backdrop-filter: blur(10px);
@@ -3452,13 +3452,13 @@
 }
 
 .mcmt-nav b {
-    font-size: calc(14.4px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
 }
 
 .mcmt-total {
     color: var(--c-music-accent);
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-variant-numeric: tabular-nums;
 }
 
@@ -3500,7 +3500,7 @@
 
 .mcmt-song-info b {
     display: block;
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -3508,7 +3508,7 @@
 }
 
 .mcmt-song-info span {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
 }
 
@@ -3523,7 +3523,7 @@
     border: none;
     background: transparent;
     color: var(--c-music-accent);
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     padding: 5px 14px;
     border-radius: 999px;
@@ -3565,7 +3565,7 @@
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: calc(12px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mcmt-ava img {
@@ -3580,13 +3580,13 @@
 }
 
 .mcmt-name {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--ui-sky) 50%, var(--c-music-text));
     font-weight: var(--float-weight, 400);
 }
 
 .mcmt-text {
-    font-size: calc(13px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     line-height: 1.56;
     margin-top: 3px;
@@ -3601,7 +3601,7 @@
 }
 
 .mcmt-meta {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -3609,7 +3609,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: calc(9.9px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-variant-numeric: tabular-nums;
     margin-left: auto;
@@ -3627,7 +3627,7 @@
     border: none;
     background: color-mix(in srgb, var(--c-music-text) 8%, transparent);
     color: var(--c-music-text);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     padding: 5px 10px;
     border-radius: 9px;
@@ -3645,7 +3645,7 @@
 }
 
 .mcmt-reply {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     line-height: 1.6;
     word-break: break-word;
@@ -3658,7 +3658,7 @@
 
 .mcmt-reply-meta {
     display: block;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     margin-top: 2px;
 }
@@ -3669,7 +3669,7 @@
     border: 1px solid var(--c-music-surface-solid);
     background: var(--c-music-surface);
     color: var(--c-music-accent);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     padding: 8px 18px;
     border-radius: 999px;
@@ -3684,12 +3684,12 @@
     padding: 40px 0;
     text-align: center;
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .mcmt-hint-small {
     padding: 8px 0;
-    font-size: calc(10px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mcmt-input-bar {
@@ -3730,7 +3730,7 @@
     border-radius: 999px;
     background: var(--c-music-primary);
     color: #fff;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     font-family: inherit;
     cursor: pointer;
@@ -3809,7 +3809,7 @@
 }
 
 .mart-name {
-    font-size: calc(21.6px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-large) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: #fff;
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
@@ -3817,7 +3817,7 @@
 }
 
 .mart-stats {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     margin-top: 4px;
     font-variant-numeric: tabular-nums;
@@ -3835,7 +3835,7 @@
 }
 
 .mart-desc {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     line-height: 1.55;
     overflow: hidden;
@@ -3856,13 +3856,13 @@
 
 .mart-sec-head h4 {
     margin: 0;
-    font-size: calc(13.5px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
 .mart-sec-head span {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -3892,7 +3892,7 @@
 .mart-song-idx {
     width: 22px;
     text-align: center;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
@@ -3910,7 +3910,7 @@
 
 .mart-song-info b {
     display: block;
-    font-size: calc(12.6px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     font-weight: var(--float-weight, 400);
     white-space: nowrap;
@@ -3925,7 +3925,7 @@
 .mart-song-info i {
     display: block;
     font-style: normal;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     margin-top: 2px;
     white-space: nowrap;
@@ -3934,7 +3934,7 @@
 }
 
 .mart-song-dur {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
@@ -3972,7 +3972,7 @@
 }
 
 .mart-album-name {
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     margin-top: 4px;
     white-space: nowrap;
@@ -3981,7 +3981,7 @@
 }
 
 .mart-album-year {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     margin-top: 1px;
 }
@@ -4092,7 +4092,7 @@
     border: 1px solid var(--c-music-surface-solid);
     background: var(--c-music-surface);
     color: var(--c-music-text);
-    font-size: calc(11px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-variant-numeric: tabular-nums;
 }
 
@@ -4314,19 +4314,19 @@
    ═══════════════════════════════════════════════════════ */
 
 .music-song-title {
-    font-size: calc(13.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
 }
 
 .music-song-artist {
     margin-top: 2px;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
 .music-song-duration {
     font-weight: var(--float-weight, 400);
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -4364,7 +4364,7 @@
 
 .music-playlist-detail .music-song-idx {
     width: 26px;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 /* ── Custom background settings ── */
@@ -4625,7 +4625,7 @@
     border: 1px solid var(--c-music-surface-solid);
     background: var(--c-music-surface);
     color: var(--c-music-accent);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     padding: 8px 4px;
     border-radius: 999px;
@@ -4714,14 +4714,14 @@
 
 .music-mine-name {
     margin-top: 8px;
-    font-size: calc(16.2px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-music-text);
 }
 
 .music-mine-sig {
     margin-top: 4px;
-    font-size: calc(11.5px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     max-width: 86%;
     overflow: hidden;
@@ -4735,14 +4735,14 @@
     margin-top: 10px;
     display: flex;
     gap: 18px;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     font-variant-numeric: tabular-nums;
 }
 
 .music-mine-stats b {
     color: var(--c-music-text);
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     margin-right: 3px;
 }
 
@@ -4762,7 +4762,7 @@
     border: none;
     border-radius: 12px;
     padding: 11px 0;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     background: var(--c-music-surface-solid);
     cursor: pointer;
@@ -4830,7 +4830,7 @@
     border: none;
     background: none;
     padding: 4px 0 8px;
-    font-size: calc(15.3px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     cursor: pointer;
@@ -4864,7 +4864,7 @@
     border: none;
     background: none;
     padding: 2px 0;
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     cursor: pointer;
 }
@@ -4875,7 +4875,7 @@
 }
 
 .music-mine-subtabs sup {
-    font-size: calc(10px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     margin-left: 1px;
 }
 
@@ -4919,7 +4919,7 @@
     position: absolute;
     right: 3px;
     bottom: 2px;
-    font-size: 13px;
+    font-size: var(--type-help);
     color: #ff4d6a;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
@@ -4930,7 +4930,7 @@
 }
 
 .music-mine-pl-name {
-    font-size: calc(13px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -4940,7 +4940,7 @@
 
 .music-mine-pl-meta {
     margin-top: 2px;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     white-space: nowrap;
     overflow: hidden;
@@ -4952,7 +4952,7 @@
     border-radius: 999px;
     padding: 7px 12px;
     flex-shrink: 0;
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: #fff;
     background: linear-gradient(135deg, #ff5f7a, #ff2d55);
@@ -4985,7 +4985,7 @@
 }
 
 .music-mine-ep-name {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -4993,7 +4993,7 @@
 }
 
 .music-mine-ep-meta {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
     flex-shrink: 0;
 }
@@ -5018,7 +5018,7 @@
 }
 
 .music-mine-event-text {
-    font-size: calc(11.7px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     line-height: 1.6;
     white-space: pre-wrap;
@@ -5043,7 +5043,7 @@
     padding: 7px 10px;
     border-radius: 9px;
     background: var(--c-music-surface-solid);
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-text);
     white-space: nowrap;
     overflow: hidden;
@@ -5053,7 +5053,7 @@
 
 .music-mine-event-time {
     margin-top: 7px;
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--c-music-accent) 62%, var(--c-music-text));
 }
 
@@ -5136,7 +5136,7 @@
     border-radius: 4px;
     color: var(--c-music-glowtext);
     background: var(--c-music-bg);
-    font: 400 calc(11px * var(--app-text-scale, 1)) monospace;
+    font: 400 calc(var(--type-note) * var(--app-text-scale, 1)) monospace;
     letter-spacing: .08em;
     box-shadow: 0 1px var(--c-music-gold);
 }
@@ -5159,12 +5159,12 @@
 .music-transport-meta { display: grid; flex: 1; gap: 2px; overflow-wrap: anywhere; }
 .music-transport-meta small {
     color: color-mix(in srgb, var(--c-music-primary) 62%, var(--c-music-text));
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     letter-spacing: .08em;
 }
-.music-transport-meta strong { font-size: calc(21px * var(--app-text-scale, 1)); line-height: 1.35; }
-.music-transport-meta > span { color: var(--c-music-accent); font-size: calc(13px * var(--app-text-scale, 1)); }
+.music-transport-meta strong { font-size: calc(var(--type-large) * var(--app-text-scale, 1)); line-height: 1.35; }
+.music-transport-meta > span { color: var(--c-music-accent); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .music-transport-toggle {
     display: grid;
     place-items: center;
@@ -5178,7 +5178,7 @@
 .music-turntable:active .music-transport-toggle { background: var(--c-music-white); transform: scale(.92); }
 .music-elapsed, .music-local-heading { display: flex; align-items: center; gap: 10px; padding-inline: 6px; }
 .music-elapsed, .music-local-heading span {
-    font-size: calc(11px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--c-music-accent);
     font-variant-numeric: tabular-nums;
 }
@@ -5188,7 +5188,7 @@
     border-top: 1px solid var(--c-music-surface-solid);
     margin-top: 8px;
     padding-block: 14px 4px;
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
 }
 .music-local-note { padding: 10px 6px 0; }
@@ -5272,7 +5272,7 @@ body:has(.phone-wallpaper[data-custom]) .music-player.mp-lumen {
 .music-player.mp-lumen .mp-cover { width: min(67%, max(135px, 100vh - 535px), 310px); }
 .mp-lumen .mp-ambient { opacity: .045; }
 .mp-lumen .mp-top { justify-content: space-between; }
-.mp-state { position: absolute; left: 50%; transform: translateX(-50%); font: 400 14px var(--float-heading); }
+.mp-state { position: absolute; left: 50%; transform: translateX(-50%); font: 400 var(--type-help) var(--float-heading); }
 .music-first { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 24px; padding-block: 24px; }
 .music-first-cover, .mp-lumen .mp-cover {
   width: min(67%, 35vh, 320px);
@@ -5308,7 +5308,7 @@ body:has(.phone-wallpaper[data-custom]) .music-player.mp-lumen {
 .mp-lumen :is(.mp-artist,.mp-lyric-peek,.mp-lyric-line,.mp-social-btn,.mp-top-btn,.music-player-close,.mp-ctrl,.mp-ctrl-side) { color: var(--c-text); }
 .mp-lumen .mp-lyric-line[data-active] { color: var(--c-icon-active); text-shadow: none; }
 .mp-glass .mp-social { gap: 4px; border-top: 1px solid var(--ui-hairline); }
-.mp-glass .mp-social-btn { padding: 0 10px; background: none; border: none; font-size: calc(12px * var(--app-text-scale,1)); }
+.mp-glass .mp-social-btn { padding: 0 10px; background: none; border: none; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .mp-glass .mp-ctrl-play, .music-app .music-fab-add { color: var(--c-panel); background: var(--c-icon-active); }
 .music-app .music-bottom-dock:empty { display: none; }
 .music-app .music-bottom-dock { background: var(--c-card); box-shadow: var(--ui-shadow-card); }
@@ -5350,10 +5350,10 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
   pointer-events: none;
 }
 .mp-lumen .mp-glass .mp-titles { position: relative; }
-.music-app .music-now-bar-artist { font-size: calc(11px * var(--app-text-scale,1)); }
-.mini-app-window .chat-inbox :is(.chat-inbox-copy .ts-13,.chat-inbox-time,.chat-list-tab,.ts-10) { font-size: calc(15px * var(--app-text-scale,1)); }
-.mini-app-window .chat-inbox .chat-inbox-copy .ts-16 { font-size: calc(18px * var(--app-text-scale,1)); }
-.mini-app-window .chat-tab-bar .chat-tab span { font-size: calc(15px * var(--app-text-scale,1)) !important; }
+.music-app .music-now-bar-artist { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+.mini-app-window .chat-inbox :is(.chat-inbox-copy .ts-13,.chat-inbox-time,.chat-list-tab,.ts-10) { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+.mini-app-window .chat-inbox .chat-inbox-copy .ts-16 { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
+.mini-app-window .chat-tab-bar .chat-tab span { font-size: calc(var(--type-body) * var(--app-text-scale, 1)) !important; }
 
 
 /* 下載完成前也有天空。讀取失敗時 CoverImage 會把 src 換成本機圖。 */
@@ -5496,7 +5496,7 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .mp-lumen .mp-title
 :where(html[data-float-theme="dark"] .music-app, .music-app[data-own-accent], .music-app:not(:has(.music-playlist-detail))) .music-pl-chip[data-on] { color: var(--c-text-title); border-color: color-mix(in srgb, var(--c-icon-active) 50%, transparent); }
 :where(html[data-float-theme="dark"] .music-app, .music-app[data-own-accent], .music-app:not(:has(.music-playlist-detail))) .music-song[data-playing] { background: color-mix(in srgb, var(--c-icon-active) 11%, transparent); box-shadow: none; }
 /* 佇列和收藏到歌單：細線分開、淡字也讀得到 */
-:where(.music-player) :is(.music-queue-header, .music-playlist-picker-header) { border-bottom-color: var(--ui-hairline); font: 400 calc(16px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
+:where(.music-player) :is(.music-queue-header, .music-playlist-picker-header) { border-bottom-color: var(--ui-hairline); font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
 :where(.music-player) .music-queue-item + .music-queue-item, :where(.music-player) .music-playlist-picker-item + .music-playlist-picker-item { border-top: .6px solid color-mix(in srgb, var(--ui-hairline) 16%, transparent); }
 :where(.music-player) .music-queue-item[data-current] { background: var(--c-music-primary-dim); }
 :where(.music-player) :is(.music-queue-count, .music-queue-item-idx) { opacity: 1; }

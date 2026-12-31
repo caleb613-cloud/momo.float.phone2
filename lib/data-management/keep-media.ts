@@ -2,7 +2,7 @@
 
 const MEDIA_DATAURL_RE = /^data:[^;,]*;base64,/i;
 /** 限制圖片天數的匯出會整個拿掉這些欄位（見 idb.ts 的 filterOldDynamicImages） */
-const DROPPED_MEDIA_FIELDS = ["mediaUrl", "photoUrl", "imageGenerationMediaRef", "xiaohongshuImageAssetId"];
+const DROPPED_MEDIA_FIELDS = ["mediaUrl", "photoUrl", "imageGenerationMediaRef", "xiaohongshuImageAssetId", "videoCover"];
 const IDENTITY_FIELDS = ["id", "key", "characterId", "bookId"];
 
 type Row = Record<string, unknown>;

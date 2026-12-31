@@ -55,7 +55,7 @@ export function PromptModal({
                     onChange={(e) => setValue(e.target.value)}
                     placeholder={placeholder}
                     className="ui-input mb-4"
-                    style={{ padding: "6px 8px", fontSize: "calc(14px*var(--app-text-scale,1))" }}
+                    style={{ padding: "6px 8px", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))" }}
                     autoFocus
                 />
 

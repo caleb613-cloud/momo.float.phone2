@@ -32,9 +32,9 @@
 .phone-shell .threads-app .threads-body {
   background: var(--c-page-body-bg);
   font-family: var(--app-font-family, var(--float-sans));
-  --post-size: calc(14.2px * var(--app-text-scale, 1));
+  --post-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
-.phone-shell .threads-app .page-header .page-title { font: var(--float-weight, 400) calc(19px * var(--app-text-scale, 1))/1.4 var(--float-art-serif); }
+.phone-shell .threads-app .page-header .page-title { font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--float-art-serif); }
 .threads-app .page-header { border: 0; box-shadow: none; }
 .threads-app .page-back-btn { color: var(--c-icon); }
 .threads-app :is(svg,.page-back-btn svg) { stroke-width: 1.65; }
@@ -54,7 +54,7 @@
   cursor: pointer;
   border-radius: 999px;
   min-height: 44px;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-family: inherit;
   font-weight: 400;
   touch-action: manipulation;
@@ -69,7 +69,7 @@
   border: 1px solid var(--threads-line);
   color: var(--threads-ink);
   background: transparent;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 .threads-app .threads-primary-btn:enabled:active { background: var(--threads-soft); }
@@ -97,8 +97,8 @@
   color: var(--threads-ink);
 }
 .threads-setup .threads-mark { background: var(--threads-soft); box-shadow: none; }
-.threads-setup-title { margin: 0; font: 400 var(--art-title)/1.4 var(--float-art-serif); }
-.threads-setup p { margin: 0; font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.7; color: var(--c-text); }
+.threads-setup-title { margin: 0; font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.4 var(--float-art-serif); }
+.threads-setup p { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; color: var(--c-text); }
 .threads-privacy {
   display: flex;
   align-items: baseline;
@@ -125,18 +125,18 @@
 
 .threads-account { padding-block: 14px 18px; border-bottom: 1px solid var(--threads-line); }
 .threads-identity { flex: 1; min-width: 0; }
-.threads-username { font: var(--float-weight, 400) calc(18px * var(--app-text-scale, 1))/1.25 var(--app-font-family, var(--float-sans)); overflow-wrap: anywhere; }
+.threads-username { font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.25 var(--app-font-family, var(--float-sans)); overflow-wrap: anywhere; }
 .threads-status, .threads-count {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
   color: var(--threads-ink);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 .threads-status { margin-top: 4px; }
 .threads-status span { padding-inline-start: 8px; border-inline-start: 1px solid var(--threads-line); color: var(--c-text); }
-.threads-account .threads-text-btn { flex-shrink: 0; font-size: calc(13px * var(--app-text-scale, 1)); }
+.threads-account .threads-text-btn { flex-shrink: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 @media (max-width: 360px) {
   .threads-account {
     display: grid;
@@ -169,14 +169,14 @@
 .threads-body .threads-replies { margin-inline-start: calc(-1 * var(--thread-gutter)); padding: 0; }
 .threads-body .threads-reply { display: grid; align-items: start; grid-template-columns: 36px minmax(0,1fr) 44px; column-gap: 10px; padding: 12px 0 8px; }
 .threads-body .threads-reply .threads-avatar { margin: 0 auto; width: 32px; height: 32px; }
-.threads-body .threads-reply-name { font-size: var(--art-body); line-height: 1.6; font-weight: var(--float-weight, 400); }
+.threads-body .threads-reply-name { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.6; font-weight: var(--float-weight, 400); }
 .threads-body .threads-reply-text { font-size: var(--post-size); }
 [data-float-dark="app"] .threads-body :is(.threads-text,.threads-reply-text) {
   font-weight: 350;
   color: #dddcda;
 }
 .threads-app .threads-setup .threads-input { border-radius: 16px; }
-.threads-app .threads-conversation .threads-ask-btn { font-size: var(--art-small); color: var(--c-text); padding-inline: 0 7px; background: transparent; }
+.threads-app .threads-conversation .threads-ask-btn { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: var(--c-text); padding-inline: 0 7px; background: transparent; }
 .threads-app .threads-conversation .threads-ask-btn[aria-expanded=true] { box-shadow: none; color: var(--c-text-title); }
 .threads-ask-btn svg:last-child { transition: transform .2s ease; }
 @media (max-width: 360px) { .phone-shell .threads-app { --thread-gutter: 40px; } }
@@ -191,7 +191,7 @@
   justify-content: space-between;
   gap: 6px;
   color: var(--c-text);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 .threads-byline {
   display: grid;
@@ -200,16 +200,16 @@
   min-width: 0;
 }
 .threads-byline time { white-space: nowrap; }
-.threads-byline strong { color: var(--c-text-title); font-size: var(--art-body); }
+.threads-byline strong { color: var(--c-text-title); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .threads-app .threads-link {
   margin-block: -4px;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--threads-ink);
   text-decoration: none;
 }
 .threads-text {
   margin: 0;
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.62;
   white-space: pre-wrap;
 }
@@ -227,10 +227,10 @@
 
 /* 頭像、回覆、刪除各有一欄。 */
 .threads-reply-main { min-width: 0; }
-.threads-reply-name { font-size: calc(13px * var(--app-text-scale, 1)); font-weight: 400; color: var(--threads-ink); }
+.threads-reply-name { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); font-weight: 400; color: var(--threads-ink); }
 .threads-reply-text {
   margin: 2px 0 0;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -253,7 +253,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   background: var(--threads-soft);
   color: var(--threads-ink);
@@ -276,14 +276,14 @@
   border-radius: var(--ui-radius);
   background: var(--c-panel);
   color: inherit;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   text-align: left;
 }
-.threads-note { margin: 0; font-size: calc(12px * var(--app-text-scale, 1)); text-align: center; color: var(--c-text); }
+.threads-note { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); text-align: center; color: var(--c-text); }
 .threads-stale { margin-bottom: 12px; text-align: left; }
-.threads-app .threads-error { margin: 0; font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--threads-alert); }
+.threads-app .threads-error { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.5; color: var(--threads-alert); }
 .threads-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 16px; text-align: center; color: var(--c-text); }
-.threads-empty p { margin: 0; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.6; }
+.threads-empty p { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
 @keyframes threads-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: no-preference) {
   .phone-shell:not([data-ui-motion="off"]) .threads-spin { animation: threads-spin 1s linear infinite; }

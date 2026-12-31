@@ -230,12 +230,10 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
 
     const defaultTitle = currentPage === "main"
         ? "設定"
-        : currentPage === "api" || currentPage === "voice" || currentPage === "imageGeneration" || currentPage === "presets" || currentPage === "worldbook" || currentPage === "regex" || currentPage === "identity"
-            ? ""
-            : currentPage === "moderation"
-                ? "管理中心"
-                : currentPage === "update" ? "更新 Float"
-                : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "設定";
+        : currentPage === "moderation"
+            ? "管理中心"
+            : currentPage === "update" ? "更新 Float"
+            : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "設定";
     const title = subpageTitle || defaultTitle;
 
     const setSubpageRightAction = useCallback((page: string, action: ReactNode | null) => {

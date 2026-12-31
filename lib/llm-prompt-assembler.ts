@@ -1,6 +1,7 @@
 // lib/llm-prompt-assembler.ts
 
 import { promptFitsTags } from "./prompt-tags";
+import { isSentVideo, sentVideoText, withSentVideoView } from "./video-clip";
 import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
@@ -11,6 +12,7 @@ import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } fro
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
 import type { OfflineStyle } from "./chat-offline-bridge";
+import { tidyAppMessages } from "./prompt-once-more";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
@@ -53,7 +55,8 @@ export type LLMToolCallPayload = { id: string; name: string; args: Record<string
 
 export type LLMContentPart =
     | { type: "text"; text: string }
-    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } };
+    /** videoFrame：影片抽出來的畫面，只在組請求時認，不送出去 */
+    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" }; videoFrame?: boolean };
 
 export type LLMMessage = {
     role: LLMMessageRole;
@@ -210,6 +213,10 @@ type PromptBlock = {
     marker: string;
     fromHistory?: boolean;
     imageUrl?: string;      // vision: image URL/data URL attached to this prompt block
+    /** 這輪剛傳的照片：送大張；長截圖切開的其他幾塊 */
+    imageLarge?: boolean;
+    moreImageUrls?: string[];
+    videoFrame?: boolean;
     reasoning?: string;
     openRouterReasoningDetails?: unknown[];
     toolCalls?: LLMToolCallPayload[];
@@ -249,7 +256,14 @@ function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
     return formatPhotoDirective(msg, prefix);
 }
 
+/** 一則帶好幾張圖：長截圖切開的其他幾塊、影片的其他畫面 */
+function moreVision(msg: ChatMessage): Pick<PromptBlock, "imageLarge" | "moreImageUrls" | "videoFrame"> {
+    if (msg.visionFrames?.length) return { moreImageUrls: msg.visionFrames.slice(1), videoFrame: true };
+    return msg.visionLarge ? { imageLarge: true, moreImageUrls: msg.visionMore } : {};
+}
+
 function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
+    if (msg.visionFrames?.length) return msg.visionFrames[0];
     if (((msg.mediaType === "image") || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image")) && msg.mediaUrl) {
         return msg.mediaUrl;
     }
@@ -261,7 +275,7 @@ function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
 }
 
 function formatDirectVisionBody(msg: ChatMessage, userName: string, charName: string): string {
-    if (msg.mediaType === "sticker") return formatRichMediaForHistory(msg, userName, charName);
+    if (msg.mediaType === "sticker" || isSentVideo(msg)) return formatRichMediaForHistory(msg, userName, charName);
     return isImageGenerationMediaMessage(msg)
         ? formatImageGenerationDirective(msg)
         : formatPhotoDirective(msg);
@@ -273,6 +287,7 @@ function getAnnotatedSenderPrefix(body: string, msg: ChatMessage): string {
 }
 
 function formatAnnotatedVisionBody(msg: ChatMessage, body: string): string {
+    if (isSentVideo(msg)) return body;
     const prefix = getAnnotatedSenderPrefix(body, msg);
     if (msg.mediaType === "sticker") {
         return `${prefix}${formatRichMediaForHistory(msg, "", "", true)}`;
@@ -634,6 +649,7 @@ function pushChronologicalShortTermBlocks(params: {
         body = withDeliveryNote(msg, body);
         if (!body.trim() && !imageUrl) return;
 
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -646,6 +662,7 @@ function pushChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(imageUrl ? moreVision(msg) : {}),
         });
 
         if (msg.isRetracted) {
@@ -1154,6 +1171,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             body = withDeliveryNote(msg, body);
 
             if (!body.trim() && !imageUrl) return;
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -1166,6 +1184,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(imageUrl ? moreVision(msg) : {}),
             });
 
             // Retracted: keep the original message above, then append a system notice
@@ -1272,7 +1291,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,
@@ -1328,6 +1347,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         }
     }
 
+    tidyAppMessages(finalPayload, { char: character.name, user: resolvedUserName });
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
     return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
@@ -1393,6 +1413,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "image":
             return formatPhotoDirective(msg);
         case "media_file":
+            if (isSentVideo(msg)) return sentVideoText(msg);
             if (d?.fileType === "image" && isImageGenerationMediaMessage(msg)) {
                 return formatImageGenerationDirective(msg);
             }
@@ -2088,6 +2109,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             imageUrl = visionImageUrl;
         }
 
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2100,6 +2122,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(imageUrl ? moreVision(msg) : {}),
         });
     });
 
@@ -2629,6 +2652,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 imageUrl = visionImageUrl;
             }
 
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2642,6 +2666,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(imageUrl ? moreVision(msg) : {}),
             });
         });
     }
@@ -2672,7 +2697,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,

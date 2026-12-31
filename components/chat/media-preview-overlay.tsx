@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from "react-dom";
 import { closePreview, openPreview } from "./media-preview-motion";
 
-const ACTION_BUTTON_STYLE: CSSProperties = {
+export const ACTION_BUTTON_STYLE: CSSProperties = {
     color: "#fff",
-    fontSize: "calc(14px*var(--app-text-scale,1))",
+    fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
     opacity: 0.85,
     border: "none",
     cursor: "pointer",
@@ -75,13 +75,13 @@ export function MediaPreviewOverlay({
                 <img ref={imgRef} src={imageUrl} alt="" style={{ maxWidth: "90vw", maxHeight: "75vh", objectFit: "contain" }} />
             ) : description ? (
                 <div
-                    style={{ color: "#fff", opacity: 0.9, maxWidth: "min(85vw, 420px)", maxHeight: "60vh", overflowY: "auto", fontSize: "calc(14px*var(--app-text-scale,1))", lineHeight: 1.8, fontStyle: "italic", whiteSpace: "pre-wrap" }}
+                    style={{ color: "#fff", opacity: 0.9, maxWidth: "min(85vw, 420px)", maxHeight: "60vh", overflowY: "auto", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", lineHeight: 1.8, fontStyle: "italic", whiteSpace: "pre-wrap" }}
                     onClick={e => e.stopPropagation()}
                 >
                     {description}
                 </div>
             ) : note ? (
-                <div style={{ color: "#fff", opacity: 0.85, fontSize: "calc(14px*var(--app-text-scale,1))" }}>{note}</div>
+                <div style={{ color: "#fff", opacity: 0.85, fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))" }}>{note}</div>
             ) : null}
             <div style={{ display: "flex", gap: 12 }} onClick={e => e.stopPropagation()}>
                 {(videoUrl || imageUrl) && saveFilename && (

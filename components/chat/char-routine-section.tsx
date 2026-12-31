@@ -16,7 +16,7 @@ const EMPTY: CharRoutine = { sleepStart: "", sleepEnd: "", busy: [], regularity:
 const TIME_FIELD: CSSProperties = { flex: "1 1 118px", width: 118, minWidth: 0, paddingInline: 8 };
 
 const chip = (on: boolean): CSSProperties => ({
-  minWidth: 26, padding: "2px 0", borderRadius: 8, fontSize: 12, textAlign: "center", cursor: "pointer",
+  minWidth: 26, padding: "2px 0", borderRadius: 8, fontSize: "var(--type-note)", textAlign: "center", cursor: "pointer",
   border: "1px solid var(--c-input-border)",
   background: on ? "color-mix(in srgb, var(--c-icon-active) 16%, transparent)" : "transparent",
   color: on ? "var(--c-icon-active)" : "var(--c-text-title)",
