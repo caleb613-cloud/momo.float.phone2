@@ -1985,6 +1985,8 @@ export interface GroupAssemblerInput {
     cocreateWriteActions?: string;
     cocreateReadActions?: string;
     groupTools?: string;
+    /** 線上打字群聊：禁止的事收在最新訊息旁邊（group-talk），前面不再放【聊天怎麼說話】 */
+    rulesNearLatest?: boolean;
     groupRoster?: string;
     /** 群聊公共話題盒（已排好、有上限的一段）；放在聊天紀錄後面 */
     groupTopics?: string;
@@ -2181,7 +2183,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags), noThoughts: input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags.includes("group_chat") && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
     const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: GROUP_OPEN_UP_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });

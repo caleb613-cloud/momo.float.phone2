@@ -34,5 +34,5 @@ test("群聊只看那個人、只提醒那個人；線下不加", () => {
   assert.deepEqual([sharpStreak(talk, "a"), sharpStreak(talk, "b")], [true, false]);
   assert.match(sharpLine("周遠"), /^周遠前兩輪.*禁止再加碼.*其他人照常/); assert.match(sharpLine(), /^你前兩輪.*平常對對方的樣子.*真的在吵架時不算/);
   assert.match(readFileSync("lib/chat-engine.ts", "utf8"), /sharp: !session\.isGroup && !isOfflineMode/);
-  assert.match(readFileSync("lib/group-chat-engine.ts", "utf8"), /if \(!isOfflineMode && !promptProfile.*\s+if \(sharpStreak\(history, character\.id\)\)/);
+  assert.match(readFileSync("lib/group-chat-engine.ts", "utf8"), /if \(!isOfflineMode && !promptProfile.*\s+if \(!sharpStreak\(history, character\.id\)\) continue;/);
 });

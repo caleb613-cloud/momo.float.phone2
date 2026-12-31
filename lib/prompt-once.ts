@@ -3,7 +3,7 @@
 // 這裡只看「這一包真的有什麼」：
 //   - 出廠格式裡的行，整行一字不差才動；使用者改過的對不上，原樣留著。
 //   - 跟內建文風重複的只留一份。線下、劇情：整條搬到最後「這一輪的寫法」（lib/prompt-fold.ts）；攻略本：留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
-//   - CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
+//   - 每輪最後那段（私聊 private-talk、群聊 group-talk）、感情不是買賣、台灣用語不動；群聊只在關心那段講過「說過一次就別再報」時少那半句。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
 import { foldProseIntoTurn } from "./prompt-fold";
@@ -12,9 +12,10 @@ import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
   OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
-import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
+import { SAID_ONCE_RULE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
 import { PROSE_LINES } from "./house-prose";
 import { GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_LENGTH_RULE, GROUP_PERSONA_RULE, GROUP_QUESTION_RULE, GROUP_REALISTIC_RULE, GROUP_WHO_SPEAKS_RULE } from "./preset-factory-compat";
+import { GROUP_TURN_HEAD, GROUP_TURN_LINES } from "./group-talk";
 import { PHOTO_SEE_ABOVE } from "./prompt-slim";
 import { CHAT_TALK_RULES, LONG_TURN_LINES } from "./writing-habits";
 
@@ -167,8 +168,16 @@ export function tidyChatMessages(messages: Message[], names: Names, { group = fa
   if (p.has("畫面裡有任何角色入鏡就使用參考圖")) p.line(`- 照片裡有任何角色入鏡，必須使用參考圖；只有景物、食物或物件時，才不使用參考圖。\n${PHOTO_SEE_ABOVE}`, "- 照片要不要用參考圖、描述怎麼寫，都照上面「發照片」的寫法。");
   if (!group) return;
 
-  if (p.has("- 每個角色照自己的設定說話，禁止大家都同一種口氣")) p.line(GROUP_PERSONA_RULE, GROUP_PERSONA_RULE.replace("每個角色的語氣和用詞照各自的人設。", ""));
-  if (p.has(talkLine("- 禁止套霸總"))) p.line(GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE.replace("不要油膩霸總、", ""));
+  // 打字群聊的規則都在最後那段（group-talk）：前面講過的同一件事拿掉
+  const near = p.has(GROUP_TURN_LINES[1]);
+  if (near) {
+    p.line(GROUP_LENGTH_RULE, null);
+    p.line("- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗", "- 口語化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗");
+    // 說過一次就別再報：關心那段講了（圍觀群沒有那段，照留）
+    if (p.has(SAID_ONCE_RULE)) p.turn(GROUP_TURN_HEAD, "禁止每輪都報在忙或要走、忙起來", "禁止忙起來");
+  }
+  if (near || p.has("- 每個角色照自己的設定說話，禁止大家都同一種口氣")) p.line(GROUP_PERSONA_RULE, GROUP_PERSONA_RULE.replace("每個角色的語氣和用詞照各自的人設。", ""));
+  if (near || p.has(talkLine("- 禁止套霸總"))) p.line(GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE.replace("不要油膩霸總、", ""));
   if (p.has("照真人傳簡訊、講電話那樣：口語")) p.line("- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗", "- 幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗");
   if (p.hasLine(GROUP_WHO_SPEAKS_RULE)) {
     p.line(GROUP_DRIFT_RULE, GROUP_DRIFT_RULE.replace("一句就答得完的問題或邀約除外，答了就好。", ""));

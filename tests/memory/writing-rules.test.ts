@@ -2,6 +2,7 @@
 import { newChar, setModel } from "./helpers/memory-kit";
 import { timesSent } from "./helpers/folded";
 import { TURN_BANS_HEAD } from "../../lib/prompt-fold";
+import { GROUP_TURN_LINES } from "../../lib/group-talk";
 import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -201,7 +202,7 @@ test("每輪最後那段：私聊、主動、通話、線下、群聊、群聊�
   const rows = talk.map(m => ({ id: m.id, sessionId: "st", role: m.role, rawContent: m.content, createdAt: m.createdAt })) as never;
   const appSettings = chat.loadChatAppSettings();
   try {
-    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : CHAT_TURN_LINES) < 1300, `群聊${kind}`);
+    for (const spectator of [false, true]) for (const kind of ["text", "voice"]) assert.ok(last(await catching(() => generateGroupRawCompletion({ ...group, isSpectator: spectator }, inGroup, { appTags: ["group_chat", kind] } as never)), kind === "voice" ? CALL_TURN_LINES : spectator ? GROUP_TURN_LINES : GROUP_TURN_LINES.map(line => line.replace("禁止每輪都報在忙或要走、忙起來", "禁止忙起來"))) < (kind === "voice" ? 1300 : 2300), `群聊${kind}`);
     for (const change of [() => {}, () => chat.saveChatAppSettings({ ...appSettings, houseProse: false } as never), () => { chat.saveChatAppSettings(appSettings); saveProse("common", ""); saveProse("fiction", "我自己的"); }]) {
       change();
       // 內建文風照出廠送時，跟它重複的合成一條放在最後那段（slim-offline-story.test.ts 逐句對）

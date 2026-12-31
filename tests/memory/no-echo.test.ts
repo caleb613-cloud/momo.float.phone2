@@ -38,5 +38,5 @@ test("改過聊天格式、存著舊版預設：私聊、追發、通話、群�
     let sent = "", count = 0; const real = globalThis.fetch;
     globalThis.fetch = (async (url: string, init: { body: string }) => { count += 1; sent ||= textOf(JSON.parse(init.body).messages); return real(url, init as never); }) as never;
     try { setModel(() => "[阿澈]: 好"); await generateGroupRawCompletion(group, talk.map(m => ({ ...m, sessionId: gid })) as never, { appTags: ["group_chat", "text"] } as never); } finally { globalThis.fetch = real; }
-    assert.match(sent, FULL); assert.match(sent, SHORT); assert.equal(count, 1); void calls;
+    assert.equal(sent.match(PRIVATE)?.length, 1); assert.doesNotMatch(sent, FULL); assert.equal(count, 1); void calls;
 });

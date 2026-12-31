@@ -113,7 +113,8 @@ import { buildToneRule } from "./voice-tone";
 import { buildVoiceBookNote } from "./voice-books";
 import { resolveVoiceConfig } from "./tts-service";
 import { simulatesTyping } from "./typing-speed";
-import { buildOpenerHint, buildPaceHint, needsAnswer } from "./chat-rhythm";
+import { needsAnswer, openerHints, PACE_OWN_LIMITS, paceHints } from "./chat-rhythm";
+import { GROUP_TURN_HEAD, GROUP_TURN_LINES, pickGroupHints, type GroupHint } from "./group-talk";
 import { buildReplyCountRule, replyCountOf } from "./reply-count";
 import { slimBilingualRule, slimChatPrompt } from "./prompt-slim";
 import { parseActionTags, dispatchActions } from "./action-parser";
@@ -137,7 +138,7 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines, offlineNowLine } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { bothSides, GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
@@ -725,7 +726,10 @@ async function buildGroupChatPromptMessages(
             timeAware: privateTimeAware,
         }),
     }));
+    // 線上打字群聊：禁止的事收在最後那段（group-talk），前面不再放【聊天怎麼說話】；通話、線下、自訂 App 照舊
+    const typed = !isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video");
     const llmMessages = assembleGroupPromptPayload({
+        rulesNearLatest: typed,
         members: membersWithPrivate,
         history: promptHistory,
         preset,
@@ -783,6 +787,8 @@ async function buildGroupChatPromptMessages(
     const extras = extrasTalk(activeAppTags, promptProfile) ? groupExtrasOf(session) : [];
     if (extras.length) llmMessages.push({ role: "system", content: buildGroupExtrasPrompt(extras, { members: memberNames, user: userName, spectator: session.isSpectator }) });
     // 她說過不要再提的事、哪個成員最近一直重複同一件事：私聊、群聊、線下都帶
+    // 打字群聊：上一輪沒犯就不提醒，全群最多三條（group-talk）；她說過不要提的一定送
+    const hints: GroupHint[] = [], others: Array<() => GroupHint[]> = [];
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
             const skip = [userName, ...members.flatMap(m => [m.character.name, m.character.persona ?? "", m.character.personality ?? ""])];
@@ -797,14 +803,30 @@ async function buildGroupChatPromptMessages(
                     history, now: now.getTime(), skip, offline: isOfflineMode, speaker: character.id,
                     timeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(),
                 }).filter(plan => !rested.some(item => plan.words.some(word => word.includes(item.word) || item.word.includes(word))));
+                const said = typed ? bothSides(history, character.id).his.at(-1)?.join("\n") ?? "" : "";
                 const states = isOfflineMode ? [] : repeatedStates(history, { speaker: character.id, now: now.getTime() });
                 const overused = isOfflineMode ? [] : overusedTopics(history, skip, character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
                 const tired = isOfflineMode ? [] : tiredWords(history, [...skip, ...overused, ...rested.map(item => item.word)], character.id).filter(word => !isStateTalk(word, states) && !cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item))));
+                const suggest = () => otherTopicsLine(otherTopics(character.id, { now, remembers: Boolean(known.trim()), userName, held: text => overused.some(word => text.includes(word)) || rested.some(item => text.includes(item.word)) }), character.name);
+                if (typed) {
+                    const who = character.name, add = (kind: GroupHint["kind"], lines: readonly string[]) => hints.push(...lines.filter(Boolean).map(text => ({ kind, text, who })));
+                    const again = { states: states.filter(state => state.talk.test(said)), overused: overused.filter(word => said.includes(word)) };
+                    const always = restedTopicLines(rested, [], userName, who);
+                    add("callEnd", callEndLines(history, userName, { now: now.getTime(), speaker: character.id, who, connection: false }));
+                    add("overused", restedTopicLines(rested, again.overused, userName, who).slice(always.length));
+                    add("states", repeatedStateLines(again.states, userName, who));
+                    add("cooling", coolingLines(cooling, userName, who));
+                    add("tired", tiredWordLine(tired.filter(word => said.includes(word)), who));
+                    if ((again.states.length || again.overused.length) && !needsAnswer(history)) others.push(() => suggest().map(text => ({ kind: "others", text, who })));
+                    return always;
+                }
                 return [...restedTopicLines(rested, overused, userName, character.name), ...repeatedStateLines(states, userName, character.name), ...(isOfflineMode ? [] : callEndLines(history, userName, { now: now.getTime(), speaker: character.id, who: character.name, connection: false })),
-                    ...((states.length || overused.length) && !needsAnswer(history) ? otherTopicsLine(otherTopics(character.id, { now, remembers: Boolean(known.trim()), userName, held: text => overused.some(word => text.includes(word)) || rested.some(item => text.includes(item.word)) }), character.name) : []), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
+                    ...((states.length || overused.length) && !needsAnswer(history) ? suggest() : []), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
-            if (!isOfflineMode) lines.push(...callEndLines(history, userName, { now: now.getTime(), speaker: " " }));
-            if (!isOfflineMode) lines.push(...staleStateLines(staleStates(history, now.getTime()), userName));
+            if (!isOfflineMode) {
+                const ended = callEndLines(history, userName, { now: now.getTime(), speaker: " " }), stale = staleStateLines(staleStates(history, now.getTime()), userName);
+                if (typed) hints.push(...ended.map(text => ({ kind: "callEnd" as const, text })), ...stale.map(text => ({ kind: "stale" as const, text }))); else lines.push(...ended, ...stale);
+            }
             if (anyRested) lines.push(GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
@@ -827,16 +849,20 @@ async function buildGroupChatPromptMessages(
     }
     // 越聊越衝的那個成員才提醒
     if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat")) for (const { character } of members) {
-        if (sharpStreak(history, character.id)) llmMessages.push({ role: "system", content: sharpLine(character.name) });
+        if (!sharpStreak(history, character.id)) continue;
+        if (typed) hints.push({ kind: "sharp", text: sharpLine(character.name), who: character.name }); else llmMessages.push({ role: "system", content: sharpLine(character.name) });
     }
-    // 每輪都一樣幾則、每則都是工整長句的成員：各看各的，有犯才點
-    if (!isOfflineMode && !promptProfile && activeAppTags.includes("group_chat") && !activeAppTags.some(tag => tag === "voice" || tag === "video")) {
+    if (typed) {
+        // 每輪都一樣幾則、每則都是工整長句，或一直用同一個說法、同一句起頭：各看各的，有犯才點
         const count = replyCountOf(loadChatSessions().find(item => item.id === session.id) ?? session), fixedCount = count.limited && count.min === count.max;
-        const pace = members.map(({ character }) => buildPaceHint(history, { speaker: character.id, who: character.name, fixedCount })).filter(Boolean);
-        // 一直用同一個說法、同一句起頭：也是各看各的
         const names = [userName, ...members.map(({ character }) => character.name)];
-        const sayings = members.map(({ character }) => buildOpenerHint(history, { speaker: character.id, who: character.name, user: userName, covered: word => isStateTalk(word, repeatedStates(history, { speaker: character.id, now: now.getTime() })), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(character.id, history).map(item => item.word)] })).filter(Boolean);
-        if (pace.length || sayings.length) llmMessages.push({ role: "system", content: [...sayings, ...pace].join("\n") });
+        for (const { character } of members) {
+            const who = character.name, speaker = character.id, states = repeatedStates(history, { speaker, now: now.getTime() });
+            const sayings = openerHints(history, { speaker, who, user: userName, onlyIn: bothSides(history, speaker).his.at(-1)?.join("\n") ?? "", covered: word => isStateTalk(word, states), skip: [...names, character.persona ?? "", character.personality ?? "", ...peekRestedTopics(speaker, history).map(item => item.word)] });
+            hints.push(...sayings.map(text => ({ kind: "saying" as const, text, who })), ...paceHints(history, { speaker, who, fixedCount }).map(text => ({ kind: "pace" as const, text, who })));
+        }
+        const picked = pickGroupHints(hints, () => others.flatMap(make => make()));
+        if (picked.length) llmMessages.push({ role: "system", content: `### 這一輪先改掉\n${picked.map((hint, i) => `- ${hint.text}${hint.kind === "pace" && picked[i + 1]?.kind !== "pace" ? PACE_OWN_LIMITS : ""}`).join("\n")}` });
     }
     // 使用者作息與「關心要有理由」：私聊一直有，群聊以前沒有，成員只能照時鐘催睡（例如半夜一直叫她去睡）。
     // 有此刻段就併進去（跟私聊一樣緊貼生成），沒有就單獨一則。
@@ -862,7 +888,7 @@ async function buildGroupChatPromptMessages(
     const inCall = activeAppTags.some(tag => tag === "voice" || tag === "video");
     const stickerRule = inCall ? "" : groupStickerRule(members.map(({ character }) => ({ name: character.name, stickers: loadCustomStickers(character.id).map(sticker => sticker.name) })),
         row => llmMessages.some(message => typeof message.content === "string" && message.content.includes("自己名下的表情包") && message.content.includes(row)));
-    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? ["### 這一輪照做", ...(inCall ? CALL_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
+    const turnText = !isOfflineMode && activeAppTags.includes("group_chat") ? [GROUP_TURN_HEAD, ...(inCall ? CALL_TURN_LINES : typed ? GROUP_TURN_LINES : CHAT_TURN_LINES), stickerRule].filter(Boolean).join("\n") : "";
     const careText = [careLines.map(l => `- ${l}`).join("\n"), turnText].filter(Boolean).join("\n");
     if (groupNowBlock) llmMessages.push({ role: "system", content: careText ? `${groupNowBlock}\n${careText}` : groupNowBlock });
     else if (careText) llmMessages.push({ role: "system", content: careLines.length ? `### 對${userName}的關心\n${careText}` : careText });
