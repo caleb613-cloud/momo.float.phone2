@@ -12,6 +12,7 @@ import { toneAfter } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
+import { withBodyNumbers } from "./plain-talk";
 import { houseProse } from "./house-prose";
 import { tidyStrategyMessages } from "./prompt-once";
 import { appStyle, appStyleRule } from "./app-styles";
@@ -517,7 +518,7 @@ type Ask = { brief: Brief; system: string; user: string; maxTokens?: number; pro
 
 function askMessages({ brief, system, user, prose = "scene" }: Ask) {
     // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
-    const house = prose === "none" ? "" : houseProse("story", [], { canReply: prose === "scene" });
+    const house = prose === "none" ? "" : withBodyNumbers(houseProse("story", [], { canReply: prose === "scene" }));
     const messages = [
         { role: "system" as const, content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
         { role: "user" as const, content: toneAfter(user) },

@@ -40,7 +40,7 @@ import { buildStoryTurnReminder } from "./chat-offline-bridge";
 import { estimateTokens } from "./token-counter";
 import { STORY_HABIT_LINE } from "./story-meet";
 import { storyWorldNote } from "./real-world/relationship";
-import { currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
+import { lastAsides, currentSummary, foldDroppedTurns, keptWords, storyTurnNotes } from "./story-continuity";
 import { buildStoryFilePrompt, extractStoryExtras, type StoryExtras, type StoryFileEdit, type StoryFileItem } from "./story-file";
 import { buildStoryWorldPrompt, extractStoryWorld, type StoryWorldEdit, type StoryWorldItem, type StoryWorldOp } from "./story-world";
 import type { StoryScriptState } from "./story-scripts";
@@ -513,6 +513,8 @@ async function buildStoryPromptMessages(
     who: participantCharacters.length > 1 ? "在場的人" : "兩人",
     yieldTo: "上面的文風方案或專屬條目有另外要求時，以那邊為準。",
     noThoughts,
+    // 送出的前文拿掉了小劇場，從原文取；沒開小劇場就不送
+    asides: /<story_theater/.test(settingsPrompt) ? lastAsides(history.filter((message) => message.role === "assistant").map((message) => message.rawContent)) : [],
   });
   if (continuity) messages.push({ role: "system", content: continuity });
   // 每輪貼在最後的寫法提醒：所有文風都套（第三人稱、稱呼、分段對白、配角、換詞、只寫發生過的）

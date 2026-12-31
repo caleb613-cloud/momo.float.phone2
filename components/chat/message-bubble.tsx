@@ -20,6 +20,7 @@ import { stripVoiceTone, voiceDelivery } from "@/lib/voice-tone";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
 import ReactMarkdown from "react-markdown";
 import { plainBubbleLines } from "@/lib/plain-bubble-text";
+import { isQuotedReference } from "@/lib/quoted-speech";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 // CommonMark 的 flanking 規則會讓 **「加粗」** 這類緊貼全形標點的寫法解析失敗
@@ -528,13 +529,16 @@ function stripPaySchemeUrls(text: string): string {
  * - 預設無視覺變化（chat.css 已關掉 q 的瀏覽器預設引號），僅當用戶 CSS 寫了 q {} 才生效
  */
 function wrapQuotedDialogue(text: string): string {
+    // 敘述裡引用的詞不包
+    const wrap = (quote: string, _inner: string, offset: number, source: string) =>
+        isQuotedReference(source, offset, offset + quote.length) ? quote : `<q>${quote}</q>`;
     return mapMarkdownOutsideCode(text, segment =>
         segment.split(/(<[^>]*>)/g).map(part => {
             if (part.startsWith("<")) return part;
             return part
-                .replace(/“([^”\n]+)”/g, "<q>“$1”</q>")
-                .replace(/「([^」\n]+)」/g, "<q>「$1」</q>")
-                .replace(/"([^"\n]+)"/g, "<q>\"$1\"</q>");
+                .replace(/“([^”\n]+)”/g, wrap)
+                .replace(/「([^」\n]+)」/g, wrap)
+                .replace(/"([^"\n]+)"/g, wrap);
         }).join(""),
     );
 }
