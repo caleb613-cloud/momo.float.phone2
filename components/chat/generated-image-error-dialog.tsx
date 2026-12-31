@@ -1,8 +1,10 @@
 "use client";
 
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { mascotNavigate } from "@/lib/mascot-events";
 import { settingsPageForMessage } from "@/lib/provider-error-text";
+import { CLOSE_MESSAGE_MENU_EVENT } from "@/lib/chat-menu-event";
 import { RoomSheetPortal } from "./room-sheet";
 
 /**
@@ -18,6 +20,8 @@ export function GeneratedImageErrorDialog({
     className?: string;
     onClose: () => void;
 }) {
+    // 長按選單還開著的話先關，不然會疊在視窗後面
+    useLayoutEffect(() => { window.dispatchEvent(new Event(CLOSE_MESSAGE_MENU_EVENT)); }, []);
     if (typeof document === "undefined") return null;
     const page = settingsPageForMessage(message);
     const dialog = (

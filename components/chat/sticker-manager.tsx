@@ -3,6 +3,7 @@
 import { memo, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, Plus, Smile, ImagePlus, Check, ChevronDown, ChevronRight, Info, Pencil, Sticker, Layers } from "lucide-react";
+import { Alert } from "@/components/ui/feedback";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
 import type { Character } from "@/lib/character-types";
@@ -768,7 +769,7 @@ function AddStickerDialog({
                                     <span className="ts-13">選擇圖片</span>
                                 </button>
                             )}
-                            {fileError && <span className="ts-11 ml-1" style={{ color: "var(--c-danger)" }}>{fileError}</span>}
+                            {fileError && <Alert variant="danger" role="alert">{fileError}</Alert>}
                         </div>
                     </div>
                 </div>
@@ -1025,7 +1026,7 @@ function BatchAddStickerDialog({
                                 <span className="ts-11 opacity-60">每行一個，支援「名稱：URL」或「名稱 URL」</span>
                                 <button type="button" className="ui-chip" onClick={addUrls} disabled={adding || !urlText.trim()}>新增URL</button>
                             </div>
-                            {urlError && <span className="ts-11 ml-1" style={{ color: "var(--c-danger)" }}>{urlError}</span>}
+                            {urlError && <Alert variant="danger" role="alert">{urlError}</Alert>}
                         </div>
 
                         {rows.length > 0 ? (

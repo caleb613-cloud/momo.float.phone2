@@ -180,7 +180,7 @@ test("選項漏寫、被截斷：正文留著、看得出沒寫完、不自動�
     model(() => ({ truncated: `【招】撿東西\n【劇情】\n${SCENE}` }));
     let game = await startStrategyGame({ characterId: id, mode: "novel", totalRounds: 5 });
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].max, 8192);
+    assert.equal(sent[0].max, 8192 + 8192); // 後面那份留給思考
     assert.equal(game.rounds[0].cut, "length");
     assert.ok(sceneUnfinished(game.rounds[0]) && !sceneCutMidway(game.rounds[0]));
     // 又沒寫出來：說一聲，什麼都不動
