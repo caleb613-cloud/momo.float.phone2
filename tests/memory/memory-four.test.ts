@@ -133,6 +133,30 @@ test("4 鬧脾氣不存成事實，可以寫成鬧著說；認真的留得住", 
   ]) assert.deepEqual(plain((await say(words, content)).all), [content], words);
 });
 
+test("4 寫他的名字、{{char}}、她平常叫他的稱呼，也算在說他", async () => {
+  const { loadCharacters, saveCharacters } = await import("../../lib/character-storage");
+  /** 角色叫林知澈，角色卡寫她都叫他「小熊」，聊天裡叫他寶貝 */
+  const tell = async (words: string, content: string, old?: string) => {
+    const { id, sid } = person();
+    saveCharacters(loadCharacters().map(one => one.id === id ? { ...one, name: "林知澈", persona: "小滿都叫他「小熊」。" } : one));
+    if (old) await put(id, "m1", old);
+    talk(sid, [["她", "寶貝～早安"], ["他", "早"], ["她", words], ...PAD]);
+    setModel(p => kind(p) === "sum" ? JSON.stringify([item(content, [["T3", words]], old ? { correct: "M1" } : {})]) : "[]");
+    const result = await runSummarizationPipeline(id, "林知澈"); assert.equal(result.success, true, result.error);
+    return plain(await loadMemoryEntriesByType(id, "long_term"));
+  };
+  for (const him of ["林知澈", "知澈", "{{char}}", "阿澈", "澈澈", "小熊", "寶貝", "我"]) {
+    for (const [words, content] of [["我最討厭你了 哼", `小滿討厭${him}`], ["不愛你了啦", `小滿不愛${him}了`], ["你這個討厭鬼", `小滿覺得${him}是討厭鬼`], ["我最討厭你了 哼", `小滿覺得${him}很討厭`]]) {
+      assert.deepEqual(await tell(words, content), [], `${words} → ${content}`);
+      assert.deepEqual(await tell(words, content, `小滿喜歡${him}`), [`小滿喜歡${him}`], `舊的不能換掉：${content}`);
+    }
+    for (const [words, content] of [["我討厭你抽菸", `小滿討厭${him}抽菸`], ["我認真講 我現在很討厭你", `小滿現在很討厭${him}`], ["我是認真的 我不愛你了", `小滿不愛${him}了`]])
+      assert.deepEqual(await tell(words, content), [content], `${words} → ${content}`);
+  }
+  // 別人、別的東西照舊
+  for (const [words, content] of [["我討厭林知恩", "小滿討厭林知恩"], ["我討厭我老闆", "小滿討厭她老闆"], ["我不喜歡熊", "小滿不喜歡熊"], ["我討厭林知澈的妹妹", "小滿討厭林知澈的妹妹"]]) assert.deepEqual(await tell(words, content), [content], content);
+});
+
 test("3 看名字：認得出別人，常見的詞和食物不誤認", async () => {
   const { otherName } = await import("../../lib/memory-calls"), { toldByOthers } = await import("../../lib/memory-stance");
   for (const text of "阿凱養了一隻狗|怡君不吃牛|志明搬到台南|林小美離職了|Kevin很喜歡吃牛肉|圓圓姐不怕打雷|聽說佩佩懷孕了|雅婷的貓不吃罐頭|豆豆不吃罐頭|柏翰還是單身|諾諾對塵蟎過敏".split("|")) assert.ok(otherName(text), text);
@@ -140,4 +164,22 @@ test("3 看名字：認得出別人，常見的詞和食物不誤認", async () 
   assert.equal(otherName("小滿超愛草莓", ["小滿"]), "");
   for (const text of ["我媽跟親戚說我在醫院上班", "同事都以為我單身", "佩佩說我很會煮"]) assert.ok(toldByOthers(text), text);
   for (const text of ["昨天跟同事說我要離職", "我跟我媽說我在醫院上班", "老師說我可以免考", "我媽說我小時候怕狗"]) assert.ok(!toldByOthers(text), text);
+});
+
+test("換到別的地方上班：舊的那間換掉；前面先講別人辭職也一樣", async () => {
+  for (const words of ["我換到書店上班了", "佩佩辭職了 我也換到書店上班了"]) assert.deepEqual(plain((await say(words, "小滿換到書店上班了", { old: "小滿在銀行上班" })).all), ["小滿換到書店上班了"], words);
+  assert.deepEqual(plain((await say("我換到靠窗的位子了", "小滿換到靠窗的位子了", { old: "小滿在銀行上班" })).all), ["小滿在銀行上班", "小滿換到靠窗的位子了"]);
+});
+
+test("名字是別的角色、或舊記憶寫明是朋友同事的：當成別人，不換掉她的", async () => {
+  const { createCharacter, loadCharacters, saveCharacters } = await import("../../lib/character-storage"), { peopleIn } = await import("../../lib/memory-calls");
+  assert.deepEqual(peopleIn(["小滿的同事米亞離職了", "諾拉是小滿的大學同學", "小滿的朋友Mia要結婚了"]), ["米亞", "諾拉", "Mia"]);
+  assert.deepEqual(peopleIn(["小滿喜歡香菜", "香菜是小滿的最愛", "小滿跟同事一起吃飯", "小滿的同事感冒了", "小滿的朋友懷孕了", "小滿的妹妹最近在準備考試", "小滿的朋友週六要來", "小滿的老闆突然要求加班", "小滿的同事送了蛋糕", "小滿的老闆很討厭"]), []);
+  for (const known of ["小滿的同事米亞離職了", "米亞是小滿的大學同學", "角色"]) {
+    const { id, sid } = person(); await put(id, "m1", "小滿養了一隻貓");
+    if (known === "角色") saveCharacters([...loadCharacters(), { ...createCharacter({ name: "米亞", persona: "", avatar: null, tags: [] } as never), id: "mia" } as never]); else await put(id, "k", known);
+    talk(sid, [["她", "米亞養了一隻狗"], ...PAD]);
+    const all = plain(await summarize(id, [item("小滿養了一隻狗", [["T1", "米亞養了一隻狗"]], { correct: "M1" })]));
+    assert.ok(all.includes("小滿養了一隻貓") && !all.includes("小滿養了一隻狗"), known);
+  }
 });

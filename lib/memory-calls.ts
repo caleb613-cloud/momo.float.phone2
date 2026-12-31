@@ -7,7 +7,8 @@ import { resolveUserIdentity } from "./settings-storage";
 import { userPronouns } from "./user-pronouns";
 
 /** him：她拿來叫他、他拿來叫自己的；her：反過來。femaleHer／femaleHim：知道性別才有 */
-export type Calls = { him: string[]; her: string[]; femaleHer?: boolean; femaleHim?: boolean };
+/** others：認得的別人（其他角色、舊記憶寫明是朋友同事的） */
+export type Calls = { him: string[]; her: string[]; others?: string[]; femaleHer?: boolean; femaleHim?: boolean };
 export type CallLine = { by: "user" | "me"; text: string };
 
 /** 看不出是誰：都有可能、不會是她、不會是他、都不是 */
@@ -80,7 +81,7 @@ const firstWords = (text: string): string[] => {
 };
 
 /** 這一小句開頭是別人的名字就回那個名字（「佩佩超愛吃香菜」「昨天阿凱養了一隻狗」）；own：她自己的名字、自稱 */
-export function otherName(clause: string, own: readonly string[] = []): string {
+export function otherName(clause: string, own: readonly string[] = [], known: readonly string[] = []): string {
   const text = clause.trim().replace(LEAD, "");
   const mine = (name: string) => own.some(word => word && (word.includes(name) || name.includes(word)));
   const fits = (name: string) => {
@@ -88,6 +89,8 @@ export function otherName(clause: string, own: readonly string[] = []): string {
     const rest = text.slice(name.length), title = TITLED.exec(rest)?.[0] ?? "";
     return AFTER_NAME.test(rest.slice(title.length)) ? name : "";
   };
+  const met = known.find(name => name.length > 1 && text.startsWith(name));
+  if (met) { const name = fits(met); if (name) return name; }
   const latin = /^[A-Za-z][a-z]{2,11}(?![A-Za-z])/.exec(text)?.[0];
   if (latin) return /^(?:lol|omg|haha|hello|hey|sorry|yes|yeah|okay|app|wifi)$/i.test(latin) ? "" : fits(latin);
   const shaped = SHAPED.exec(text);
@@ -99,14 +102,26 @@ export function otherName(clause: string, own: readonly string[] = []): string {
   return han(second) && !WORDS_ALONE.has(first) && !WORDS_ALONE.has(second) ? fits(first + second) : "";
 }
 /** 同一則裡一小句一小句在說誰：開頭講了別人，後面沒寫「我」的都還是那個人 */
-export function othersIn(clauses: readonly string[], own: readonly string[] = []): string[] {
+export function othersIn(clauses: readonly string[], own: readonly string[] = [], known: readonly string[] = []): string[] {
   let who = "";
   return clauses.map(clause => {
-    const name = otherName(clause, own), at = name ? clause.indexOf(name) : -1;
+    const name = otherName(clause, own, known), at = name ? clause.indexOf(name) : -1;
     if (/我/.test(at >= 0 ? clause.slice(at) : clause) || own.some(word => word && clause.includes(word))) who = "";
     else if (name) who = name;
     return who;
   });
+}
+
+const FRIEND = "朋友|同事|同學|室友|鄰居|閨蜜|姊妹淘|死黨|網友|客戶|主管|老闆|家教|表[哥弟姊姐妹]|堂[哥弟姊姐妹]|哥哥?|弟弟?|姊姊?|姐姐?|妹妹?";
+/** 舊記憶寫明是誰的：「小滿的同事米亞離職了」「米亞是小滿的大學同學」。只出現過名字的不算，免得把吃的、寵物當成人 */
+export function peopleIn(texts: readonly string[]): string[] {
+  const out = new Set<string>(), after = new RegExp(`(?:${FRIEND})(?:叫做?|是)?[「『]?([\\p{Script=Han}]{2,3}|[A-Z][a-z]{2,11})`, "gu"), before = new RegExp(`(?:^|[，,。；;])([\\p{Script=Han}]{2,3}|[A-Z][a-z]{2,11})是[^，,。；;]{1,8}的[^，,。；;的]{0,3}(?:${FRIEND})(?=$|[，,。；;])`, "gu");
+  for (const text of texts) {
+    for (const [, word] of text.matchAll(before)) out.add(word);
+    // 名字後面要接得上：「同事米亞離職了」是米亞，「同事一起吃飯」不是
+    for (const hit of text.matchAll(after)) { const rest = text.slice(hit.index + hit[0].length - hit[1].length), size = AFTER_NAME.test(rest) || /^(?:突然|忽然|居然|竟然)/.test(rest) ? undefined : [2, 3].find(n => /^[A-Z]/.test(hit[1]) || ([...rest.slice(0, n)].filter(char => !WORDS_ALONE.has(char)).length * 2 >= n && (AFTER_NAME.test(rest.slice(n)) || /^(?:$|[，,。；;」』])/.test(rest.slice(n))))); if (size) out.add(/^[A-Z]/.test(hit[1]) ? hit[1] : rest.slice(0, size)); }
+  }
+  return [...out];
 }
 
 type Doc = { text: string; owner: "U" | "C" };
@@ -170,6 +185,7 @@ export function callsFor(characterId: string, extra: readonly CallLine[] = []): 
   const recent = (session ? loadChatMessages(session.id, RECENT_LINES) : []).filter(message => !message.isRetracted && (message.role === "user" || message.role === "assistant"))
     .map((message): CallLine => ({ by: message.role === "user" ? "user" : "me", text: message.content ?? "" }));
   const card = [character?.persona, character?.personality].filter(Boolean).join("\n");
-  return learnCalls([{ text: card, owner: "C" }, { text: [identity?.bio, identity?.customSettings].filter(Boolean).join("\n"), owner: "U" }], [...extra, ...recent],
-    { user: identity?.name?.trim() ?? "", char: character?.name?.trim() ?? "", gender: identity?.gender, persona: card });
+  const others = loadCharacters().filter(item => item.id !== characterId && item.name?.trim()).map(item => item.name.trim());
+  return { ...learnCalls([{ text: card, owner: "C" }, { text: [identity?.bio, identity?.customSettings].filter(Boolean).join("\n"), owner: "U" }], [...extra, ...recent],
+    { user: identity?.name?.trim() ?? "", char: character?.name?.trim() ?? "", gender: identity?.gender, persona: card }), others };
 }

@@ -112,7 +112,7 @@ export function conflictWith(raw: string, heard: Said, names: Names): string {
     const same = theirs.filter(other => other.verb === one.verb);
     if (same.length && !same.some(other => other.to === one.to && (!one.by || !other.by || one.by === other.by))) return "誰對誰做跟你說的相反";
   }
-  const own = [names.user, ...names.calls?.her ?? []], heardClauses = clausesOf(said.text), others = said.speaker === "her" ? othersIn(heardClauses, own) : [], fixed = flatNot(said.text);
+  const own = [names.user, ...names.calls?.her ?? []], heardClauses = clausesOf(said.text), others = said.speaker === "her" ? othersIn(heardClauses, own, names.calls?.others) : [], fixed = flatNot(said.text);
   /** 「不是週五 是週六」：核對日期、數量時看對的那個 */
   const meant = (other: string) => fixed ? canon(other).replace(fixed.wrong, fixed.right) : other;
   for (const clause of clausesOf(claim)) {

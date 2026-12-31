@@ -11,11 +11,11 @@ import { firstTemperamentSection, temperamentFromSummary } from "./memory-temper
 import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { withoutQuoteHead } from "./chat-line-notes";
-import { callsFor, withCalls } from "./memory-calls";
-import { AGAINST_HIM, correctedText, firmWords } from "./memory-correct";
+import { callsFor, withCalls, peopleIn } from "./memory-calls";
+import { againstHim, asMe, correctedText, firmWords } from "./memory-correct";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, markRetried, removeUnproven, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
-import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
+import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource, JOKED, TEASING } from "./memory-gate";
 import { herDirectLines, jokedIn, reworded, saidAround } from "./memory-said";
 import { pickRetries, retryLinesOf, retrySection } from "./memory-retry";
 import { MAX_ADDITIONS, additionsIn, findRetold, happenedNow, isRetelling, looksBack, repeatClash, rewriteHolds, sureDetails, usableFact } from "./memory-repeat";
@@ -347,7 +347,8 @@ async function summarizeChunk(
         return { success: false, error: "記憶總結結果無法解析，已取消入庫，請稍後重試", unusable: true };
     }
     // 核對出處：關於她的事找不到她說的話，就不存成她的事（只剩他自己的事的，存那部分）
-    const calls = callsFor(characterId, chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail === "direct").map(entry => ({ by: entry.byUser ? "user" as const : "me" as const, text: withoutQuoteHead(spoken(entry.content)) })));
+    const learned = callsFor(characterId, chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail === "direct").map(entry => ({ by: entry.byUser ? "user" as const : "me" as const, text: withoutQuoteHead(spoken(entry.content)) })));
+    const calls = { ...learned, others: [...learned.others ?? [], ...peopleIn(existingLongTerm.map(entry => entry.content))] };
     const proofContext: ProofContext = { user: context.userName, she: context.she, calls };
     let proofs = checkProof(items, chunk, proofContext);
     if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
@@ -356,13 +357,14 @@ async function summarizeChunk(
     const me = { id: characterId, name: characterName };
     /** 她後來說是騙人的那幾則 */
     const joked = jokedIn(chunk, me);
+    const him = { name: characterName, calls };
     /** 模型標成在鬧，她那句卻強調自己是認真的：照認真的 */
     /** 鬧脾氣說討厭他、沒強調認真的：當成鬧著說 */
-    const sulking = (item: SummaryItem, ids: readonly string[]) => AGAINST_HIM.test(item.content) && !chunk.some(entry => entry.byUser && (!ids.length || ids.includes(entry.id)) && saysSerious(spoken(entry.content)));
+    const sulking = (item: SummaryItem, ids: readonly string[]) => againstHim(item.content, him) && !chunk.some(entry => entry.byUser && (!ids.length || ids.includes(entry.id)) && saysSerious(spoken(entry.content)));
     const saidAsOf = (item: SummaryItem, ids: readonly string[]) => sulking(item, ids) ? "joke" as const : !isSaidAs(item.saidAs) ? undefined
         : item.saidAs === "joke" && chunk.some(entry => entry.byUser && ids.includes(entry.id) && saysSerious(spoken(entry.content))) ? "fact" as const : item.saidAs;
     const names = { user: context.userName, she: context.she, calls };
-    const checkSaid = (item: SummaryItem, ids: readonly string[], from: readonly NativeTimelineEntry[] = chunk) => judge(item.content, [{
+    const checkSaid = (item: SummaryItem, ids: readonly string[], from: readonly NativeTimelineEntry[] = chunk) => sulking(item, ids) && !TEASING.test(item.content) && !/^[^，]{1,8}說(?!好)/.test(item.content) ? { kind: "wrong" as const, reason: JOKED } : judge(againstHim(item.content, him) ? asMe(item.content, him) : item.content, [{
         id: "said", text: "", said: saidAround(ids, from, me, joked), day: zonedDateKey(latest, context.timeZone), ...(saidAsOf(item, ids) ? { saidAs: saidAsOf(item, ids) } : {}),
     }], names, { history: () => past ??= existingLongTerm.map(entry => gateSourceOf(entry, context.timeZone)) });
     const fromOf = (item: SummaryItem, index: number) => { const proof = proofs[index]; return proof?.ok && proof.proof?.length ? proof.proof.map(ref => ref.id) : sourceMessagesOf(item.content, chunk); };
@@ -668,10 +670,10 @@ async function summarizeChunk(
         // 講的不是同一件事、看不準：代號可能指錯了，兩條都留。是同一件事的，舊的裡沒被新的取代的小句留著
         // 她自己認真講出新的那件事才換：在問、在鬧、在假設、看不準的，舊的不動
         const refs = proofOf(index).length ? proofOf(index).map(ref => ref.id) : sources[index], own = chunk.filter(entry => refs.length ? refs.includes(entry.id) : entry.byUser);
-        const words = () => firmWords(currentContent(touched.get(target!.id) ?? target!), item.content, saidAround(own.map(entry => entry.id), own, me, joked).filter(line => line.by === "user" && !line.joke).map(line => withCalls(line.text, "her", calls)));
+        const words = () => firmWords(currentContent(touched.get(target!.id) ?? target!), item.content, saidAround(own.map(entry => entry.id), own, me, joked).filter(line => line.by === "user" && !line.joke).map(line => withCalls(line.text, "her", calls)), him);
         const firm = target ? words() : [];
         const fixed = target && firm.length && corrections < MAX_CORRECTIONS_PER_BATCH && !isUserMemory(target)
-            ? correctedText(currentContent(touched.get(target.id) ?? target), item.content, firm, [context.userName, characterName, context.she]) : null;
+            ? correctedText(currentContent(touched.get(target.id) ?? target), item.content, firm, [context.userName, characterName, context.she], him) : null;
         if (target && fixed) {
             const base = touched.get(target.id) ?? target;
             const content = fixed;
