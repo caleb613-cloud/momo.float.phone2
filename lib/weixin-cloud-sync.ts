@@ -816,7 +816,7 @@ export function buildWeixinCloudPromptMessages(
     ...(context.timeContext ? { timeContext: { ...context.timeContext } } : {}),
     ...(typeof context.promptNow === "number" ? { now: context.promptNow } : {}),
     // 現實世界段由私聊後段自己放（同小手機私聊），組裝器不另放本體段
-    ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true } : {}),
+    ...(context.privateChatTail ? { skipAiSelfBlock: true, skipRestedTopics: true, rulesNearLatest: true } : {}),
   });
   dropCallFormats(messages); // 微信那邊撥不了電話
   appendWeixinCloudPrivateChatTail(messages, context, options?.tailMode ?? "inline");

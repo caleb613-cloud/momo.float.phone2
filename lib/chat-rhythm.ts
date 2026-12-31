@@ -97,7 +97,7 @@ export function buildRhythmHint(history: RhythmMessage[], charName = "你"): str
 // ── 別一直用同一個說法：他最近幾輪的字，語音條和引用一起看 ──
 type SayingMessage = RhythmMessage & { mediaData?: { label?: string }; senderCharacterId?: string; responseBatchId?: string; isRetracted?: boolean; createdAt?: string };
 /** skip：名字、角色卡（卡上寫好的口頭禪不算）、她說過先不提的事。speaker：群聊只看這個人的。who：提醒裡寫誰 */
-type SayingOptions = { speaker?: string; who?: string; skip?: readonly string[]; /** 線下長文另外有「前文用過的不再寫」管：只看開頭 */ openerOnly?: boolean; /** 群聊寫她的名字 */ user?: string; /** 同一件事已經提醒過的說法，不再講一次 */ covered?: (word: string) => boolean };
+type SayingOptions = { speaker?: string; who?: string; skip?: readonly string[]; /** 線下長文另外有「前文用過的不再寫」管：只看開頭 */ openerOnly?: boolean; /** 群聊寫她的名字 */ user?: string; /** 同一件事已經提醒過的說法，不再講一次 */ covered?: (word: string) => boolean; /** 只提醒上一輪也用了的 */ onlyIn?: string };
 const OPENER_TURNS = 3, OPENER_MAX = 4;
 const SAYING_TURNS = 5, SAYING_TIMES = 3, SAYING_MIN = 3, SAYING_MAX = 8, SAYING_LIMIT = 2;
 
@@ -195,16 +195,19 @@ function someoneWords(history: readonly SayingMessage[], speaker?: string): stri
 }
 
 /** 他最近一直用同一個說法、或最近 3 輪的第一則都用同一個開頭時，點出來請他別再用；沒有就回空。 */
-export function buildOpenerHint(history: readonly SayingMessage[], options: SayingOptions = {}): string {
-  const who = options.who ?? "你", words = options.openerOnly ? [] : repeatedSayings(history, options).filter(word => !options.covered?.(word)), lines: string[] = [];
+export const buildOpenerHint = (history: readonly SayingMessage[], options: SayingOptions = {}): string => openerHints(history, options).join("");
+/** 同上，一條一條分開 */
+export function openerHints(history: readonly SayingMessage[], options: SayingOptions = {}): string[] {
+  const again = (word: string) => options.onlyIn === undefined || options.onlyIn.includes(word);
+  const who = options.who ?? "你", words = options.openerOnly ? [] : repeatedSayings(history, options).filter(word => !options.covered?.(word) && again(word)), lines: string[] = [];
   if (words.length) lines.push(`${who}最近幾輪一直說到${words.map(word => `「${word}」`).join("和")}：這次禁止再用，換個字講同一件事也不行。說過的就當作彼此都知道，不用再提，直接接對方現在說的話。`);
-  const someone = options.openerOnly ? [] : someoneWords(history, options.speaker), user = options.user ?? "對方";
+  const someone = options.openerOnly ? [] : someoneWords(history, options.speaker).filter(again), user = options.user ?? "對方";
   if (someone.length) lines.push(`${who}最近好幾次用${someone.map(word => `「${word}」`).join("")}代稱${user}：這次禁止再這樣叫，直接說「你」，或照平常的稱呼。`);
   const { his, hers, live } = bothSides(history, options.speaker), firsts = his.slice(-OPENER_TURNS).map(turn => openerOf(turn[0]));
   const same = firsts.length === OPENER_TURNS && firsts[0] && firsts.every(item => item === firsts[0]) ? firsts[0] : "";
   const calling = same && (new RegExp(CALLING.source, "u").test(same) || [...namesOf(options.skip ?? []), ...callsOf(firsts)].some(name => same.includes(name)));
   if (same && !calling && !topicOf(hers, live)(same) && words.length < SAYING_LIMIT && !words.some(word => word.includes(same) || same.includes(word))) lines.push(`${who}最近 ${OPENER_TURNS} 輪的第一句都用「${same}」起頭；這次換個開頭，照${options.who ? "自己平常" : "你自己"}的習慣說。`);
-  return lines.join("");
+  return lines;
 }
 
 // ── 每輪都一樣幾則、每則都是工整的長句：他會照著自己前面的樣子接，規則壓不住，有犯才在最新訊息旁點出來 ──
@@ -257,13 +260,20 @@ function voiceHint(history: readonly PaceMessage[], who: string, speaker?: strin
 }
 
 /** 沒犯回空。fixedCount：她把最少、最多設成同一個數。who：群聊寫是誰 */
-export function buildPaceHint(history: readonly PaceMessage[], options: { speaker?: string; who?: string; fixedCount?: boolean } = {}): string {
+export function buildPaceHint(history: readonly PaceMessage[], options: PaceOptions = {}): string {
+  const lines = paceHints(history, options);
+  return lines.length ? `${lines.join("")}${PACE_OWN_LIMITS}` : "";
+}
+type PaceOptions = { speaker?: string; who?: string; fixedCount?: boolean };
+export const PACE_OWN_LIMITS = "另外寫明則數或字數時照那個。";
+/** 同上，一條一條分開，不含最後那句 */
+export function paceHints(history: readonly PaceMessage[], options: PaceOptions = {}): string[] {
   const who = options.who ?? "你", turns = hisPace(history, options.speaker), voice = voiceHint(history, who, options.speaker);
-  if (turns.length < PACE_TURNS && !voice) return "";
+  if (turns.length < PACE_TURNS && !voice) return [];
   const hers: string[] = [];
   for (let i = history.length - 1; i >= 0 && history[i].role !== "assistant"; i -= 1) if (history[i].role === "user" && !history[i].isRetracted) hers.unshift(history[i].content ?? "");
   const said = hers.join("\n").replace(/笑死/g, "");
-  if (HEAVY.test(said) || EARNEST.test(said) || words(said) >= 60) return "";
+  if (HEAVY.test(said) || EARNEST.test(said) || words(said) >= 60) return [];
   const lines: string[] = [];
   const enough = turns.length >= PACE_TURNS, count = turns[0]?.length ?? 0;
   if (enough && !options.fixedCount && count > 1 && turns.every(turn => turn.length === count)) lines.push(`${who}最近 ${PACE_TURNS} 輪都是 ${count} 則：這一輪禁止又是 ${count} 則，可以只傳一則。`);
@@ -271,5 +281,5 @@ export function buildPaceHint(history: readonly PaceMessage[], options: { speake
   if (enough && sizes.length >= PACE_TURNS && sizes.filter(size => size >= LONG_BUBBLE).length >= sizes.length * 0.8 && sizes.reduce((sum, size) => sum + size, 0) / sizes.length >= LONG_AVERAGE) lines.push(`${who}最近每一則都偏長、都是講完整的一句：這一輪縮短，禁止每則都寫成完整工整的句子。`);
   else if (enough && sizes.length >= 5 && alike(sizes)) lines.push(`${who}最近每一則都差不多長：這一輪長短要不一樣，隨口的幾個字就好，有話要說的那則可以長；照平常說話的口氣打，禁止每則都寫成工整的書面句子。`);
   if (voice) lines.push(voice);
-  return lines.length ? `${lines.join("")}另外寫明則數或字數時照那個。` : "";
+  return lines;
 }
