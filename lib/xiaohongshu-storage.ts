@@ -189,7 +189,7 @@ export function normalizeXiaohongshuProfile(raw: unknown): XiaohongshuUserProfil
 function readNpcPrompt(value: unknown, fallback: string): string {
   const saved = cleanMultiline(value, 8000);
   if (!saved) return fallback;
-  const fixes = new Map(fallback.split("\n").map(line => [toLegacyXiaohongshuWording(line), line]));
+  const fixes = new Map(fallback.split("\n").flatMap(line => [[toLegacyXiaohongshuWording(line), line], [line.replace("針對對方那句話自然", "接住對方的具體那句話自然"), line]] as Array<[string, string]>));
   return saved.split("\n").map(line => XIAOHONGSHU_FACTORY_UPGRADES.get(line) ?? fixes.get(line) ?? line).join("\n");
 }
 

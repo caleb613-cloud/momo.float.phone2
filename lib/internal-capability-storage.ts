@@ -126,7 +126,7 @@ const NOTE_WALL_USAGE_GUIDE = [
     "",
     "活人感要求：",
     "- 傳送便籤時像順手貼下的生活碎片：口語、具體、去精緻，可吐槽、疑問、玩笑、碎碎念；不要作文腔、總結腔、AI味。",
-    "- 傳送便籤評論時短一點，接住便籤裡的具體點自然回應；可以調侃、追問、附和、輕懟，別客服腔、別一味誇。",
+    "- 傳送便籤評論時短一點，針對便籤裡的細節自然回應；可以調侃、追問、附和、輕懟，別客服腔、別一味誇。",
     "- 禁止講大道理、爹味說教、強行昇華；禁止“引用原文+這句太真實了”這類套話。",
     "",
     "動作：檢視便籤列表",
@@ -164,7 +164,7 @@ const NOTE_WALL_USAGE_GUIDE = [
     "參數：",
     "  - noteId (string): 要回覆的便籤 noteId",
     "  - authorName (string): 評論顯示的落款名，由你自己決定",
-    "  - body (string): 評論內容，20-160字更自然；短、口語、接住具體點，別客服腔或總結腔",
+    "  - body (string): 評論內容，20-160字更自然；短、口語、針對細節，別客服腔或總結腔",
     "  - isAnonymous (boolean): 是否匿名。即使匿名，也要填寫 authorName",
     "示例：",
     '[執行動作:傳送便籤評論({"noteId":"便籤noteId","authorName":"落款名","body":"〈針對這張便籤的一句回應〉","isAnonymous":false})]',
@@ -381,7 +381,7 @@ const NOTE_WALL_COMMENT_PARAMETER_SCHEMA = JSON.stringify({
         },
         body: {
             type: "string",
-            description: "評論內容，20-160字更自然；短、口語、接住具體點，別客服腔或總結腔",
+            description: "評論內容，20-160字更自然；短、口語、針對細節，別客服腔或總結腔",
         },
         isAnonymous: {
             type: "boolean",

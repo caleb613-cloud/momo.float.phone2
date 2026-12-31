@@ -69,3 +69,14 @@ test("範例和場合：不催睡、不討好、不帶原本的句子；圍觀�
   const dream = (style: string) => buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "", wakeReality: "" } as never, { ...newDreamStory("c1", "海邊"), style } as never, { kind: "continue" } as never).map(m => String(m.content)).join("\n");
   assert.match(dream("action"), /當下的表現與你們的關係/); assert.match(dream("inner"), /的內心與你們的關係/);
 });
+
+test("照片和梗圖分開看、閒聊不逐點回：打字的私聊、群聊各一次；說明文字裡沒有「接住」", async () => {
+  const { GROUP_OPEN_UP_RULES } = await import("../../lib/chat-alive");
+  const chatFormat = reword(currentPresetText("chat_output_format", createBuiltinPreset().prompts.find(p => p.identifier === "chat_output_format")!.content));
+  for (const text of [chatFormat, GROUP_OPEN_UP_RULES]) for (const part of ["先分清真實照片和表情包／梗圖", "不用像核對清單一樣"]) assert.equal(text.split(part).length, 2, part);
+  for (const text of factory) assert.doesNotMatch(reword(text), /接住(?!你)/);
+  const { normalizeXiaohongshuSettings } = await import("../../lib/xiaohongshu-storage");
+  const { DEFAULT_XIAOHONGSHU_SETTINGS: now } = await import("../../lib/xiaohongshu-types");
+  const old = now.npcCommentReplyPrompt.replace("針對對方那句話自然", "接住對方的具體那句話自然");
+  assert.notEqual(old, now.npcCommentReplyPrompt); assert.equal(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: old }).npcCommentReplyPrompt, now.npcCommentReplyPrompt);
+});
