@@ -5983,7 +5983,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return [{ index, createdAt: msg.createdAt }];
     })), [getMessageDisplayContent, projectedMessages, voiceCallGroups]);
     const renderDayStamp = (createdAt: string) => (
-        <div className="flex justify-center w-full">
+        <div className="chat-day-row flex justify-center w-full">
             <span className="chat-sys-msg chat-day-stamp select-none" data-day-stamp="">{formatDayStamp(createdAt)}</span>
         </div>
     );
@@ -6499,7 +6499,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                         const groupMessages = projectedMessages.slice(vcGroup.startIdx, vcGroup.endIdx + 1);
                         const chatCount = groupMessages.filter(m => uiRole(m) !== "system").length;
                         return (
-                            <div key={`vc-${vcGroup.startId}`} className="flex flex-col gap-2">
+                            <div key={`vc-${vcGroup.startId}`} className="chat-call-row flex flex-col gap-4">
                                 {dayStamps.has(idx) && renderDayStamp(msg.createdAt)}
                                 <div
                                     onPointerDown={(e) => { e.stopPropagation(); handleMessagePointerDown(e, `vc-${vcGroup.startId}`); }}
@@ -6631,6 +6631,8 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const showDay = dayStamps.has(idx);
                     // 中間隔著通話膠囊或日期：不是連著說的，重新算一組
                     const afterBreak = startsAfterBreak(idx, prevVisibleIdx, i => voiceCallGroups.memberSet.has(i), showDay);
+                    // 上面是日期、通話或一行小字：隔 12，不是 6／7
+                    const afterNote = afterBreak || (!!prevVisibleMsg && uiRole(prevVisibleMsg) === "system");
                     const isConsecutive = prevVisibleMsg && !afterBreak && !shouldShowTimestamp(msg.createdAt, prevVisibleMsg.createdAt) && uiRole(prevVisibleMsg) === uiRole(msg) && uiRole(msg) !== "system"
                         && (!session.isGroup || prevVisibleMsg.senderCharacterId === msg.senderCharacterId);
                     // The LINE layout shares a sender label and avatar for up to three
@@ -6677,7 +6679,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     const canRegenerate = !!notice && !isGenerating && !revealState;
                     const rowDeps = [
                         canRegenerate,
-                        renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender,
+                        renderMsg, bubbleDisplayContent, showDay, isConsecutive, followsSender, afterNote,
                         rowIsActive ? activeRowRenderToken : false,
                         editingMessageId === msg.id, highlightMessageId === msg.id, expandedMonologueId === msg.id,
                         isMultiSelectable, isMultiSelected, isBlacklistEventExpanded, voiceTextIds.has(msg.id),
@@ -6693,7 +6695,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                             {showDay && renderDayStamp(msg.createdAt)}
                             {/* 思維鏈觸發條（Claude app 風格）：點選開啟底部彈窗 */}
                             {renderMsg.reasoningText && msg.role !== "user" && uiRole(msg) !== "system" && (
-                                <div className="chat-msg-wrapper" data-role={uiRole(msg)} data-reasoning-row="" style={{ marginBottom: -8 }}>
+                                <div className="chat-msg-wrapper" data-role={uiRole(msg)} data-reasoning-row="" data-after-note={afterNote || undefined} style={{ marginBottom: -8 }}>
                                     <div className="w-[40px] shrink-0" />
                                     <button
                                         type="button"
@@ -6714,6 +6716,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                 {...(isEmptyBubble && renderMsg.reasoningText ? { "data-reasoning-empty": "" } : {})}
                                 {...(isConsecutive ? { "data-consecutive": "" } : {})}
                                 data-follow-up={followsSender || undefined}
+                                data-after-note={afterNote || undefined}
                                 {...(activeMessageId === msg.id ? { "data-active": "" } : {})}
                                 {...(highlightMessageId === msg.id ? { "data-highlight": "" } : {})}
                                 {...multiSelectWrapperProps}

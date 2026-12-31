@@ -128,3 +128,10 @@ test("失敗說明不進提示詞", () => {
     for (const content of [FAIL, "⚠️ 收到一半斷線了，下面只有前面那段", "⚠️ 動作沒有完成：沒有成功"]) assert.ok(isTechnicalNotice({ role: "system", content }));
     for (const file of ["lib/llm-prompt-assembler.ts", "lib/short-term-assembler.ts"]) assert.match(readFileSync(file, "utf8"), /isTechnicalNotice/);
 });
+
+test("泡泡上下間距照 LINE：同一人 6、換人 7、小字上下 12（列表本身隔 16）", () => {
+    const css = readFileSync("styles/chat.css", "utf8"), art = readFileSync("styles/chat-room-art.css", "utf8");
+    assert.match(art, /--chat-row-offset: -9px;/);
+    assert.match(css, /data-role="user"\]\[data-consecutive\]\) \{\n  --chat-row-offset: -10px;/);
+    assert.match(css, /\[data-after-note\]\) \{ --chat-row-offset: -4px; \}/);
+});
