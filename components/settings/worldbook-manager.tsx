@@ -953,7 +953,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                 </button>
                                                 {selectMode ? selectGroupButton(inGroup) : <>
                                                 <button type="button" className="wb-group-tool" aria-label={`${group.name} 的選單`} onClick={() => setGroupMenuId(group.id)}><Plus size={18} strokeWidth={1.6} /></button>
-                                                {inGroup.length > 0 && <button type="button" className="wb-group-tool" aria-label={`多選 ${group.name}`} onClick={() => { setCollapsed(group.id, false); setSelectMode(true); }}><ListChecks size={17} strokeWidth={1.6} /></button>}
+                                                {inGroup.length > 0 && <button type="button" className="wb-group-tool" data-pick="" aria-label={`多選 ${group.name}`} onClick={() => { setCollapsed(group.id, false); setSelectMode(true); }}><ListChecks size={17} strokeWidth={1.6} /></button>}
                                                 <HitToggle
                                                     checked={group.enabled}
                                                     label={`${group.name} 整組開關`}
