@@ -81,11 +81,12 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     const text = dropWrong(written, () => sources, { user: memoryUserName(characterId), she: "她", calls: callsFor(characterId) }, previous).text;
     if (!text) return { success: false, error: "整合出來的經過跟盒裡的記憶對不上，盒子沒有變動" };
 
-    let embedding = box.embedding;
+    // 經過變了又拿不到新向量：不留舊的，不然會照舊的那段被想起來
+    let embedding = text === box.content ? box.embedding : undefined;
     const config = loadMemoryConfig();
     const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
     if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
-        try { embedding = (await generateEmbedding(text, embeddingApiConfig)) ?? box.embedding; } catch { /* 沿用 */ }
+        try { embedding = (await generateEmbedding(text, embeddingApiConfig)) ?? embedding; } catch { /* 靠關鍵字 */ }
     }
     const iso = new Date().toISOString();
     // 等模型的時候盒被拆掉、或她改了經過：不寫回去。盒裡的記憶被改過或刪掉：這次的經過已經過期，也不寫

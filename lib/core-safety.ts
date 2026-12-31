@@ -63,18 +63,30 @@ function factsIn(clause: string, sentence: string, people: readonly string[]): F
 }
 
 const clausesOf = (text: string) => text.split(/[，。；！？\n]/).map(part => part.trim()).filter(Boolean);
-/** 整個過敏都沒有了（沒講是哪一種）；「今天沒有過敏」不算 */
+/** 籠統一句「過敏已經好了」（沒講是哪一種）；「今天沒有過敏」不算 */
 const ALL_GONE = /^(?:｜|[她他我你妳]|自己|說|的|現在|已經|都|完全)*(?:(?:沒有|不會|不再|不)(?:再)?過敏了?|過敏(?:已經|都|完全|全部?|現在)*(?:好|痊癒|康復|沒)了?)$/;
 /** 這段講到這件事時怎麼說：有（true）、說沒有了（false）、沒講到（null）；同一段後面說的算 */
 function saysFact(text: string, { item, said, allergy }: Fact, people: readonly string[]): boolean | null {
     let found: boolean | null = null;
-    for (const clause of clausesOf(text)) {
-        if (allergy && ALL_GONE.test(withoutNames(clause, people))) { found = false; continue; }
+    for (const sentence of text.split(/[。！？\n]/)) { let here = false; for (const clause of clausesOf(sentence)) {
+        // 沒講是哪一種：寫明的那幾種照留；同一句前面才剛講到這一種，說的就是它
+        if (allergy && ALL_GONE.test(withoutNames(clause, people))) { if (here || item === "過敏體質") found = false; continue; }
         if (!(said ? said.test(clause) : clause.includes(item))) continue;
+        here = true;
         if ((said && noIll(clause, said)) || DENIES.test(clause) && !/不能|不可|不行/.test(clause)) found = false;
         else if (said || ABOUT_SAFE.test(clause)) found = true;
-    }
+    } }
     return found;
+}
+
+/** 講明了 old 裡的那一種過敏已經沒有了 */
+export const mentionsCured = (next: string, old: string, people: readonly string[]): boolean =>
+    clausesOf(old).flatMap(clause => factsIn(clause, old, people)).some(fact => fact.allergy && saysFact(next, fact, people) === false);
+
+/** next 只籠統說過敏好了，old 寫明了是哪一種：不能拿 next 換掉 old */
+export function vagueCure(next: string, old: string, people: readonly string[]): boolean {
+    if (!clausesOf(next).some(clause => ALL_GONE.test(withoutNames(clause, people)))) return false;
+    return clausesOf(old).flatMap(clause => factsIn(clause, old, people)).some(fact => fact.allergy && fact.item !== "過敏體質" && saysFact(next, fact, people) === null);
 }
 
 /**

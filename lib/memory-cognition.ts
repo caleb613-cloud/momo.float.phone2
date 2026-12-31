@@ -14,6 +14,7 @@ import { zonedDateKey } from "./memory-time-anchor";
 import { memoryEventDateKey } from "./memory-event-time";
 import { kvGet, kvRemove, kvSetAsync, registerDynamicPrefix } from "./kv-db";
 import { pastMarkOf } from "./her-corrections";
+import { mentionsCured, vagueCure } from "./core-safety";
 import { withCognitionLock } from "./memory-busy";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { CognitionBlockId, MemoryEntry } from "./memory-types";
@@ -126,13 +127,16 @@ export async function loadCognitionState(characterId: string): Promise<Cognition
     return readCognitionState(await loadMemoryEntriesByType(characterId, "cognition", { strict: true }));
 }
 
+/** 近況、最近的變化算過期用的日子：有事發日就用；沒有的，寫進來的那天是最晚的可能，只拿來看過期，不當成事發日顯示 */
+const latestDay = (at: string | undefined, writtenAt: string | undefined, zone: string) => at ?? (writtenAt ? zonedDateKey(writtenAt, zone) || undefined : undefined);
+
 /** 這個角色那邊的時區 */
 const zoneOf = (characterId: string | undefined) => normalizeTimeZone(loadCharacters().find(character => character.id === characterId)?.timeZone) || getSystemTimeZone();
 
 /** 注入用：每塊一筆，內容是「【區塊名】條目；條目」。空的區塊略過。近況寫明幾天前，只發生一次的事過了 7 天就不再當近況送。 */
 export function cognitionEntriesForPrompt(entries: MemoryEntry[], now = new Date(), /** 她後來糾正過的：還沒重新整理前，講到舊說法的那幾條先不送。她自己加的、改過的照送 */ fixes: readonly Fix[] = []): MemoryEntry[] {
-    const state = readCognitionState(entries), today = zonedDateKey(now.toISOString(), zoneOf(entries[0]?.characterId));
-    state.user_now = state.user_now.filter(item => item.manual || !isStale(item.text, item.at, today)).map(item => item.manual ? item : { ...item, text: `${item.text}${agoNote(item.text, item.at, today)}` });
+    const state = readCognitionState(entries), zone = zoneOf(entries[0]?.characterId), today = zonedDateKey(now.toISOString(), zone);
+    state.user_now = state.user_now.filter(item => item.manual || !isStale(item.text, latestDay(item.at, item.editedAt ?? item.since, zone), today)).map(item => item.manual ? item : { ...item, text: `${item.text}${agoNote(item.text, item.at, today)}` });
     if (fixes.length) for (const { id } of COGNITION_BLOCKS) state[id] = state[id].filter(item => isHers(item) || !oldSaying(item.text, fixes));
     const result: MemoryEntry[] = [];
     for (const block of COGNITION_BLOCKS) {
@@ -143,12 +147,13 @@ export function cognitionEntriesForPrompt(entries: MemoryEntry[], now = new Date
     }
     const profileEntry = entries.find(entry => entry.type === "cognition" && entry.metadata?.block === PROFILE_BLOCK);
     const profile = readProfile(profileEntry), changedAt = (profileEntry?.metadata?.profileAt as { changes?: string } | undefined)?.changes;
-    if (profile.changes && !readProfileOwned(profileEntry).manual.includes("changes") && isStale(profile.changes, changedAt, today)) delete profile.changes;
+    // 她改過的也一樣會過期（只是不送，存著的不動）
+    if (profile.changes && isStale(profile.changes, latestDay(changedAt, readProfileOwned(profileEntry).editedAt.changes ?? profileEntry?.updatedAt, zone), today)) delete profile.changes;
     if (fixes.length) for (const { id } of PROFILE_FIELDS) if (profile[id] && !readProfileOwned(profileEntry).manual.includes(id)) {
         const left = withoutOldSayings(profile[id]!, fixes, memoryUserName(profileEntry!.characterId));
         if (left) profile[id] = left; else delete profile[id];
     }
-    const profileLine = profilePromptLine(profile, state.impression.map(item => item.text), readProfileOwned(profileEntry).manual);
+    const profileLine = profilePromptLine(profile, state.impression.map(item => item.text), readProfileOwned(profileEntry).manual, profile.changes ? agoNote(profile.changes, changedAt, today) : "");
     if (profileEntry && profileLine) result.push({ ...profileEntry, content: profileLine });
     return result;
 }
@@ -471,15 +476,15 @@ function blankProfileFields(text: string): Set<ProfileFieldId> {
 /**
  * 注入用的一行：每欄最多 60 字；跟「對你的長期印象」條目重複的欄位略過，不重複送。全空回傳空字串。
  */
-export function profilePromptLine(profile: ImpressionProfile, impressionItems: string[] = [], manual: readonly ProfileFieldId[] = []): string {
+export function profilePromptLine(profile: ImpressionProfile, impressionItems: string[] = [], manual: readonly ProfileFieldId[] = [], /** 接在「最近的變化」後面：哪一天的事 */ changesNote = ""): string {
     const parts: string[] = [];
     for (const field of PROFILE_FIELDS) {
-        const value = profile[field.id];
+        const value = profile[field.id], note = field.id === "changes" ? changesNote : "";
         if (!value) continue;
         // 她自己寫的整句送，不切也不略過
-        if (manual.includes(field.id)) { parts.push(`${field.label}：${value}`); continue; }
+        if (manual.includes(field.id)) { parts.push(`${field.label}：${value}${note}`); continue; }
         if (impressionItems.some(item => coverage(value, item) >= 0.8)) continue;
-        parts.push(`${field.label}：${value.slice(0, PROFILE_PROMPT_FIELD_MAX)}`);
+        parts.push(`${field.label}：${value.slice(0, PROFILE_PROMPT_FIELD_MAX)}${note}`);
     }
     return parts.length ? `【我對你的了解】${parts.join("；")}` : "";
 }
@@ -520,7 +525,7 @@ export async function saveProfile(characterId: string, profile: ImpressionProfil
     // 內容沒變就不動（不多存一版、不改時間）
     if (existing && !by && sameProfile(previous, clean)) return;
     const profileAt = { ...(existing?.metadata?.profileAt as Partial<Record<ProfileFieldId, string>> | undefined) };
-    for (const { id } of PROFILE_FIELDS) if ((previous[id] ?? "") !== (clean[id] ?? "")) { if (dates?.[id] && !by && !restore) profileAt[id] = dates[id]; else delete profileAt[id]; }
+    for (const { id } of PROFILE_FIELDS) if ((previous[id] ?? "") !== (clean[id] ?? "")) { if (dates?.[id] && !by && !restore) profileAt[id] = dates[id]; else if (!(by && clean[id] && previous[id] && alike(clean[id]!, previous[id]!))) delete profileAt[id]; }
     const history = Object.keys(previous).length && !sameProfile(previous, clean)
         ? [...oldHistory, { at: existing!.updatedAt, profile: previous }].slice(-PROFILE_HISTORY_KEEP)
         : oldHistory;
@@ -858,10 +863,13 @@ export async function rewriteCognition(
     const now = new Date().toISOString();
     // 等模型的時候可能手動加了、改了或刪了條目：照最新的清單合併
     const latest = await loadCognitionState(characterId);
+    // 以前沒記日期的近況：來源還在就補上是哪一天的事（最早那條）；找不到的空著，不猜
+    const known = new Map((materials?.all ?? []).map(entry => [entry.id, entry]));
+    latest.user_now = latest.user_now.map(item => { const at = item.at || item.manual ? "" : (item.from ?? []).flatMap(id => { const entry = known.get(id); return entry ? dayOf(entry) : []; }).filter(Boolean).sort()[0]; return at ? { ...item, at } : item; });
     // 糾正過的舊說法、過了的近況：先留底再拿掉
     const outgoing: Array<{ block: CognitionBlockId; item: CognitionItem; why: "wrong" | "past" }> = [];
     for (const { id } of COGNITION_BLOCKS) latest[id] = latest[id].filter(item => {
-        const why = isHers(item) ? undefined : oldSaying(item.text, fixes) ? "wrong" as const : id === "user_now" && isStale(item.text, item.at, today) ? "past" as const : undefined;
+        const why = isHers(item) ? undefined : oldSaying(item.text, fixes) ? "wrong" as const : id === "user_now" && isStale(item.text, latestDay(item.at, item.since, zone), today) ? "past" as const : undefined;
         if (why) outgoing.push({ block: id, item, why });
         return !why;
     });
@@ -984,6 +992,8 @@ export async function rewriteCognition(
             if (source.fiction || source.saidAs === "joke" || (source.known && source.known !== "user" && source.known !== "self") || source.text.length > ITEM_MAX_CHARS || isStale(source.text, source.day, today) || oldSaying(source.text, fixes) || (verdict.kind === "unsure" && !touches(text, source.text, people))) return [];
             return block.id === "user_now" || judge(source.text, [source], people, { block: block.id }).kind === "ok" ? [source.text] : [];
         })));
+        // 只籠統說過敏好了，寫明是哪一種的照留
+        for (const item of plain) if (!item.manual && !accepted.includes(item.text) && newLines.some(line => vagueCure(line, item.text, [user, "使用者", "對方", "她"])) && !newLines.some(line => mentionsCured(line, item.text, [user, "使用者", "對方", "她"]))) accepted.push(item.text);
         const seenBefore = new Set(state[block.id].map(keyOf));
         const stillThere = new Set(latest[block.id].map(keyOf));
         const removedMeanwhile = new Set([...seenBefore].filter(key => !stillThere.has(key)));
@@ -993,7 +1003,7 @@ export async function rewriteCognition(
             [...addedMeanwhile, ...accepted.filter(text => !removedMeanwhile.has(normalizeForDedup(text)))],
             block.limit,
             { now, evidence: told ? reconfirmed : evidence, replace, told, origin: text => { const direct = gates.find(source => source.text === text); return direct && batch ? { from: [direct.id], ...(direct.day ? { at: direct.day } : {}) } : originOf(text); } },
-        ).filter(item => block.id !== "user_now" || isHers(item) || !isStale(item.text, item.at, today));
+        ).filter(item => block.id !== "user_now" || isHers(item) || !isStale(item.text, latestDay(item.at, item.since, zone), today));
         // 她改過的被更新、拿掉、換掉：都先留底
         if (source) for (const item of edits) {
             if (next.some(kept => kept.edited && kept.text === item.text)) continue;

@@ -352,7 +352,7 @@ async function summarizeChunk(
     // 核對出處：關於她的事找不到她說的話，就不存成她的事（只剩他自己的事的，存那部分）
     const learned = callsFor(characterId, chunk.filter(entry => entry.sourceApp === "chat" && entry.sourceDetail === "direct").map(entry => ({ by: entry.byUser ? "user" as const : "me" as const, text: withoutQuoteHead(spoken(entry.content)) })));
     const calls = { ...learned, others: [...learned.others ?? [], ...peopleIn(existingLongTerm.map(entry => entry.content))] };
-    const proofContext: ProofContext = { user: context.userName, she: context.she, calls };
+    const proofContext: ProofContext = { user: context.userName, character: characterName, she: context.she, calls };
     let proofs = checkProof(items, chunk, proofContext);
     if (proofs.some(result => !result.ok)) proofs = checkProof(items, chunk, { ...proofContext, same: await sameScript() });
     /** 照原話比：誰對誰做、是在問還是說定、是不是真的喜歡 */
@@ -789,18 +789,20 @@ async function summarizeChunk(
             batchIds.set(index, base.id);
             continue;
         }
-        // 沒設向量 API：再比一次「幾乎一樣」的文字（很保守，見 memory-text-dedupe），併之前把原樣備份起來可以分開
-        if (!embedding) {
-            const near = findTextNearDuplicate(item.content, pool, Date.parse(latest), selfNames);
+        // 兩邊有一邊沒有向量：再比一次「幾乎一樣」的文字（很保守，見 memory-text-dedupe），併之前把原樣備份起來可以分開
+        const textOnly = embedding ? pool.filter(entry => !entry.embedding?.length) : pool;
+        if (textOnly.length) {
+            const near = findTextNearDuplicate(item.content, textOnly, Date.parse(latest), selfNames);
             if (near >= 0) {
-                const base = touched.get(pool[near].id) ?? pool[near];
+                const base = touched.get(textOnly[near].id) ?? textOnly[near];
                 keepMerged(base, mergeDuplicateInto(base, item, Date.parse(now), pinFromOf(item)), item, index);
                 touch(base, current => joinInto(current, item, index));
                 batchIds.set(index, base.id);
                 continue;
             }
         }
-        const dupInBatch = toSave.findIndex(entry => !again(entry) && findDuplicate({ content: item.content, embedding }, [entry], selfNames) >= 0);
+        const dupInBatch = toSave.findIndex(entry => !again(entry) && (findDuplicate({ content: item.content, embedding }, [entry], selfNames) >= 0
+            || ((!embedding || !entry.embedding?.length) && Boolean(entry.metadata?.fiction) === inStory.has(index) && findTextNearDuplicate(item.content, [entry], Date.parse(latest), selfNames) >= 0)));
         if (dupInBatch >= 0) {
             // 同一批重複寫的：便利貼天數、重要度、標籤補到前面那條，不算多一次印證
             const first = toSave[dupInBatch];
