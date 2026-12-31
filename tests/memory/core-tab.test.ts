@@ -193,7 +193,7 @@ async function screen(entries: MemoryEntry[], openTab = "core") {
             loadMemoryConfig: () => ({ ...types.DEFAULT_MEMORY_CONFIG, vectorRecallEnabled: false }), getAllCharacterIdsWithMemories: async () => [], getSummaryDoneAt: () => null, getLastSummarizedTimestamp: () => null, getLastCoreSummarizedTimestamp: () => null,
             loadMemoryEntriesByType: async (_: string, type: string) => type === "core" ? rows : [],
         },
-        "@/lib/core-memory-versions": versions, "@/lib/memory-types": types,
+        "@/lib/core-memory-versions": versions, "@/lib/core-retract-marks": await import("../../lib/core-retract-marks"), "@/lib/memory-types": types,
         "@/lib/core-memory-restore": { restoreCoreVersion: async (_: string, entryId: string) => { restored.push(entryId); rows = [...rows, version(7, { content: "【換回來的】" })]; return { success: true }; } },
         "@/lib/memory-links": await import("../../lib/memory-links"), "@/lib/memory-rooms": await import("../../lib/memory-rooms"), "@/lib/memory-date-edit": await import("../../lib/memory-date-edit"), "@/lib/memory-boxes": await import("../../lib/memory-boxes"), "@/lib/memory-how-known": await import("../../lib/memory-how-known"),
         "@/lib/character-storage": { loadCharacters: () => [{ id: "a", name: "甲" }] }, "@/lib/character-view": { visibleCharacters: (_: unknown, items: unknown[]) => items }, "@/lib/ui-accent-colors": { BINDING_ACCENTS: {} },
@@ -388,7 +388,7 @@ test("換回後一次讀不完的：下次接著讀，一條都不跳過；認�
 });
 
 test("安全的事留著：不管用哪份提示詞都寫明；存著上一版預設的換成新的，她自己改過的不動", async () => {
-    const LINE = /會影響安全的事（過敏、不能吃的、身體狀況）[^\n]*有根據、還成立的照舊留著/;
+    const LINE = /核心記憶只放關係、紀念日、重要里程碑，和會影響安全的事（過敏、不能吃的、身體狀況）/;
     assert.match(types.DEFAULT_CORE_MEMORY_PROMPT, LINE);
     for (const custom of ["", "你是一個核心記憶整理助手。把事情都寫下來：{{events}}"]) {
         const { id } = newChar({}, custom ? { coreMemoryPrompt: custom } : {}); await put(id, `${id}_lt`, "她考上研究所"); await saveMemoryEntry(coreV(id, 1, 50, "小滿對花生過敏。兩人在一起。"));
@@ -405,4 +405,10 @@ test("畫面：清完變空的舊版不給換回，寫明原因", async () => {
     const page = await screen([version(1, { content: "" }), version(2, { content: "【mem_core_v2】" })]);
     page.toggle()!.props.onClick();
     assert.equal(page.button("換回這版").length, 0); assert.ok(page.show().some(node => words(node) === "這一版的內容都來自收回過的訊息"));
+});
+test("畫面：有收回記號的舊版看得到、沒有換回的按鈕，寫明原因", async () => {
+    const page = await screen([version(1, { content: "第一版的內容", metadata: { coreVersion: 1, retractedSources: ["x"] } }), version(2, { content: "【mem_core_v2】" })]);
+    page.toggle()!.props.onClick();
+    assert.equal(page.button("換回這版").length, 0);
+    assert.ok(page.show().some(node => words(node) === "這版有你收回過的內容，不能換回")); assert.ok(page.show().some(node => words(node).includes("第一版的內容")));
 });

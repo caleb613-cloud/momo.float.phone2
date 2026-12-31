@@ -20,6 +20,8 @@ export type ChangedMessage = {
     before: string;
     /** 改成什麼；收回是 null */
     after: string | null;
+    /** 什麼時候改的、收回的；以前記的沒有 */
+    at?: string;
     /** 送過幾次還沒處理完 */
     tries?: number;
 };
@@ -55,7 +57,7 @@ export function noteChangedMessage(characterIds: readonly string[], message: { i
     for (const id of done) {
         const list = Array.isArray(all[id]) ? all[id] : [];
         const known = list.find(item => item.id === message.id);
-        const next: ChangedMessage = { id: message.id, sessionId: message.sessionId, createdAt: message.createdAt, before: known?.before ?? old, after: after === null ? null : after.trim() };
+        const next: ChangedMessage = { id: message.id, sessionId: message.sessionId, createdAt: message.createdAt, before: known?.before ?? old, after: after === null ? null : after.trim(), at: new Date().toISOString() };
         if (core) core[id] = [...(Array.isArray(core[id]) ? core[id] : []).filter(item => item.id !== message.id), { id: message.id, before: next.before }].slice(-MAX_PER_CHARACTER);
         // 改回原本的樣子：不用動記憶
         const rest = list.filter(item => item.id !== message.id);

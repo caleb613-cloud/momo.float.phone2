@@ -1,4 +1,7 @@
-import { contentWithNotes } from "./memory-how-known";
+import { pastMarkOf } from "./her-corrections";
+import { keepSafety } from "./core-safety";
+import { marksForNewCore } from "./core-retract-marks";
+import { currentContent, contentWithNotes } from "./memory-how-known";
 import { dropWrong, sourceFinder, sourceOf } from "./memory-gate";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import type { MemoryEntry } from "./memory-types";
@@ -48,11 +51,11 @@ const CORE_DATE_NOTE = "（每條前面是那件事的日期，只用來分先�
 const CORE_SCOPE_RULES = `
 
 【核心記憶放什麼】
-- 核心記憶只放關係、紀念日、重要里程碑。
+- 核心記憶只放關係、紀念日、重要里程碑，和會影響安全的事（過敏、不能吃的、身體狀況）。
 - 遊戲卡池、節日活動、短期約定這類會過期的，禁止寫進核心記憶。
 - 目前的核心記憶裡已經有這類的，這次拿掉。
 - 每年會再來的紀念日要留著。
-- 會影響安全的事（過敏、不能吃的、身體狀況）有根據、還成立的照舊留著。`;
+- 會影響安全的事，有根據、還成立的照舊留著。`;
 
 type CoreTimelineItem = {
     id: string;
@@ -260,7 +263,9 @@ async function runCoreMemoryPipelineInner(
     // 照長期記憶一句一句比，誰對誰做寫反的、沒約成寫成約好的拿掉；上一版就有的句子不動
     const checked = dropWrong(scrubRetracted(written, coreBefores, support).text, sourceFinder(withSaid(allLongTermEntries).map(entry => sourceOf(entry, timeZone))), { user: memoryUserName(characterId), she: "她", char: characterName, calls: callsFor(characterId) }, previousText, outdatedSaying);
     if (checked.removed.length) console.info("[CoreMemory] 跟長期記憶對不上，沒有收：", checked.removed.length);
-    const summary = checked.text || eventsText;
+    // 過敏這類事模型漏寫了：上一版的原句補回去（長期記憶還有根據的才補）
+    const summary = keepSafety(checked.text || eventsText, scrubRetracted(previousText, coreBefores, support).text,
+        [...allLongTermEntries].filter(entry => !pastMarkOf(entry)).sort((a, b) => coreOrder(a).localeCompare(coreOrder(b))).map(entry => currentContent(entry)), [memoryUserName(characterId), characterName, "使用者", "她", "他"]);
 
     /** 這批讀到哪：最晚的那條（被糾正的用糾正的時間） */
     const reachedBy = (list: MemoryEntry[]) => list.reduce((max, entry) => { const at = coreOrder(entry); return at > max ? at : max; }, "");
@@ -299,13 +304,15 @@ async function runCoreMemoryPipelineInner(
             coreVersion: nextCoreVersion(coreEntries),
         },
     };
+    const handled = new Set(retracted.map(item => item.id));
+    const marks = marksForNewCore(coreEntry, characterId, storedEntries, handled);
+    if (marks.length) coreEntry.metadata!.retractedSources = marks;
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
     if (!(await saveMemoryEntry(coreEntry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
     // 新版本取代舊版：只留最近幾版可回看；手動、改過的與舊資料不動。
     // 新版已經存好了：舊版刪不掉就留到下次，進度照走，不然會再打一次 API
     try { await deleteMemoryEntries(coreVersionsToPrune([...coreEntries, coreEntry])); } catch (error) { console.warn("[CoreMemory] prune skipped:", error); }
 
-    const handled = new Set(retracted.map(item => item.id));
     updateCoreRetracted(characterId, item => handled.has(item.id) ? { ...item, coreDone: true } : item);
 
     // 上次整理之後又被提到（總結時合併成重複）的舊記憶：算進常駐認知的印證次數

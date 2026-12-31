@@ -16,6 +16,7 @@ import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
 import { DEFAULT_CORE_MEMORY_PROMPT, DEFAULT_MEMORY_CONFIG, DEFAULT_SUMMARIZATION_PROMPT, MEMORY_CATEGORIES, memoryCategoryLabel, isMemoryCategory, isShortTermSourceAllowed, type MemoryCategory } from "@/lib/memory-types";
 import { splitCoreEntries, coreVersionOf } from "@/lib/core-memory-versions";
 import { restoreCoreVersion } from "@/lib/core-memory-restore";
+import { CORE_BLOCKED_MESSAGE, hasRetractedMark, markFromRecords } from "@/lib/core-retract-marks";
 import { countByRoom, MemoryRoomGrid, MemoryRoomHead, MemoryShowAll } from "./memory-room-grid";
 import { MemoryCognitionPanel } from "./memory-cognition-panel";
 import { MemoryImportRow } from "./memory-import-row";
@@ -533,6 +534,8 @@ export function MemoryBankPage({
         setLoading(true);
         try {
             await hydrateChatStorage();
+            // 以前收回過的，舊版核心先補上記號；沒存成的下次再補，換回那邊也會擋
+            try { await markFromRecords(charId); } catch (error) { console.warn("[CoreMemory] 記號沒補成：", error); }
             const [core, lt] = await Promise.all([
                 loadMemoryEntriesByType(charId, "core"),
                 loadMemoryEntriesByType(charId, "long_term"),
@@ -1390,7 +1393,8 @@ export function MemoryBankPage({
                             : entry.content
                     }
                 </div>
-                {previousCoreIds.has(entry.id) && !selectMode && entry.content.trim() && (
+                {previousCoreIds.has(entry.id) && hasRetractedMark(entry) && <div className="ts-12 text-secondary" style={{ marginTop: 8 }}>{CORE_BLOCKED_MESSAGE}</div>}
+                {previousCoreIds.has(entry.id) && !selectMode && entry.content.trim() && !hasRetractedMark(entry) && (
                 <button
                     type="button"
                     className="mem-select-btn"
