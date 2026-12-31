@@ -398,6 +398,9 @@ html:root:root .chat-room-wrapper[data-room-art] {
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }
+    /* 語音條的高度跟著這裡的文字泡泡 */
+    & [data-media="audio"] { --voice-line: calc(14.85px * 1.4 * var(--app-text-scale, 1)); --voice-edge: 15.2px; }
+    & .chat-bubble-role-user[data-media="audio"] { --voice-edge: 15.4px; }
     & .chat-msg-time-line, & .chat-msg-receipt { font-size: calc(9.5px * var(--app-text-scale, 1)); line-height: calc(11.5px * var(--app-text-scale, 1)); }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) { column-gap: 6px; }
     & .chat-msg-content-wrap:has(> [data-msg-id]:not(.chat-bubble-media, [data-media="meeting_invite"])) {
