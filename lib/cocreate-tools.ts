@@ -320,8 +320,8 @@ function resolvePath(session: CoCreateSession, raw: string, basis?: CoCreateChap
   if (segments.length === 0) return { kind: "invalid", raw, reason: "path 不能為空。" };
   const head = segments[0];
 
-  if (RELATIONSHIP_ROOT.has(head)) return segments.length === 1 ? { kind: "relationship" } : { kind: "invalid", raw, reason: "人物關係是單文件，不能有子路徑。" };
-  if (NOTEBOOK_ROOT.has(head)) return segments.length === 1 ? { kind: "notebook" } : { kind: "invalid", raw, reason: "筆記本是單文件，不能有子路徑。" };
+  if (RELATIONSHIP_ROOT.has(head)) return segments.length === 1 ? { kind: "relationship" } : { kind: "invalid", raw, reason: "人物關係是單一檔案，不能有子路徑。" };
+  if (NOTEBOOK_ROOT.has(head)) return segments.length === 1 ? { kind: "notebook" } : { kind: "invalid", raw, reason: "筆記本是單一檔案，不能有子路徑。" };
 
   if (CHAPTER_ROOT.has(head)) {
     if (segments.length === 1) return { kind: "chapter-index" };
@@ -1369,8 +1369,8 @@ export function executeCoCreateToolCalls(
     "</cocreate_action_results>",
     "繼續。判斷下一步：",
     "- 如果還需要再調一個動作（來完成使用者原本的請求），只能再寫一句極簡過渡（≤30 字，如「我去看一下原文」），然後直接呼叫；也可以不寫過渡直接呼叫。",
-    "- 如果不再需要動作，再寫完整的使用者回應（正文創作 / 討論反饋）。",
-    "禁止：在中間輪（仍要呼叫動作時）寫長段解釋、複述剛才做過什麼、彙報已完成、列計劃。",
+    "- 如果不再需要動作，再寫完整的使用者回應（正文創作 / 討論回饋）。",
+    "禁止：在中間輪（仍要呼叫動作時）寫長段解釋、複述剛才做過什麼、彙報已完成、列計畫。",
     "禁止：複述本次的 XML 標籤或動作結果原文。",
     autoAccept
       ? "禁止：再次輸出和這一輪完全相同的動作指令，除非還需要補查或確實是不同參數。"
@@ -1771,15 +1771,15 @@ export function formatCoCreateToolsForPrompt(
   }
   lines.push("  角色                       目錄");
   lines.push("  角色/<姓名>                單個角色檔案");
-  lines.push("  人物關係                   單文件");
-  lines.push("  筆記本                     單文件");
+  lines.push("  人物關係                   單一檔案");
+  lines.push("  筆記本                     單一檔案");
   lines.push("");
   lines.push("動作語法統一為：[執行動作:動詞({JSON物件})]");
   lines.push("");
   lines.push("【輪次結構 — 重要】");
   lines.push("一次使用者請求可能需要多輪 LLM 呼叫。每一輪你的輸出 = 0~1 句意圖過渡 + 0~N 個動作。");
-  lines.push("- 中間輪（你這一輪還要呼叫動作）：只允許極簡意圖過渡（≤30 字，例如「我去看一下原文」），或者不寫過渡直接呼叫。**禁止解釋、複述、彙報已完成、列計劃**——這些是把每一輪都當最終回覆的常見錯誤。");
-  lines.push("- 最終輪（你不再呼叫任何動作）：才寫完整的使用者回應（正文創作 / 討論反饋 / 詢問細節）。");
+  lines.push("- 中間輪（你這一輪還要呼叫動作）：只允許極簡意圖過渡（≤30 字，例如「我去看一下原文」），或者不寫過渡直接呼叫。**禁止解釋、複述、彙報已完成、列計畫**——這些是把每一輪都當最終回覆的常見錯誤。");
+  lines.push("- 最終輪（你不再呼叫任何動作）：才寫完整的使用者回應（正文創作 / 討論回饋 / 詢問細節）。");
   lines.push("- 動作結果由系統返回給你，不展示給使用者；拿到結果後判斷「繼續動作」還是「寫最終回應」，不要先彙報再下一步。");
   lines.push("");
 
@@ -1798,7 +1798,7 @@ export function formatCoCreateToolsForPrompt(
     lines.push("- {\"path\":\"章節\"}                                      列出章節目錄");
     lines.push("- {\"path\":\"章節/03\"}                                   讀取第 03 章");
     lines.push("- {\"path\":\"角色\"} / {\"path\":\"角色/角色A\"}             列出角色 / 單個檔案");
-    lines.push("- {\"path\":\"人物關係\"} / {\"path\":\"筆記本\"}            讀取單文件");
+    lines.push("- {\"path\":\"人物關係\"} / {\"path\":\"筆記本\"}            讀取單一檔案");
     lines.push("- {\"path\":\"章節\",\"keyword\":\"懷錶\",\"limit\":8}        在範圍內檢索關鍵詞");
     lines.push("");
   }
@@ -1825,7 +1825,7 @@ export function formatCoCreateToolsForPrompt(
     lines.push("- {\"path\":\"章節/03\"}         刪除整章。破壞性強，請明確使用者同意後再執行。");
     lines.push("- {\"path\":\"角色/角色A\"}       刪除角色檔案。");
     lines.push("- {\"path\":\"章節/03/正文\"}     清空章節正文。");
-    lines.push("- {\"path\":\"人物關係\"} / {\"path\":\"筆記本\"}   清空單文件。");
+    lines.push("- {\"path\":\"人物關係\"} / {\"path\":\"筆記本\"}   清空單一檔案。");
     lines.push("");
   }
   if (activeVerbs.has("切換")) {
@@ -1845,7 +1845,7 @@ export function formatCoCreateToolsForPrompt(
     lines.push("- 「檢視」用於補查討論中需要參考的章節/角色/關係/筆記本內容；只查需要的部分，避免每輪都查。");
     lines.push("- 關鍵詞檢索支援在「章節」「角色」「筆記本」「人物關係」內做模糊匹配。");
   }
-  lines.push("- 動作標籤只用於系統執行，不要向用戶解釋標籤格式。");
+  lines.push("- 動作標籤只用於系統執行，不要向使用者解釋標籤格式。");
   lines.push("</cocreate_actions>");
   return lines.join("\n");
 }
