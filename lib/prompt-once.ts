@@ -231,7 +231,7 @@ export function tidyStoryMessages(messages: Message[], names: Names, { multi = f
   if (p.has(PROSE_LINES.breaks)) p.turn(STORY_TURN, "對白另起一段，穿插", "對白穿插");
 
   // 輸出格式：同一件事寫兩行的併成一行
-  p.line(STORY_XML_FIELDS_RULE, "- 回覆必須輸出 <content> 和 <summary> 兩個 XML 欄位；下面另外要求的欄位，照各自寫的位置加");
+  p.line(STORY_XML_FIELDS_RULE, "- 回覆必須輸出 <content> 和 <summary> 兩個 XML 欄位；下面另外要求的欄位，照各自寫的位置加；<content> 裡只放故事，構思、分析、對設定的確認都禁止寫出來");
   if (p.has("- 禁止把回覆寫成手機聊天那種一行一條的即時訊息格式")) p.line("- <content> 中寫劇情正文，不要拆成多條手機短訊息", "- <content> 中寫劇情正文");
   if (p.has("- 禁止在開頭加說明文字，例如「以下是劇情回覆」") && p.line("- 僅輸出 XML 本體，不要附加額外說明", "- 僅輸出 XML 本體，不要附加額外說明，例如開頭的「以下是劇情回覆」")) p.line("- 禁止在開頭加說明文字，例如「以下是劇情回覆」", null);
   if (p.has("- 段落分明、標點正確；")) p.line("- <content> 保留正常段落結構", null);

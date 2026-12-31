@@ -6,6 +6,7 @@
 
 import type { ChatSession, ChatMessage } from "./chat-storage";
 import type { ChatOfflineTurn } from "./chat-offline-storage";
+import { dropStoryDraft } from "./story-tail";
 
 export function formatOfflineTurnXml(turn: ChatOfflineTurn): string {
     const summaryTag = turn.summaryTag?.trim() || "summary";
@@ -62,7 +63,8 @@ export function buildOfflinePromptHistory(
             id: `${turn.id}_assistant`,
             sessionId: session.id,
             role: "assistant",
-            content: formatOfflineTurnXml(turn),
+            // <content> 前面的草稿不送進下一輪；編輯那格用的原文不動
+            content: dropStoryDraft(formatOfflineTurnXml(turn)),
             status: "sent",
             createdAt: assistantAt,
             ...(session.isGroup ? { senderName: session.groupName || "群聊線下" } : {}),

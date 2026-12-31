@@ -1,4 +1,5 @@
 import { banSpeakingForUser } from "./not-for-user";
+import { dropStoryDraft } from "./story-tail";
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
 import { foldDroppedTurns, keptWords, storyProseOf, storyTail, usedPhrasesNote } from "./story-continuity";
@@ -62,7 +63,7 @@ function toHistoryMessage(message: VnMessage): ChatMessage {
     id: message.id,
     sessionId: message.sessionId,
     role: message.role,
-    content: message.rawContent,
+    content: message.role === "assistant" ? dropStoryDraft(message.rawContent) : message.rawContent,
     status: "sent",
     createdAt: message.createdAt,
   };
@@ -411,7 +412,7 @@ export async function summarizeVnChapter(
   // Build conversation text
   const lines = messages.map((m) => {
     const role = m.role === "user" ? userName : m.role === "assistant" ? charName : "system";
-    return `${role}: ${plainVnText(m.rawContent)}`;
+    return `${role}: ${plainVnText(m.role === "assistant" ? dropStoryDraft(m.rawContent) : m.rawContent)}`;
   });
 
   const prompt = [
