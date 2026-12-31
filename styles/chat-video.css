@@ -1,0 +1,95 @@
+/* 傳影片：聊天泡泡（components/chat/video-tile.tsx）和送出前的視窗（video-input-modal.tsx）。
+   壓在影片上的字和按鈕跟「生成中」那顆角標同一種深底白字，影片明暗都看得清楚。 */
+.chat-video { --film-shade: rgb(0 0 0 / 55%); --film-ink: #fff; position: relative; width: fit-content; max-width: 100%; }
+.chat-video-cover { display: block; width: auto; height: auto; max-width: 240px; max-height: 320px; }
+.chat-video[data-missing] .chat-video-cover { opacity: .5; }
+.chat-video-play { position: absolute; inset: 0; display: grid; place-items: center; border: 0; background: none; color: var(--film-ink); cursor: pointer; }
+.chat-video-play > span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--film-shade); }
+.chat-video-tag {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--film-shade);
+  color: var(--film-ink);
+  font-weight: 400;
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: none;
+  pointer-events: none;
+}
+.chat-video-tag[data-at="top"] { inset: 8px auto auto 8px; }
+
+/* 放大畫面：底色跟照片放大一樣（media-preview-overlay.tsx） */
+.video-view { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: rgb(0 0 0 / 85%); color: #fff; animation: video-view-in .13s ease-out; }
+.video-view > video { max-width: 90vw; max-height: 68vh; object-fit: contain; }
+.video-view-bar { display: flex; align-items: center; gap: 10px; width: min(86vw, 420px); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-variant-numeric: tabular-nums; }
+.video-view-bar > button { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; background: none; color: inherit; cursor: pointer; }
+.video-view-bar > input { flex: 1; min-width: 0; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / 28%) var(--at)) center / 100% 3px no-repeat; cursor: pointer; }
+.video-view-bar > input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; }
+.video-view-bar > input::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; }
+@keyframes video-view-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .video-view { animation: none; } }
+
+/* 她傳的音檔、檔案：儲存那顆換到左邊，卡片右緣才跟文字、照片對齊 */
+.chat-bubble-role-user .chat-media-file-wrap { flex-direction: row-reverse; }
+
+/* 跟影片同一則的那句話 */
+.chat-video-note {
+  margin-top: 5px;
+  padding: 7.7px 11.4px;
+  border-radius: 17px;
+  background: var(--room-sent, var(--chat-received));
+  box-shadow: inset 0 0 0 1px var(--room-sent-line, transparent);
+  color: var(--room-sent-ink, var(--c-text-title));
+  font-size: calc(14.85px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-bubble-role-user .chat-video-note { width: fit-content; max-width: 100%; margin-left: auto; }
+
+.video-sheet { overflow-y: auto; }
+.video-sheet > * { flex-shrink: 0; }
+.video-sheet-look { display: flex; justify-content: center; width: 100%; }
+.video-sheet-look .chat-video-cover { max-height: clamp(84px, calc(80vh - 454px), 150px); border-radius: 14px; }
+.video-sheet-look .chat-video-tag { right: 5px; bottom: 5px; padding: 3px 7px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+.video-sheet-look .chat-video-tag[data-at="top"] { inset: 5px auto auto 5px; }
+.video-sheet-look .chat-video-play > span { width: 34px; height: 34px; }
+.video-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
+.video-sheet-row small { display: block; margin-top: 2px; color: var(--c-icon); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+.video-sheet-row .ui-select { width: auto; padding-block: 6px; }
+.video-sheet-strip { display: flex; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; transition: opacity .2s ease; }
+.video-sheet-strip::-webkit-scrollbar { display: none; }
+.video-sheet-strip[data-reading] { opacity: .45; }
+.video-sheet-page { display: grid; flex: 0 0 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: 6px; scroll-snap-align: start; }
+.video-sheet-frame { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; }
+.video-sheet-frame > span { position: relative; display: block; max-width: 100%; max-height: 100%; overflow: hidden; border-radius: 8px; aspect-ratio: var(--shape); }
+.video-sheet-frame[data-tall] > span { height: 100%; }
+.video-sheet-frame:not([data-tall]) > span { width: 100%; }
+.video-sheet-frame img { display: block; width: 100%; height: 100%; }
+.video-sheet-frame b { position: absolute; right: 3px; bottom: 3px; min-width: 15px; padding: 1px 4px; border-radius: 999px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--type-note); font-weight: 400; line-height: 1.3; text-align: center; text-shadow: none; }
+.video-sheet-hint { display: flex; justify-content: space-between; gap: 8px; width: 100%; color: var(--c-icon); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; }
+.video-sheet-hint > :last-child:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.video-sheet-hint[data-blocked] { color: var(--c-danger); }
+.video-sheet textarea.ui-input { resize: none; }
+.video-sheet-wait { display: grid; place-items: center; width: 100%; min-height: 120px; color: var(--c-icon); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
+
+/* 選好的照片：一張放大看，好幾張三張一排、全部看得到 */
+.photo-pick { overflow-y: auto; }
+.photo-pick > * { flex-shrink: 0; }
+.photo-pick-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.photo-pick-item { position: relative; aspect-ratio: 1; }
+.photo-pick-item img { display: block; width: 100%; height: 100%; border-radius: 12px; object-fit: cover; }
+.photo-pick-item b { position: absolute; left: 5px; bottom: 5px; min-width: 17px; padding: 1px 5px; border-radius: 999px; background: rgb(0 0 0 / 55%); color: #fff; font-size: var(--type-note); font-weight: 400; line-height: 1.4; text-align: center; text-shadow: none; }
+.photo-pick-item button { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; cursor: pointer; }
+.photo-pick-item button > span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgb(0 0 0 / 55%); color: #fff; }
+.photo-pick-add { display: grid; place-items: center; aspect-ratio: 1; border: 1px dashed var(--c-input-border); border-radius: 12px; background: none; color: var(--c-icon); cursor: pointer; }
+.photo-pick-list[data-one] { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.photo-pick-list[data-one] .photo-pick-item { aspect-ratio: auto; min-width: 0; }
+.photo-pick-list[data-one] img { width: auto; max-width: 100%; height: auto; max-height: 240px; }
+.photo-pick-list[data-one] .photo-pick-add { flex: 0 0 52px; }

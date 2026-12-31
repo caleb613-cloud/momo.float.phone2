@@ -62,9 +62,11 @@ test("線下帶私聊：補進來得晚、還沒整理的那則也帶得到，�
 
 test("圖片名額：他還沒看到就收回的那張不占；看過的照算", () => {
     const { sid } = newChar();
-    for (const mediaUrl of ["a", "b"]) chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl });
-    const [, b] = chat.loadChatMessages(sid);
-    assert.deepEqual(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1).map(m => m.mediaUrl), [undefined, "b"]);
+    // 分兩輪傳：同一輪的會全部看（vision-size.test.ts）
+    chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl: "a" });
+    chat.pushChatMessage({ role: "assistant", sessionId: sid, content: "看到了" });
+    const b = chat.pushChatMessage({ role: "user", sessionId: sid, mediaType: "image", content: "", mediaUrl: "b" });
+    assert.deepEqual(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1).filter(m => m.mediaType === "image").map(m => m.mediaUrl), [undefined, "b"]);
     chat.retractChatMessage(b.id);
     assert.equal(applyVisionImagePromptLimit(chat.loadChatMessages(sid), 1)[0].mediaUrl, "a");
 });

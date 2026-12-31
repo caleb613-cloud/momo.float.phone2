@@ -52,7 +52,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & .room-sheet :is(.modal-dialog > .ts-15, .modal-dialog > .ts-16, .modal-title, .room-sheet-money-head > .ts-16, .room-sheet-panel .ts-16) {
     color: var(--sheet-ink);
     font-family: var(--float-art-serif);
-    font-size: calc(18px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-title) * var(--app-text-scale, 1));
     font-weight: 400;
     letter-spacing: .05em;
   }
@@ -86,7 +86,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
     box-shadow: inset 0 0 0 .7px var(--sheet-line) !important;
     color: var(--sheet-ink) !important;
     font-family: var(--float-art-serif);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     letter-spacing: .05em;
     text-shadow: inherit;
@@ -135,7 +135,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & > .chat-custom-app-layer.is-modal .chat-custom-app-shell { border-radius: 26px; }
   & > .chat-custom-app-layer.is-panel .chat-custom-app-shell { border-bottom: 0; border-radius: 28px 28px 0 0; }
   & > .chat-custom-app-layer .chat-custom-app-head { height: 54px; padding: 0 12px 0 18px; border-bottom: 0; background: none; }
-  & > .chat-custom-app-layer .chat-custom-app-title { color: inherit; font-family: var(--float-art-serif); font-size: calc(17px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
+  & > .chat-custom-app-layer .chat-custom-app-title { color: inherit; font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
   & > .chat-custom-app-layer :is(.chat-custom-app-icon, .chat-custom-app-close) { background: rgb(255 255 255 / 30%); color: inherit; }
 }
 
@@ -225,19 +225,19 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
 
   /* 編輯：往下放一點，要打的字整段落在雲海上；鍵盤打開時照原本置中 */
   & .room-sheet-edit { gap: 14px; padding: 20px 18px 18px; }
-  & .room-sheet-edit .menu-label { font-family: var(--float-art-serif); font-size: calc(18px * var(--app-text-scale, 1)); letter-spacing: .05em; }
+  & .room-sheet-edit .menu-label { font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); letter-spacing: .05em; }
   & .room-sheet-edit .ui-btn { min-width: 88px; }
 
   /* 紅包、轉帳、代付：同一塊玻璃，顏色留在圖示和幣別 */
   & .media-modal-header { padding: 26px 20px 14px; background: none; }
   & .media-modal-emoji { color: var(--sheet-dot); & svg { stroke-width: 1.4; } }
   & .media-modal-amount { color: var(--sheet-ink); font-family: var(--float-art-serif); font-weight: 400; letter-spacing: .01em; }
-  & .media-modal-label { color: var(--sheet-ink); font-size: calc(14px * var(--app-text-scale, 1)); }
-  & .media-modal-sub { color: var(--sheet-soft); font-size: calc(12px * var(--app-text-scale, 1)); }
+  & .media-modal-label { color: var(--sheet-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+  & .media-modal-sub { color: var(--sheet-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
   & :is(.media-modal-body, .media-modal-status, .media-modal-actions) { background: none; }
   & .media-modal-list-row { border-bottom-color: var(--sheet-line); color: var(--sheet-ink); }
   & .media-modal-list-amt { font-weight: inherit; }
-  & .media-modal-status { color: var(--sheet-ink) !important; font-size: calc(13px * var(--app-text-scale, 1)); }
+  & .media-modal-status { color: var(--sheet-ink) !important; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 
   /* 重新生成圖片、名片 */
   & .contact-card-flow-label { color: var(--sheet-ink); font-weight: inherit; opacity: 1; }
@@ -257,13 +257,13 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
   & .modal-sheet .modal-header { padding: 16px 16px 12px; border-bottom: 0; }
   & .modal-header-btn, & .chat-reasoning-sheet-close { width: 34px; height: 34px; border: .7px solid var(--sheet-line); background: var(--sheet-back); color: var(--sheet-ink); }
   & .chat-reasoning-sheet-handle { background: var(--sheet-line); }
-  & .chat-reasoning-sheet-title { color: var(--sheet-ink); font-family: var(--float-art-serif); font-size: calc(18px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .05em; }
+  & .chat-reasoning-sheet-title { color: var(--sheet-ink); font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .05em; }
   & .chat-reasoning-sheet-body { color: var(--sheet-ink); }
   & .chat-reasoning-translation { border-bottom-color: var(--sheet-line); }
   & .chat-reasoning-view-btn { min-height: 34px; border-color: var(--sheet-line); color: var(--sheet-ink); opacity: .84; }
   & .chat-reasoning-view-btn[data-active] { border-color: transparent; background: var(--sheet-go); color: var(--sheet-ink); opacity: 1; }
   & .modal-sheet .g-card { border: .7px solid var(--sheet-line); border-radius: 18px; background: rgb(255 255 255 / 7%); box-shadow: none; }
-  & .mem-origin-badge { height: 20px; background: var(--sheet-go); color: var(--sheet-ink); font-size: calc(10.5px * var(--app-text-scale, 1)); font-weight: inherit; }
+  & .mem-origin-badge { height: 20px; background: var(--sheet-go); color: var(--sheet-ink); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-weight: inherit; }
   & .ui-select { min-height: 44px; border-radius: 999px; & option { background: #3a4152; color: #fff; } }
 }
 html:root:root:root:root .chat-room-wrapper[data-room-art]:not([data-keyboard="open"]) .room-sheet {

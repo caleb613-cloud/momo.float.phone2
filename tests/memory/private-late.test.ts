@@ -33,15 +33,31 @@ type MascotMsg = Parameters<typeof deleteMascotMessageWithLinkedTools>[0][number
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 const say = (sessionId: string, content: string, over: Partial<storage.ChatMessage> = {}) => storage.pushChatMessage({ sessionId, role: "user", content, ...over });
 
-test("傳照片：先選的那張讀得慢，讀完也不會換掉後選的", () => {
-    const readers: { onload: () => void; result: string }[] = [];
-    class FileReader { result = ""; onload!: () => void; constructor() { readers.push(this); } readAsDataURL(file: string) { this.result = file; } }
-    const sent: unknown[] = [], ui = mountFile("components/chat/rich-input-modals.tsx", "PhotoInputModal", {}, { FileReader });
-    const draw = () => ui.render({ onSend: (_: string, url: string) => sent.push(url) });
-    for (const file of ["A", "B"]) draw().find(n => n.type === "input")!.props.onChange({ target: { files: [file] } });
-    readers[1].onload(); readers[0].onload();
+const photoModal = (globals: Record<string, unknown> = {}) => {
+    const readers: { onload: () => void; onerror: () => void; result: string }[] = [];
+    class FileReader { result = ""; error = new Error("壞"); onload!: () => void; onerror!: () => void; constructor() { readers.push(this); } readAsDataURL(file: { name: string }) { this.result = file.name; } }
+    return { readers, ui: mountFile("components/chat/photo-pick-modal.tsx", "PhotoPickModal", { "@/lib/vision-size": { MAX_PHOTOS_PER_SEND: 9 }, "@/lib/download-utils": { isIOSBrowser: () => false } }, { FileReader, URL: { createObjectURL: (f: { name: string }) => `blob:${f.name}`, revokeObjectURL() {} }, ...globals }) };
+};
+const pics = (n: number) => Array.from({ length: n }, (_, i) => ({ name: String(i + 1) }));
+
+test("傳照片：先選的那張讀得慢，還是照選的順序一次送出", async () => {
+    const { readers, ui } = photoModal(), sent: string[][] = [];
+    ui.render({ files: pics(3), videosAfter: 0, onSend: (urls: string[]) => sent.push(urls) }).find(n => n.props.children === "傳送")!.props.onClick();
+    readers[2].onload(); readers[1].onload(); await tick(); assert.equal(sent.length, 0);
+    readers[0].onload(); await tick();
+    assert.deepEqual(sent, [["1", "2", "3"]]);
+});
+
+test("傳照片：最多 9 張、API 收得少就照它的；超過的不送也說清楚；讀不出來不送一半", async () => {
+    const { readers, ui } = photoModal(), sent: string[][] = [], files = pics(11);
+    const draw = (over = {}) => ui.render({ files, videosAfter: 0, onSend: (urls: string[]) => sent.push(urls), ...over });
+    const words = (els: ReturnType<typeof draw>) => els.map(n => n.props.children).filter(c => typeof c === "string").join("|");
+    assert.match(words(draw()), /一次最多 9 張，後面 2 張沒放進來/);
+    assert.match(words(draw({ limit: 3 })), /一次最多 3 張，後面 8 張沒放進來/);
     draw().find(n => n.props.children === "傳送")!.props.onClick();
-    assert.deepEqual(sent, ["B"]);
+    assert.equal(readers.length, 9);
+    readers[0].onerror(); await tick();
+    assert.equal(sent.length, 0); assert.match(words(draw()), /有照片讀不出來/);
 });
 
 test("發朋友圈的圖：移除了就不附；換了一張，舊的晚存好不算；還在讀的時候不能發", async () => {

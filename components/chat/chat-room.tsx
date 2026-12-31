@@ -39,11 +39,14 @@ import { UNSAVED_CHANGED_EVENT } from "@/lib/durable-table";
 import { isRepeatedInnerThought } from "@/lib/chat-alive";
 import { dropCrossWorldMoneyParts } from "@/lib/real-world/money";
 import { requestAutoScheduleSoon } from "@/lib/auto-schedule";
-import { MessageBubble, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
+import { MessageBubble, saveVideoMessage, MediaDetailModal, prewarmStickerCache, BilingualTextBlock, isStandaloneHtmlPreviewContent, normalizeTextBubbleContent } from "./message-bubble";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { CLOSE_MESSAGE_MENU_EVENT } from "@/lib/chat-menu-event";
 import { currencyIconFontRatio, resolveSessionCurrency } from "@/lib/currency";
-import { PhotoInputModal, TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
+import { VideoInputModal, type VideoDraft } from "./video-input-modal";
+import { PhotoPickModal, PHOTO_PICK_ACCEPT } from "./photo-pick-modal";
+import { dropStoredVideo, quotedText, storeSentVideo, videoFrameLimit } from "@/lib/video-clip";
+import { TextPhotoModal, VoiceRecordModal, RedPacketModal, LocationInputModal, SystemInstructionModal } from "./rich-input-modals";
 import { EmojiPanel, StickerPanel } from "./emoji-panel";
 import { StickerSearchSuggest } from "./sticker-search-suggest";
 import { StateValuesPanel } from "./state-values-panel";
@@ -104,7 +107,7 @@ import { ROOM_SPOTS, RoomStyleTags, useRoomBack, useRoomStyles } from "./room-ow
 import { RoomSheet } from "./room-sheet";
 import { describeChatDelete, describeLastRetry, retryNeedsConfirm, type ChatDeleteKind } from "@/lib/chat-delete-confirm";
 import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinBotRuntimesToCloud } from "@/lib/weixin-cloud-sync";
-import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
+import { loadApiConfigs, loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity, USER_IDENTITIES_UPDATED_EVENT } from "@/lib/settings-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
 import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
@@ -118,7 +121,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, MessageSquareWarning, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, MessageSquareWarning, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -701,7 +704,7 @@ function SystemInstructionCard({ content }: { content: string }) {
     return (
         <>
             <div className="chat-system-instruction-head">
-                <span className="chat-system-instruction-title">系統指令</span>
+                <span className="chat-system-instruction-title">旁白</span>
             </div>
             <div className="chat-system-instruction-body">{content}</div>
         </>
@@ -920,10 +923,10 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     // ＋選單「轉帳」圖示裡的符號照聊天的幣別（私聊照對方所在地、群聊照使用者），沒設是 $
     const plusMenuCurrencySymbol = resolveSessionCurrency({ isGroup, contactId: characterId }).symbol;
     const plusMenuItems = [
-        { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片牆", onClick: () => onOpenRichModal("photo") },
-        { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "文字圖片", onClick: () => onOpenRichModal("text_photo") },
-        { icon: <AlertCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "系統指令", onClick: () => onOpenRichModal("system_instruction") },
-        { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令", active: theaterMode, onClick: onToggleTheaterMode },
+        { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片", onClick: () => onOpenRichModal("photo") },
+        { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "描述照片", onClick: () => onOpenRichModal("text_photo") },
+        { icon: <AlertCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "旁白", onClick: () => onOpenRichModal("system_instruction") },
+        { icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外模式", active: theaterMode, onClick: onToggleTheaterMode },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>, label: "視訊通話", onClick: onStartVideoCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>, label: "語音通話", onClick: onStartVoiceCall },
         { icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "紅包", onClick: () => onOpenRichModal("red_packet") },
@@ -948,13 +951,13 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     <span className="chat-theater-mode-icon" aria-hidden="true">
                         <Clapperboard size={16} strokeWidth={1.8} />
                     </span>
-                    <span className="chat-theater-mode-title">番外指令模式</span>
+                    <span className="chat-theater-mode-title">番外模式</span>
                     <button
                         type="button"
                         className="chat-theater-mode-close"
                         onClick={onCloseTheaterMode}
-                        aria-label="關閉番外指令模式"
-                        title="關閉番外指令模式"
+                        aria-label="關閉番外模式"
+                        title="關閉番外模式"
                     >
                         <X size={14} strokeWidth={2} />
                     </button>
@@ -963,7 +966,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
             {quotingMessage && (
                 <div className="chat-quote-bar">
                     <div className="flex-1 ts-12 text-[var(--c-icon)] overflow-hidden text-ellipsis whitespace-nowrap">
-                        引用 {quotingMessage.role === "user" ? "你" : characterName}: {quotingMessage.content.slice(0, 40)}
+                        引用 {quotingMessage.role === "user" ? "你" : characterName}: {quotedText(quotingMessage).slice(0, 40)}
                     </div>
                     <button onClick={onClearQuote} className="ui-bare-btn text-[var(--c-icon)] ts-16 leading-none p-[2px]">✕</button>
                 </div>
@@ -1025,7 +1028,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "只圍觀不發言\n按星星續聊" : `禁言中\n剩餘${Math.ceil(muteRemainingMs / 60000)}分鐘`)
-                    : (theaterMode ? "寫下番外指令..." : undefined)}
+                    : (theaterMode ? "寫番外..." : undefined)}
             />
 
             <div className="chat-input-actions">
@@ -2047,6 +2050,24 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
             .map(id => allRegexes.find(regex => regex.id === id))
             .filter((regex): regex is RegexConfig => Boolean(regex));
     }, [regexRevision, session.contactId, session.isGroup]);
+
+    /** 「＋」的照片：按下去直接開手機的選單，選好才開視窗 */
+    const mediaPickRef = useRef<HTMLInputElement>(null);
+    const [pickedMedia, setPickedMedia] = useState<File[]>([]);
+    const closeMediaPick = () => { setPickedMedia([]); setRichModal(null); };
+    const takePickedMedia = (files: File[]) => {
+        if (!files.length) return;
+        setPickedMedia(prev => [...prev, ...files]);
+        setRichModal("photo");
+    };
+    const pickedPhotos = useMemo(() => pickedMedia.filter(file => !file.type.startsWith("video/")), [pickedMedia]);
+    const pickedVideos = useMemo(() => pickedMedia.filter(file => file.type.startsWith("video/")), [pickedMedia]);
+
+    const videoApi = useMemo(() => {
+        if (richModal !== "photo") return null;
+        const slot = resolveBinding(loadBindingConfig(), session.isGroup ? undefined : session.contactId, session.isGroup ? "group_chat" : "chat");
+        return loadApiConfigs().find(item => item.id === slot.apiConfigId) ?? null;
+    }, [richModal, session.contactId, session.isGroup]);
 
     // 流式預覽的標籤淨化配置：與引擎同源（當前會話繫結的預設）。預設開啟標籤式思維鏈時，
     // 生成過程中的預覽也要按同一套標籤剝掉思考過程/摘要，否則最終訊息裡被引擎剝掉的內容
@@ -3980,6 +4001,19 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         return true;
     };
 
+    const sendPickedVideo = async ({ file, clip, note, coverOnly }: VideoDraft) => {
+        let stored: Awaited<ReturnType<typeof storeSentVideo>>;
+        try {
+            stored = await storeSentVideo(file, clip, coverOnly);
+        } catch (err) {
+            console.warn("[ChatVideo] 沒存成：", err);
+            return "影片沒存好，可能是手機空間不夠";
+        }
+        // 沒送成（他正在回、被禁言）：剛存的檔案拿掉，視窗留著
+        if (!sendRichMessage("media_file", stored.mediaData, note, stored.mediaUrl)) { await dropStoredVideo(stored); return; }
+        closeMediaPick();
+    };
+
     const sendSystemInstruction = (content: string): boolean => {
         if (isGenerating && !isRevealing(session.id)) {
             showChatToast("請先等待對方回覆");
@@ -4565,7 +4599,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const isQuoting = !!quotingMessage;
         const quoteData = quotingMessage ? {
             quoteMessageId: quotingMessage.id,
-            quotePreview: clipText(quotingMessage.content, 50),
+            quotePreview: clipText(quotedText(quotingMessage), 50),
             quoteRole: quotingMessage.role,
         } : undefined;
         setQuotingMessage(null);
@@ -5791,6 +5825,10 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         if (m.mediaType === "audio" && m.mediaData?.label) items.push({
             key: "voice-text", label: "轉文字", icon: <FileText />,
             onSelect: () => { setVoiceTextIds(prev => { const next = new Set(prev); if (next.has(m.id)) next.delete(m.id); else next.add(m.id); return next; }); close(); },
+        });
+        if (m.mediaType === "media_file" && m.mediaData?.fileType === "video" && m.mediaUrl) items.push({
+            key: "save", label: "儲存", title: "儲存影片", icon: <Download />,
+            onSelect: () => { close(); void saveVideoMessage(m).then(ok => { if (!ok) showChatToast("影片讀不到了"); }); },
         });
         if (m.role === "user") items.push({ key: "retract", label: "收回訊息", icon: <Undo2 />, onSelect: () => handleRetractMessage(storedMessageId) });
         if (m.role === "assistant" && !session.isGroup && character?.id && m.content?.trim()) items.push({
@@ -7167,7 +7205,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
 	                onTogglePlusMenu={() => { setShowPlusMenu(!showPlusMenu); setShowEmojiPanel(false); setShowStickerPanel(false); }}
 	                onToggleTheaterMode={toggleTheaterMode}
 	                onCloseTheaterMode={closeTheaterMode}
-	                onOpenRichModal={(modal) => { setShowPlusMenu(false); setRichModal(modal); }}
+	                onOpenRichModal={(modal) => { if (modal === "photo") mediaPickRef.current?.click(); setShowPlusMenu(false); if (modal !== "photo") setRichModal(modal); }}
                 onOpenCustomPlusAction={handleOpenCustomPlusAction}
                 onStartVideoCall={() => { void flushReveal(session.id); cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVideoCall(true); }}
                 onStartVoiceCall={() => { void flushReveal(session.id); cancelFollowUp(session.id); setShowPlusMenu(false); setCallInitiator("user"); setShowVoiceCall(true); }}
@@ -7341,10 +7379,30 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     onClose={() => setRichModal(null)}
                 />
             )}
-            {richModal === "photo" && (
-                <PhotoInputModal
-                    onSend={(desc, imageDataUrl) => { setRichModal(null); sendRichMessage("image", { label: desc }, "", imageDataUrl); }}
-                    onClose={() => setRichModal(null)}
+            <input ref={mediaPickRef} type="file" accept={PHOTO_PICK_ACCEPT} multiple className="hidden" onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ""; takePickedMedia(files); }} />
+            {richModal === "photo" && pickedPhotos.length > 0 && (
+                <PhotoPickModal
+                    files={pickedPhotos}
+                    videosAfter={pickedVideos.length}
+                    limit={videoApi?.enableImageRecognition ? videoFrameLimit(videoApi) : undefined}
+                    onAdd={() => mediaPickRef.current?.click()}
+                    onRemove={file => setPickedMedia(prev => prev.filter(item => item !== file))}
+                    onSend={urls => {
+                        // 照選的順序一張一則，按星星才請他回，一次請求看完全部
+                        for (const url of urls) if (!sendRichMessage("image", { label: "" }, "", url)) return;
+                        if (pickedVideos.length) setPickedMedia(pickedVideos); else closeMediaPick();
+                    }}
+                    onClose={closeMediaPick}
+                />
+            )}
+            {richModal === "photo" && pickedPhotos.length === 0 && pickedVideos.length > 0 && (
+                <VideoInputModal
+                    file={pickedVideos[0]}
+                    dropped={pickedVideos.length - 1}
+                    canSee={videoApi?.enableImageRecognition === true}
+                    limit={videoFrameLimit(videoApi)}
+                    onSend={sendPickedVideo}
+                    onClose={closeMediaPick}
                 />
             )}
             {richModal === "watch_together" && !session.isGroup && (
@@ -7593,7 +7651,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                     >
                         <div className="flex items-center justify-between gap-3">
                             <div className="flex flex-col gap-1">
-                                <span className="menu-label">{editingSystemInstruction ? "編輯系統指令" : "編輯訊息"}</span>
+                                <span className="menu-label">{editingSystemInstruction ? "編輯旁白" : "編輯訊息"}</span>
                                 <span className="menu-desc !mt-0">{editingSystemInstruction ? "儲存後會按目前位置更新後續上下文" : "儲存後會同步更新聊天記錄和後續上下文"}</span>
                             </div>
                             <button

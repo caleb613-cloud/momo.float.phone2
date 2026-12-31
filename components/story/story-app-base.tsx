@@ -71,7 +71,7 @@ import { allHiddenIn, visibleCharacters } from "@/lib/character-view";
 import { useVisibleCharacters } from "@/components/ui/use-character-view";
 import { maybeRunSummarization } from "@/lib/memory-summarizer";
 import { incrementEventCounter } from "@/lib/memory-storage";
-import { loadBindingConfig, loadPresets, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
+import { resolveUserIdentity } from "@/lib/settings-storage";
 import {
   generateStoryCompletion,
   getStoryRenderSignature,
@@ -788,13 +788,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
     ?? (["status-default", "status-html"].includes(activeStatusScheme?.id || "") ? STORY_DEFAULT_STATUS_RENDER : "");
   const activeTheaterRenderHtml = activeTheaterScheme?.renderHtml
     ?? (["theater-default", "theater-furry"].includes(activeTheaterScheme?.id || "") ? STORY_DEFAULT_THEATER_RENDER : "");
-  const boundPreset = useMemo(() => {
-    if (!activeCharacterId) return null;
-    const slot = resolveBinding(loadBindingConfig(), activeCharacterId, "story");
-    return (slot.presetId ? loadPresets().find((item) => item.id === slot.presetId) : null)
-      || loadPresets().find((item) => item.builtIn)
-      || null;
-  }, [activeCharacterId]);
   const floatingGroupChatCandidates = useMemo(() => activeGroup
     ? loadChatSessions().filter((item) => item.isGroup)
     : [], [activeGroup, floatingChatVersion]);
@@ -2400,7 +2393,6 @@ export function StoryApp({ onClose }: StoryAppProps) {
           onHideSpoilersChange={changeHideSpoilers}
           settings={storySettings}
           schemeRepo={schemeRepo}
-          boundPreset={boundPreset}
           foldTags={foldTagsDraft}
           contextExcludedTags={contextExcludedTagsDraft}
           onClose={() => setSettingsOpen(false)}

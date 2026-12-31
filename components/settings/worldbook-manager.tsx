@@ -1,8 +1,9 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import type { CSSProperties } from "react";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderInput, FolderPlus, Pencil, Check, CheckSquare, RotateCcw, X } from "lucide-react";
+import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderInput, FolderPlus, Pencil, Check, RotateCcw, X } from "lucide-react";
 import {
     loadWorldBooks,
     saveWorldBooks,
@@ -416,27 +417,14 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             return;
         }
         setSubpageRightAction("worldbook",
-            <div className="flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="settings-pill"
-                >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>匯入世界書</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={addBook}
-                    className="settings-pill is-primary"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新增世界書</span>
-                </button>
-            </div>
+            <HeaderAction label="新增或匯入" items={[
+                { label: "新增世界書", icon: Plus, onSelect: addBook },
+                { label: "匯入世界書", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+                ...(books.length ? [{ label: "新增分組", icon: FolderPlus, onSelect: () => setGroupSheet({ mode: "new", name: "" }) }] : []),
+            ]} />
         );
         return () => setSubpageRightAction("worldbook", null);
-    }, [addBook, selectMode, setSubpageRightAction, viewMode]);
+    }, [addBook, books.length, selectMode, setSubpageRightAction, viewMode]);
 
     const updateBook = (id: string, updates: Partial<WorldBookConfig>) => {
         persist(books.map(b => b.id === id ? { ...b, ...updates, updatedAt: Date.now() } : b));
@@ -823,7 +811,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 <div className="min-w-0 flex flex-col gap-1.5">
                     <div className="min-w-0 flex items-center gap-[6px]">
                         <BookOpen size={16} className="shrink-0" />
-                        <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
+                        <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{book.name}</span>
                     </div>
                     <span className="menu-desc truncate">{own?.marks.has(book.id) && <span className="text-[var(--c-text-title)]">{own.marks.get(book.id)}・</span>}{book.description || `${book.entries?.length || 0} 個條目`}</span>
                 </div>
@@ -886,27 +874,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="wb-list-head flex items-center justify-between">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">世界書</h2>
-                        {books.length > 0 && !selectMode && (
-                            <div className="flex items-center gap-2">
-                                <button type="button" className="mem-select-btn" onClick={() => setSelectMode(true)}>
-                                    <CheckSquare size={15} strokeWidth={1.8} /> 多選
-                                </button>
-                                <button
-                                    type="button"
-                                    className="ui-btn ui-btn-outline min-h-[44px] !py-2"
-                                    onClick={() => setGroupSheet({ mode: "new", name: "" })}
-                                >
-                                    <FolderPlus size={15} /> 新增分組
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    {books.length > 0 && !selectMode && <button type="button" className="wb-list-pick" onClick={() => setSelectMode(true)}>多選</button>}
                     {own && books.length > 0 && <p className="menu-desc ts-12 mx-2 !mt-0">{own.note}</p>}
                     {/* 收起之後平常不出現，按「多選」時還在這裡 */}
                     {lastDelete && undoHidden === selectMode && (
-                        <div className="mem-undo-bar !mt-0" role="status">
+                        <div className="mem-undo-bar wb-undo !mt-0" role="status">
                             <span className="mem-undo-text">{deletedLabel(lastDelete)}</span>
                             {restoreButton}
                             {!selectMode && <button type="button" className="mem-undo-close" aria-label="收起" onClick={() => hideUndo(lastDelete.id)}>

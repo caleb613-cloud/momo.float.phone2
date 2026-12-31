@@ -100,7 +100,7 @@
 }
 
 .modal-title {
-  font-size: calc(15.3px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   margin: 0;
@@ -120,7 +120,7 @@
 
 .modal-dialog .modal-body p {
   margin: 0;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--c-text);
   line-height: 1.5;
 }
@@ -139,8 +139,8 @@
 }
 
 /* 匯入同名、匯入結果：字跟檔名那行一樣大；選項名稱一欄、說明一欄 */
-.modal-dialog .batch-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-text); }
-.char-app .modal-dialog .batch-body.modal-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; }
+.modal-dialog .batch-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-text); }
+.char-app .modal-dialog .batch-body.modal-body :is(p, .batch-choices, .batch-apply-all, .batch-results) { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
 .batch-choices { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; text-align: left; }
 .batch-choices li { display: contents; }
 .batch-choices li > span:first-child { color: var(--c-text-title); }
@@ -162,13 +162,6 @@ input[type="checkbox"].float-check.float-check:checked {
 .chat-forget-option { --check-on: #eda676; }
 .cocreate-checkbox-field { --check-on: color-mix(in srgb, var(--cc-switch) 45%, #fff); }
 .cp-black-market-studio-check { --check-on: var(--bm-red); }
-
-/* 世界書列表的標題列：窄螢幕縮小留白，字不折行 */
-.wb-list-head > *, .wb-list-head button { white-space: nowrap; }
-@media (max-width: 359px) {
-  .wb-list-head > div { gap: 6px; }
-  .wb-list-head > div > button { padding-inline: 10px; gap: 4px; }
-}
 
 .offline-push-revamp-notice {
   width: min(82%, 330px);
@@ -230,7 +223,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .modal-header-title {
-  font-size: calc(15.3px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
@@ -360,7 +353,7 @@ input[type="checkbox"].float-check.float-check:checked {
 .binding-priority-note {
   margin: 0;
   color: var(--c-icon);
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -432,7 +425,7 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   color: var(--c-text-title);
@@ -451,7 +444,7 @@ input[type="checkbox"].float-check.float-check:checked {
   justify-content: center;
   background: var(--c-danger);
   color: white;
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   box-shadow: 0 0 0 2px var(--c-card);
@@ -639,7 +632,7 @@ input[type="checkbox"].float-check.float-check:checked {
   padding: 9px 4px;
   text-align: left;
   cursor: pointer;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .binding-aux-option:last-child,
@@ -652,26 +645,26 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   line-height: 1.25;
 }
 
 .binding-choice-card-global .binding-choice-label {
-  font-size: calc(14.4px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 700;
   line-height: 1.2;
 }
 
 .binding-aux-trigger .binding-choice-label {
-  font-size: calc(14.4px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
 }
 
 .binding-choice-card-small .binding-choice-label {
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .binding-choice-desc {
@@ -679,7 +672,7 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
   color: var(--c-text);
   line-height: 1.3;
@@ -701,7 +694,7 @@ input[type="checkbox"].float-check.float-check:checked {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: right;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   line-height: 1.25;
@@ -777,7 +770,7 @@ input[type="checkbox"].float-check.float-check:checked {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--c-text-title);
-  font-size: calc(14.4px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
 }
@@ -798,7 +791,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .binding-picker-done-btn {
   color: var(--c-icon-active);
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -833,7 +826,7 @@ input[type="checkbox"].float-check.float-check:checked {
   border-radius: 11px;
   background: transparent;
   color: var(--c-text);
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   cursor: pointer;
 }
 
@@ -847,7 +840,7 @@ input[type="checkbox"].float-check.float-check:checked {
 .binding-mode-hint {
   margin: 6px 4px 0;
   color: var(--c-text);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.4;
 }
 
@@ -897,14 +890,14 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .binding-sheet-empty {
   padding: 18px 12px;
   text-align: center;
   color: var(--c-text);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .binding-contact-item {
@@ -983,7 +976,7 @@ input[type="checkbox"].float-check.float-check:checked {
   padding: 12px 20px;
   border-radius: var(--ui-radius);
   border: none;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: transform 120ms var(--ease-out), opacity 120ms ease;
@@ -1039,7 +1032,7 @@ input[type="checkbox"].float-check.float-check:checked {
   border: none;
   background: color-mix(in srgb, var(--c-icon) 15%, transparent);
   color: var(--c-icon);
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   -webkit-tap-highlight-color: transparent;
@@ -1059,7 +1052,7 @@ input[type="checkbox"].float-check.float-check:checked {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-icon);
 }
 .ui-chip[data-selected] .ui-chip-avatar {
@@ -1068,7 +1061,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 .ui-chip-lg {
   padding: 14px 48px;
-  font-size: calc(15.3px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 .ui-chip-group {
@@ -1125,7 +1118,7 @@ input[type="checkbox"].float-check.float-check:checked {
   border: 1px solid var(--c-input-border);
   background: var(--c-input);
   color: var(--c-text-title);
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   cursor: pointer;
   outline: none;
 }
@@ -1138,7 +1131,7 @@ input[type="checkbox"].float-check.float-check:checked {
   align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   background: var(--c-page-body-bg);
   color: var(--c-icon);
@@ -1379,7 +1372,7 @@ input[type="checkbox"].float-check.float-check:checked {
   height: 40px;
   display: grid;
   place-items: center;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   color: var(--c-text-title);
   cursor: pointer;
   transition: transform 0.15s ease, opacity 0.15s ease;
@@ -1406,7 +1399,7 @@ input[type="checkbox"].float-check.float-check:checked {
 .page-back-btn:has(+ .page-back-btn)::after { width: 100%; }
 
 .page-title {
-  font-size: calc(15.3px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-align: center;
   color: var(--c-text-title);
@@ -1473,7 +1466,7 @@ input[type="checkbox"].float-check.float-check:checked {
    ══════════════════════════════════════════ */
 
 .card-section-label {
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.05em;
   color: var(--c-text);
@@ -1489,7 +1482,7 @@ input[type="checkbox"].float-check.float-check:checked {
   gap: 6px;
   margin: 0 4px;
   color: var(--c-text);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.035em;
@@ -1542,7 +1535,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .appearance-main-menu .appearance-menu-item-label {
-  font-size: calc(14.4px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -1726,14 +1719,14 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .card-label {
-  font-size: calc(14.4px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   line-height: 1.3;
 }
 
 .card-desc {
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
   color: var(--c-text);
   line-height: 1.3;
@@ -1762,13 +1755,13 @@ input[type="checkbox"].float-check.float-check:checked {
   min-width: 0;
 }
 .card-featured-label {
-  font-size: calc(14.4px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   line-height: 1.3;
 }
 .card-featured-desc {
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
   color: var(--c-text);
   line-height: 1.4;
@@ -1878,7 +1871,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .settings-section .settings-menu-section-title {
   margin: 0 4px 6px;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--c-text);
@@ -1959,7 +1952,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .settings-main-menu .settings-row .menu-label {
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.35;
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
@@ -1967,7 +1960,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .settings-main-menu .settings-row .menu-desc {
   margin-top: 2px;
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   color: var(--c-text);
 }
@@ -1978,7 +1971,7 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   color: var(--c-text);
 }
@@ -2382,7 +2375,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .quick-action-title h3 {
   margin: 0;
-  font: 400 calc(16px*var(--app-text-scale,1))/1.3 var(--float-art-serif-regular);
+  font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.3 var(--float-art-serif-regular);
   color: var(--c-text-title);
 }
 
@@ -2392,7 +2385,7 @@ input[type="checkbox"].float-check.float-check:checked {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--qa-soft);
 }
 
@@ -2436,7 +2429,7 @@ input[type="checkbox"].float-check.float-check:checked {
   border-radius: 11px;
   color: var(--qa-soft);
   background: transparent;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   transition: background 160ms ease, color 160ms ease, transform 120ms ease;
 }
@@ -2463,7 +2456,7 @@ input[type="checkbox"].float-check.float-check:checked {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--qa-soft);
 }
 
@@ -2477,7 +2470,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 /* 「角色」「API」跟「世界書」同一個大小 */
-.quick-action-select-wrap > span { font-size: calc(16px*var(--app-text-scale,1)); }
+.quick-action-select-wrap > span { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 
 .quick-action-select-shell {
   min-height: 44px;
@@ -2509,7 +2502,7 @@ button.quick-action-select-shell {
   background: none;
   color: var(--c-text-title);
   text-align: left;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 button.quick-action-select-shell > span {
@@ -2546,7 +2539,7 @@ button.quick-action-select-shell > span {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--qa-soft);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -2568,7 +2561,7 @@ button.quick-action-select-shell > span {
   color: var(--c-text-title);
   background: none;
   text-align: left;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   transition: transform 120ms ease, background 160ms ease, color 160ms ease;
 }
@@ -2592,7 +2585,7 @@ button.quick-action-select-shell > span {
   display: flex;
   gap: 8px;
   color: var(--qa-soft);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 .quick-action-group > svg { color: inherit; }
@@ -2611,7 +2604,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   color: var(--c-icon-active);
   background: none;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -2647,7 +2640,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   color: var(--c-text-title);
   background: none;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   transition: transform 120ms ease, background 160ms ease, color 160ms ease;
 }
@@ -2664,7 +2657,7 @@ button.quick-action-select-shell > span {
 .quick-action-empty {
   padding: 11px 8px;
   color: var(--qa-soft);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   text-align: center;
 }
 
@@ -2715,7 +2708,7 @@ button.quick-action-select-shell > span {
   height: 40px;
   border-bottom: 1px solid var(--qa-line);
 }
-.pv-body .quick-action-select-wrap > span { flex: 0 0 92px; color: var(--qa-soft); font-size: calc(13px*var(--app-text-scale,1)); }
+.pv-body .quick-action-select-wrap > span { flex: 0 0 92px; color: var(--qa-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .pv-body .quick-action-select-shell {
   flex: 1 1 auto;
   min-width: 0;
@@ -2729,7 +2722,7 @@ button.quick-action-select-shell > span {
 .pv-body .quick-action-chip {
   min-height: 30px;
   padding: 0 11px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 .pv-body .quick-action-chip::after { inset: -8px -1px; }
 .pv-bar { min-height: 44px; }
@@ -2739,13 +2732,13 @@ button.quick-action-select-shell > span {
 .pv-note {
   margin: 0;
   color: var(--qa-soft);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .pv-error {
   color: var(--c-danger);
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2768,20 +2761,20 @@ button.quick-action-select-shell > span {
   background: none;
   color: var(--qa-soft);
   text-align: left;
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 .pv-msg-role { flex: 1 1 auto; }
 .pv-msg-role[data-role="user"] { color: var(--c-icon-active); }
 .pv-msg-role[data-role="assistant"] { color: var(--c-text-title); }
-.pv-msg-header small { font-size: calc(10.5px*var(--app-text-scale,1)); }
+.pv-msg-header small { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .pv-msg-header > svg { flex: 0 0 auto; transition: transform 160ms ease; }
 .pv-msg-header[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .pv-msg-clip,
 .pv-msg-body {
   padding: 0 2px;
   color: var(--c-text-title);
-  font-size: calc(12.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2803,7 +2796,7 @@ button.quick-action-select-shell > span {
   display: block;
   padding: 6px 2px 0;
   color: var(--c-icon-active);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 /* ── Hero Card (large visual card) ── */
@@ -2929,7 +2922,7 @@ button.quick-action-select-shell > span {
 }
 
 .menu-label {
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   display: block;
@@ -2990,7 +2983,7 @@ button.quick-action-select-shell > span {
 .mem-embed-hint-text {
   flex: 1;
   min-width: 0;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 .mem-embed-hint-actions {
@@ -3016,7 +3009,7 @@ button.quick-action-select-shell > span {
 .mem-vector-hint {
   display: block;
   margin-top: 4px;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: var(--c-danger);
 }
@@ -3038,7 +3031,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   background: color-mix(in srgb, var(--chip-accent) 13%, var(--c-panel));
   color: color-mix(in srgb, var(--chip-accent) 55%, var(--c-text-title));
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.2;
   text-align: center;
@@ -3094,7 +3087,7 @@ button.quick-action-select-shell > span {
 .data-management-menu .data-percent {
   flex: 0 0 auto;
   color: var(--c-text-title);
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
 }
@@ -3117,7 +3110,7 @@ button.quick-action-select-shell > span {
   gap: 12px;
   margin-top: 8px;
   color: var(--c-text);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.4;
 }
 
@@ -3178,7 +3171,7 @@ button.quick-action-select-shell > span {
 .data-management-menu .data-pie-center span {
   max-width: 58px;
   color: var(--c-text-title);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -3187,7 +3180,7 @@ button.quick-action-select-shell > span {
 .data-management-menu .data-pie-center small {
   margin-top: 3px;
   color: var(--c-text);
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
 }
 
@@ -3205,7 +3198,7 @@ button.quick-action-select-shell > span {
   gap: 2px 7px;
   min-width: 0;
   color: var(--c-text);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -3226,7 +3219,7 @@ button.quick-action-select-shell > span {
 .data-management-menu .data-pie-value {
   grid-column: 2;
   color: var(--c-text-title);
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3236,7 +3229,7 @@ button.quick-action-select-shell > span {
   grid-column: 2;
   min-width: 0;
   color: color-mix(in srgb, var(--c-text) 72%, transparent);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3304,7 +3297,7 @@ button.quick-action-select-shell > span {
   transition: width 0.25s ease;
 }
 .data-cloud-progress-text {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text, #888);
 }
 
@@ -3318,7 +3311,7 @@ button.quick-action-select-shell > span {
 }
 
 .data-management-menu .data-cloud-status {
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: var(--c-icon, #888);
   padding: 2px 2px 0;
@@ -3338,7 +3331,7 @@ button.quick-action-select-shell > span {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--c-text, #444);
 }
 
@@ -3374,7 +3367,7 @@ button.quick-action-select-shell > span {
   border-radius: 10px;
   padding: 10px 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
   color: var(--c-text, #333);
   background: rgba(0, 0, 0, 0.03);
@@ -3515,14 +3508,14 @@ button.quick-action-select-shell > span {
 }
 
 .data-management-menu .data-chip-label {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.15;
 }
 
 .data-management-menu .data-chip-meta {
   color: var(--c-text);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.15;
 }
 
@@ -3602,7 +3595,7 @@ button.quick-action-select-shell > span {
 .profile-slider-current {
   min-width: 64px;
   text-align: right;
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   color: var(--c-text);
 }
@@ -3637,7 +3630,7 @@ button.quick-action-select-shell > span {
 
 .cw-archive-kicker {
   display: inline-block;
-  font-size: calc(9.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.18em;
   color: color-mix(in srgb, var(--ink) 52%, transparent);
@@ -3645,7 +3638,7 @@ button.quick-action-select-shell > span {
 
 .cw-archive-title {
   margin: 4px 0 2px;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: 850;
   letter-spacing: 0.02em;
   color: var(--ink);
@@ -3653,7 +3646,7 @@ button.quick-action-select-shell > span {
 
 .cw-archive-sub {
   margin: 0;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: color-mix(in srgb, var(--ink) 58%, transparent);
 }
 
@@ -3695,7 +3688,7 @@ button.quick-action-select-shell > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 .cw-tab small {
@@ -3705,7 +3698,7 @@ button.quick-action-select-shell > span {
   place-items: center;
   border-radius: 999px;
   background: color-mix(in srgb, currentColor 18%, transparent);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   font-variant-numeric: tabular-nums;
 }
@@ -3766,7 +3759,7 @@ button.quick-action-select-shell > span {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ink);
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 850;
   letter-spacing: 0.04em;
 }
@@ -3793,7 +3786,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   background: var(--c-panel);
   color: var(--ink);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: background 130ms ease;
@@ -3812,13 +3805,13 @@ button.quick-action-select-shell > span {
   border-radius: 10px;
   background: color-mix(in srgb, var(--ink) 6%, var(--c-panel));
   color: var(--ink);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   outline: none;
 }
 .cw-sheet-fieldlabel {
   margin-bottom: 6px;
-  font-size: calc(9.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
@@ -3871,14 +3864,14 @@ button.quick-action-select-shell > span {
 }
 .cw-desc-sheet-kicker {
   display: block;
-  font-size: calc(9.3px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.14em;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 .cw-desc-sheet-title {
   margin: 2px 0 0;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 850;
   color: var(--ink);
 }
@@ -3891,7 +3884,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   background: var(--ink);
   color: var(--c-panel);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -3905,7 +3898,7 @@ button.quick-action-select-shell > span {
   background: color-mix(in srgb, var(--ink) 6%, var(--c-panel));
   color: var(--ink);
   font-family: inherit;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   resize: none;
   outline: none;
@@ -3915,7 +3908,7 @@ button.quick-action-select-shell > span {
   display: flex;
   justify-content: space-between;
   margin-top: 10px;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 
@@ -3928,7 +3921,7 @@ button.quick-action-select-shell > span {
   background: color-mix(in srgb, var(--thread) 12%, var(--c-panel));
   border-left: 3px solid var(--thread);
   color: var(--ink);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 .cw-hint strong { font-weight: 800; }
 .cw-hint button {
@@ -3964,7 +3957,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   background: var(--c-panel);
   color: var(--ink);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -3990,7 +3983,7 @@ button.quick-action-select-shell > span {
   display: grid;
   place-items: center;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cw-strings {
@@ -4014,7 +4007,7 @@ button.quick-action-select-shell > span {
   border-radius: 3px;
   background: color-mix(in srgb, #ffffff 92%, var(--c-panel));
   color: var(--ink);
-  font-size: calc(10.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -4071,7 +4064,7 @@ button.quick-action-select-shell > span {
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--type-help);
   line-height: 1;
   cursor: pointer;
   z-index: 6;
@@ -4098,7 +4091,7 @@ button.quick-action-select-shell > span {
   padding: 7px 4px 10px;
   text-align: center;
   color: var(--ink);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.03em;
   overflow: hidden;
@@ -4124,7 +4117,7 @@ button.quick-action-select-shell > span {
 .cw-move-title {
   padding: 2px 4px;
   color: color-mix(in srgb, var(--ink) 55%, transparent);
-  font-size: calc(9.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.06em;
 }
@@ -4134,7 +4127,7 @@ button.quick-action-select-shell > span {
   border-radius: 6px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-align: left;
   cursor: pointer;
@@ -4143,7 +4136,7 @@ button.quick-action-select-shell > span {
 
 .cw-empty {
   color: color-mix(in srgb, var(--ink) 52%, transparent);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cw-link-modal {
@@ -4172,7 +4165,7 @@ button.quick-action-select-shell > span {
   gap: 6px;
   margin-bottom: 12px;
   color: var(--ink);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 .cw-link-row strong { font-weight: 850; }
 .cw-link-dash { color: color-mix(in srgb, var(--ink) 55%, transparent); }
@@ -4202,7 +4195,7 @@ button.quick-action-select-shell > span {
   height: 38px;
   border-radius: 9px;
   border: 1px solid var(--board-edge);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -4216,7 +4209,7 @@ button.quick-action-select-shell > span {
 .cw-desc-title {
   margin-bottom: 10px;
   color: var(--ink);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 850;
   line-height: 1.35;
 }
@@ -4242,13 +4235,13 @@ button.quick-action-select-shell > span {
 }
 
 .appearance-menu-item-label {
-  font-size: calc(14.4px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.3;
 }
 
 .menu-desc {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   line-height: 1.4;
@@ -4271,7 +4264,7 @@ button.quick-action-select-shell > span {
   margin: 0;
   padding: 13px 16px 3px;
   color: var(--c-text-title);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.4;
 }
 /* 同一張卡裡的一段；段和段之間一條細線 */
@@ -4287,7 +4280,7 @@ button.quick-action-select-shell > span {
 .menu-group-desc {
   margin: 0;
   padding: 8px 4px 0;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   line-height: 1.4;
 }
@@ -4326,7 +4319,7 @@ button.quick-action-select-shell > span {
 .chat-sound-source {
   flex: 1;
   min-width: 0;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   opacity: 0.7;
   white-space: nowrap;
@@ -4340,7 +4333,7 @@ button.quick-action-select-shell > span {
 }
 .chat-sound-or {
   flex-shrink: 0;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   opacity: 0.55;
 }
@@ -4378,7 +4371,7 @@ button.quick-action-select-shell > span {
   background: transparent;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: var(--c-text);
   opacity: 0.7;
@@ -4400,7 +4393,7 @@ button.quick-action-select-shell > span {
 .typing-speed-preview { flex-direction: column; align-items: stretch; gap: 10px; }
 .typing-speed-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .typing-speed-lines { display: flex; flex-direction: column; gap: 6px; }
-.typing-speed-lines > span { visibility: hidden; font-size: calc(13.5px*var(--app-text-scale,1)); line-height: 1.6; color: var(--c-text-title); }
+.typing-speed-lines > span { visibility: hidden; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; color: var(--c-text-title); }
 .typing-speed-lines > span[data-shown] { visibility: visible; }
 /* 夜裡的卡片是透明的：選中的那格要看得出來 */
 [data-float-theme="dark"] .chat-list-page .chat-sound-mode button.is-active { background: var(--sky-fill, rgb(255 255 255 / 20%)); }
@@ -4417,7 +4410,7 @@ button.quick-action-select-shell > span {
   background: transparent;
   padding: 2px 6px;
   border-radius: 6px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-icon-active, var(--c-text));
   opacity: 0.85;
   cursor: pointer;
@@ -4471,7 +4464,7 @@ button.quick-action-select-shell > span {
   text-align: center;
   gap: 12px;
   color: var(--c-icon);
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* 緊湊空態：單行"暫無XXX"用，避免大留白 */
@@ -4484,7 +4477,7 @@ button.quick-action-select-shell > span {
   text-align: center;
   gap: 8px;
   color: var(--c-icon);
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* ── Avatar ── */
@@ -4549,12 +4542,12 @@ button.quick-action-select-shell > span {
   letter-spacing: -0.5px;
 }
 .media-modal-label {
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255,255,255,0.85);
   margin-top: 4px;
 }
 .media-modal-sub {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255,255,255,0.55);
   margin-top: 2px;
 }
@@ -4569,7 +4562,7 @@ button.quick-action-select-shell > span {
   justify-content: space-between;
   align-items: center;
   padding: 10px 0;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--c-text-title);
   border-bottom: 0.5px solid var(--c-panel-border);
 }
@@ -4578,13 +4571,13 @@ button.quick-action-select-shell > span {
 }
 .media-modal-list-amt {
   font-weight: var(--float-weight, 400);
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 .media-modal-status {
   padding: 16px 20px;
   text-align: center;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--c-text);
   background: var(--c-panel);
 }
@@ -4597,7 +4590,7 @@ button.quick-action-select-shell > span {
 .media-modal-actions .ui-btn {
   flex: 1;
   padding: 11px 0;
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   border-radius: 10px;
 }
@@ -4614,7 +4607,7 @@ button.quick-action-select-shell > span {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-icon-active);
   cursor: pointer;
@@ -4635,9 +4628,6 @@ button.quick-action-select-shell > span {
   content: "";
   position: absolute;
   inset: -16px -6px;
-}
-.toolbox-tap-header::after {
-  inset: -8px;
 }
 
 /* ── Icon Button ── */
@@ -4668,7 +4658,7 @@ button.quick-action-select-shell > span {
   gap: 8px;
   padding: 10px 14px;
   border-radius: var(--ui-radius);
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   background: color-mix(in srgb, var(--c-icon-active) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--c-icon-active) 25%, transparent);
@@ -4728,7 +4718,7 @@ button.quick-action-select-shell > span {
   border: 0;
   background: transparent;
   cursor: pointer;
-  font-size: calc(12.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
@@ -4793,7 +4783,7 @@ button.quick-action-select-shell > span {
   min-width: 0;
 }
 .multi-select-float-bar .msfb-count {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title, #111);
   white-space: nowrap;
@@ -4815,7 +4805,7 @@ button.quick-action-select-shell > span {
   border: 1px solid color-mix(in srgb, var(--c-text-title) 16%, transparent);
   background: var(--c-panel);
   color: var(--c-text-title);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: transform 0.12s ease, background 0.2s, opacity 0.2s;
@@ -4857,7 +4847,7 @@ button.quick-action-select-shell > span {
   height: 100%;
   border: none;
   color: #fff;
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -4879,7 +4869,7 @@ button.quick-action-select-shell > span {
   gap: 10px;
 }
 .ui-slider-label {
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
   flex-shrink: 0;
@@ -4931,14 +4921,14 @@ button.quick-action-select-shell > span {
   cursor: pointer;
 }
 .ui-slider-value {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-icon);
   width: 32px;
   text-align: right;
   flex-shrink: 0;
 }
 .ui-slider-hint {
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-icon);
 }
 .ui-slider-hints {
@@ -5018,7 +5008,7 @@ button.quick-action-select-shell > span {
   border-radius: 999px;
   background: var(--c-page-body-bg);
   color: var(--c-icon);
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1.2;
   text-align: center;
@@ -5070,7 +5060,7 @@ button.quick-action-select-shell > span {
   place-items: center;
   background: rgba(0,0,0,0.4);
   color: white;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   opacity: 0;
   transition: opacity 0.15s;
@@ -5137,7 +5127,7 @@ button.quick-action-select-shell > span {
   border-radius: 8px;
   padding: 12px;
   font-family: ui-monospace, "SF Mono", "Cascadia Code", "Noto Sans Mono", monospace;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-y: auto;
@@ -5232,7 +5222,7 @@ button.quick-action-select-shell > span {
   border: 0;
   background: var(--c-overlay);
   color: white;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   display: grid;
   place-items: center;
@@ -5330,7 +5320,7 @@ button.quick-action-select-shell > span {
   background: var(--c-text-title);
   color: white;
   border: none;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -5424,7 +5414,7 @@ button.quick-action-select-shell > span {
   gap: 4px;
   margin-top: 0;
   color: var(--c-text);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
@@ -5467,7 +5457,7 @@ button.quick-action-select-shell > span {
 .api-log-panel {
   padding: 0 12px 12px;
   font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   background: rgba(0,0,0,0.85);
   color: #e0e0e0;
 }
@@ -5550,13 +5540,13 @@ button.quick-action-select-shell > span {
 }
 .mem-picker-card { padding: 22px 16px; }
 .mem-picker-cover-title { font: 400 calc(20px * var(--app-text-scale,1))/1.5 var(--float-heading); margin: 0; }
-.mem-picker-prompt { font-size: calc(14px * var(--app-text-scale,1)); margin: 14px 0; }
-.mem-picker-hint { color: var(--c-text); font-size: calc(13px * var(--app-text-scale,1)); }
+.mem-picker-prompt { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); margin: 14px 0; }
+.mem-picker-hint { color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .mem-picker-chips { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 8px; }
 .mem-picker-chips .ui-chip {
   display: flex; align-items: center; justify-content: start; gap: 9px;
   padding: 8px; min-height: 56px; height: auto;
-  font-size: calc(15px * var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   border-radius: var(--ui-radius-card); border: 1px solid transparent;
   background: transparent; color: var(--c-text-title);
 }
@@ -5564,7 +5554,7 @@ button.quick-action-select-shell > span {
 .mem-picker-chips .ui-chip[data-selected] { color: var(--c-text-title); border-color: var(--c-icon-active); background: var(--ui-press); }
 .mem-picker-chips .ui-avatar { flex: none; color: var(--c-text-title); background: color-mix(in srgb,var(--ui-sky) 22%,var(--c-panel)); }
 .mem-picker-action { display: grid; margin: 20px 0; }
-.mem-picker-action .ui-chip { justify-content: center; min-height: 44px; font-size: calc(14px * var(--app-text-scale,1)); border: 1px solid var(--ui-hairline); }
+.mem-picker-action .ui-chip { justify-content: center; min-height: 44px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); border: 1px solid var(--ui-hairline); }
 .mem-picker-action .ui-chip[data-selected] { background: var(--c-icon-active); color: var(--c-panel); }
 
 .mem-picker-footer {
@@ -5572,7 +5562,7 @@ button.quick-action-select-shell > span {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--c-text);
@@ -5619,7 +5609,7 @@ button.quick-action-select-shell > span {
   justify-content: center;
   background: var(--c-icon-active);
   color: var(--c-on-active, #fff);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -5645,7 +5635,7 @@ button.quick-action-select-shell > span {
   justify-content: space-between;
   background: var(--c-input);
   color: var(--c-text-title);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   cursor: pointer;
 }
 
@@ -5670,7 +5660,7 @@ button.quick-action-select-shell > span {
   margin: 18px 0;
   color: var(--c-text);
   text-align: center;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 /* ── Memory Timeline ── */
@@ -5746,7 +5736,7 @@ button.quick-action-select-shell > span {
   min-height: 44px;
   border-radius: 22px;
   padding: 0 16px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -5788,7 +5778,7 @@ button.quick-action-select-shell > span {
   padding: 28px 22px;
   text-align: center;
   color: var(--c-text);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
 }
 
@@ -5884,7 +5874,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tier-nums {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   opacity: 0.65;
 }
 
@@ -5933,7 +5923,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-sum-title {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 1px;
   opacity: 0.8;
 }
@@ -5944,19 +5934,19 @@ button.quick-action-select-shell > span {
   align-items: baseline;
   gap: 6px;
   color: var(--c-text-title);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.4;
 }
 
 .mem-sum-sub {
   color: var(--c-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
 .mem-sum-meta {
-  font-size: calc(11.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -5974,7 +5964,7 @@ button.quick-action-select-shell > span {
   justify-content: center;
   gap: 6px;
   padding: 0 18px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: transform 0.15s ease, opacity 0.15s ease;
@@ -6008,7 +5998,7 @@ button.quick-action-select-shell > span {
 .mem-sum-sheet-note {
   margin: 0 4px 10px;
   color: var(--c-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -6041,7 +6031,7 @@ button.quick-action-select-shell > span {
 .mem-range-ends {
   display: flex;
   justify-content: space-between;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
   opacity: 0.65;
 }
@@ -6225,7 +6215,7 @@ button.quick-action-select-shell > span {
   width: 100%;
   border-radius: 10px;
   padding: 8px 9px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-align: left;
 }
@@ -6261,7 +6251,7 @@ button.quick-action-select-shell > span {
   justify-content: space-between;
   gap: 12px;
   color: var(--c-text);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.08em;
 }
@@ -6304,7 +6294,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tl-card-ex {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: var(--c-text-title);
   margin: 0;
@@ -6342,7 +6332,7 @@ button.quick-action-select-shell > span {
 
 .mem-tl-system {
   text-align: center;
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--bubble-other-ink);
   margin: 6px auto;
   padding: 4px 12px;
@@ -6353,7 +6343,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tl-projection-text {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: var(--c-text-title);
 }
@@ -6478,13 +6468,13 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tl-moment-author {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-icon-active);
 }
 
 .mem-tl-moment-text {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.7;
   color: var(--c-text-title);
   margin: 0 0 4px;
@@ -6493,7 +6483,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tl-moment-loc {
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--c-text);
 }
 
@@ -6520,7 +6510,7 @@ button.quick-action-select-shell > span {
   border-radius: 8px;
   background: color-mix(in srgb, var(--c-text) 10%, transparent);
   color: var(--c-text-title);
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.7;
   font-style: italic;
   white-space: pre-wrap;
@@ -6552,7 +6542,7 @@ button.quick-action-select-shell > span {
 }
 
 .mem-tl-moment-cmt {
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: var(--c-text);
 }
@@ -6570,7 +6560,7 @@ button.quick-action-select-shell > span {
 .mem-tl-moment-cmt-action {
   color: var(--c-icon);
   margin-right: 2px;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mem-tl-moment-cmt-text {
@@ -6674,7 +6664,7 @@ button.quick-action-select-shell > span {
     gap: 3px;
 }
 .settings-account-name {
-    font-size: calc(15.3px*var(--app-text-scale,1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: var(--float-weight, 400);
     color: var(--c-text-title);
     line-height: 1.3;
@@ -6683,7 +6673,7 @@ button.quick-action-select-shell > span {
     white-space: nowrap;
 }
 .settings-account-sub {
-    font-size: calc(10.8px*var(--app-text-scale,1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--c-text);
     line-height: 1.4;
 }
@@ -6706,7 +6696,7 @@ button.quick-action-select-shell > span {
   border-radius: 20px;
   background: #000;
   color: #fff;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -6768,13 +6758,13 @@ button.quick-action-select-shell > span {
 
 .mem-merge-label {
   color: var(--c-text);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mem-merge-text {
   margin: 0 0 4px;
   color: var(--c-text-title);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -6810,7 +6800,7 @@ button.quick-action-select-shell > span {
   border: 1px solid var(--c-panel-border);
   background: var(--c-input);
   color: var(--c-text-title);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -6885,6 +6875,19 @@ button.quick-action-select-shell > span {
 .wb-select-bar { flex-wrap: wrap; }
 .wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
 .wb-select-actions .mem-select-btn { flex: 1; }
+/* 清單上方的「多選」：小字，按得到 44px */
+.wb-list-pick { position: relative; align-self: flex-end; margin-bottom: -10px; min-width: 44px; padding: 6px 8px; border: 0; background: none; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.4; text-align: right; cursor: pointer; }
+.wb-list-pick::after { position: absolute; inset: -8px 0; content: ""; }
+/* 剛刪掉的那一列：縮小，按得到 44px */
+.wb-undo { padding-block: 2px; }
+.wb-undo .mem-select-btn { position: relative; min-height: 32px; padding-inline: 12px; }
+.wb-undo .mem-select-btn::after { position: absolute; inset: -6px 0; content: ""; }
+
+/* 標題列右上角那一顆（components/ui/header-action.tsx） */
+.header-action { position: relative; }
+.header-action-menu { top: calc(100% + 6px); right: 0; z-index: 50; min-width: 148px; padding: 6px; border: 1px solid var(--c-panel-border); border-radius: 18px; background: var(--c-panel); }
+.header-action-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--c-text-title); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); white-space: nowrap; cursor: pointer; }
+.header-action-menu > button:active { background: var(--c-input); }
 
 /* 「加入世界書」：書多時只捲清單，按鈕留在下面 */
 .wb-add-list {
@@ -6915,7 +6918,7 @@ button.quick-action-select-shell > span {
   flex: 1;
   min-width: 0;
   color: var(--c-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mem-undo-close {
@@ -6979,7 +6982,7 @@ button.quick-action-select-shell > span {
   flex-shrink: 0;
   min-width: 72px;
   color: var(--c-text);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -6989,7 +6992,7 @@ button.quick-action-select-shell > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .mem-pick-more {
@@ -7009,7 +7012,7 @@ button.quick-action-select-shell > span {
   flex: 1;
   min-width: 0;
   color: var(--c-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .mem-pick-footer .mem-sum-run {
@@ -7090,7 +7093,7 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
     align-items: center;
   }
   :is(.page-header .page-title,.calendar-topbar-space,.diary-app-header h1,.music-header-title,.app-market-title strong,.reading-shelf-title,.rb-header h1,.chat-inbox-heading h1) {
-    font: 400 calc(18px * var(--app-text-scale,1))/1.35 var(--float-heading);
+    font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--float-heading);
     color: var(--c-text-title);
     letter-spacing: .02em;
     text-align: center;

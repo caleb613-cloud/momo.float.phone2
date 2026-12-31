@@ -44,7 +44,7 @@
   background: var(--qa-bg-canvas);
   color: var(--qa-text-primary);
   font-family: var(--app-font-family);
-  font-size: 16px;
+  font-size: var(--type-body);
   line-height: 1.72;
 }
 
@@ -139,14 +139,14 @@
   box-shadow: 0 2px 10px rgba(40, 34, 20, 0.07), inset 0 1px 1px color-mix(in srgb, var(--qa-glass-rim) 80%, transparent);
 }
 .qa-header-title {
-  font-size: 15px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.01em;
   line-height: 1.2;
   color: var(--qa-text-primary);
 }
 .qa-header-sub {
-  font-size: 10px;
+  font-size: var(--type-note);
   line-height: 1.15;
   color: var(--qa-text-tertiary);
   letter-spacing: 0.02em;
@@ -240,7 +240,7 @@
 
 .qa-thinking {
   color: var(--qa-text-tertiary);
-  font-size: 14px;
+  font-size: var(--type-help);
   animation: qa-shimmer 1.6s ease-in-out infinite;
 }
 
@@ -263,7 +263,7 @@
   border: none;
   background: transparent;
   color: var(--qa-text-tertiary);
-  font-size: 13.5px;
+  font-size: var(--type-help);
   cursor: pointer;
   text-align: left;
 }
@@ -310,7 +310,7 @@
   border: none;
 }
 .qa-tool-row-label {
-  font-size: 11px;
+  font-size: var(--type-note);
   letter-spacing: 0.06em;
   color: var(--qa-text-tertiary);
   margin-bottom: 4px;
@@ -323,7 +323,7 @@
   max-height: 200px;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--type-note);
   line-height: 1.55;
   color: var(--qa-text-secondary);
   white-space: pre-wrap;
@@ -347,7 +347,7 @@
 
 .qa-msg-note {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--type-help);
   color: var(--qa-text-tertiary);
 }
 .qa-msg-error {
@@ -362,7 +362,7 @@
 }
 .qa-msg-error-text {
   flex: 1;
-  font-size: 13px;
+  font-size: var(--type-help);
   color: var(--qa-danger);
   word-break: break-all;
   max-height: 72px;
@@ -375,7 +375,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--qa-text-primary);
-  font-size: 13px;
+  font-size: var(--type-help);
   cursor: pointer;
 }
 .qa-retry-btn:hover {
@@ -461,7 +461,7 @@
   border-bottom: 1px solid var(--qa-border-subtle);
 }
 .qa-codeblock-lang {
-  font-size: 11px;
+  font-size: var(--type-note);
   letter-spacing: 0.05em;
   text-transform: lowercase;
   color: var(--qa-text-tertiary);
@@ -488,7 +488,7 @@
   padding: 12px 14px;
   overflow-x: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   line-height: 1.6;
   color: var(--qa-text-primary);
 }
@@ -504,13 +504,13 @@
   text-align: center;
 }
 .qa-welcome-title {
-  font-size: 19px;
+  font-size: var(--type-title);
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.01em;
 }
 .qa-welcome-sub {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--type-help);
   line-height: 1.7;
   color: var(--qa-text-secondary);
 }
@@ -521,7 +521,7 @@
   border: 1px solid rgba(251, 191, 36, 0.3);
   background: rgba(251, 191, 36, 0.08);
   color: #fbbf24;
-  font-size: 12.5px;
+  font-size: var(--type-help);
 }
 .qa-suggestions {
   margin-top: 26px;
@@ -534,7 +534,7 @@
   padding: 8px 16px;
   border-radius: 9999px;
   color: var(--qa-text-secondary);
-  font-size: 13px;
+  font-size: var(--type-help);
   cursor: pointer;
   background: var(--qa-bg-surface);
   border: none;
@@ -603,7 +603,7 @@
 }
 .qa-context-meter-label {
   flex: 0 0 auto;
-  font-size: 9px;
+  font-size: var(--type-note);
   color: var(--qa-text-tertiary);
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
@@ -710,7 +710,7 @@
   background: transparent;
   color: var(--qa-text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--type-help);
   min-height: 44px;
   white-space: nowrap;
   cursor: pointer;
@@ -779,7 +779,7 @@
   border-radius: 9px;
   background: rgba(63, 90, 101, 0.09);
   color: var(--qa-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-note);
   line-height: 1.2;
 }
 .qa-file-chip > span {
@@ -917,7 +917,7 @@
   align-items: center;
   border: none;
   border-radius: 9999px;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   white-space: nowrap;
   max-width: 40vw;
   overflow: hidden;
@@ -970,7 +970,7 @@
   border-radius: 12px;
   background: var(--qa-bg-raised);
   color: var(--qa-text-primary);
-  font-size: 14.5px;
+  font-size: var(--type-body);
   cursor: pointer;
   text-align: left;
   transition: filter 0.15s ease, transform 0.15s ease;
@@ -994,7 +994,7 @@
 }
 .qa-preview-item-type {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: var(--type-note);
   color: var(--qa-text-tertiary);
 }
 /* 執行時全屏層：蓋滿工坊，內部直接掛完整 App 元件 */
@@ -1015,7 +1015,7 @@
   gap: 16px;
   padding: 32px;
   color: var(--qa-text-secondary);
-  font-size: 14px;
+  font-size: var(--type-help);
 }
 .qa-preview-missing .qa-sheet-btn {
   flex: 0 0 auto;
@@ -1046,13 +1046,13 @@
   text-align: center;
 }
 .qa-devnotice-title {
-  font-size: 16px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-primary);
 }
 .qa-devnotice-text {
   margin-top: 8px;
-  font-size: 13.5px;
+  font-size: var(--type-help);
   line-height: 1.7;
   color: var(--qa-text-secondary);
 }
@@ -1076,7 +1076,7 @@
   border-radius: 11px;
   background: transparent;
   color: var(--qa-text-secondary);
-  font-size: 14px;
+  font-size: var(--type-help);
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -1143,7 +1143,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-primary);
 }
@@ -1155,7 +1155,7 @@
 }
 .qa-sheet-note {
   margin: 0 0 14px;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   line-height: 1.65;
   color: var(--qa-text-secondary);
 }
@@ -1165,13 +1165,13 @@
 }
 .qa-field-label {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   color: var(--qa-text-secondary);
   margin-bottom: 6px;
 }
 .qa-field-hint {
   display: block;
-  font-size: 11.5px;
+  font-size: var(--type-note);
   line-height: 1.55;
   color: var(--qa-text-tertiary);
   margin-top: 5px;
@@ -1196,7 +1196,7 @@
   margin-top: 4px;
   padding: 9px 12px;
   border-radius: 10px;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   line-height: 1.55;
 }
 .qa-verify.is-ok {
@@ -1223,7 +1223,7 @@
   background: var(--qa-bg-raised);
   box-shadow: var(--qa-shadow-sm);
   color: var(--qa-text-primary);
-  font-size: 14px;
+  font-size: var(--type-help);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1270,7 +1270,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--qa-text-secondary);
-  font-size: 13px;
+  font-size: var(--type-help);
   cursor: pointer;
 }
 .qa-segment-btn.is-active {
@@ -1312,16 +1312,16 @@
   margin-bottom: 6px;
 }
 .qa-commit-title {
-  font-size: 13.5px;
+  font-size: var(--type-help);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-primary);
 }
 .qa-commit-branch {
-  font-size: 11.5px;
+  font-size: var(--type-note);
   color: var(--qa-text-tertiary);
 }
 .qa-commit-msg {
-  font-size: 13.5px;
+  font-size: var(--type-help);
   color: var(--qa-text-primary);
   margin-bottom: 8px;
 }
@@ -1332,7 +1332,7 @@
   border-radius: 8px;
   background: var(--qa-bg-code);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--type-note);
   color: var(--qa-text-secondary);
   max-height: 120px;
   overflow-y: auto;
@@ -1350,7 +1350,7 @@
   background: rgba(248, 113, 113, 0.08);
   border: 1px solid rgba(248, 113, 113, 0.25);
   color: var(--qa-danger);
-  font-size: 12px;
+  font-size: var(--type-note);
 }
 .qa-commit-actions {
   display: flex;
@@ -1364,7 +1364,7 @@
   background: var(--qa-bg-raised);
   box-shadow: var(--qa-shadow-sm);
   color: var(--qa-text-primary);
-  font-size: 13px;
+  font-size: var(--type-help);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1393,7 +1393,7 @@
 }
 .qa-commit-link {
   flex: 1;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   color: var(--qa-accent-text, var(--qa-accent));
   text-decoration: none;
 }
@@ -1404,7 +1404,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--type-help);
   color: var(--qa-text-secondary);
 }
 
@@ -1431,7 +1431,7 @@
   padding: 10px 18px 6px;
 }
 .qa-drawer-title {
-  font-size: 15px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-primary);
 }
@@ -1444,7 +1444,7 @@
 .qa-drawer-empty {
   padding: 24px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--type-help);
   color: var(--qa-text-tertiary);
 }
 /* 選中列表為灰色，不選中無底色 */
@@ -1473,14 +1473,14 @@
   gap: 2px;
 }
 .qa-drawer-item-title {
-  font-size: 14px;
+  font-size: var(--type-body);
   color: var(--qa-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .qa-drawer-item-time {
-  font-size: 11.5px;
+  font-size: var(--type-note);
   color: var(--qa-text-tertiary);
 }
 /* 列表內刪除鍵：白底抽屜裡用扁平樣式，覆蓋玻璃圓鈕 */
@@ -1555,7 +1555,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--qa-text-primary);
-  font-size: 13px;
+  font-size: var(--type-help);
   text-align: left;
   cursor: pointer;
 }
@@ -1658,7 +1658,7 @@
   gap: 8px;
 }
 .qa-edit-title {
-  font-size: 14px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-primary);
 }
@@ -1701,12 +1701,12 @@
   border-radius: 9px;
   background: rgba(240, 170, 80, 0.12);
   color: var(--qa-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-note);
   line-height: 1.5;
 }
 .qa-edit-hint {
   color: var(--qa-text-tertiary);
-  font-size: 12px;
+  font-size: var(--type-help);
   line-height: 1.5;
 }
 .qa-attach-menu button:focus-visible,
@@ -1729,7 +1729,7 @@
   text-align: left;
 }
 .qa-settings-field > span {
-  font-size: 12px;
+  font-size: var(--type-note);
   font-weight: var(--float-weight, 400);
   color: var(--qa-text-secondary);
 }
@@ -1748,7 +1748,7 @@
 }
 .qa-settings-hint {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--type-note);
   line-height: 1.55;
   color: var(--qa-text-tertiary);
   text-align: left;
@@ -1762,7 +1762,7 @@
   border-radius: 9999px;
   background: var(--qa-accent);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--type-help);
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   box-shadow: 0 2px 10px rgba(63, 90, 101, 0.3);
@@ -1815,7 +1815,7 @@
   flex: none;
 }
 .qa-file-card-name {
-  font-size: 13px;
+  font-size: var(--type-help);
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title, #222);
   overflow: hidden;
@@ -1836,7 +1836,7 @@
   cursor: pointer;
 }
 .qa-file-card-btn:active { opacity: 0.7; }
-.qa-file-card-error { width: 100%; font-size: 11px; color: var(--c-danger, #d33); }
+.qa-file-card-error { width: 100%; font-size: var(--type-note); color: var(--c-danger, #d33); }
 .qa-file-card-ready {
   width: 100%;
   border: 0;
@@ -1844,7 +1844,7 @@
   padding: 8px;
   background: rgba(91, 123, 100, 0.14);
   color: #3d5c48;
-  font-size: 12px;
+  font-size: var(--type-note);
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -1861,7 +1861,7 @@
   gap: 5px;
   padding: 5px 10px;
   width: auto;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   border-radius: 9px;
 }
 .qa-log-body {
@@ -1901,11 +1901,11 @@
   min-width: 0;
 }
 .qa-log-item-time {
-  font-size: 13px;
+  font-size: var(--type-help);
   font-weight: var(--float-weight, 400);
 }
 .qa-log-item-detail {
-  font-size: 11.5px;
+  font-size: var(--type-note);
   color: var(--qa-text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -1920,7 +1920,7 @@
 }
 .qa-log-label {
   margin: 12px 0 6px;
-  font-size: 12px;
+  font-size: var(--type-note);
   font-weight: var(--float-weight, 400);
   color: var(--qa-accent-text, var(--qa-accent, #5b7b64));
 }
@@ -1943,13 +1943,13 @@
   border-left: 3px solid #a67a3d;
 }
 .qa-log-entry-role {
-  font-size: 11px;
+  font-size: var(--type-note);
   font-weight: var(--float-weight, 400);
   margin-bottom: 4px;
   opacity: 0.75;
 }
 .qa-log-entry-content {
-  font-size: 12px;
+  font-size: var(--type-note);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-all;
@@ -1961,7 +1961,7 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--qa-text-primary) 5%, transparent);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 12px;
+  font-size: var(--type-note);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-all;
@@ -1991,7 +1991,7 @@
 .qa-rename-title {
   margin-bottom: 14px;
   color: var(--qa-text-primary);
-  font-size: 16px;
+  font-size: var(--type-body);
   font-weight: var(--float-weight, 400);
 }
 .qa-rename-input {
@@ -2024,7 +2024,7 @@
   border-radius: 9999px;
   background: transparent;
   color: var(--qa-text-secondary);
-  font-size: 14px;
+  font-size: var(--type-body);
   cursor: pointer;
 }
 .qa-rename-confirm {
@@ -2050,7 +2050,7 @@
   --qa-ink: #283842;
   --qa-film: rgb(255 255 255 / 30%);
   --qa-edge: rgb(255 255 255 / 66%);
-  font: 400 var(--art-body)/1.7 var(--app-font-family, var(--float-sans));
+  font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.7 var(--app-font-family, var(--float-sans));
 }
 :where([data-float-theme="dark"][data-float-dark="app"]) .qa-app-shell {
   --qa-desk: url("/art/workshop/bg-dark.webp");
@@ -2077,10 +2077,10 @@
 }
 .qa-app-shell:not([data-quiet]) .qa-header { backdrop-filter: blur(22px); }
 .qa-header .qa-header-title {
-  font: 400 var(--art-title)/1.4 var(--float-art-serif-regular);
+  font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular);
   letter-spacing: .095em; color: var(--qa-ink);
 }
-.qa-header .qa-header-sub { font: 400 var(--art-small)/1.4 var(--float-art-sans-light); color: var(--qa-ink); }
+.qa-header .qa-header-sub { font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--float-art-sans-light); color: var(--qa-ink); }
 .qa-header .qa-header-center { cursor: pointer; padding: 0 8px; min-height: 44px; }
 .qa-header .qa-icon-btn, .qa-app-shell .qa-composer .qa-circle-btn {
   border: none; background: none; box-shadow: none; color: var(--qa-ink);
@@ -2095,7 +2095,7 @@
 .qa-welcome .qa-api-hint {
   position: absolute;
   top: calc(100% + 12px);
-  font: 400 var(--art-small)/1.55 var(--app-font-family, var(--float-sans));
+  font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.55 var(--app-font-family, var(--float-sans));
   color: var(--qa-text-secondary);
   letter-spacing: .03em;
 }
@@ -2130,18 +2130,18 @@
 .qa-composer .qa-context-meter { grid-column: 1/-1; padding-inline: 12px; }
 .qa-composer .qa-attach-menu {
   max-height: min(55vh,420px); overflow: auto; width: min(302px,81vw);
-  font: 400 var(--art-body)/1.6 var(--app-font-family, var(--float-sans));
+  font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.6 var(--app-font-family, var(--float-sans));
   border: 1px solid var(--qa-border-strong); border-radius: 20px;
 }
 .qa-composer .qa-attach-menu > button,.qa-examples summary {
-  flex: none; font-size: var(--art-body); font-weight: 300; padding: 10px 12px;
+  flex: none; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); font-weight: 300; padding: 10px 12px;
   min-height: 42px; color: var(--qa-text-primary); cursor: pointer;
 }
-.qa-examples .qa-welcome-sub,.qa-examples .qa-welcome-warn { padding: 6px 10px; font-size: var(--art-small); color: var(--qa-text-secondary); }
+.qa-examples .qa-welcome-sub,.qa-examples .qa-welcome-warn { padding: 6px 10px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--qa-text-secondary); }
 .qa-examples .qa-suggestions { margin: 6px; align-items: stretch; }
-.qa-examples .qa-suggestion { white-space: normal; font-size: var(--art-small); }
+.qa-examples .qa-suggestion { white-space: normal; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .qa-app-shell :is(.qa-drawer-title,.qa-devnotice-title,.qa-sheet-title,.qa-rename-title,.qa-edit-title) {
-  font: 400 calc(18px * var(--app-text-scale,1))/1.5 var(--float-art-serif-regular);
+  font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.5 var(--float-art-serif-regular);
   letter-spacing: .045em;
 }
 .qa-app-shell :is(.qa-input,.qa-sheet-btn,.qa-icon-btn,.qa-composer-input,.qa-attach-menu button,.qa-suggestion) { font-family: var(--app-font-family, var(--float-sans)); }

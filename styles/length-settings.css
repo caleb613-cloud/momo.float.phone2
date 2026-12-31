@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   gap: 8px 18px;
   & > label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-  & > label > span { color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+  & > label > span { color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
   & .num-field {
     border: 1px solid var(--c-input-border);
     border-radius: var(--ui-radius);
@@ -22,6 +22,6 @@
     &:not(:placeholder-shown) { border-color: var(--c-icon-active); }
     &:focus-visible { border-color: var(--c-icon-active); outline: none; }
   }
-  & small, & small[data-out] { width: 100%; color: var(--c-danger); font-size: calc(12px * var(--app-text-scale, 1)); }
+  & small, & small[data-out] { width: 100%; color: var(--c-danger); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 }
 .length-copy { display: flex; flex-direction: column; gap: 2px; }

@@ -63,7 +63,7 @@
 
 .cp-shopping-black-market-gate-panel span,
 .cp-shopping-black-market-gate-panel em {
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -222,13 +222,13 @@
 }
 
 .cp-black-market-header span {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #52ff9e;
   letter-spacing: 0.12em;
 }
 
 .cp-black-market-header strong {
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1;
   color: #f8fff9;
   letter-spacing: 0;
@@ -260,14 +260,14 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #7f9188;
 }
 
 .cp-black-market-terminal-top b {
   margin-left: auto;
   color: #52ff9e;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-led {
@@ -284,14 +284,14 @@
   align-items: center;
   gap: 8px;
   color: #f8fff9;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-terminal p {
   margin: 10px 0 0;
   color: #a8b7b0;
-  font: calc(13px*var(--app-text-scale,1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-terminal-grid {
@@ -309,7 +309,7 @@
   gap: 4px;
   background: rgba(255, 255, 255, 0.045);
   color: #c4d2cc;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-sync-btn {
@@ -319,7 +319,7 @@
   border: 1px solid rgba(82, 255, 158, 0.26);
   background: rgba(82, 255, 158, 0.1);
   color: #52ff9e;
-  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -331,7 +331,7 @@
 .cp-black-market-sync-error {
   margin-top: 8px;
   color: #ff8a8a;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
   word-break: break-word;
 }
@@ -348,7 +348,7 @@
   border: 1px solid rgba(215, 228, 223, 0.14);
   background: rgba(255, 255, 255, 0.04);
   color: #8fa19a;
-  font: var(--float-weight, 400) calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -396,7 +396,7 @@
 
 .cp-black-market-id,
 .cp-black-market-tier {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: #72827b;
 }
 
@@ -413,14 +413,14 @@
 }
 
 .cp-black-market-card-title strong {
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.1;
 }
 
 .cp-black-market-card p {
   margin: 9px 0 0;
   color: #a8b7b0;
-  font: calc(13px*var(--app-text-scale,1))/1.62 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.62 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-tags {
@@ -434,7 +434,7 @@
   padding: 5px 7px;
   background: rgba(255, 255, 255, 0.055);
   color: #c4d2cc;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-card-actions {
@@ -453,7 +453,7 @@
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
-  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
 
@@ -475,7 +475,7 @@
   align-items: center;
   gap: 8px;
   color: #f8fff9;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -491,7 +491,7 @@
   color: #718078;
   border: 1px dashed rgba(215, 228, 223, 0.16);
   background: rgba(255, 255, 255, 0.03);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-owned-card,
@@ -510,19 +510,19 @@
 .cp-black-market-ledger-row span,
 .cp-black-market-ledger-row time {
   color: #7f9188;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-owned-card strong,
 .cp-black-market-ledger-row strong {
   color: #f8fff9;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-owned-card p {
   margin: 0;
   color: #a8b7b0;
-  font: calc(12px*var(--app-text-scale,1))/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-owned-meta {
@@ -541,7 +541,7 @@
 }
 
 .cp-black-market-ledger-row b {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   white-space: nowrap;
 }
 
@@ -572,7 +572,7 @@
 .cp-black-market-studio-panel h3 {
   margin: 0;
   color: #52ff9e;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -582,7 +582,7 @@
   flex-direction: column;
   gap: 6px;
   color: #8fa19a;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.04em;
 }
 
@@ -633,7 +633,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8dffbd;
   padding: 0 10px;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -656,7 +656,7 @@
   border: 1px solid rgba(215, 228, 223, 0.14);
   background: rgba(255, 255, 255, 0.035);
   color: #d7e4df;
-  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
   user-select: none;
 }
@@ -697,7 +697,7 @@
   justify-content: center;
   gap: 6px;
   padding: 0 8px;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -725,7 +725,7 @@
   background: #f8fff9;
   color: #050608;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.26);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -781,19 +781,19 @@
 
 .cp-black-market-modal-head span {
   color: #52ff9e;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
 }
 
 .cp-black-market-modal-head strong {
   color: #f8fff9;
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-modal-copy {
   margin: 12px 0;
   color: #a8b7b0;
-  font: calc(13px*var(--app-text-scale,1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-info-flat {
@@ -817,7 +817,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8fa19a;
   padding: 0 8px;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .cp-black-market-file-card {
@@ -847,7 +847,7 @@
 
 .cp-black-market-file-kicker {
   color: #718078;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
 }
 
@@ -862,7 +862,7 @@
 .cp-black-market-file-code {
   margin-bottom: 16px;
   color: #91a39b;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -870,7 +870,7 @@
 .cp-black-market-file-intro {
   margin: 0;
   color: #d9e1dc;
-  font: calc(13px*var(--app-text-scale,1))/1.72 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.72 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   white-space: pre-wrap;
 }
 
@@ -890,7 +890,7 @@
   background: #0f1714;
   color: #f3f7f4;
   border-radius: 0;
-  font: var(--float-weight, 400) calc(12px*var(--app-text-scale,1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   padding: 0 12px;
 }
 
@@ -903,7 +903,7 @@
 .cp-black-market-file-hint {
   margin-top: 12px;
   color: #6f7c75;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-preview-frame {
@@ -930,7 +930,7 @@
   border-radius: 0;
   background: rgba(0, 255, 102, 0.045);
   color: rgba(150, 255, 195, 0.84);
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
@@ -972,7 +972,7 @@
 
 .cp-black-market-confirm-code {
   color: #ff4767;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.18em;
   margin-bottom: 9px;
 }
@@ -980,14 +980,14 @@
 .cp-black-market-confirm-body p {
   margin: 0;
   color: var(--bm-text);
-  font: calc(12px*var(--app-text-scale,1))/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-confirm-body span {
   display: block;
   margin-top: 10px;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
 }
 
@@ -1011,7 +1011,7 @@
   background: var(--bm-bg);
   color: var(--bm-text);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.02em;
   -webkit-font-smoothing: antialiased;
 }
@@ -1096,7 +1096,7 @@
 .cp-black-market-header strong {
   color: var(--bm-text);
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.12em;
   line-height: 1;
@@ -1119,7 +1119,7 @@
   background: #000;
   border-bottom: 1px solid var(--bm-line);
   color: rgba(123, 136, 150, 0.56);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1157,7 +1157,7 @@
   background: linear-gradient(90deg, transparent, rgba(255, 51, 85, 0.04), transparent);
   color: rgba(255, 51, 85, 0.58);
   text-align: center;
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.26em;
   opacity: 0.58;
   animation: cpBlackMarketWarn 3.2s infinite;
@@ -1177,7 +1177,7 @@
 .cp-black-market-title-prefix {
   margin-bottom: 12px;
   color: var(--bm-dim);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.2em;
 }
 
@@ -1262,7 +1262,7 @@
 .cp-black-market-title-sub {
   margin-top: 14px;
   color: var(--bm-green);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   opacity: 0.72;
 }
@@ -1390,7 +1390,7 @@
 
 .cp-black-market-operator-label {
   color: var(--bm-green);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.18em;
   text-shadow: 0 0 8px rgba(0, 255, 102, 0.35);
 }
@@ -1399,7 +1399,7 @@
   margin: 8px 0 9px;
   color: var(--bm-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.18;
   letter-spacing: 0;
 }
@@ -1409,7 +1409,7 @@
   flex-direction: column;
   gap: 4px;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -1444,7 +1444,7 @@
   border: 1px solid var(--bm-green);
   background: transparent;
   color: var(--bm-green);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -1476,7 +1476,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--bm-red);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -1503,7 +1503,7 @@
 
 .cp-black-market-wallet span {
   color: var(--bm-dim);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.22em;
 }
 
@@ -1518,7 +1518,7 @@
 
 .cp-black-market-wallet em {
   color: var(--bm-dim);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   letter-spacing: 0.08em;
 }
@@ -1530,7 +1530,7 @@
   background: rgba(0, 255, 102, 0.06);
   color: var(--bm-green);
   padding: 0 12px;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -1550,7 +1550,7 @@
   border-right: 1px solid var(--bm-line);
   background: transparent;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.14em;
 }
 
@@ -1572,7 +1572,7 @@
   gap: 10px;
   padding: 18px 14px 8px;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
 }
 
@@ -1671,7 +1671,7 @@
 .cp-black-market-card-top {
   justify-content: flex-start;
   color: var(--bm-dim);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
 }
 
@@ -1679,7 +1679,7 @@
 .cp-black-market-tier,
 .cp-black-market-bars {
   color: var(--bm-dim);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
 }
 
@@ -1705,7 +1705,7 @@
 
 .cp-black-market-card-title > span {
   color: var(--bm-card-accent-solid);
-  font-size: calc(18px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1;
   text-shadow: 0 0 7px rgba(0, 0, 0, 0.35);
 }
@@ -1718,7 +1718,7 @@
 }
 
 .cp-black-market-card-title strong {
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   line-height: 1.08;
   letter-spacing: 0.02em;
@@ -1726,7 +1726,7 @@
 
 .cp-black-market-card-title em {
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1741,7 +1741,7 @@
 .cp-black-market-card p {
   margin: 0;
   color: var(--bm-muted);
-  font: calc(11px*var(--app-text-scale,1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
 }
 
@@ -1754,7 +1754,7 @@
   padding: 0;
   background: transparent;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-tags span::before {
@@ -1780,7 +1780,7 @@
   background: transparent;
   color: var(--bm-text);
   border-radius: 0;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.1em;
 }
 
@@ -1813,7 +1813,7 @@
 .cp-black-market-section-head {
   padding: 0 0 6px;
   color: var(--bm-text);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -1827,7 +1827,7 @@
   border-color: rgba(168, 180, 188, 0.14);
   background: rgba(255, 255, 255, 0.025);
   color: var(--bm-muted);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
 }
 
@@ -1840,20 +1840,20 @@
 .cp-black-market-ledger-row span,
 .cp-black-market-ledger-row time {
   color: var(--bm-muted);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
 }
 
 .cp-black-market-owned-card strong,
 .cp-black-market-ledger-row strong {
   color: var(--bm-text);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-owned-card p {
   color: var(--bm-muted);
-  font: calc(11px*var(--app-text-scale,1))/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .cp-black-market-owned-meta {
@@ -1861,7 +1861,7 @@
 }
 
 .cp-black-market-ledger-row b {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.04em;
 }
 
@@ -1871,13 +1871,13 @@
 
 .cp-black-market-studio-panel h3 {
   color: var(--bm-green);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.18em;
 }
 
 .cp-black-market-studio-panel label {
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-studio-panel input,
@@ -1916,7 +1916,7 @@
 
 .cp-black-market-modal-copy {
   color: var(--bm-muted);
-  font: calc(11px*var(--app-text-scale,1))/1.65 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.65 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
 }
 
@@ -1934,7 +1934,7 @@
   background: transparent;
   color: var(--bm-text);
   border-radius: 0;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.1em;
 }
 
@@ -1982,7 +1982,7 @@
 .cp-black-market-record-main > span {
   display: block;
   color: var(--bm-green);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.16em;
 }
 
@@ -1990,7 +1990,7 @@
   display: block;
   margin-top: 5px;
   color: var(--bm-text);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2001,7 +2001,7 @@
   display: -webkit-box;
   margin: 7px 0 0;
   color: var(--bm-muted);
-  font: calc(11px*var(--app-text-scale,1))/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -2016,7 +2016,7 @@
 
 .cp-black-market-record-meta span {
   color: var(--bm-muted);
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
 }
 
@@ -2056,14 +2056,14 @@
   background: rgba(218, 58, 82, 0.055);
   color: #da3a52;
   border-radius: 0;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.12em;
 }
 
 .cp-black-market-studio-hint {
   margin: -2px 0 2px;
   color: var(--bm-muted);
-  font: calc(10px*var(--app-text-scale,1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.04em;
 }
 
@@ -2094,13 +2094,13 @@
 
 .cp-black-market-studio-check strong {
   color: #f45f76;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
 .cp-black-market-studio-check em {
   color: var(--bm-muted);
-  font: calc(10px*var(--app-text-scale,1))/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: 0;
   font-style: normal;
 }
@@ -2120,7 +2120,7 @@
 .cp-bm-dirty-hint {
   margin-left: 8px;
   color: #79d99a;
-  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   font-style: normal;
@@ -2132,7 +2132,7 @@
   background: rgba(255, 255, 255, 0.02);
   color: var(--bm-muted);
   border-radius: 0;
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
@@ -2160,7 +2160,7 @@
 
 .cp-black-market-studio-test-head span {
   color: var(--bm-muted);
-  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.14em;
 }
 
@@ -2201,7 +2201,7 @@
 .cp-black-market-published-card span,
 .cp-black-market-editing-banner span {
   color: var(--bm-muted);
-  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -2210,14 +2210,14 @@
   display: block;
   margin-top: 5px;
   color: var(--bm-text);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
 .cp-black-market-published-card p {
   margin: 5px 0 0;
   color: var(--bm-muted);
-  font: calc(11px*var(--app-text-scale,1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.55 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
 }
 
@@ -2225,7 +2225,7 @@
   display: block;
   margin-top: 8px;
   color: var(--bm-muted);
-  font: calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.1em;
 }
 
@@ -2262,7 +2262,7 @@
   background: transparent;
   color: var(--bm-text);
   border-radius: 0;
-  font: var(--float-weight, 400) calc(9px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.09em;
 }
 
@@ -2297,7 +2297,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--bm-text);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -2308,7 +2308,7 @@
   color: #89c8e8;
   border-radius: 0;
   padding: 0 10px;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cp-black-market-scene-card {
@@ -2476,7 +2476,7 @@
   grid-area: name;
   min-width: 0;
   color: var(--bm-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2487,7 +2487,7 @@
   grid-area: user;
   min-width: 0;
   color: var(--bm-muted);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2512,7 +2512,7 @@
   background: rgba(255, 255, 255, 0.025);
   color: var(--bm-muted);
   padding: 7px 8px;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.08em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2573,7 +2573,7 @@
   border: 1px dashed var(--bm-line);
   color: var(--bm-muted);
   padding: 12px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -2603,7 +2603,7 @@
   align-items: center;
   min-height: 44px;
   color: #b48ac4;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   letter-spacing: 0.06em;
   cursor: pointer;
   list-style: none;
@@ -2622,7 +2622,7 @@
 .cp-black-market-scene-message-head > span:first-child,
 .cp-black-market-scene-message.is-thinking > span {
   color: var(--bm-green);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.12em;
 }
 
@@ -2658,7 +2658,7 @@
 .cp-black-market-scene-message-body {
   margin: 0;
   color: var(--bm-text);
-  font: calc(12px*var(--app-text-scale,1))/1.68 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.68 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: 0;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2677,7 +2677,7 @@
   align-items: center;
   gap: 4px;
   color: rgba(228, 239, 232, 0.78);
-  font: calc(12px*var(--app-text-scale,1))/1.68 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.68 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: 0;
 }
 
@@ -2737,7 +2737,7 @@
 .cp-black-market-scene-summary span {
   display: block;
   color: #48a4d6;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: 0.14em;
   margin-bottom: 6px;
 }
@@ -2745,7 +2745,7 @@
 .cp-black-market-scene-summary p {
   margin: 0;
   color: var(--bm-text);
-  font: calc(12px*var(--app-text-scale,1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .cp-black-market-scene-input-wrap {
@@ -2780,7 +2780,7 @@
   gap: 10px;
   margin-bottom: 7px;
   color: rgba(202, 255, 224, 0.82);
-  font: var(--float-weight, 400) calc(10px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
 }
 
@@ -2905,7 +2905,7 @@
   justify-content: space-between;
   gap: 8px;
   color: rgba(234, 255, 241, 0.58);
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .chat-black-market-card-top b {
@@ -2927,7 +2927,7 @@
 
 .chat-black-market-card-title strong {
   color: #f8fff9;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   line-height: 1.15;
   word-break: break-word;
 }
@@ -2935,7 +2935,7 @@
 .chat-black-market-card p {
   margin: 12px 0 18px;
   color: rgba(234, 255, 241, 0.72);
-  font: calc(12px*var(--app-text-scale,1))/1.62 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: calc(var(--type-help) * var(--app-text-scale, 1))/1.62 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .chat-black-market-card-meta {
@@ -2959,7 +2959,7 @@
   background: rgba(82, 255, 158, 0.06);
   color: #8dffbd;
   padding: 0 10px;
-  font: var(--float-weight, 400) calc(11px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.08em;
   cursor: pointer;
 }

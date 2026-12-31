@@ -138,7 +138,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
               padding: "14px 16px 10px",
               borderBottom: `1px solid ${v.border}`,
             }}>
-              <span style={{ fontSize: "calc(15px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", color: v.text }}>
+              <span style={{ fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))", fontWeight: "var(--float-weight, 400)", color: v.text }}>
                 {modal === "save" ? "儲存方案" : "載入方案"}
               </span>
               <button onClick={() => setModal(null)} style={{ background: "none", border: "none", color: v.textDim, cursor: "pointer" }}>
@@ -160,7 +160,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                       flex: 1, minWidth: 0, height: 36, borderRadius: 8, paddingLeft: 10,
                       border: `1px solid ${v.inputBorder}`,
                       background: v.input, color: v.text,
-                      fontSize: "calc(14px*var(--app-text-scale,1))", outline: "none",
+                      fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", outline: "none",
                     }}
                   />
                   <button
@@ -169,7 +169,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                     style={{
                       height: 36, padding: "0 16px", borderRadius: 8, border: "none",
                       background: v.accent, color: v.accentText,
-                      fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer",
+                      fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer",
                       opacity: saveName.trim() ? 1 : 0.4,
                     }}
                   >
@@ -179,7 +179,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
                   {schemes.length === 0 ? (
-                    <div style={{ textAlign: "center", color: v.textDim, fontSize: "calc(13px*var(--app-text-scale,1))", padding: "20px 0" }}>
+                    <div style={{ textAlign: "center", color: v.textDim, fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", padding: "20px 0" }}>
                       暫無儲存的方案
                     </div>
                   ) : schemes.map(s => (
@@ -193,7 +193,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                         }}
                         onClick={() => confirmingId === s.id ? null : handleLoad(s)}
                       >
-                        <span style={{ flex: 1, fontSize: "calc(14px*var(--app-text-scale,1))", color: v.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ flex: 1, fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: v.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {s.name}
                         </span>
                         <button
@@ -214,13 +214,13 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
                         <div style={{ display: "flex", flexShrink: 0, borderTop: `1px solid ${v.border}` }}>
                           <button
                             onClick={e => { e.stopPropagation(); setConfirmingId(null); }}
-                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: v.textDim, fontSize: "calc(12px*var(--app-text-scale,1))", cursor: "pointer", borderRight: `1px solid ${v.border}` }}
+                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: v.textDim, fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", cursor: "pointer", borderRight: `1px solid ${v.border}` }}
                           >
                             取消
                           </button>
                           <button
                             onClick={e => { e.stopPropagation(); handleDelete(s.id); }}
-                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: "var(--c-danger, #fa5151)", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer" }}
+                            style={{ flex: 1, minHeight: 36, padding: "8px 0", background: "transparent", border: "none", color: "var(--c-danger, #fa5151)", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", fontWeight: "var(--float-weight, 400)", cursor: "pointer" }}
                           >
                             確定刪除
                           </button>

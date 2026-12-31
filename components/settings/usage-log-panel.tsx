@@ -49,7 +49,7 @@ export function UsageLogPanel() {
 
     return (
         <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-            <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">用量紀錄</span>
+            <span className="text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">用量紀錄</span>
             <span className="menu-desc">最近 50 次模型請求，只存在這台裝置。</span>
 
             <div className="ui-toggle-row">
@@ -76,7 +76,7 @@ export function UsageLogPanel() {
                     <div className="hide-scrollbar flex max-h-[320px] flex-col gap-2 overflow-y-auto">
                         {entries.map((entry, index) => (
                             <div key={`${entry.t}-${index}`} className="flex min-w-0 flex-col gap-[2px]">
-                                <span className="truncate text-[calc(12.5px*var(--app-text-scale,1))] text-[var(--c-text-title)]">
+                                <span className="truncate text-[length:calc(var(--type-help)*var(--app-text-scale,1))] text-[var(--c-text-title)]">
                                     {formatTime(entry.t)}　{entry.c || "未命名"}　{resultLabel(entry)}
                                 </span>
                                 <span className="menu-desc break-all">

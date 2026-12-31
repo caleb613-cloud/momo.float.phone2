@@ -356,7 +356,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     <>
                                         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 256, overflowY: "auto" }}>
                                             {[...errors].reverse().map((e, i) => (
-                                                <div key={i} style={{ fontSize: 11, lineHeight: 1.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: e.level === "error" ? "var(--c-danger)" : "var(--c-text)", opacity: e.level === "error" ? 1 : 0.65 }}>
+                                                <div key={i} style={{ fontSize: "var(--type-note)", lineHeight: 1.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: e.level === "error" ? "var(--c-danger)" : "var(--c-text)", opacity: e.level === "error" ? 1 : 0.65 }}>
                                                     <span style={{ opacity: 0.6 }}>{e.at.slice(5, 19).replace("T", " ")}</span>
                                                     {" "}[{e.pluginId}] {e.where}: {e.message}
                                                 </div>
@@ -394,7 +394,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     readOnly
                                     spellCheck={false}
                                     aria-label="外掛開發文件全文"
-                                    style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11.5, lineHeight: 1.55 }}
+                                    style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "var(--type-note)", lineHeight: 1.55 }}
                                 />
                                 <button className="ui-btn ui-btn-primary" onClick={handleCopyDoc}>{docCopied ? "已複製 ✓" : "複製全文"}</button>
                             </div>
