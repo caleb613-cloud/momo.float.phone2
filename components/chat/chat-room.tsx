@@ -1,6 +1,8 @@
 "use client";
 
-import { callLineKind, heartsBesideCalls } from "@/lib/call-rows";
+import { callLineKind, hasOwnPicture, heartsBesideCalls } from "@/lib/call-rows";
+import { findStickerByName } from "@/lib/sticker-data";
+import { findCustomStickerByName } from "@/lib/custom-sticker-storage";
 import { clipText } from "@/lib/clip-text";
 import { getChatMessagePreview, loadFollowUpSchedule } from "@/lib/chat-storage";
 import { beginRegenerate, finishRegenerate, replyVersionFor, switchReplyVersion, type ReplyVersionView } from "@/lib/reply-versions";
@@ -5956,6 +5958,9 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
         const shown = getMessageDisplayContent(msg);
         return callLineKind(msg, isHiddenChatFlowMessage(msg, shown), getChatFlowVisibleContent(msg, shown));
     };
+    /** 通話裡有圖的貼圖、照片：跟聊天室一樣畫出來 */
+    const callPictureOf = (msg: RenderChatMessage) => hasOwnPicture(msg, label =>
+        Boolean(findCustomStickerByName(msg.senderCharacterId || session.contactId, label) || findStickerByName(label)?.emoji));
     // 那一輪只有打電話、沒有文字：愛心放在那通的膠囊旁邊，原位不再留一行
     const callHearts = useMemo(() => {
         const beside = heartsBesideCalls(projectedMessages, voiceCallGroups.groups,
@@ -6724,14 +6729,24 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                                                                 }
                                                             }}
                                                             onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(gMsg.id, { x: e.clientX, y: e.clientY }); }}
-                                                            className={`chat-bubble-role-${gMsg.role} py-2 px-3 rounded-md break-words relative cursor-pointer`}
+                                                            className={`chat-bubble-role-${gMsg.role} ${callPictureOf(gMsg) ? "chat-bubble-media rounded-none" : "py-2 px-3 rounded-md"} break-words relative cursor-pointer`}
+                                                            {...(callPictureOf(gMsg) ? { "data-media": gMsg.mediaType } : {})}
                                                             {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                         >
-                                                            <BilingualTextBlock
+                                                            {callPictureOf(gMsg) ? (
+                                                                <MessageBubble
+                                                                    msg={gMsg}
+                                                                    charName={character?.name}
+                                                                    userName={userIdentity?.name || "你"}
+                                                                    onShowDetail={setMediaDetailMsg}
+                                                                    characterId={gMsg.senderCharacterId || session.contactId}
+                                                                    onUpdate={handleBubbleUpdate}
+                                                                />
+                                                            ) : <BilingualTextBlock
                                                                 text={gMsg.mediaType && !gMsg.content.trim() ? getChatMessagePreview(gMsg) : gMsg.displayProjected ? gMsg.content : renderDisplayText(gMsg.content, gMsg.role === "user" ? 1 : 2, false)}
                                                                 mode="markdown"
                                                                 defaultExpanded={session.collapseBilingualTranslation !== false ? false : true}
-                                                            />
+                                                            />}
                                                             {activeMessageId === gMsg.id && renderBubbleContextMenu(gMsg, { allowMultiSelect: false })}
                                                         </div>
                                                     </div>

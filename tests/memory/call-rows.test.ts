@@ -67,3 +67,22 @@ test("聊天室真的用上：愛心、則數、日期、多選都照這兩支",
   assert.match(css, /button\.chat-heart-above-time,\s*button\.chat-call-heart \{/);
   assert.match(css, /button\.chat-heart-above-time > svg,\s*button\.chat-call-heart > svg \{/);
 });
+
+test("通話裡的貼圖、照片：本來有圖就顯示圖，真的沒圖才寫字", async () => {
+  const { hasOwnPicture } = await import("../../lib/call-rows");
+  const mine = (name: string) => name === "我的貼圖" || name === "嘆氣";
+  const sees = (over: object) => hasOwnPicture(row("a", 0, over) as never, mine);
+  assert.equal(sees({ mediaType: "sticker", mediaData: { label: "我的貼圖" } }), true);
+  assert.equal(sees({ mediaType: "sticker", mediaData: { label: "沒這張", stickerUrl: "https://a.test/x.png" } }), true);
+  assert.equal(sees({ mediaType: "sticker", mediaData: { label: "沒這張" } }), false);
+  assert.equal(sees({ mediaType: "image", mediaUrl: "media-store://1" }), true);
+  assert.equal(sees({ mediaType: "image", mediaData: { label: "海邊" } }), false);
+  assert.equal(sees({ mediaType: "image", mediaData: { mediaDeletedAt: at(1), mediaCleanedAt: at(1) } }), false);
+  assert.equal(sees({ mediaType: "media_file", mediaUrl: "media-store://1", mediaData: { fileType: "image" } }), true);
+  assert.equal(sees({ mediaType: "media_file", mediaUrl: "media-store://1", mediaData: { fileType: "video", videoCover: "data:x" } }), true);
+  assert.equal(sees({ mediaType: "media_file", mediaUrl: "media-store://1", mediaData: { fileType: "pdf" } }), false);
+  assert.equal(sees({ content: "喂" }), false);
+  // 跟聊天室同一支畫圖
+  const room = readFileSync("components/chat/chat-room.tsx", "utf8"), part = room.slice(room.indexOf("data-call-line={gMsg.role}"));
+  assert.match(room, /callPictureOf = [^;]*hasOwnPicture\(/); assert.match(part.slice(0, 3500), /callPictureOf\([\s\S]*?<MessageBubble\s+msg=\{gMsg\}/);
+});

@@ -28,3 +28,12 @@ export function heartsBesideCalls<T extends Row>(rows: readonly T[], calls: Read
   }
   return beside;
 }
+
+type Media = Row & { mediaUrl?: string; mediaData?: { stickerUrl?: string; label?: string; fileType?: string; videoCover?: string } };
+/** 這則真的有圖可看（貼圖、照片、影片）：通話裡跟聊天室一樣畫出來；沒有的才寫「[表情]」這類字。knownSticker：這個名字找得到圖 */
+export function hasOwnPicture(msg: Media, knownSticker: (label: string) => boolean): boolean {
+  const data = msg.mediaData;
+  if (msg.mediaType === "sticker") return Boolean(data?.stickerUrl || (data?.label && knownSticker(data.label)));
+  if (msg.mediaType === "image") return Boolean(msg.mediaUrl);
+  return msg.mediaType === "media_file" && Boolean(data?.videoCover || (msg.mediaUrl && (data?.fileType === "image" || data?.fileType === "video")));
+}
