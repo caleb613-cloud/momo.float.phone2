@@ -18,6 +18,7 @@ import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
 import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { TONE_RULE } from "../../lib/tone-rule-text";
+import { reword } from "../../lib/prompt-wording";
 import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
 type Any = any;
@@ -89,7 +90,7 @@ test("定案的、剛上線的一個字都沒動，各一次", async () => {
   const fill = (text: string) => text.split("{{char}}").join("周遠").split("{{user}}").join("小滿");
   const people = [{ id, name: "周遠" }], call = callLines({ people, history: [], userName: "小滿", place: "ring" });
   const solo = await online("私聊");
-  for (const part of [PLAIN_TALK_RULE, TONE_RULE, PRIVATE_TURN_LINES.join("\n"), fill(alive.PRIVATE_HUMAN_FEEL_RULE), fill(alive.PRIVATE_RESPOND_RULE), fill(alive.CHAT_OWN_PACE_RULE), alive.SAID_ONCE_RULE, call]) assert.equal(times(solo, part), 1, part.slice(0, 30));
+  for (const part of [PLAIN_TALK_RULE, TONE_RULE, PRIVATE_TURN_LINES.join("\n"), fill(reword(alive.PRIVATE_HUMAN_FEEL_RULE)), fill(alive.PRIVATE_RESPOND_RULE), fill(alive.CHAT_OWN_PACE_RULE), alive.SAID_ONCE_RULE, call]) assert.equal(times(solo, part), 1, part.slice(0, 30));
   assert.equal(times(solo, "【格式】[語音條:語音內容文字]"), 1);
   for (const kind of ["一般群", "圍觀"] as const) {
     const text = await online(kind);

@@ -32,7 +32,7 @@ test("改過聊天格式、存著舊版預設：私聊、追發、通話、群�
     const talk = ["在嗎", "在", "吃了沒"].map((content, i) => ({ id: `m${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: new Date(Date.now() - (9 - i) * 60_000).toISOString() }));
     for (const options of [{ appTags: ["chat", "text"] }, { appTags: ["chat", "text", "followup"], followUpCount: 1 }, { appTags: ["chat", "voice"] }]) {
         const text = textOf((await buildChatPromptMessages(session, talk as never, { noLiveLocation: true, ...options } as never)).llmMessages);
-        if (options.appTags[1] === "voice") { assert.match(text, FULL); assert.match(text, SHORT); } else assert.equal(text.match(PRIVATE)?.length, 1);
+        assert.equal(text.match(PRIVATE)?.length, 1); assert.doesNotMatch(text, FULL);
     }
     const gid = chat.createGroupSession("港口群", [id]).id, group = chat.loadChatSessions().find(item => item.id === gid)!;
     let sent = "", count = 0; const real = globalThis.fetch;

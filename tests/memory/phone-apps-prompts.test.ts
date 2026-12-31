@@ -85,8 +85,8 @@ test("查手機每個 App 真正送出的內容：錯字、別人的帳號、對
   assert.ok(of("Assets").includes("用負數") && !/\$ ?\d|NT\$/.test(of("Assets")));
   assert.ok(!/4 到 10 條|5條以上/.test(of("Douyin")) && of("Douyin").match(/5 到 8 條/g)!.length === 4);
   assert.ok(of("Steam").includes(`[帳號]<符合${CHAR_NAME}的帳號>`) && of("Steam").includes("不得照抄"));
-  assert.ok(of("Xiaohongshu").includes("6 條 #首頁筆記、6 條 #影片筆記、6 條 #我的筆記、4 到 8 條 #訊息"), "數量不動");
-  assert.equal(of("Xiaohongshu").match(/5 到 10 條/g)!.length, 1);
+  assert.ok(of("Xiaohongshu").includes("4 到 6 條 #首頁筆記、4 到 6 條 #影片筆記、4 到 6 條 #我的筆記、4 到 6 條 #訊息"), "數量收小，免得寫到一半被截斷");
+  assert.equal(of("Xiaohongshu").match(/3 到 6 條留言/g)!.length, 1);
   assert.equal(of("Xiaohongshu").match(/不得寫熟人姓名/g)!.length, 1);
 });
 

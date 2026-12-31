@@ -4,6 +4,7 @@ import { PLAIN_TALK_RULE } from "./plain-talk";
 import { SHORT_TALK_RULE } from "./writing-habits";
 import { toneRule } from "./tone-rule";
 import { tidyNetizenPrompt, tidyXiaohongshuMessages } from "./prompt-once-apps";
+import { tidyWording } from "./prompt-wording";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { nextPaint } from "./next-paint";
 import { userTimeText } from "./user-now-text";
@@ -1258,6 +1259,7 @@ async function resolveCharacterAssemblerInput(
 function assembleXiaohongshuMessages({ character, input }: Pick<AssemblerResult, "character" | "input">): LLMMessage[] {
   const messages = assemblePromptPayload(input);
   tidyXiaohongshuMessages(messages, { char: character.name, user: input.userIdentity?.name || "使用者" });
+  tidyWording(messages, { char: character.name, user: input.userIdentity?.name || "使用者" });
   return messages;
 }
 

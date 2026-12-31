@@ -15,7 +15,7 @@ const KEY = "float_length_limits_v1";
 export const LENGTH_APPS: { id: LengthApp; label: string; scope: string; note?: string; min?: string; max?: string }[] = [
   { id: "offline", label: "聊天線下", scope: "每一輪", note: "不含微信，那邊只有線上訊息。", min: "1000" },
   { id: "strategy", label: "攻略本", scope: "劇情和結局", min: "500", max: "800" },
-  { id: "dream", label: "夢境", scope: "寫一場夢：每段夢、夢醒", note: "入夢的醒來固定 200～300 字，不照這裡。", min: "1000", max: "1000" },
+  { id: "dream", label: "夢境", scope: "寫一場夢：每段夢、夢醒", note: "入夢的醒來長短照醒來那段的規定，不照這裡。", min: "1000", max: "1000" },
   { id: "blackmarket", label: "黑市", scope: "每輪小劇場", min: "600" },
   { id: "diary", label: "日記", scope: "每一篇" },
   { id: "letters", label: "時光信", scope: "每一封信", min: "100", max: "500" },
@@ -80,7 +80,7 @@ export function lengthLimitRule(app: LengthApp, what: string, user = ""): string
 
 /** 劇情 App：字數在劇情自己的設定裡，整個請求只在最後講這一次 */
 export function storyLengthRule(minChars: number, maxChars: number, user: string): string {
-  return `- 篇幅：${askedFirst(user)}這一輪 <content> 裡的正文${lengthDemand({ minChars, maxChars })}；狀態列、小劇場、摘要、<his_side> 這些欄位都不算在內。要停下來等${user}之前，先把這一段寫足：靠場景、動作、對白、心情和這一刻的變化。禁止湊字，禁止重複，禁止替${user}決定或說話。`;
+  return `- 篇幅：${askedFirst(user)}這一輪 <content> 裡的正文${lengthDemand({ minChars, maxChars })}；狀態列、小劇場、摘要、<his_side> 這些欄位都不算在內。要停下來等${user}之前，先把這一段寫足：靠事情往前走、具體的動作、對白和眼前場景的細節，禁止拿同一種情緒或環境來回寫。禁止湊字，禁止重複，禁止替${user}決定或說話。`;
 }
 
 /** 自己組句子的 App 用：「禁止少於 800 字，最多 1500 字」；沒填回空字串 */
@@ -100,7 +100,7 @@ export function dreamLengthRule(user: string, { written = 0, wake = false }: { w
   const asked = wake ? `長短先看${user}在主題或夢裡有沒有寫明醒來要多長：寫明了就照那個寫；沒有寫明，` : `長短先看${user}在主題或這一步有沒有寫明：寫明要多長、幾句或幾個字，就照那個寫；沒有寫明，`;
   const what = written ? `這一整段連同已經寫好的 ${written} 字合計` : wake ? "醒來這一段" : "這一段";
   if (written && written >= minChars) return `${asked}${maxChars !== undefined && written >= maxChars ? "已經寫夠了，把斷掉的那句接完就停" : `${what}${maxChars === undefined ? "已經夠長" : `最多 ${maxChars} 字`}，把斷掉的地方接完、這一刻收好就停`}。禁止湊字，禁止重複。`;
-  const fill = !minChars ? "" : wake ? "先把這一段寫足，靠剛醒的感覺、眼前的東西、想起的畫面和接著做的小事。" : "先把這一段寫足，靠場景、動作、對白、心情和這一刻的變化。";
+  const fill = !minChars ? "" : wake ? "先把這一段寫足，靠剛醒的感覺、眼前的東西、想起的畫面和接著做的小事。" : "先把這一段寫足，靠事情往前走、具體的動作、對白和眼前場景的細節，禁止拿同一種情緒或環境來回寫。";
   return `${asked}${what}${lengthDemand(limit)}。${fill}禁止照前文的長短寫，禁止湊字，禁止重複。`;
 }
 

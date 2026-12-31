@@ -13,6 +13,7 @@ import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
 import type { OfflineStyle } from "./chat-offline-bridge";
 import { tidyAppMessages } from "./prompt-once-more";
+import { tidyWording } from "./prompt-wording";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
@@ -771,7 +772,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const readEmoji = activeTags[0] === "chat" ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${BODY_NUMBERS_RULE}\n${PLAIN_TALK_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
     // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
@@ -1352,6 +1353,8 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     }
 
     tidyAppMessages(finalPayload, { char: character.name, user: resolvedUserName });
+    // 聊天、線下、劇情、小紅書還有自己的整理，用字留到那之後才換
+    if (!["chat", "story", "xiaohongshu"].includes(activeTags[0])) tidyWording(finalPayload, { char: character.name, user: resolvedUserName });
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
     return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
@@ -2187,7 +2190,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: groupOpenUpRules(members.filter(member => isAiSelfCharacter(member.character.id)).map(member => member.character.name)), role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
-    blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${PLAIN_TALK_RULE}\n${BODY_NUMBERS_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${BODY_NUMBERS_RULE}\n${PLAIN_TALK_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books

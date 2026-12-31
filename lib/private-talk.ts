@@ -1,5 +1,5 @@
-// lib/private-talk.ts — 線上打字的私聊、群聊（含圍觀群）怎麼說話：禁止的事只講一次，全部放在最新訊息旁邊（persona-anchor 的「這一輪照做」）。
-// 通話、借用聊天格式的自訂 App 用的是 writing-habits 的 CHAT_TALK_RULES／CHAT_TURN_LINES／CALL_*，跟這份分開，改這裡不會動到那邊。
+// lib/private-talk.ts — 線上私聊、群聊（含圍觀群、通話）怎麼說話：禁止的事只講一次，全部放在最新訊息旁邊（persona-anchor 的「這一輪照做」）。
+// 通話也是同一份，只有最後的長短換成講電話的。借用聊天格式的自訂 App 用的是 writing-habits 的 CHAT_TALK_RULES／CHAT_TURN_LINES／CALL_*，跟這份分開，改這裡不會動到那邊。
 // 每一條原本在哪、現在在哪：docs/slim-talk/map.md（測試照同一份對）。
 
 /** 長短只有這一句 */
@@ -31,14 +31,19 @@ const BANS: readonly string[] = [
   "- 禁止把發生過的事當成沒發生、前後說法不一；日期要對得上，不確定就說得模糊，禁止一律說成昨天。禁止知道沒人說過的事，或用剛好看到、剛好聽見帶過去。",
 ];
 
+const FIRST = "- 開口前核對角色設定、誰先說了什麼和已經發生的事，再回應對方剛說的事，不用複述。禁止只順著最近一兩句接龍、為了對得上硬翻舊事、把檢查過程寫出來。";
 const lines = (busy: boolean): readonly string[] => [
-  "- 開口前核對角色設定、誰先說了什麼和已經發生的事，再回應對方剛說的事，不用複述。禁止只順著最近一兩句接龍、為了對得上硬翻舊事、把檢查過程寫出來。",
-  ...BANS, moodLine(busy), PRIVATE_LENGTH_LINE,
+  FIRST, ...BANS, moodLine(busy), PRIVATE_LENGTH_LINE,
 ];
 export const PRIVATE_TURN_LINES = lines(true);
 /** 本體（AI 本人）沒有忙不忙 */
 export const PRIVATE_TURN_LINES_AI_SELF = lines(false);
 /** 群聊、圍觀群：同一份禁止，忙不忙、個性各看各的 */
-export const GROUP_TURN_LINES: readonly string[] = PRIVATE_TURN_LINES.map(line => line
+const everyone = (rules: readonly string[]): readonly string[] => rules.map(line => line
   .replace("照自己的設定說話，禁止每個角色都同一種口氣", "每個角色照自己的設定說話，禁止大家都同一種口氣")
   .replace("則數、快慢照個性跟著", "則數、快慢照各自的個性跟著"));
+export const GROUP_TURN_LINES = everyone(PRIVATE_TURN_LINES);
+/** 通話：禁止的事同一份，說幾句照通話格式 */
+export const CALL_LENGTH_LINE = "- 像平常講電話，口語，沒說完也行，平常怎麼說話就怎麼說；一次說幾句照上面的通話格式。說完就停。字數、則數、文風有設定就照設定，沒設定就照世界書寫明的。";
+export const PRIVATE_CALL_LINES: readonly string[] = [FIRST, ...BANS, CALL_LENGTH_LINE];
+export const GROUP_CALL_LINES = everyone(PRIVATE_CALL_LINES);

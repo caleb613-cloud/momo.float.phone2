@@ -89,16 +89,20 @@ export const LONG_TURN_LINES: readonly string[] = [
   "- 每個角色照自己的設定寫，禁止大家都同一種口氣、寫成另一個人、每次同一種反應，或套霸總、高冷、深情的樣板。",
 ];
 
+/** 內建文風整份有送時，每輪最後那條只列那邊沒寫到的，其他照上面的；沒送、改過就照列整條 */
+const EXTRA_BANS = "同一種身體反應換說法一直寫（真的有變化才再寫；不同的反應、情緒一路加重都可以）、數對方喊了幾聲或傳了幾則、拿對方說過的同一個詞反覆念、前文點過的職業、能力、外貌特徵又拿出來寫";
+export const LONG_BANS_ABOVE = `- 上面【內建文風】的每一條禁止，這一輪都照做。另外一律禁止：${EXTRA_BANS}。${EXCEPT}`;
+
 /**
  * 夢境每輪最後用的那一份：同一套禁止，只換放法。
  * check：「已經發生的事」講明是這場夢的前文，不是跟使用者聊過的事（那些禁止拿來當情節）。
- * bans：不管內建文風有沒有送，離輸出最近的這裡都整條照列（Amber 要留）。
+ * bans：內建文風整份有送就只列那邊沒寫到的；沒送、改過就整條照列。
  * 「前文出現過也停用」和角色卡、世界書優先，夢境在最後各講一次（dream-story.ts）。
  */
 export function dreamTurnLines(shipped: boolean, awake = false): { check: string; bans: string; voice: string } {
   return {
     check: CHECK.replace("已經發生的事", awake ? "剛做完的這場夢" : "這場夢前文發生過的事"),
-    bans: LONG_TURN_LINES[2].replace("- 一律禁止：", "").replace(`。${EXCEPT}`, ""),
+    bans: shipped ? EXTRA_BANS : LONG_TURN_LINES[2].replace("- 一律禁止：", "").replace(`。${EXCEPT}`, ""),
     voice: shipped ? "- 每個角色照自己的設定寫，禁止大家都同一種口氣。" : LONG_TURN_LINES[3],
   };
 }

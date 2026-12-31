@@ -1,4 +1,5 @@
 // 隨機找你：預設全關、時間分散、有的日子不來、避開該避的、重開和錯過不補一堆、每日上限、一次只送 1 次。全部用假模型
+import { reword } from "../../lib/prompt-wording";
 import { calls, newChar, setModel } from "./helpers/memory-kit";
 import test, { beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -173,7 +174,7 @@ test("到點真的送：只有 1 個請求、不給工具、不接追問，也�
 
 test("提示詞：由頭在自己這邊、沿用原有規則、沒有例句；她還沒被回的先回", () => {
     const { id, sid } = room(), text = () => buildRandomVisitPrompt({ characterId: id, sessionId: sid });
-    assert.ok(text().includes(RANDOM_VISIT_REASON) && text().includes(PROACTIVE_OPEN_RULE)); assert.ok(text().includes(PROACTIVE_LIMITS.split("。")[1].replaceAll("{{user}}", "對方").slice(0, 8)));
+    assert.ok(text().includes(RANDOM_VISIT_REASON) && text().includes(reword(PROACTIVE_OPEN_RULE).replaceAll("{{user}}", "對方"))); assert.ok(text().includes(PROACTIVE_LIMITS.split("。")[1].replaceAll("{{user}}", "對方").slice(0, 8)));
     assert.doesNotMatch(text(), /\{\{|例如/); assert.doesNotMatch(RANDOM_VISIT_REASON, /禁止|不要/); assert.doesNotMatch(text(), /還沒回，先接著回/);
     say(sid, "user", MORNING); assert.match(text(), /還沒回，先接著回/); assert.deepEqual(scenesForTags(["chat", "text", "random_visit"])[0], "proactive"); assert.ok(canVisit(id));
 });

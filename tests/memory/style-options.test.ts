@@ -31,7 +31,7 @@ const joined = (messages: Any[]) => messages.map(m => String(m.content)).join("\
 const NOTES = Object.values(spec.說明).flat();
 const noNotes = (text: string, what: string) => { for (const note of NOTES) assert.ok(!text.includes(note), `${what} 把說明送出去了：${note}`); };
 const HALF = "內建文風的念頭";
-const MIND = "- 念頭混在動作和對話裡，可以跳、可以好笑，", BANS = "- 禁止每隔幾句插一段心理分析，禁止旁白解釋動機。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
+const MIND = "- 念頭混在動作和對話裡，可以跳、可以好笑，", BANS = "- 禁止每隔幾句插一段心理分析。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
 let id = "", other = "", sid = "", sent = "";
 before(() => {
   ({ id, sid } = newChar({ name: "周遠", persona: "修船的人。話少。", personality: "嘴硬心軟。" })); other = `${id}b`;
@@ -81,7 +81,7 @@ test("選「動作」：線下、群聊、夢境、劇情都一樣，念頭那�
   for (const text of [await offline("plain"), await offline("inner"), await offline("brisk"), dream("inner"), dream("hazy"), await storyText("style-novel-inner"), await storyText(undefined)]) assert.ok(text.includes(MIND) && !text.includes(BANS));
   assert.ok((await storyText("style-novel-inner")).includes("- *心聲*：包裹"));
   // 只換那一行，其他一字不差
-  for (const kind of ["story", "dream"] as const) assert.equal(houseProse(kind, [], { noThoughts: true }).replace(BANS, `${MIND}禁止每隔幾句插一段心理分析，禁止旁白解釋動機。念頭寫完就往下走，禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。`), houseProse(kind));
+  for (const kind of ["story", "dream"] as const) assert.equal(houseProse(kind, [], { noThoughts: true }).replace(BANS, `${MIND}禁止每隔幾句插一段心理分析。念頭寫完就往下走，禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。`), houseProse(kind));
 });
 
 test("夢境：三種各送一次、只在最後一則，佔全文一半只講一次；知道是夢、以為是真的都搭得起來", async () => {
