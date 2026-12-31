@@ -120,7 +120,7 @@ test("入夢：連開 20 場都換方向，整份提示詞照那個方向，私�
     assert.match(wakePart, /心情基調/);
     assert.match(wakePart, /醒來就不算數/);
     // 知道前幾場夢過什麼，最多四場
-    if (i > 1) assert.ok(beforeWake.includes(`第${i - 1}盞燈／`) && /禁止重複上面這些夢的場景、身分和開場方式/.test(beforeWake));
+    if (i > 1) assert.ok(beforeWake.includes(`第${i - 1}盞燈／`) && /禁止重複上面這些夢的場景、主要物件、身分和開場方式/.test(beforeWake));
     if (i > 5) assert.ok(!beforeWake.includes(`第${i - 5}盞燈／`));
     // 前三場不帶私聊的方向，加上第一場回憶、第一場影子
     const kind = memory ? "回憶" : dream.shadow ? "影子" : "方向";

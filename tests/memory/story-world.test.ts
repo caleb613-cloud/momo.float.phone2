@@ -251,3 +251,11 @@ test("不在名單上的人：提示詞寫明誰知道，禁止別人說破；�
   assert.match(sent, /阿澈・狀況：右手包著紗布（鎖住，禁止改）/);
   assert.equal(s.world().items.find(item => item.id === hand.id)?.text, "右手包著紗布");
 });
+
+test("關係寫成「對小滿」也只留名字，跟原本那條是同一項；以前存的照樣不重複", () => {
+  let turns = write([], "關係｜阿澈｜對小滿｜放心不下\n關係｜小滿｜對方｜不熟");
+  assert.deepEqual(line(buildStoryWorld(turns).items), ["阿澈對小滿：放心不下", "小滿對對方：不熟"]);
+  turns = write(turns, "關係｜阿澈｜小滿｜氣消了");
+  assert.equal(line(buildStoryWorld(turns).items).filter(l => l.startsWith("阿澈")).join(), "阿澈對小滿：氣消了");
+  assert.equal(storyWorldLine({ kind: "relation", who: "阿澈", to: "對小滿", text: "想念" }), "阿澈對小滿：想念");
+});

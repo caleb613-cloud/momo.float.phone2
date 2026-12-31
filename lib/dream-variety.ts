@@ -142,7 +142,7 @@ export function recentDreamLines(characterId: string, before?: { id: string; cre
   return [
     "【最近做過的夢】只列開頭，用來避開：",
     ...dreams.map(d => `- ${d.direction ? `（${dreamDirectionLabel(d.direction)}）` : ""}${d.opening}`),
-    "禁止重複上面這些夢的場景、身分和開場方式，換個說法也算重複。",
+    "禁止重複上面這些夢的場景、主要物件、身分和開場方式，換個說法也算重複。",
   ];
 }
 

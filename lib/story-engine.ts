@@ -444,11 +444,14 @@ async function buildStoryPromptMessages(
   // 選了「小說・動作」（或她自己的文風也寫了那句）就不寫念頭；文風自己寫明不用 *心聲* 的照舊只是不列心聲
   const prosePrompt = upgradeStoryProsePrompt(resolveActiveStorySchemes(effectiveStorySettings(settings)).proseStyle?.prompt ?? "");
   const noThoughts = bansThoughts(prosePrompt), allowInner = !noThoughts && !/不用\s*\*心聲\*/.test(prosePrompt);
+  // 獨立劇情和照劇本演的有自己的前提：平常隔著手機那套世界觀補充不帶，兩人的關係以劇本寫的為先
+  const ownPremise = independent || Boolean(file.script);
   const messages = assemblePromptPayload({
     // 想像類 App：本體角色不套本體規則，改說明這是一起想像的故事
     imaginative: true,
     noThoughts,
     storyMeet: "story",
+    skipWorldNote: ownPremise,
     character,
     history: truncatedHistory,
     preset,
@@ -468,13 +471,26 @@ async function buildStoryPromptMessages(
     // 多人同場時下面另外寫明是誰
     skipRestedTopics: participantCharacters.length > 1,
   });
+  for (const message of messages) {
+    if (typeof message.content !== "string" || message.role !== "system") continue;
+    if (file.script) message.content = message.content.replace(/(你和[^\n]{1,60}的關係：[^\n]*)照這個關係互動。/g, "$1劇本寫了兩人關係的照劇本，沒寫到的照這個。");
+    // 獨立劇情不帶記憶，說明也不提
+    if (independent) message.content = message.content.replace("；<memoryCore>、<memoryLongTerm> 和 <shortTermMemory> 是你可以呼叫的記憶與近期事件。", "。");
+  }
   const settingsPrompt = buildStorySettingsPrompt(settings);
   if (participantCharacters.length > 1) {
+    // 其他在場角色的完整角色卡放在前文之前，不然只有主角色像他自己
+    const cards = participantCharacters.filter((item) => item.id !== characterId).flatMap((item) => {
+      const text = [item.persona, item.personality].map((part) => part?.trim()).filter(Boolean).join("\n\n");
+      return text ? [{ role: "system" as const, content: `# ${item.name}的角色卡\n以下只寫${item.name}：裡面的「你」指${item.name}，性格、稱呼、習慣、說話方式和禁止事項只用在${item.name}身上，禁止寫到別人身上。\n${fillCardNames(text, item.name, userIdentity?.name)}` }] : [];
+    });
+    const beforeHistory = messages.findIndex((message) => message.role !== "system");
+    messages.splice(beforeHistory < 0 ? messages.length : beforeHistory, 0, ...cards);
     const roster = participantCharacters.map((item, index) => {
       // 主角色的完整角色卡已在開頭，這裡不再整份重貼一次（只給簡介或性格）
       const profile = item.id === characterId
         ? (item.briefPersona?.trim() || item.personality?.trim() || "角色卡見上方")
-        : (item.briefPersona?.trim() || item.personality?.trim() || item.persona?.trim());
+        : (item.briefPersona?.trim() || "角色卡見上方");
       return `${index + 1}. ${item.name}${profile ? `：${fillCardNames(profile, item.name, userIdentity?.name)}` : ""}`;
     }).join("\n");
     messages.push({
@@ -482,7 +498,7 @@ async function buildStoryPromptMessages(
       content: `# 多人見面劇情\n當前場景共有以下角色：\n${roster}\n請讓每個角色保持各自人設、稱呼和行動邏輯，按場景自然分配對白與反應；不要把多人合併成同一個說話者，也不要代替使用者決定行動。`,
     });
     // 主角色那份組裝時已經帶了；其他在場的各寫各的
-    const otherNotes = others.map((item) => storyWorldNote(item.id, item.name, userIdentity?.name?.trim() || "對方")).filter(Boolean);
+    const otherNotes = ownPremise ? [] : others.map((item) => storyWorldNote(item.id, item.name, userIdentity?.name?.trim() || "對方")).filter(Boolean);
     if (otherNotes.length) messages.push({ role: "system", content: `# 其他在場角色的世界觀補充\n${otherNotes.map((note) => `- ${note}`).join("\n")}` });
     const otherText = formatOtherCharacterMemories(otherMemories);
     if (otherText) messages.push({ role: "system", content: otherText });
