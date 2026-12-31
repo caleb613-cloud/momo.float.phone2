@@ -2,6 +2,12 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2027-01-01 規則換新版，補上介面檢查（PR #470；分支 claude/project-thread-usxcx1；退回點 main 6f627a77）
+
+- `CLAUDE.md` 整份換成負責人定的新版，#469 的內容已併進去。
+- 新增 `.claude/skills/float-ui-check/SKILL.md`，改畫面前先讀。
+- 只改文件，沒動程式，所以沒跑整套測試和打包。下面 #469 那段的待辦照舊。
+
 ## 2027-01-01 規則併進 CLAUDE.md，移交待辦（分支 claude/project-thread-dvhkfs；退回點 main 07ae2d72）
 
 - Amber 給的新規則已併進 `CLAUDE.md`，重複的合成一條，衝突的以新的為準。只改規則和這份進度檔，沒動程式，所以沒跑整套測試和打包。
