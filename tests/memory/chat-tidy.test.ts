@@ -16,6 +16,7 @@ import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { houseProse } from "../../lib/house-prose";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
+import { PRIVATE_TURN_LINES } from "../../lib/private-talk";
 import { TONE_RULE } from "../../lib/tone-rule-text";
 import { CHAT_TALK_RULES, CHAT_TURN_LINES } from "../../lib/writing-habits";
 
@@ -75,7 +76,7 @@ test("原本每一條都有去處：對照表的關鍵字真的在送出去的�
 
 test("同一件事只講一次：私聊、群聊、圍觀群", async () => {
   const ONCE: Record<string, RegExp> = {
-    則數長短跟著心情: /(?:長短|則數)[^。\n]{0,20}(?:跟著|照)[^。\n]{0,14}心情/g, 每次長篇: /禁止每次長篇/g, 硬拆: /硬拆/g, 空行分隔: /Separate each message|每條訊息之間用一個【空行】/g, 照抄對方: /禁止照抄對方剛說的話/g, 加問號: /加個問號丟回去/g, 安慰: /安慰(?:也)?要落在/g,
+    則數長短跟著心情: /(?:長短|則數)[^。\n]{0,20}(?:跟著|照)[^。\n]{0,14}心情/g, 每次長篇: /禁止每次長篇/g, 硬拆: /硬拆/g, 空行分隔: /Separate each message|每條訊息之間用一個【空行】/g, 照抄對方: /禁止照抄對方/g, 加問號: /原句加個問號丟回去/g, 安慰: /安慰(?:也)?要落在/g,
     說法幾輪: /說法不要連用|用過的說法，這一輪禁止/g, 參考圖: /入鏡就使用參考圖|必須使用參考圖/g, 邀請一張: /每輪最多(?:一次|輸出一張)/g, 霸總: /不要油膩霸總|禁止套霸總/g, 碎片化: /碎片化/g, 答了就好: /答了就好/g, 真實內心: /真實心理活動|真實在想什麼/g,
   };
   for (const kind of ["私聊", "一般群", "圍觀"] as const) {
@@ -88,15 +89,12 @@ test("定案的、剛上線的一個字都沒動，各一次", async () => {
   const fill = (text: string) => text.split("{{char}}").join("周遠").split("{{user}}").join("小滿");
   const people = [{ id, name: "周遠" }], call = callLines({ people, history: [], userName: "小滿", place: "ring" });
   const solo = await online("私聊");
-  for (const part of [PLAIN_TALK_RULE, TONE_RULE, CHAT_TALK_RULES, CHAT_TURN_LINES.join("\n"), fill(alive.CHAT_HUMAN_FEEL_RULE), fill(alive.CHAT_OWN_PACE_RULE), alive.SAID_ONCE_RULE, call]) assert.equal(times(solo, part), 1, part.slice(0, 30));
+  for (const part of [PLAIN_TALK_RULE, TONE_RULE, PRIVATE_TURN_LINES.join("\n"), fill(alive.PRIVATE_HUMAN_FEEL_RULE), fill(alive.PRIVATE_RESPOND_RULE), fill(alive.CHAT_OWN_PACE_RULE), alive.SAID_ONCE_RULE, call]) assert.equal(times(solo, part), 1, part.slice(0, 30));
   assert.equal(times(solo, "【格式】[語音條:語音內容文字]"), 1);
   for (const kind of ["一般群", "圍觀"] as const) {
     const text = await online(kind);
     for (const part of [PLAIN_TALK_RULE, TONE_RULE, CHAT_TALK_RULES, CHAT_TURN_LINES.join("\n"), alive.GROUP_OPEN_UP_RULES, fill(factory.GROUP_WHO_SPEAKS_RULE)]) assert.equal(times(text, part), 1, `${kind} ${part.slice(0, 30)}`);
   }
-  // 接話：拿掉重複的之後，剩下的一字不差
-  const kept = fill(alive.CHAT_RESPOND_RULE).replace("禁止照抄對方剛說的話、只換句話重講一遍，或把原句加個問號丟回去，", "").replace("；帶新內容的反問、調侃可以。安慰也要落在這件事上，", "。");
-  assert.equal(times(solo, kept), 1);
 });
 
 test("她改過的行、改過的邀請卡契約原樣留著；別處沒講的就照送；通話不碰", async () => {

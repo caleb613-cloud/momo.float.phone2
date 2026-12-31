@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import { loadChatMessages, loadChatSessions, pushChatMessage, saveChatSessions } from "../../lib/chat-storage";
-import { adaptChatOutputRules, buildFollowUpLine, buildProactiveFollowUpLine, CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE_AI_SELF, PREV3_CHAT_HUMAN_FEEL_RULE } from "../../lib/chat-alive";
+import { adaptChatOutputRules, buildFollowUpLine, buildProactiveFollowUpLine, PRIVATE_HUMAN_FEEL_RULE, PRIVATE_HUMAN_FEEL_RULE_AI_SELF, PREV3_CHAT_HUMAN_FEEL_RULE } from "../../lib/chat-alive";
 import { clipTail, clipText } from "../../lib/clip-text";
 
 const WHOLE = ["👋🏽", "👨‍👩‍👧‍👦", "🇹🇼", "❤️‍🔥", "1️⃣", "🥹"];
-const RULE = /emoji 是[^。]*語氣的一部分，跟那句話和前後文一起讀，同一個 emoji 在不同情況意思不同；只傳 emoji 也算回了話，照當下的意思接。禁止照圖案的字面意思解讀，禁止解釋或問[^。]*這個 emoji 是什麼意思，真的看不懂就照前後文自然接/g;
+const RULE = /emoji 是[^。]*語氣的一部分，跟那句話和前後文一起讀，同一個(?: emoji )?在不同情況意思不同；只傳 emoji 也算回了話(?:，照當下的意思接)?。禁止照圖案的字面意思解讀，禁止解釋或問[^。]*是什麼意思，(?:真的)?看不懂就照前後文自然接/g;
 const now = Date.now();
 const say = (sid: string, contents: string[], extra: object = {}) => contents.forEach((content, i) => pushChatMessage({ sessionId: sid, role: "user", content, createdAt: new Date(now - (contents.length - i) * 60_000).toISOString(), ...extra } as never));
 const textOf = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
@@ -62,10 +62,10 @@ test("上次說要做的事那一句：長話剛好切在 emoji 上也不會剩�
 });
 
 test("怎麼看她的 emoji：私聊、本體、主動、群聊各一次；他自己適時用表情照舊；出廠原文會換新，她改過的不動", async () => {
-  for (const rule of [CHAT_HUMAN_FEEL_RULE, CHAT_HUMAN_FEEL_RULE_AI_SELF]) { assert.equal(rule.match(RULE)?.length, 1); assert.match(rule, /適時用表情、口語和慣用語/); }
+  for (const rule of [PRIVATE_HUMAN_FEEL_RULE, PRIVATE_HUMAN_FEEL_RULE_AI_SELF]) { assert.equal(rule.match(RULE)?.length, 1); assert.match(rule, /適時用表情、口語和慣用語/); }
   for (const tags of [["chat", "text"], ["chat", "text", "followup"]]) assert.equal(textOf(await solo(["🥹"], tags)).match(RULE)?.length, 1, tags.join("/"));
   assert.equal(textOf(await group(["🥹"], ["group_chat"])).match(RULE)?.length, 1);
-  assert.equal(adaptChatOutputRules("chat_output_format", PREV3_CHAT_HUMAN_FEEL_RULE, false), CHAT_HUMAN_FEEL_RULE);
+  assert.equal(adaptChatOutputRules("chat_output_format", PREV3_CHAT_HUMAN_FEEL_RULE, false), PRIVATE_HUMAN_FEEL_RULE);
   assert.equal(adaptChatOutputRules("chat_output_format", `${PREV3_CHAT_HUMAN_FEEL_RULE}我加的`, false), `${PREV3_CHAT_HUMAN_FEEL_RULE}我加的`);
 });
 

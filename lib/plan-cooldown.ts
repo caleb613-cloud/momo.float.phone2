@@ -17,7 +17,16 @@ export type CoolingPlan = { words: string[]; shown: string[]; text: string };
 
 /** 熬夜聊到半夜還算同一天 */
 const LATE_MS = 5 * 3_600_000;
-const logicalDay = (at: number, timeZone: string) => zonedDay(new Date(at - LATE_MS), timeZone);
+/** 同一則訊息會被問很多次（微信雲端按時段重算幾百次），換算時區很慢：算過的記著 */
+const days = new Map<string, string>();
+const logicalDay = (at: number, timeZone: string) => {
+  const key = `${at}|${timeZone}`, known = days.get(key);
+  if (known !== undefined) return known;
+  if (days.size >= 1000) days.clear();
+  const day = zonedDay(new Date(at - LATE_MS), timeZone);
+  days.set(key, day);
+  return day;
+};
 
 /** 一條約定裡的關鍵詞：把到處都有的字當成分隔，剩下的就是專門講這件事的詞 */
 export function planWords(text: string, skip: string[] = []): string[] {
