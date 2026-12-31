@@ -39,6 +39,15 @@ test("提示詞檢視：預覽到一半換頁、換人，舊結果不放進來�
     usual.tab("日記"); await usual.press("看提示詞"); assert.match(String(usual.body()), /^字+🌙後面$/); usual.pick("b"); assert.equal(usual.body(), undefined);
 });
 
+test("提示詞檢視：「複製全部」把每一段全文照順序複製，複製不到會說", async () => {
+    let got = "", works = true;
+    const page = viewer({ "@/lib/copy-text": { copyText: async (value: string) => { got = value; return works; } }, "@/lib/diary-entry-engine": { previewDiaryEntryPromptPayload: async () => ({ ...result("甲".repeat(900)), messages: [{ role: "system", content: "甲".repeat(900) }, { role: "user", content: [{ type: "text", text: "乙" }, { type: "image_url" }] }] }) } });
+    page.tab("日記"); assert.ok(!page.draw().some(node => node.type === "button" && text(node).trim() === "複製全部"), "還沒看提示詞時沒有");
+    await page.press("看提示詞"); await page.press("複製全部"); await new Promise(done => setImmediate(done));
+    assert.ok(got.includes("甲".repeat(900))); assert.match(got, /^【第 1 段，共 2 段｜[^】]+】\n甲+\n\n【第 2 段，共 2 段｜[^】]+】\n乙\n\[圖片\]$/);
+    works = false; page.press("已複製"); await new Promise(done => setImmediate(done)); assert.ok(page.draw().some(node => text(node).trim() === "沒複製到"));
+});
+
 async function reconnect(opt: { url?: string; found: boolean; saved: boolean | null }) {
     let current: any = { ...config.DEFAULT_CLOUD_BACKUP_CONFIG, url: "https://a.supabase.co", key: "fixture" }, deployed: string | null = "有", scheduled = opt.saved;
     const page = mountFile("components/settings/cloud-services-setup.tsx", "CloudServicesSetup", {
