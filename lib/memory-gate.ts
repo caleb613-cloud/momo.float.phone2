@@ -216,7 +216,7 @@ export function timesDone(object: string, sources: readonly GateSource[], names:
 }
 
 /** 寫明了是在鬧、在逗 */
-export const TEASING = /玩笑|說笑|逗[我你她他]|騙[我你她他]|鬧[我你她他]|鬧著玩/;
+export const TEASING = /玩笑|說笑|逗[我你她他]|騙[我你她他]|鬧[我你她他]|鬧著/;
 const JOKED = "你那時候是在開玩笑";
 const isReal = (source: GateSource) => !source.fiction && source.saidAs !== "joke" && source.known !== "story" && source.known !== "joke" && source.known !== "guess" && source.known !== "other" && !inStory(source.text, source.known === "self" || source.known === "user");
 /** 寫明了是猜的、聽說的、故事裡的，就不算寫成真的 */
@@ -244,6 +244,8 @@ export function judge(claim: string, sources: readonly GateSource[], names: Gate
     const taste = SOFT.test(plain) ? null : tasteOf(plain, block === "user_likes" ? "U" : undefined);
     if (taste) {
       const real = units.filter(unit => isReal(unit.source));
+      // 整段都是鬧著說的（「我最討厭你了」）：只能寫成她鬧著說
+      if (!real.length && units.some(unit => unit.joke)) { if (TEASING.test(claim) || /^[^，]{1,8}說(?!好)/.test(raw)) ok = true; else wrong ||= JOKED; continue; }
       // 後來說的算數
       const answers = real.map(unit => declared(taste, unit)).filter(Boolean), last = answers.at(-1);
       if (last === "?") continue;

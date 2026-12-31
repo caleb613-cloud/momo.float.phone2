@@ -8,7 +8,8 @@ import { zonedDay } from "./letter-post";
 import { sentNoteOf, setSentNote } from "./memory-sent-notes";
 import type { MemoryEntry } from "./memory-types";
 import { isPinned } from "./memory-rooms";
-import { canon, sharedLength, sharesMatter, withoutDates } from "./memory-stance";
+import { canon, sharedLength, sharesMatter, toldByOthers, withoutDates } from "./memory-stance";
+import { callsFor, othersIn } from "./memory-calls";
 import { planWords } from "./plan-cooldown";
 import { getSystemTimeZone } from "./character-time";
 import { loadCharacters } from "./character-storage";
@@ -74,7 +75,8 @@ const NOT_NEGATIVE = /(.)[不沒]\1|不錯|不過|不只|不但|不管|不小心
 /** 引號、括號、標籤裡的不是她現在要說的 */
 const outside = (text: string) => text.replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"|（[^）]*）|\([^)]*\)|\*[^*]*\*|\[[^\]\n]*\]/g, " ");
 const sentences = (text: string) => outside(text).split(/(?<=[。！？!?\n～~；;])/).map(part => part.trim()).filter(Boolean);
-const clauses = (text: string) => text.split(/[，,。！？!?\n～~；;、\s]+/).filter(Boolean);
+/** 「Kevin 很喜歡」的空格不是斷句 */
+const clauses = (text: string) => text.replace(/(?<=[A-Za-z])\s+(?=\p{Script=Han})/gu, "").split(/[，,。！？!?\n～~；;、\s]+/).filter(Boolean);
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 const negative = (text: string) => NEGATIVE.test(text.replace(NOT_NEGATIVE, ""));
 /** 只剩在講哪件事的字：日期、語助詞、代詞不算 */
@@ -135,8 +137,8 @@ export function jokedLines(lines: readonly Said[]): Map<string, Said> {
 export function plainlySaid(text: string, content: string): string {
   // 「電影改週六」是真的約，content 自己也寫看電影
   if (saysJoking(text) || (tellsStory(text) && !tellsStory(content))) return "";
-  const person = new RegExp(PERSON);
-  return sentences(text).filter(sentence => !UNSURE.test(sentence)).flatMap(clauses)
+  const person = new RegExp(PERSON), parts = sentences(text).filter(sentence => !UNSURE.test(sentence)).flatMap(clauses), others = othersIn(parts);
+  return parts.filter((clause, i) => !toldByOthers(clause) && (!others[i] || content.includes(others[i])))
     .filter(clause => !someoneElses(clause) || content.includes((person.exec(clause)?.[0] ?? "").replace(/^我/, "")[0] ?? "\0")).join("，");
 }
 
@@ -221,11 +223,11 @@ export function recentCorrections(characterId: string, now = Date.now()): HerCor
 
 // ── 對上是哪一條 ─────────────────────────────
 
-export type CorrectionNames = { user: string; she: string; timeZone: string };
+export type CorrectionNames = { user: string; she: string; timeZone: string; /** 看她平常怎麼叫自己 */ characterId?: string };
 export function correctionNames(characterId: string): CorrectionNames {
   try {
     const identity = resolveUserIdentity(characterId, "chat");
-    return { user: identity?.name?.trim() || "對方", she: userPronouns(identity?.gender).third, timeZone: loadCharacters().find(item => item.id === characterId)?.timeZone || getSystemTimeZone() };
+    return { characterId, user: identity?.name?.trim() || "對方", she: userPronouns(identity?.gender).third, timeZone: loadCharacters().find(item => item.id === characterId)?.timeZone || getSystemTimeZone() };
   } catch { return { user: "對方", she: "", timeZone: getSystemTimeZone() }; }
 }
 
@@ -242,7 +244,7 @@ function aboutHer(clause: string, whole: string, { user, she }: CorrectionNames)
   return who.some(word => whole.includes(word));
 }
 
-const EATEN = /(吃|喝|加|要|怕|碰|養|抽|愛|喜歡|討厭|過敏)(?:了|過)?([\u4e00-\u9fff])(?=$|[^\u4e00-\u9fff]|了|啦|喔|的|啊|耶|過敏)/;
+const EATEN = /(吃|喝|加|要|怕|碰|養|抽|愛|喜歡|討厭|過敏)(?:了|過)?((?![了過的完])[\u4e00-\u9fff])(?=$|[^\u4e00-\u9fff]|了|啦|喔|的|啊|耶|過敏)/;
 /** 她現在說的跟這一段記憶意思相反 */
 function contradicts(claim: string, said: string, names: CorrectionNames): boolean {
   if (EPISODE.test(claim)) return false;
@@ -255,20 +257,30 @@ function contradicts(claim: string, said: string, names: CorrectionNames): boole
   }));
 }
 
+/** 她那句裡，跟這條記憶有關的部分：說別人的（「佩佩超愛吃香菜」）、別人說的拿掉，除非這條記憶本來就寫了那個人 */
+function saidAbout(item: HerCorrection, names: CorrectionNames): (claim: Claim) => string {
+  const parts = clauses(item.said);
+  let others = othersIn(parts, [names.user]);
+  if (others.some(Boolean) && names.characterId) others = othersIn(parts, [names.user, ...callsFor(names.characterId).her]);
+  const told = parts.map(toldByOthers);
+  return claim => parts.filter((_, i) => !told[i] && (!others[i] || claim.text.includes(others[i]))).join("，");
+}
+
 /** 這次更正說的是哪幾條；有兩件不一樣的事都像，就當作對不上 */
 export function matchCorrection<T extends Claim>(item: HerCorrection, claims: readonly T[], names: CorrectionNames): T[] {
+  const about = saidAbout(item, names), whole = clauses(item.said).join("，"), relayed = item.kind === "cancel" && /說|講|通知/.test(item.said);
   const known = claims.filter(claim => claim.at < item.at && !ALREADY_PAST.test(claim.text));
   const moved = item.kind === "change" && item.former === undefined && MOVED.test(item.said);
   if (item.kind === "change" && !moved) {
     if (item.former !== undefined) {
       const former = letters(item.former);
-      return known.filter(claim => clauses(claim.text).some(one => aboutHer(one, claim.text, names) && (letters(one).includes(former) || (sharesMatter(canon(one).replace(FEEL, "，"), canon(item.former!).replace(FEEL, "，")) || singleThing(one, item.former!)) && negative(one) === negative(item.former!))));
+      return known.filter(claim => about(claim) === whole && clauses(claim.text).some(one => aboutHer(one, claim.text, names) && (letters(one).includes(former) || (sharesMatter(canon(one).replace(FEEL, "，"), canon(item.former!).replace(FEEL, "，")) || singleThing(one, item.former!)) && negative(one) === negative(item.former!))));
     }
-    return known.filter(claim => contradicts(claim.text, item.said, names));
+    return known.filter(claim => contradicts(claim.text, about(claim), names));
   }
   const today = zonedDay(new Date(item.at), names.timeZone), days = daysOf(item.said, item.at, names.timeZone), own = nothingLeft(matterOf(item.said.replace(CANCEL, " ").replace(MOVED, " ")));
   const fits = known.filter(claim => {
-    if (!claim.plan) return false;
+    if (!claim.plan || (!relayed && about(claim) !== whole)) return false;
     const when = claim.days ?? daysOf(claim.text, claim.at, names.timeZone);
     if (when.length && when.every(day => day < today)) return false;
     // 改期說的是新的日子，跟舊的本來就不一樣
@@ -306,7 +318,12 @@ export function pastNote(item: Pick<HerCorrection, "kind" | "scope" | "said">, u
 export const isPlanEntry = (entry: MemoryEntry, now: number): boolean => isPinned(entry, now) || entry.metadata?.block === "promises" || entry.category === "promise" || entry.metadata?.room === "hopes"
   || (PLAN.test(entry.content) && now - Date.parse(entry.createdAt) < 45 * 86_400_000 && !EPISODE.test(entry.content) && futureDaysIn(entry.content, zonedDay(new Date(entry.createdAt), getSystemTimeZone())).length > 0);
 
-const claimOf = (entry: MemoryEntry, now: number): Claim & { entry: MemoryEntry } => ({ text: entry.content, at: entry.createdAt, plan: isPlanEntry(entry, now), entry });
+/** 這條是什麼時候知道的：照她的更正改過的，從她那句算起，那句和更早的就不會再對上改好的內容 */
+const knownAt = (entry: MemoryEntry): string => {
+  const last = (Array.isArray(entry.metadata?.corrections) ? entry.metadata.corrections as Array<{ at?: string; saidAt?: string }> : []).at(-1), at = last?.saidAt ?? last?.at ?? "";
+  return at > entry.createdAt ? at : entry.createdAt;
+};
+const claimOf = (entry: MemoryEntry, now: number): Claim & { entry: MemoryEntry } => ({ text: entry.content, at: knownAt(entry), plan: isPlanEntry(entry, now), entry });
 
 /** 每一條對上了哪個更正（id → 最新的那個）；只說這一次的不算改口 */
 export function correctedEntries(characterId: string, entries: readonly MemoryEntry[], now = Date.now()): Map<string, HerCorrection> {

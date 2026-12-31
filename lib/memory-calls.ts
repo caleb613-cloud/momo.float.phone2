@@ -60,6 +60,55 @@ export function withCalls(text: string, speaker: "her" | "him", calls: Calls | u
   return from ? out + source.slice(from) : text;
 }
 
+// ── 句子開頭是別的名字 ──
+
+/** 名字後面會接的：在做什麼、什麼時候、怎麼樣，或「的、他們」 */
+const AFTER_NAME = /^\s*(?:最近|昨[天晚]|今[天晚早年]|明[天晚年]|前[天陣]|去年|現在|以前|後來|已經|剛|才|又|也|都|還|就|超|很|好[愛怕想會]|最|真的?|其實|一直|常|每|老是|根本|在|住|養|喜歡|討厭|愛|怕|不|沒|說|講|覺得|以為|告訴|要|去|搬|對|有|是|會|想|買|換|吃|喝|考|當|做|懷孕|結婚|離婚|離職|辭職|失業|生病|感冒|過敏|跟|和|被|把|開始|打算|決定|的|他們?|她們?|家|那邊|[上下這]?(?:週|禮拜|星期|個月))/;
+/** 單獨一個字就是一個詞的：前面兩個字都不在這裡、又不成詞，多半是名字 */
+const WORDS_ALONE = new Set("我你妳他她它牠您咱的了著過得地不沒別未無有是在要想會能可敢肯應該讓使把被給跟和與同對向從到往為因所以但而且或如若就才都也還又再更最很太超好真挺蠻滿頗極非常每各某這那哪此其誰啥今昨明前後上中下左右內外早晚先剛正快慢多少大小長短高低新舊冷熱餓飽累睏困痛酸麻煩氣笑哭睡醒吃喝玩買賣看聽說講讀寫唱跳走跑坐站躺住搬換開關拿放帶送寄收找等接打做弄用穿脫戴洗煮炒烤切剪修養種生死病怕愛恨喜學教考念唸問答叫喊哄騙罵幫陪約見碰抱親牽推拉拖搭騎飛游爬去來回出進起轉停留離加減增一二兩三四五六七八九十百千萬半幾個隻件條張本次遍下點年月日週周天號時分秒人家書車票錢飯菜湯麵茶酒水奶糖鹽油肉魚蝦蟹蛋米豆瓜果花草樹貓狗鳥牛羊豬雞鴨鵝兔龜蛇蟲手腳頭眼耳鼻嘴牙臉腰背肩膝腿胃心肺肝腎皮毛髮房門窗床桌椅燈杯碗盤筷刀叉包鞋襪衣褲裙帽筆紙歌戲劇雨雪風雷雲太陽春夏秋冬東西南北".split(""));
+const GIVEN = new Set("怡君雅婷淑芬惠美玲麗娟志明俊傑宏豪偉哲翰彥廷宇軒承恩宗佳穎欣瑜芳慧琪萱筑詩涵思妤品妍怡如靜宜雯珊琳瑩薇柔潔貞秀珍鳳英建銘智凱翔柏鈞睿冠霖家瑋育誠彬政信義仁德".split(""));
+const DOUBLED = new Set("常剛天好慢明偷往漸默通統快早晚乖每處悄爸媽哥弟姊姐妹爺奶公婆叔舅姑伯寶拜謝哈嗚嗯喔哦對人緊暗星多少看想試聽一久深淡白單僅恰頻連紛隱稍微痛癢懶餓睏累熱冷怕抱飯吃睡洗笑呵嘻嘿欸啊吼呀哇嘖唉哎齁切重輕靜呆傻笨胖瘦小大高長短甜酸苦辣香臭紅黃藍綠黑滿剛鬧玩走跑等說講個條件句字張頁步".split(""));
+const SURNAME = "陳林黃張李王吳劉蔡楊鄭洪郭邱曾廖賴徐葉蘇莊呂蕭羅潘朱鍾彭詹沈盧梁趙顏柯翁魏孫戴宋鄧";
+const SHAPED = new RegExp(`^(?:阿(?!姨|公|嬤|婆|伯|們)[\\p{Script=Han}]|小(?![時心孩子吃事聲數腿腹說學型巧丑路睡氣偷])[\\p{Script=Han}]|老(?![是實早公婆家天覺師闆樣])[\\p{Script=Han}]|([\\p{Script=Han}])\\1)`, "u");
+const TITLED = /^(?:哥哥?|姐姐?|姊姊?|姨|叔叔?|嬸|先生|小姐|同學|老師|醫生)/;
+/** 「昨天阿凱…」「原來佩佩…」：名字前面的 */
+const LEAD = /^(?:昨[天晚]|今[天晚早]|明天|前天|剛剛|剛才|最近|後來|現在|結果|原來|聽說|其實|然後|而且|因為|所以|但是?|不過|可是|話說|對了|[欸誒哦喔啊]|我(?:覺得|記得|聽說|發現|看到)|上(?:週|禮拜|個月)|早上|晚上|下午|\s)+/;
+let segmenter: Intl.Segmenter | null | undefined;
+const firstWords = (text: string): string[] => {
+  if (segmenter === undefined) try { segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("zh-Hant", { granularity: "word" }) : null; } catch { segmenter = null; }
+  return segmenter ? [...segmenter.segment(text.slice(0, 8))].slice(0, 3).map(part => part.segment) : [];
+};
+
+/** 這一小句開頭是別人的名字就回那個名字（「佩佩超愛吃香菜」「昨天阿凱養了一隻狗」）；own：她自己的名字、自稱 */
+export function otherName(clause: string, own: readonly string[] = []): string {
+  const text = clause.trim().replace(LEAD, "");
+  const mine = (name: string) => own.some(word => word && (word.includes(name) || name.includes(word)));
+  const fits = (name: string) => {
+    if (!name || mine(name)) return "";
+    const rest = text.slice(name.length), title = TITLED.exec(rest)?.[0] ?? "";
+    return AFTER_NAME.test(rest.slice(title.length)) ? name : "";
+  };
+  const latin = /^[A-Za-z][a-z]{2,11}(?![A-Za-z])/.exec(text)?.[0];
+  if (latin) return /^(?:lol|omg|haha|hello|hey|sorry|yes|yeah|okay|app|wifi)$/i.test(latin) ? "" : fits(latin);
+  const shaped = SHAPED.exec(text);
+  if (shaped && !(shaped[1] && DOUBLED.has(shaped[1]))) { const name = fits(shaped[0]); if (name) return name; }
+  if (GIVEN.has(text[0]) && GIVEN.has(text[1]) && text[0] !== text[1]) { const name = fits(text.slice(0, 2)); if (name) return name; }
+  const [first = "", second = "", third = ""] = firstWords(text), han = (word: string) => /^\p{Script=Han}$/u.test(word);
+  if (first.length !== 1 || !han(first)) return "";
+  if (SURNAME.includes(first)) for (const size of [3, 2]) if (/^\p{Script=Han}+$/u.test(text.slice(0, size)) && !WORDS_ALONE.has(text[size - 1]) || (size === 3 && han(second) && han(third))) { const name = fits(text.slice(0, size)); if (name) return name; }
+  return han(second) && !WORDS_ALONE.has(first) && !WORDS_ALONE.has(second) ? fits(first + second) : "";
+}
+/** 同一則裡一小句一小句在說誰：開頭講了別人，後面沒寫「我」的都還是那個人 */
+export function othersIn(clauses: readonly string[], own: readonly string[] = []): string[] {
+  let who = "";
+  return clauses.map(clause => {
+    const name = otherName(clause, own), at = name ? clause.indexOf(name) : -1;
+    if (/我/.test(at >= 0 ? clause.slice(at) : clause) || own.some(word => word && clause.includes(word))) who = "";
+    else if (name) who = name;
+    return who;
+  });
+}
+
 type Doc = { text: string; owner: "U" | "C" };
 type Who = { user: string; char: string; she: string; he: string };
 /** 角色卡、使用者資料裡寫的叫法：「小滿都叫他寶貝」「自稱姊姊」 */

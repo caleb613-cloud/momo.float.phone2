@@ -1,7 +1,8 @@
 // lib/memory-correct.ts — 她改口時怎麼改舊的那條：真的在講同一件事才換，沒被新的取代的小句留著，看不準就兩條都留。
 // 模型指的代號和寫的新句子都不直接信，程式自己核對。只看字，不打 API。
 import { factsConflict } from "./memory-same-thing";
-import { canon, flatNot, longestRun } from "./memory-stance";
+import { canon, flatNot, longestRun, movesThings } from "./memory-stance";
+import { otherName } from "./memory-calls";
 import { plainlySaid, saysSerious } from "./her-corrections";
 
 /** 哪一句都會有的字、「改了」「其實」這種只說有變的字、「喜歡」這種說法：一樣也不代表在講同一件事 */
@@ -22,6 +23,8 @@ const bothHome = (a: string, b: string) => { const x = HOME.exec(a), y = HOME.ex
 const JOB = /在[^，。]{1,12}(?:上班|工作|打工|任職)/, NEW_JOB = /換[^，。]{0,3}(?:工作|公司|老闆)|離職|跳槽|新工作/;
 /** 她喜不喜歡他：嘴上說反話太常見，沒強調是認真的就不改 */
 const FOR_HIM = /(?:喜歡|愛|討厭|在乎|在意|想念|想)(?:上|死|著|過)?我(?![的做煮送講說唱買寫們])/;
+/** 寫成她討厭他：後面還有別的（「討厭我抽菸」）是真的在說那件事 */
+export const AGAINST_HIM = /(?:討厭|恨|受不了|[不沒](?:有|再|太|怎麼)*(?:喜歡|愛|在乎|在意|想))(?:上|死|著|過)?我(?=$|[了，,。！!；;（啦])/;
 
 /** 說的是舊的那條裡的東西嗎：「豆豆是…」「我養的是…」；說的是別人、別的東西就不是 */
 function aboutSame(about: string, old: string): boolean {
@@ -33,6 +36,7 @@ function aboutSame(about: string, old: string): boolean {
 /** 她自己講出來、可以拿去換掉舊記憶的那幾句：認真說的、裡面有新的那件事。沒有就是空的 */
 export function firmWords(old: string, next: string, said: readonly string[]): string[] {
   if ((FOR_HIM.test(old) || FOR_HIM.test(next)) && !said.some(saysSerious)) return [];
+  if (bothHome(old, next) && said.every(line => movesThings(line) || !HOME.test(line))) return [];
   const before = canon(old), after = canon(next).replace(/（[^）]*）/g, "").replace(/[^\p{L}\p{N}]/gu, "");
   // 新的那條比舊的多出來的字，她那句裡要真的有
   const news = Array.from({ length: Math.max(0, after.length - 1) }, (_, i) => after.slice(i, i + 2)).filter(pair => !before.includes(pair) && [...pair].some(char => !before.includes(char)));
@@ -51,6 +55,9 @@ const piecesOf = (text: string) => text.split(/(?<=[，,。；;！!\n])|(?=順�
 export function correctedText(old: string, next: string, said: readonly string[], names: readonly string[] = []): string | null {
   const plain = (text: string) => names.filter(Boolean).reduce((out, name) => out.split(name).join(""), canon(text).replace(/（[^）]*）/g, ""));
   const bare = (text: string) => plain(text).replace(DATE, "").replace(COMMON, "");
+  // 舊的和新的說的不是同一個人：「阿凱養了一隻狗」換不掉她養的貓
+  const [mine, theirs] = [old, next].map(text => otherName(text, names) || (new RegExp(`^(?!我)[^，。]{0,6}?(${RELATIVE.source})(?!$|[，。])`).exec(text)?.[1] ?? ""));
+  if ((theirs && !old.includes(theirs) && !RELATIVE.test(old)) || (mine && !next.includes(mine) && !RELATIVE.test(next) && names.some(name => name && next.startsWith(name)))) return null;
   const olds = piecesOf(old), news = piecesOf(next), cue = CUE.test(next) || said.some(line => CUE.test(line));
   /** 她改口時自己提到了舊的說法：「是週六去南港，不是週五去北港」 */
   const mentioned = (piece: string) => said.some(line => /不是|不對|[記說搞弄寫]錯|改[成到約去在]/.test(line) && [...chars(bare(piece))].some(char => !next.includes(char) && line.includes(char)));

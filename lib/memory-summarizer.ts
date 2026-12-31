@@ -5,14 +5,14 @@
 import { compareTime } from "./time-order";
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
 import { contentWithNotes, currentContent, howKnownField, isHowKnown, mergeHowKnown, settleHowKnown } from "./memory-how-known";
-import { markPastMemories, saysSerious } from "./her-corrections";
+import { markPastMemories, saysSerious, type PastMark } from "./her-corrections";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { firstTemperamentSection, temperamentFromSummary } from "./memory-temperament";
 import { memoryPeopleSection } from "./memory-people";
 import { userPronouns } from "./user-pronouns";
 import { withoutQuoteHead } from "./chat-line-notes";
 import { callsFor, withCalls } from "./memory-calls";
-import { correctedText, firmWords } from "./memory-correct";
+import { AGAINST_HIM, correctedText, firmWords } from "./memory-correct";
 import { addUnproven, asStory, checkProof, onlyFromStory, ownPart, proofCode, proofSection, sameScript, markRetried, removeUnproven, type ProofContext, type UnprovenMemory } from "./memory-proof";
 import type { MemoryEntry } from "./memory-types";
 import { isSaidAs, judge, sourceOf as gateSourceOf, type GateSource } from "./memory-gate";
@@ -357,7 +357,9 @@ async function summarizeChunk(
     /** 她後來說是騙人的那幾則 */
     const joked = jokedIn(chunk, me);
     /** 模型標成在鬧，她那句卻強調自己是認真的：照認真的 */
-    const saidAsOf = (item: SummaryItem, ids: readonly string[]) => !isSaidAs(item.saidAs) ? undefined
+    /** 鬧脾氣說討厭他、沒強調認真的：當成鬧著說 */
+    const sulking = (item: SummaryItem, ids: readonly string[]) => AGAINST_HIM.test(item.content) && !chunk.some(entry => entry.byUser && (!ids.length || ids.includes(entry.id)) && saysSerious(spoken(entry.content)));
+    const saidAsOf = (item: SummaryItem, ids: readonly string[]) => sulking(item, ids) ? "joke" as const : !isSaidAs(item.saidAs) ? undefined
         : item.saidAs === "joke" && chunk.some(entry => entry.byUser && ids.includes(entry.id) && saysSerious(spoken(entry.content))) ? "fact" as const : item.saidAs;
     const names = { user: context.userName, she: context.she, calls };
     const checkSaid = (item: SummaryItem, ids: readonly string[], from: readonly NativeTimelineEntry[] = chunk) => judge(item.content, [{
@@ -700,9 +702,11 @@ async function summarizeChunk(
                         contentEditedAt: now,
                         said: saidAround(proofOf(index).map(ref => ref.id), chunk, me, joked),
                         ...(proofOf(index).length ? { proof: proofOf(index) } : {}),
+                        // 改之前標的「這是以前的說法」說的是舊的那句；因為取消才拿下來的便利貼也放回去
+                        ...(current.metadata?.past ? { past: undefined, ...((current.metadata.past as PastMark).unpinned ? { pinDone: undefined } : {}) } : {}),
                         // 搬來的記憶被聊天糾正過：整批移除搬家時保留
                         ...(current.metadata?.origin === "import" ? { confirmedOutsideImport: now } : {}),
-                        corrections: [...(Array.isArray(current.metadata?.corrections) ? current.metadata.corrections as unknown[] : []), { at: now, text: content, was: currentContent(current), day: zonedDateKey(latest, context.timeZone) || now.slice(0, 10) }],
+                        corrections: [...(Array.isArray(current.metadata?.corrections) ? current.metadata.corrections as unknown[] : []), { at: now, saidAt: own.map(entry => entry.timestamp).sort().at(-1), text: content, was: currentContent(current), day: zonedDateKey(latest, context.timeZone) || now.slice(0, 10) }],
                     },
                 }, sources[index]);
             });
@@ -894,7 +898,7 @@ async function summarizeChunk(
 
     // 她改口、取消了的：以前那幾條標成過去（字不改、不刪），新存的就是現況。不另外呼叫；標不上下次再標
     try {
-        for (const [id, change] of markPastMemories(characterId, everything)) await patchMemoryEntry(id, change);
+        for (const [id, change] of markPastMemories(characterId, await loadMemoryEntries(characterId))) await patchMemoryEntry(id, change);
     } catch (error) { console.warn("[MemorySummarizer] past marks skipped:", error); }
 
     addUnproven(characterId, [...refused].filter(([index]) => !skippedNow.has(index)).map(([index, { reason, original }]): UnprovenMemory => {
