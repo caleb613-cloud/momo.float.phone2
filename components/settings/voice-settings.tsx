@@ -1,7 +1,7 @@
 "use client";
 
 import { serverErrorText } from "@/lib/server-error-text";
-import { useState, useEffect, useRef, useCallback, useContext } from "react";
+import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore } from "react";
 import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { VoiceApiConfig } from "@/lib/settings-types";
@@ -13,6 +13,8 @@ import { fetchVoiceModels, voiceModelOptions } from "@/lib/voice-models";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
+import { FileField } from "@/components/ui/file-field";
+import { clearUnseenClone, isVoiceCloning, noteUnseenClone, runVoiceClone, subscribeVoiceCloning, unseenClone } from "@/lib/voice-clone-lock";
 
 const SUPPORTED_VOICE_PROVIDERS = new Set(["Minimax", "OpenAI"]);
 const MINIMAX_BASE_URL_OPTIONS = [
@@ -238,7 +240,10 @@ export function VoiceSettings() {
     const [cloneVoiceId, setCloneVoiceId] = useState("");
     const [cloneFile, setCloneFile] = useState<File | null>(null);
     const [cloneError, setCloneError] = useState("");
-    const [isCloning, setIsCloning] = useState(false);
+    const isCloning = useSyncExternalStore(subscribeVoiceCloning, isVoiceCloning, () => false);
+    /** 還開著這一頁：不在的話，複製好的先記著，回來再提醒 */
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const [manualModelIds, setManualModelIds] = useState<Record<string, boolean>>({});
     const [manualVoiceIds, setManualVoiceIds] = useState<Record<string, boolean>>({});
     const [isLoaded, setIsLoaded] = useState(false);
@@ -441,7 +446,6 @@ export function VoiceSettings() {
         setCloneVoiceId(makeCloneVoiceId(config));
         setCloneFile(null);
         setCloneError("");
-        setIsCloning(false);
     };
 
     const closeCloneModal = () => {
@@ -479,8 +483,7 @@ export function VoiceSettings() {
             return;
         }
 
-        setIsCloning(true);
-        try {
+        await runVoiceClone(async () => { try {
             // 瀏覽器直連 MiniMax(和 TTS 同路),不走服務端中轉:
             // 避開 Netlify 函式 ~6MB 請求體和 10s 超時限制,本地 dev 也不依賴出網代理。
             const base = (config.baseUrl || DEFAULT_MINIMAX_BASE_URL).replace(/\/$/, "");
@@ -533,6 +536,8 @@ export function VoiceSettings() {
                 name: `克隆音色 (${nextVoiceId})`,
                 createdAt: Date.now(),
             };
+            if (!alive.current) { noteUnseenClone(config.id, nextVoiceId); return; }
+            clearUnseenClone(config.id);
             applyVoices(config, [clonedVoice], nextVoiceId);
             setFetchedVoices(prev => {
                 const current = prev[config.id] || [];
@@ -549,9 +554,7 @@ export function VoiceSettings() {
         } catch (error: unknown) {
             const msg = error instanceof Error ? error.message : String(error);
             setCloneError(msg);
-        } finally {
-            setIsCloning(false);
-        }
+        } });
     };
 
     const fetchVoices = async (config: VoiceApiConfig) => {
@@ -830,7 +833,6 @@ export function VoiceSettings() {
                                     <div className="flex flex-col gap-4">
                                         {draftHint && (
                                             <Alert variant="danger">
-                                                <AlertCircle size={14} />
                                                 {draftHint}
                                             </Alert>
                                         )}
@@ -1031,7 +1033,6 @@ export function VoiceSettings() {
 
                                                 {fetchError[config.id] && (
                                                     <Alert variant="danger">
-                                                        <AlertCircle size={14} />
                                                         {fetchError[config.id]}
                                                     </Alert>
                                                 )}
@@ -1053,6 +1054,7 @@ export function VoiceSettings() {
             {cloneTargetId && (() => {
                 const config = draft;
                 if (!config || config.id !== cloneTargetId) return null;
+                const doneAway = unseenClone(config.id);
                 return (
                     <div className="modal-overlay">
                         <div className="modal-expand" data-ui="modal-dialog" style={{ width: "min(420px, calc(100% - 32px))", maxHeight: "82%" }}>
@@ -1075,24 +1077,23 @@ export function VoiceSettings() {
                                         />
                                     </div>
                                     <div className="flex flex-col gap-1">
-                                        <label className="menu-desc ml-1">音訊樣本</label>
-                                        <input
-                                            type="file"
+                                        <span className="menu-desc ml-1">音訊樣本</span>
+                                        <FileField
+                                            label="音訊樣本"
+                                            file={cloneFile}
+                                            onPick={setCloneFile}
                                             accept="audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/wav,.mp3,.m4a,.wav"
-                                            onChange={(e) => setCloneFile(e.target.files?.[0] || null)}
                                             disabled={isCloning}
-                                            className="ui-input"
                                         />
                                         <span className="menu-desc ml-1">建議上傳 10-30 秒、聲音清晰、背景噪音少的音訊。</span>
-                                        <div className="ui-alert" data-variant="warning">
-                                            <AlertCircle size={16} />
-                                            <span>複製音色初次使用將會扣除 9.9 元 Minimax token 費用（包含試聽）。</span>
-                                        </div>
                                     </div>
+                                    <Alert variant="warning">複製的音色第一次使用時，Minimax 會扣 9.9 元，試聽也算。</Alert>
+                                    {doneAway && (
+                                        <Alert variant="warning" role="status">剛才的「{doneAway}」已經複製好了，不用再複製一次。關掉這裡，按「同步」就會出現在清單。</Alert>
+                                    )}
 
                                     {cloneError && (
                                         <Alert variant="danger">
-                                            <AlertCircle size={14} />
                                             {cloneError}
                                         </Alert>
                                     )}

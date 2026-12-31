@@ -27,27 +27,31 @@ test("代理：Google 帶圖、不帶圖、其他服務商帶圖，各打一次"
             : Response.json({ data: [{ b64_json: "iVBORw0KGgo=" }] });
     }) as typeof fetch;
     const assetId = await saveChatImageToIndexedDB(new Blob([Buffer.from("R0lGODlhAQABAAAAACw=", "base64")], { type: "image/gif" }));
-    const draw = (baseUrl: string, useReferenceImage: boolean) => generateImageFromConfiguredApi({
+    const draw = (baseUrl: string, useReferenceImage: boolean, model = "gemini-2.5-flash-image") => generateImageFromConfiguredApi({
         description: "貓", characterId: "c_a", useReferenceImage,
         settings: {
-            enabled: true, provider: "openai", requestMode: "server", apiKey: "fake-key-0000", baseUrl, model: "gemini-2.5-flash-image", size: "1536x1024", quality: "auto", extraPrompt: "",
+            enabled: true, provider: "openai", requestMode: "server", apiKey: "fake-key-0000", baseUrl, model, size: "1536x1024", quality: "auto", extraPrompt: "",
             characterReferences: { c_a: { assetId, updatedAt: 1 } },
         } as never,
     });
     const google = "https://generativelanguage.googleapis.com/v1beta/openai/";
     assert.equal((await draw(google, true))?.usedReferenceImage, true);
     await draw(google, false);
+    await draw(google, false, "models/imagen-4.0-generate-001");
     await draw("https://other.fake.local/v1", true);
     assert.deepEqual(calls.map(call => call.url), [
+        "https://proxy.fake.local/models/gemini-2.5-flash-image:generateContent",
         "https://proxy.fake.local/models/gemini-2.5-flash-image:generateContent",
         "https://proxy.fake.local/images/generations",
         "https://proxy.fake.local/images/edits",
     ]);
     assert.deepEqual(calls[0].headers, { "x-goog-api-key": "fake-key-0000", "Content-Type": "application/json", "x-upstream-base-url": "https://generativelanguage.googleapis.com/v1beta" });
     assert.equal(JSON.parse(String(calls[0].body)).generationConfig.imageConfig.aspectRatio, "3:2");
-    assert.equal(calls[1].headers["x-upstream-base-url"], "https://generativelanguage.googleapis.com/v1beta/openai");
-    assert.ok(calls[2].body instanceof FormData);
+    assert.deepEqual(calls[1].headers, calls[0].headers);
+    assert.deepEqual(JSON.parse(String(calls[1].body)).contents[0].parts, [{ text: "貓" }]);
+    assert.equal(calls[2].headers["x-upstream-base-url"], "https://generativelanguage.googleapis.com/v1beta/openai");
+    assert.ok(calls[3].body instanceof FormData);
     status = 404;
     await assert.rejects(draw("https://other.fake.local/v1", true), /這個服務不支援參考圖/);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
 });

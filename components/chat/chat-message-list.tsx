@@ -738,13 +738,13 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
                     )}
                 </div>
             )}
-            {isPinned && <span className="chat-inbox-pin"><Pin size={11} aria-label="已置頂" /></span>}
             <div className="chat-inbox-copy flex-1 overflow-hidden flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
                     <span className="ts-16 text-[var(--c-text-title)] truncate">
                         {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `使用者 ${session.contactId.slice(-4)}`)}
                     </span>
                     <span className="chat-inbox-time ts-12 text-[var(--c-icon)]">
+                        {isPinned && <span className="chat-inbox-pin"><Pin strokeWidth={1.4} aria-label="已置頂" /></span>}
                         {formatListTime(displayTime)}
                     </span>
                 </div>

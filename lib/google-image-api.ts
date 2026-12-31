@@ -1,4 +1,5 @@
-// Google 的 OpenAI 相容端點只有 /images/generations，沒有 /images/edits；要帶參考圖得走原生 generateContent。
+// Gemini 的生圖模型一律走原生 generateContent：OpenAI 相容端點沒有 /images/edits，新模型在 /images/generations 也會回 404。
+// Imagen 相反，只收相容端點的 /images/generations，也不收參考圖。
 // 瀏覽器（直連、代理）和伺服器轉發共用這一份。
 // 文件：https://ai.google.dev/api/generate-content、https://ai.google.dev/gemini-api/docs/openai
 // 尺寸與比例：https://ai.google.dev/gemini-api/docs/generate-content/image-generation
@@ -14,10 +15,19 @@ export function isGoogleImageBaseUrl(baseUrl: string): boolean {
   }
 }
 
+/** 「models/imagen-…」和「imagen-…」都算 */
+const modelName = (model: string) => model.trim().replace(/^models\//i, "");
+const isImagen = (model: string) => /^imagen/i.test(modelName(model));
+
+/** 要不要走原生端點。Imagen 帶圖也算進來，由 buildGoogleImageRequest 說不支援 */
+export function usesGoogleNativeImage(baseUrl: string, model: string, hasReference: boolean): boolean {
+  return isGoogleImageBaseUrl(baseUrl) && (hasReference || !isImagen(model));
+}
+
 /** 每個 Gemini 生圖模型都收的比例 */
 const ASPECT_RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
 
-/** 「1024x1536」換成最接近的比例；auto 不送，由 Google 照參考圖決定 */
+/** 「1024x1536」換成最接近的比例；auto 不送，由 Google 決定 */
 export function googleAspectRatio(size?: string): string | undefined {
   const match = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(size?.trim() ?? "");
   if (!match || !Number(match[1]) || !Number(match[2])) return undefined;
@@ -31,7 +41,7 @@ export function googleAspectRatio(size?: string): string | undefined {
 
 export type GoogleImageRequest = { path: string; headers: Record<string, string>; body: string };
 
-/** 帶參考圖的請求；path 接在 GOOGLE_NATIVE_BASE_URL（或代理地址）後面。金鑰只放 header */
+/** 沒有參考圖就只送文字；path 接在 GOOGLE_NATIVE_BASE_URL（或代理地址）後面。金鑰只放 header */
 export function buildGoogleImageRequest(params: {
   apiKey: string;
   model: string;
@@ -40,8 +50,8 @@ export function buildGoogleImageRequest(params: {
   /** 照這個順序送，提示詞裡的「第幾張」對的就是它 */
   referenceImageDataUrls: string[];
 }): GoogleImageRequest {
-  const model = params.model.trim().replace(/^models\//i, "");
-  if (/^imagen/i.test(model)) {
+  const model = modelName(params.model);
+  if (isImagen(model)) {
     throw new Error(`「${model}」不收參考圖，到「影像生成 API」換成 Gemini 的生圖模型，或關掉這個角色的參考圖`);
   }
   const images = params.referenceImageDataUrls.map(dataUrl => {

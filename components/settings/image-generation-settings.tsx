@@ -48,10 +48,25 @@ const SIZE_RATIO_HINTS: Record<string, string> = {
     "1536x1024": "橫向 3:2 構圖，horizontal landscape composition",
 };
 
+// 舊版自動加的是簡體，字一模一樣；用碼位寫，畫面和檔案裡都不出現簡體
+const LEGACY_CHARS: Record<string, string> = { 畫: "\u753b", 構: "\u6784", 圖: "\u56fe", 豎: "\u7ad6", 橫: "\u6a2a" };
+const LEGACY_RATIO_HINTS = Object.values(SIZE_RATIO_HINTS).map(hint => `${RATIO_HINT_MARKER}${hint}`.replace(/[畫構圖豎橫]/g, char => LEGACY_CHARS[char]));
+
+/** 拿掉舊版自動加在行首的那句；整句一字不差才算，同一行後面她接著寫的字留著 */
+function dropLegacyRatioHint(text: string): string {
+    if (!LEGACY_RATIO_HINTS.some(hint => text.includes(hint))) return text;
+    return text.split("\n").flatMap(line => {
+        const hint = LEGACY_RATIO_HINTS.find(item => line.trimStart().startsWith(item));
+        if (!hint) return [line];
+        const rest = line.trimStart().slice(hint.length).replace(/^[\s，,、。；;]+/, "");
+        return rest ? [rest] : [];
+    }).join("\n");
+}
+
 // Remove any auto-appended ratio hint line(s), preserving the user's own text.
 function stripRatioHint(text: string): string {
     // 只認自己佔一整行的；寫在句子中間的是她自己的話
-    return text.replace(new RegExp(`(^|\\s*\\n)[ \\t]*${RATIO_HINT_MARKER}[^\\n]*`, "g"), "").replace(/\s+$/, "");
+    return dropLegacyRatioHint(text).replace(new RegExp(`(^|\\s*\\n)[ \\t]*${RATIO_HINT_MARKER}[^\\n]*`, "g"), "").replace(/\s+$/, "");
 }
 
 // Return the prompt with the ratio hint for `size` appended (replacing any
@@ -134,7 +149,14 @@ export function ImageGenerationSettings() {
     useEffect(() => {
         // Sync the ratio hint to the saved size on load, so the hint is present
         // by default (not only after the user manually switches the size).
-        const loaded = loadImageGenerationSettings();
+        const stored = loadImageGenerationSettings();
+        // 舊版留下的那行每一組都拿掉，她自己寫的字不動
+        const loaded = {
+            ...stored,
+            extraPrompt: dropLegacyRatioHint(stored.extraPrompt),
+            openaiPresets: stored.openaiPresets?.map(preset => ({ ...preset, extraPrompt: dropLegacyRatioHint(preset.extraPrompt) })),
+        };
+        const cleaned = loaded.extraPrompt !== stored.extraPrompt || Boolean(loaded.openaiPresets?.some((preset, i) => preset.extraPrompt !== stored.openaiPresets![i].extraPrompt));
         const loadedPresets = loaded.openaiPresets?.length ? loaded.openaiPresets : [{
             id: "preset_openai_default",
             name: "預設方案",
@@ -160,6 +182,7 @@ export function ImageGenerationSettings() {
             saveImageGenerationSettings(next);
             setSettings(next);
         } else {
+            if (cleaned) saveImageGenerationSettings(loaded);
             setSettings(loaded);
         }
         const loadedCharacters = orderCharacters(loadCharacters());
@@ -642,10 +665,9 @@ export function ImageGenerationSettings() {
                             />
                             <span className="menu-desc ml-1">可在 NovelAI 官網 Account 頁面取得 Persistent API Token。</span>
                             {naiTokenStatus && (
-                                <div role={naiTokenStatus.success ? "status" : "alert"} className="mt-2">
+                                <div role={naiTokenStatus.success ? "status" : "alert"} className="mt-3">
                                     <Alert variant={naiTokenStatus.success ? "success" : "danger"}>
-                                        <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                        <span className="break-all leading-[1.5]">{naiTokenStatus.message}</span>
+                                        {naiTokenStatus.message}
                                     </Alert>
                                 </div>
                             )}
@@ -1012,8 +1034,7 @@ export function ImageGenerationSettings() {
                 {status && (
                     <div role={status.success ? "status" : "alert"}>
                         <Alert variant={status.success ? "success" : "danger"}>
-                            <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                            <span className="break-all leading-[1.5]">{status.message}</span>
+                            {status.message}
                         </Alert>
                     </div>
                 )}
@@ -1122,8 +1143,7 @@ export function ImageGenerationSettings() {
                 <p className="settings-menu-section-title">角色形象</p>
                 {settings.provider === "novelai" && (
                     <Alert variant="info">
-                        <Info size={16} className="mt-[2px] shrink-0" />
-                        <span className="leading-[1.5]">NovelAI 會使用角色專屬特徵提示詞，但暫不讀取參考圖；切回 OpenAI 相容引擎後參考圖仍會保留。</span>
+                        NovelAI 會使用角色專屬特徵提示詞，但暫不讀取參考圖；切回 OpenAI 相容引擎後參考圖仍會保留。
                     </Alert>
                 )}
                 <div className="relative">
@@ -1272,8 +1292,7 @@ export function ImageGenerationSettings() {
                         {referenceError?.characterId === selectedCharacter.id && (
                             <div role="alert">
                                 <Alert variant="danger">
-                                    <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                    <span className="leading-[1.5]">{referenceError.message}</span>
+                                    {referenceError.message}
                                 </Alert>
                             </div>
                         )}

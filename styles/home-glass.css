@@ -344,8 +344,8 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has
    --hg-bare：頁面上是卡片的底，進到卡片裡就變透明 */
 html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .phone-wallpaper:not([data-custom])) {
   :is(.settings-inner, .page-header) { --hg-bare: var(--hg-paper); --hg-pick: var(--mist-on); }
-  .settings-inner :is(.app-card, .g-card, .menu-group, .ui-group-card, .ui-config-card, .ui-entry-card, .ui-collapsible, .binding-choice-card, .binding-aux-select, .binding-detail-card, .settings-paper, .settings-section, .ui-empty, .data-danger-alert, .modal-overlay, .viewport-log-overlay) { --hg-bare: transparent; --hg-pick: var(--mist-fill); }
-  .settings-inner :is(.ui-empty, .data-danger-alert.data-danger-alert) { border-radius: 22px; background: var(--hg-paper); }
+  .settings-inner :is(.app-card, .g-card, .menu-group, .ui-group-card, .ui-config-card, .ui-entry-card, .ui-collapsible, .binding-choice-card, .binding-aux-select, .binding-detail-card, .settings-paper, .settings-section, .ui-empty, .modal-overlay, .viewport-log-overlay) { --hg-bare: transparent; --hg-pick: var(--mist-fill); }
+  .settings-inner .ui-empty { border-radius: 22px; background: var(--hg-paper); }
   .settings-inner :is(.ui-entry-card[data-active="true"], .ui-entry-card[data-app-match="1"], .ui-config-card[data-selected="true"]):not(.settings-section *) { background: linear-gradient(var(--hg-pick), var(--hg-pick)) var(--hg-paper); }
   :is(.settings-inner, .page-header) :is(.settings-pill, .ui-btn, .mem-select-btn, button[data-hg-chip]):not(.is-primary, .ui-btn-primary, .ui-btn-action, .ui-btn-success, .pick-one, [data-hg-chip="on"]) { background-color: var(--hg-bare); }
 
@@ -614,22 +614,15 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   :is(.settings-inner, .rw-body, .modal-overlay) input[type="checkbox"]:not(.ui-mini-toggle-track):focus-visible { outline: 2px solid var(--hg-pick-edge); outline-offset: 2px; }
 
   /* 資料管理：危險操作用紅線框出來，模組籤細框 */
-  .data-management-menu .data-danger-alert { border: var(--hg-hair) solid color-mix(in srgb, var(--c-danger) 72%, transparent); border-radius: 18px; background: transparent; }
-  .data-management-menu .data-danger-icon { background: none; color: var(--c-danger); }
-  .data-management-menu .data-danger-copy span { color: var(--c-danger); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--float-art-serif); letter-spacing: .04em; }
   .settings-inner .data-management-menu .data-module-chip { border-color: var(--hg-btn-edge, var(--hg-edge)); background: transparent; color: var(--c-text); box-shadow: none; }
   .data-management-menu .data-chip-label { font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.3 var(--float-art-serif); letter-spacing: .02em; }
   .settings-inner .data-management-menu .data-chip-mark { background: none; color: inherit; }
   .settings-inner .data-management-menu .data-module-chip[data-selected] { border-color: var(--hg-pick-edge); background: var(--hg-pick); color: var(--c-text-title); }
   .settings-inner .data-management-menu .data-module-chip[data-selected] .data-chip-mark { background: none; color: inherit; }
-  .data-management-menu .data-cloud-result { border: var(--hg-hair) solid currentColor; background: transparent !important; }
-  .data-management-menu .data-cloud-result.is-ok { color: var(--c-success); }
-  .data-management-menu .data-cloud-result.is-err { color: var(--c-danger); }
   .data-management-menu :is(.data-cloud-restore-item, .data-cloud-sql-box) { border: var(--hg-hair) solid var(--hg-line); background: transparent; color: var(--c-text); }
 
   /* 提示、錯誤框：圖示跟字同一行，字用一般深淺，顏色留給圖示和框線 */
-  .ui-alert { display: flex; align-items: flex-start; gap: 8px; border: var(--hg-hair) solid color-mix(in srgb, var(--hg-tint) 60%, transparent) !important; border-radius: 16px; background: var(--hg-inner) !important; color: var(--c-text-title) !important; font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.55 var(--float-art-sans-light); --hg-tint: var(--c-text); }
-  .ui-alert > svg { flex: none; color: var(--hg-tint); }
+  .ui-alert { border: var(--hg-hair) solid color-mix(in srgb, var(--hg-tint) 60%, transparent) !important; border-radius: 16px; background: var(--hg-inner) !important; color: var(--c-text-title) !important; font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.55 var(--float-art-sans-light); --hg-tint: var(--c-text); }
   .ui-alert[data-variant="danger"] { --hg-tint: var(--c-danger); }
   .ui-alert[data-variant="success"] { --hg-tint: var(--c-success); }
   .ui-alert[data-variant="warning"] { --hg-tint: var(--c-warning); }

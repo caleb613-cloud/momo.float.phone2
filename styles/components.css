@@ -3317,23 +3317,6 @@ button.quick-action-select-shell > span {
   white-space: nowrap;
 }
 
-.data-management-menu .data-cloud-result {
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
-  line-height: 1.5;
-  padding: 8px 11px;
-  border-radius: 10px;
-}
-
-.data-management-menu .data-cloud-result.is-ok {
-  background: color-mix(in srgb, #16a34a 12%, transparent);
-  color: #15803d;
-}
-
-.data-management-menu .data-cloud-result.is-err {
-  background: color-mix(in srgb, #dc2626 12%, transparent);
-  color: #b91c1c;
-}
-
 .data-management-menu .data-cloud-status {
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
@@ -3452,49 +3435,6 @@ button.quick-action-select-shell > span {
 
 /* 資料管理頁的按鈕（全選、輕量、掃描佔用、清理選中模組…）至少 44px 高 */
 .data-management-menu .ui-btn { min-height: 44px; }
-
-.data-management-menu .data-danger-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, #e5484d 42%, transparent);
-  border-left-width: 4px;
-  border-radius: 12px;
-  background: color-mix(in srgb, #e5484d 12%, var(--c-page-body-bg));
-  color: var(--c-text-title);
-}
-
-.data-management-menu .data-danger-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: color-mix(in srgb, #e5484d 16%, transparent);
-  color: #e5484d;
-}
-
-.data-management-menu .data-danger-copy {
-  min-width: 0;
-}
-
-.data-management-menu .data-danger-copy span {
-  display: block;
-  color: #e5484d;
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
-  font-weight: var(--float-weight, 400);
-  line-height: 1.25;
-}
-
-.data-management-menu .data-danger-copy p {
-  margin: 3px 0 0;
-  color: var(--c-text);
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
-  line-height: 1.45;
-}
 
 .data-management-menu .ui-toggle:disabled {
   opacity: 0.45;
@@ -4723,6 +4663,9 @@ button.quick-action-select-shell > span {
 
 /* ── Alert ── */
 .ui-alert {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   padding: 10px 14px;
   border-radius: var(--ui-radius);
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
@@ -4735,6 +4678,27 @@ button.quick-action-select-shell > span {
 .ui-alert[data-variant="danger"] { background: color-mix(in srgb, var(--c-danger) 10%, transparent); border-color: color-mix(in srgb, var(--c-danger) 25%, transparent); color: var(--c-danger); }
 .ui-alert[data-variant="warning"] { background: color-mix(in srgb, var(--c-warning) 10%, transparent); border-color: color-mix(in srgb, var(--c-warning) 25%, transparent); color: var(--c-warning); }
 .ui-alert[data-variant="info"] { background: color-mix(in srgb, var(--c-icon-active) 10%, transparent); border-color: color-mix(in srgb, var(--c-icon-active) 25%, transparent); color: var(--c-icon-active); }
+
+/* 圖示對齊第一行字：高度就是一行字，跟文字用基線對齊（外層 align-items: baseline），圖示中心在基線上方 .37em，也就是中文字的中心，跟用哪個字型無關 */
+.ui-line-icon { flex: none; display: block; height: 1lh; line-height: inherit; white-space: nowrap; }
+.ui-line-icon > svg { display: inline-block; width: 16px; height: 16px; vertical-align: calc(.37em - 8px); }
+.ui-alert > .ui-line-icon { color: var(--hg-tint, currentColor); }
+.ui-alert-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ui-alert-body > strong { display: block; font-weight: var(--float-weight, 400); }
+
+/* ── 選檔案的欄位 ── */
+.ui-file-field { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.ui-file-field > input { position: absolute; inset: -2px 0; width: 100%; height: calc(100% + 4px); opacity: 0; cursor: inherit; font-size: 0; }
+.ui-file-field > input::file-selector-button { cursor: inherit; }
+.ui-file-field > svg { flex: none; color: var(--c-icon); pointer-events: none; }
+.ui-file-field > span { pointer-events: none; }
+.ui-file-field-empty { color: var(--c-text); }
+.ui-file-field:has(:focus-visible) { outline: 2px solid var(--c-icon-active); outline-offset: 2px; }
+.ui-file-field[data-disabled] { opacity: .55; cursor: default; }
+.ui-middle-name { display: flex; min-width: 0; max-width: 100%; }
+.ui-middle-name > span { white-space: pre; }
+.ui-middle-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui-middle-name > span:last-child { flex: none; }
 
 /* ── Progress Bar ── */
 .ui-progress-track {
