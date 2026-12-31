@@ -6774,7 +6774,7 @@ button.quick-action-select-shell > span {
   align-self: flex-end;
   min-height: 32px;
   padding: 0 12px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mem-merge-split::after {
