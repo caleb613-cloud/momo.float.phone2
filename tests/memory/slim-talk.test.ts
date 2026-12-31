@@ -71,6 +71,7 @@ test("三份合計比原本短、禁止類變少；長短只有一句", () => {
   const all = `${factory}${PRIVATE_TURN_LINES.join("\n")}`;
   assert.ok(all.length < 4300, String(all.length)); assert.ok((all.match(/禁止|不要/g) ?? []).length <= 62, String(all.match(/禁止|不要/g)?.length));
   assert.match(PRIVATE_LENGTH_LINE, /平常一則一句，大約 15 個字，太長就拆成幾則/); assert.match(PRIVATE_LENGTH_LINE, /真的有話想說時偶爾可以長/); assert.match(PRIVATE_LENGTH_LINE, /角色卡、世界書/);
+  assert.match(PRIVATE_LENGTH_LINE, /字數只管打字，語音條照它自己那段的講法/);
   assert.doesNotMatch(factory, /\*\*Style\*\*|硬拆|Message Splitting/);
   assert.doesNotMatch(PRIVATE_TURN_LINES_AI_SELF.join("\n"), /忙/);
 });
@@ -91,12 +92,18 @@ test("有犯才提醒：上一輪沒再講就不送，還在講才送", async ()
   assert.doesNotMatch((await sent(stopped)), /外套/);
 });
 
+test("他連四輪說同一句，對方說想念外婆：認真那一句和「別再說」都送", async () => {
+  const text = await sent(history(["我回來了", `嗯，${STUCK}`], ["買了豆漿", `豆漿放桌上，${STUCK}`], ["今天好多事", `${STUCK}再說`], ["那你呢", `在修船，${STUCK}`], ["突然好想念外婆"]));
+  assert.equal(times(text, SERIOUS_LINE), 1); assert.match(text, /你最近幾輪一直說到「[^」]*外套[^」]*」/);
+});
+
 test("一次最多三條、重要的先；她說過不要提的和更正不佔、一定送", async () => {
   const kinds: HintKind[] = ["others", "pace", "inner", "tired", "rhythm", "saying", "cooling", "states", "overused", "sharp", "stale", "callEnd"];
   assert.equal(HINTS_MAX, 3);
   assert.deepEqual(pickHints(kinds.map(kind => ({ kind, text: kind }))).map(item => item.kind), ["callEnd", "stale", "sharp"]);
   assert.deepEqual(pickHints(kinds.map(kind => ({ kind, text: kind })), true).map(item => item.kind), ["callEnd", "stale"]);
   assert.deepEqual(pickHints([{ kind: "others", text: "a" }, { kind: "pace", text: "b" }], true), []);
+  assert.deepEqual(pickHints([{ kind: "saying", text: "a" }, { kind: "tired", text: "b" }, { kind: "rhythm", text: "c" }], true).map(item => item.kind), ["saying"], "認真的那一輪，一直說同一句照樣提醒");
   const long = "先把外套掛起來，外面風大，晚餐要吃什麼我都可以，你倒是敢不敢試試看";
   const busy = history(["不要再提圍巾了", "好，不提。"], ["嗯", long, long], ["喔", long, long], ["好", long, long], ["是喔", long, long], ["嗯嗯"]);
   const text = await sent(busy), block = text.slice(text.indexOf("### 先不要提的事"));
@@ -112,6 +119,20 @@ test("認得出認真的話；玩笑、想吃的不算；過世的看角色卡�
   for (const text of ["想念你做的菜", "好想念你煮的湯", "想念阿姨做的菜", "好想喝奶茶", "想念樓下那間麵店", "想你了", "想死你了", "這個好吃到哭", "哈哈你是不是在躲我", "你騙我的吧", "你一直都很喜歡我", "在幹嘛", ""]) assert.equal(isSerious(say(text), known), false, text);
   assert.equal(isSerious(say("我有點想念阿福")), false, "沒寫過世的不猜");
   assert.equal(needsAnswer(say("忽然好想念外公")), false, "群聊用的判斷沒有動");
+});
+
+test("拿不準就不算認真：平常撒嬌、順口提到家人、一起做過的事", () => {
+  const say = (content: string) => [{ role: "user", content }] as Any[];
+  for (const text of ["你喜歡我嗎", "你愛我嗎", "你是不是不理我", "你是不是嫌棄我胖", "你在怪我嗎", "你是不是騙我", "你在乎我嗎", "你在不在乎我？", "以前那家店關了，你愛我嗎",
+    "突然想起我媽叫我買醬油", "想起我爸說明天要來", "夢到妹妹變成貓", "夢到我媽了，她叫我買醬油", "夢到我媽了\n她叫我買醬油", "突然想到我姊姊的生日快到了", "我們是不是在一起吃過這個", "我們還可以繼續看那部嗎"]) assert.equal(isSerious(say(text)), false, text);
+  for (const text of ["突然好想念奶奶", "是那時在逃避我嗎", "昨天夢到我爺爺了", "你有在乎過我嗎", "突然想起我媽", "昨天夢到爺爺了，好想他", "你是不是不在乎我", "你是不是在敷衍我", "你有沒有在躲我", "你是不是冷落我",
+    "你那時喜歡我嗎", "當時你是不是嫌棄我", "你那次是不是騙我", "你以前愛我嗎", "那時候，你是不是不理我", "我們還能在一起嗎", "我們是不是分開比較好", "我們是不是回不去了"]) assert.equal(isSerious(say(text)), true, text);
+});
+
+test("想起、夢到家人又接著別的事：寫著過世的是這個人才算，同一句裡的別人不算", () => {
+  const is = (content: string, known: string) => isSerious([{ role: "user", content }] as Any[], () => known);
+  for (const [text, known] of [["突然想起我媽叫我買醬油", "母親三年前過世。"], ["想起我爸說明天要來", "爸爸和媽媽都過世了。"], ["夢到妹妹變成貓", "過世的妹妹叫小雨。"], ["夢到奶奶叫我吃飯", "奶奶走了三年。"], ["夢到阿福在跑", "養過一隻狗叫阿福，去年走了，已經不在了。"]]) assert.equal(is(text, known), true, text + known);
+  for (const [text, known] of [["想起我爸說明天要來", "媽媽過世後跟爸爸住。"], ["想起我爸說明天要來", "媽媽過世的時候爸爸很難過。"], ["突然想起我媽叫我買醬油", "姑媽去年過世。"], ["夢到妹妹變成貓", "妹妹的狗過世了。"], ["想起去年還沒報稅", "外婆去年過世。"], ["想起我爸說明天要來", ""]]) assert.equal(is(text, known), false, text + known);
 });
 
 test("認真的那一輪只多送一句，不叫他聊別的；平常不送；通話、線下不送", async () => {
