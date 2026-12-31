@@ -48,7 +48,7 @@ test("什麼時候出現：停在她傳的那一則才出現；他回了、收�
 test("聊天室把每一種不該出現的情況都算進去", () => {
   const room = readFileSync("components/chat/chat-room.tsx", "utf8"), at = room.indexOf("const noStarNeeded ="), quiet = room.slice(at, room.indexOf(";", at));
   for (const need of ["isMultiSelectMode", "isGenerating", "revealState", "failedLine", "replyHold", "isBlacklisted", '"sleep"', '"dnd"', '"busy"', "isKeyboardAutoSendEnabled", "isSpectator", "isGroupMuted"]) assert.ok(quiet.includes(need), need);
-  assert.match(room, /\{!offlineMode && <StarHint /);
+  assert.match(room, /\{!offlineMode && !viewingPast && <StarHint /);
 });
 
 test("那行字：他開始回只藏起來、位置留著；他回了才整行拿掉；學會了記一筆，什麼都不放", () => {

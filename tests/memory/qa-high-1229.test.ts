@@ -42,7 +42,7 @@ test("重試沒成：只放回這次撤下的信，等的時候刪掉的別封�
     letters.saveFutureLetters([his, { ...his, id: "hers", own: false, from: "user" }] as never);
     const nothing = () => { };
     let during: string[] = [];
-    const retry = localFn("components/chat/chat-room.tsx", "handleRetry", { buildRewriteNote: () => "", rejectedReply: () => "", rewriteUserName: () => "", rewriteDraftsRef: { current: new Map() }, openRetryDialog() {},
+    const retry = localFn("components/chat/chat-room.tsx", "handleRetry", { viewingPast: false, buildRewriteNote: () => "", rejectedReply: () => "", rewriteUserName: () => "", rewriteDraftsRef: { current: new Map() }, openRetryDialog() {},
         ...letters, ...versions, ...chat, withdrawHisLetters, messages: chat.loadChatMessages(sid), session: chat.loadChatSessions().find(item => item.id === sid),
         flushReveal: async () => { }, activeGenerationRuns: new Set(), isBackgroundReplyGenerating: () => false, setActiveMessageId: nothing, syncMessagesFromStorage: nothing, cancelFollowUp: nothing, triggerReply: nothing,
         openReplyFailures: () => [], failedRetryRef: { current: null },
