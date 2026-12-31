@@ -119,16 +119,6 @@ export type StoryGenerationOptions = {
   signal?: AbortSignal;
 };
 
-function selectStoryPresetPrompts(preset: PresetConfig | null, selectedIds?: string[]): PresetConfig | null {
-  if (!preset || selectedIds === undefined) return preset;
-  const allowed = new Set(selectedIds);
-  return {
-    ...preset,
-    prompts: preset.prompts.map((prompt) => prompt.marker ? prompt : { ...prompt, enabled: prompt.enabled && allowed.has(prompt.identifier) }),
-    prompt_order: preset.prompt_order,
-  };
-}
-
 /** 有狀態列或小劇場時，把這一局的欄位順序講一次（輸出格式的範本只有兩欄）。自己寫了別的位置的方案照她的，不加 */
 function storyFieldOrder(tails: readonly string[]): string {
   const on = tails.map((prompt, i) => ({ prompt, tag: STORY_TAIL_TAGS[i] })).filter(({ prompt }) => prompt);
@@ -286,8 +276,7 @@ export async function generateStoryCompletion(
     throw new ChatEngineError(`Character not found: ${characterId}`);
   }
 
-  const { apiConfig, preset: resolvedPreset, regexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId);
-  const preset = selectStoryPresetPrompts(resolvedPreset, options?.settings?.enabledPresetPromptIds);
+  const { apiConfig, preset, regexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId);
   const effectiveFoldTags = options?.sessionFoldTags?.trim() || DEFAULT_STORY_FOLD_TAGS;
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
   const file: StoryFileContext = { script: options?.script, edits: options?.fileEdits, shown: [], canEnd: false, ...(options?.world ? { world: { edits: options.world.edits, shown: [] } } : {}) };
@@ -550,11 +539,10 @@ export async function previewStoryPromptPayload(
   if (!character) {
     throw new ChatEngineError(`Character not found: ${characterId}`);
   }
-  const { apiConfig, preset: resolvedPreset, regexes, worldBooks } = resolveStoryConfigs(characterId);
-  // 預覽要跟真正送出的一樣：照這段劇情所屬分頁的設定（字數、文風、勾選的預設條目、多人、獨立分線）組
+  const { apiConfig, preset, regexes, worldBooks } = resolveStoryConfigs(characterId);
+  // 預覽要跟真正送出的一樣：照這段劇情所屬分頁的設定（字數、文風、多人、獨立分線）組
   const sessionId = history.find((message) => message.sessionId)?.sessionId;
   const session = sessionId ? loadStorySessions().find((item) => item.id === sessionId) : undefined;
-  const preset = selectStoryPresetPrompts(resolvedPreset, session?.settings?.enabledPresetPromptIds);
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || session?.contextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
   const llmMessages = await buildStoryPromptMessages(
     characterId,

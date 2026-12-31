@@ -781,13 +781,6 @@
         .story-custom-entry-title > input[type="text"], .story-custom-entry-title > input:not([type]) { min-width: 0; border: 0; background: transparent; color: var(--c-story-text); font: var(--float-weight, 400) var(--art-small)/1.4 var(--story-font); }
         .story-custom-entry-title button { width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--story-caption); display: flex; align-items: center; justify-content: center; }
         .story-custom-entry-list textarea { width: 100%; min-height: 62px; box-sizing: border-box; margin-top: 7px; padding: 8px 9px; border: 1px solid var(--story-rule); border-radius: 10px; background: color-mix(in srgb,var(--c-story-panel) 90%,transparent); color: var(--c-story-text); font: var(--float-weight, 400) var(--art-small)/1.5 var(--story-font); resize: vertical; }
-        .story-preset-prompt-list { border-radius: 14px; background: var(--story-cloth); }
-        .story-preset-prompt-list label { display: flex; gap: 9px; align-items: flex-start; padding: 10px 11px; border-bottom: 1px solid var(--story-rule); }
-        .story-preset-prompt-list label:last-child { border-bottom: 0; }
-        .story-preset-prompt-list input { margin-top: 3px; }
-        .story-preset-prompt-list span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-        .story-preset-prompt-list strong { font-size: var(--art-small); }
-        .story-preset-prompt-list small { color: var(--story-caption); font-size: var(--art-small); line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
         .story-settings-empty { color: var(--story-caption); font-size: var(--art-small); }
         .story-number-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .story-number-grid label { display: flex; flex-direction: column; gap: 6px; }
@@ -1458,10 +1451,7 @@
 .story-app-shell .story-settings-inline .story-scheme-save { padding: 0 12px; font: var(--float-weight, 400) var(--art-body)/1.2 var(--story-font); white-space: nowrap; }
 .story-app-shell .story-settings-mini-add { min-height: 32px; padding: 0 12px; border: 1px solid var(--story-rule); border-radius: 999px; background: transparent; color: var(--story-ink); font: var(--float-weight, 400) var(--art-small)/1 var(--story-font); }
 .story-app-shell .story-settings-subhead small { max-width: 50%; font-size: var(--art-small); }
-.story-app-shell .story-preset-prompt-list { border: 1px solid var(--story-rule); border-radius: 12px; background: transparent; }
-.story-app-shell .story-preset-prompt-list label { min-height: 44px; box-sizing: border-box; }
-.story-app-shell :is(.story-preset-prompt-list, .story-custom-entry-title, .story-directory-check) input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
-.story-app-shell .story-preset-prompt-list strong { font: var(--float-weight, 400) var(--art-body)/1.4 var(--story-font); color: var(--story-ink); }
+.story-app-shell :is(.story-custom-entry-title, .story-directory-check) input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
 .story-app-shell .story-custom-entry-list > div { padding: 10px 0 0; border-top: 1px solid var(--story-rule); border-radius: 0; background: transparent; }
 .story-app-shell .story-custom-entry-title { grid-template-columns: 20px 1fr 44px; min-height: 44px; }
 .story-app-shell .story-custom-entry-title > input:not([type="checkbox"]) { font: var(--float-weight, 400) var(--art-body)/1.4 var(--story-font); }
@@ -1569,9 +1559,6 @@
 .story-app-shell :is(.story-settings-field, .story-scheme-editor, .story-tail-editor-modal, .story-custom-entry-list) textarea { border: 1px solid var(--story-rule); border-radius: 14px; background: transparent; }
 .story-app-shell :is(input, textarea, select):focus { outline: none; border-color: var(--story-foil); }
 .story-app-shell :is(.story-settings-inline, .story-tail-scheme-row) button { border: 0; border-radius: 0; color: var(--story-caption); }
-.story-app-shell .story-preset-prompt-list { border: 0; border-radius: 0; border-top: 1px solid var(--story-rule); }
-.story-app-shell .story-settings-card:has(> .story-preset-prompt-list) { padding-bottom: 0; }
-.story-app-shell .story-preset-prompt-list label { padding: 11px 2px; }
 .story-app-shell .story-font-upload-button { padding: 10px 0; border: 0; border-bottom: 1px solid var(--story-rule); border-radius: 0; }
 .story-app-shell .story-prompt-expand { background: transparent; box-shadow: none; }
 .story-app-shell .story-quick-option-item { border-radius: 999px; }
@@ -1580,14 +1567,14 @@
 .story-app-shell .story-quick-cursor-options button[data-active="true"] { background: linear-gradient(var(--story-ink), var(--story-ink)) center calc(100% - 10px) / 16px 1px no-repeat; color: var(--story-ink); }
 
 /* 勾選、開關 */
-.story-app-shell :is(.story-preset-prompt-list, .story-custom-entry-title, .story-directory-check) input[type="checkbox"] {
+.story-app-shell :is(.story-custom-entry-title, .story-directory-check) input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; border: 1px solid var(--story-line); border-radius: 5px; background: transparent center / 14px no-repeat;
 }
-.story-app-shell :is(.story-preset-prompt-list, .story-custom-entry-title, .story-directory-check) input[type="checkbox"]:checked {
+.story-app-shell :is(.story-custom-entry-title, .story-directory-check) input[type="checkbox"]:checked {
   border-color: transparent; background-color: var(--story-ribbon);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2343505c' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.4 3 3 6-6.6'/%3E%3C/svg%3E");
 }
-.story-app-shell :is(.story-preset-prompt-list, .story-custom-entry-title, .story-directory-check) input[type="checkbox"]:disabled { opacity: .4; }
+.story-app-shell :is(.story-custom-entry-title, .story-directory-check) input[type="checkbox"]:disabled { opacity: .4; }
 .story-app-shell .story-settings-toggle-row input { width: 40px; height: 24px; border: 1px solid var(--story-line); background: transparent; }
 .story-app-shell .story-settings-toggle-row input::before { top: 3px; left: 3px; width: 16px; height: 16px; background: var(--story-foil); }
 .story-app-shell .story-settings-toggle-row input:checked { border-color: transparent; background: var(--story-ribbon); }
