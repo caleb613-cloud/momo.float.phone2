@@ -331,7 +331,7 @@ const LATER_DAYS = 14;
  * 接在一週日程後面、日曆本身看不出來的三件事：這週以後已經約好的、改過或取消的、約好的時間已經過了。
  * 只有看這週或之後的週才寫；看舊的週不用。
  */
-function asideLines(ownerId: string, weekStart: string, context: UserPlanContext): string[] {
+export function asideLines(ownerId: string, weekStart: string, context: UserPlanContext, /** 群聊只帶今明兩天時給：之後約好的全部列，不限幾天、幾件；這裡面的已經寫過了，不再列 */ listed?: ReadonlySet<string>): string[] {
   const timeZone = normalizeTimeZone(loadCharacters().find(character => character.id === ownerId)?.timeZone) ?? getSystemTimeZone();
   const wall = zonedWallClock(new Date(), timeZone);
   const today = formatIsoDate(wall);
@@ -340,15 +340,16 @@ function asideLines(ownerId: string, weekStart: string, context: UserPlanContext
   const promised = items.filter(item => (item.kind === "meetup" || item.agreed) && isUserPromise(item, context));
   const weekEnd = getWeekDates(weekStart)[6];
   const last = formatIsoDate(new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + LATER_DAYS));
-  const after = promised.filter(item => item.date > weekEnd && item.date <= last), off = (item: CalendarScheduleItem) => Boolean(item.cancelled || context.cancelled?.has(item.id));
-  const later = after.filter(item => !off(item)).slice(0, MAX_LATER_PROMISES), dropped = after.filter(off).slice(0, MAX_LATER_PROMISES);
-  const listed = (list: CalendarScheduleItem[]) => list.map(item => `${item.date} ${getWeekdayLabel(item.date)} ${item.startTime}-${item.endTime} @${item.location || "未定"} ${planTitle(item, context)}`).join("；");
+  const after = promised.filter(item => item.date > weekEnd && (listed ? !listed.has(item.id) : item.date <= last)), off = (item: CalendarScheduleItem) => Boolean(item.cancelled || context.cancelled?.has(item.id));
+  const most = listed ? Infinity : MAX_LATER_PROMISES;
+  const later = after.filter(item => !off(item)).slice(0, most), dropped = after.filter(off).slice(0, most);
+  const lineOf = (list: CalendarScheduleItem[]) => list.map(item => `${item.date} ${getWeekdayLabel(item.date)} ${item.startTime}-${item.endTime} @${item.location || "未定"} ${planTitle(item, context)}`).join("；");
   const nowClock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
   const over = promised.some(item => !item.cancelled && item.date >= weekStart && item.date <= weekEnd
     && (item.date < today || (item.date === today && item.endTime <= nowClock)));
   return [
-    ...(later.length ? [`之後已經約好的：${listed(later)}`] : []),
-    ...(dropped.length ? [`之後約過、已經取消的：${listed(dropped)}`] : []),
+    ...(later.length ? [`之後已經約好的：${lineOf(later)}`] : []),
+    ...(dropped.length ? [`之後約過、已經取消的：${lineOf(dropped)}`] : []),
     ...formatScheduleChangeLines(loadScheduleChanges(ownerId, today, items), (title, id) => planTitle({ id, title }, context)),
     ...(over ? ["約好的時間已經過了的：有沒有真的做，看聊天和線下紀錄；沒提過就禁止說成已經一起做過，可以問對方。"] : []),
   ];

@@ -61,7 +61,9 @@ import {
 import { videoFrameLimit } from "./video-clip";
 import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
+import { buildGroupMemberSchedule } from "./group-schedule";
+import { capGroupRecall } from "./group-memory-cap";
+import { onlineBeforeGroup } from "./online-before";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
@@ -71,7 +73,7 @@ import { callLines, dropCallFormats } from "./char-calls";
 import { sharpLine, sharpStreak } from "./sharp-turns";
 import { CORRECTION_TITLE, correctionLines, hitsIn } from "./her-corrections";
 import { toGroupVisibleItem } from "./schedule-relations";
-import { characterWeekStart, scheduleTimeZoneOf } from "./char-routine";
+import { scheduleTimeZoneOf } from "./char-routine";
 import {
     resolveBinding,
     loadBindingConfig,
@@ -529,11 +531,9 @@ async function buildGroupChatPromptMessages(
         // 目標與心情基調一行接在自己的行程後面（只在自己的成員區塊，別人看不到）
         const driveLine = [buildMemberDriveLine(charId, now.getTime()), buildLifePromptLine(charId, "group", now.getTime())].filter(Boolean).join("\n");
         if (!options?.preview) settleCancelledPlans(charId);
-        const calendar = aiSelf ? "" : buildCalendarScheduleMarker("character", charId, characterWeekStart(charId, now));
         const memberTimeZone = scheduleTimeZoneOf(charId);
-        // 本週日程已經列了完整的一份：這裡只說現在走到哪、下一項幾點
-        const ownNow = aiSelf ? "無" : describeScheduleNow(charId, now, memberTimeZone, undefined, calendar?.trim() ? "refer" : "full");
-        const scheduleSummary = [calendar?.trim(), ownNow === "無" ? "" : `你此刻的日程：${ownNow}`, driveLine].filter(Boolean).join("\n\n");
+        // 群聊一次帶好幾個人：每位只帶此刻、今天剩下的、明天的重點，約好的不管哪天都留
+        const scheduleSummary = [aiSelf ? "" : buildGroupMemberSchedule(charId, now), driveLine].filter(Boolean).join("\n\n");
         // 這句進全群共用的段落：跟使用者約的事只寫「有私人安排」，完整的在上面他自己的區塊
         const currentSchedule = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
         const charSlot = resolveBinding(bindings, charId, "group_chat");
@@ -564,9 +564,11 @@ async function buildGroupChatPromptMessages(
                 }),
             ]);
             coreMemories = formatCoreMemories(coreResults);
-            longTermMemories = formatLongTermMemories(results, { talked: false });
+            // 每位帶最相關的幾條；過敏、約定、她說過不要提的一定留
+            const sent = capGroupRecall(results, memConfig, [character.name, userName]);
+            longTermMemories = formatLongTermMemories(sent, { talked: false });
             if (!session.isSpectator && !promptProfile) for (const line of correctionLines(history, charId, hitsIn(charId, [...results, ...coreResults]))) corrections.add(line);
-            if (!options?.preview) recordMemoryUsage(session.id, charId, results, coreResults, undefined, { history, speaker: charId });
+            if (!options?.preview) recordMemoryUsage(session.id, charId, sent, coreResults, undefined, { history, speaker: charId });
         } catch { /* ignore */ }
         return {
             character,
@@ -598,8 +600,6 @@ async function buildGroupChatPromptMessages(
         message => message.role === "user" ? userName : charMap.get(message.senderCharacterId || "")?.name || message.senderName || "");
     const {
         truncatedHistory: fittingHistory,
-        wbActivationContext,
-        wbCrossAppContext,
         unifiedRecentItems: fittingItems,
         memberPrivate,
     } = prepareGroupShortTermContext(participantIds, annotatedHistory, {
@@ -743,7 +743,8 @@ async function buildGroupChatPromptMessages(
         userName,
         groupName: session.groupName,
         memberNames: memberNames.join("、"),
-        worldBookCrossAppContext: wbCrossAppContext,
+        // 世界書關鍵字只看這次對話；線下剛開始還沒有往來時，先看這個群線上最近幾則
+        worldBookEarlier: isOfflineMode ? onlineBeforeGroup(session.id, history, id => charMap.get(id)?.name, userName) : undefined,
         worldBookActivationContext: options?.worldBookActivationContext,
         activateAllWorldBooks: options?.activateAllWorldBooks,
         unifiedRecentItems,
@@ -882,7 +883,7 @@ async function buildGroupChatPromptMessages(
         const toneRule = members.map(({ character }) => buildToneRule(resolveVoiceConfig(character.id), "說話那位")).find(Boolean);
         if (toneRule) llmMessages.push({ role: "system", content: toneRule });
         // 「只限語音」的世界書：只帶設好語音的成員的，註明只用在語音條
-        const voiceNote = buildVoiceBookNote(members.filter(({ character }) => resolveVoiceConfig(character.id)?.enableTTS), { place: "group", history: promptHistory, userName, activation: options?.worldBookActivationContext, cross: wbCrossAppContext, named: members.length > 1 });
+        const voiceNote = buildVoiceBookNote(members.filter(({ character }) => resolveVoiceConfig(character.id)?.enableTTS), { place: "group", history: promptHistory, userName, activation: options?.worldBookActivationContext, named: members.length > 1 });
         if (voiceNote) llmMessages.push({ role: "system", content: voiceNote });
         const countRule = buildReplyCountRule(session.id, true);
         if (countRule) llmMessages.push({ role: "system", content: countRule });

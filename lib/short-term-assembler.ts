@@ -3,7 +3,9 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { ATTACHED_CHAT_TAIL, fitAttachedChat } from "./attached-chat";
 import { clipText } from "./clip-text";
+import { fitMoments, photoNote, type MomentShort } from "./moments-short-term";
 import { isSentVideo, sentVideoMemoryText } from "./video-clip";
 import { compareTime } from "./time-order";
 import { extraSpeaker } from "./group-extras";
@@ -83,6 +85,10 @@ export type NativeTimelineEntry = {
     sharedContent?: string;
     ownFacts?: string[];
     momentsMeta?: NativeMomentMeta;
+    /** 朋友圈：短期記憶送的那份（照片縮成一句、放不下時先拿掉別人的留言） */
+    momentShort?: MomentShort;
+    /** 慢信、頭像這類私聊事件：標籤和內容分開，整理過的只送開頭 */
+    privateEvent?: { head: string; text: string };
     customAppId?: string;
     customAppName?: string;
     customAppLabel?: string;
@@ -322,7 +328,7 @@ function resolveDirectChatBudgetStop(
     const countAfter = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
     if (tokens === Infinity && countAfter === null) return undefined;
     return {
-        minEntries: Math.max(RECENT_TIMELINE_TAIL, rawTail),
+        minEntries: Math.max(RECENT_TIMELINE_TAIL, ATTACHED_CHAT_TAIL, rawTail),
         tokens,
         countAfter,
         notAfter,
@@ -530,6 +536,7 @@ export function loadNativeTimeline(
                         ...(msg.mediaData?.letterEvent ? { herWords: herLetterWords(msg) } : {}),
                         timestamp: msg.createdAt,
                         content: `${msgLabel} ${msg.mediaData?.shortTermMemoryEvent ? "[私聊事件]" : "[系統指令]"} ${instructionContent}`,
+                        ...(msg.mediaData?.shortTermMemoryEvent ? { privateEvent: { head: `${msgLabel} [私聊事件]`, text: instructionContent } } : {}),
                     });
                     return;
                 }
@@ -663,6 +670,10 @@ export function loadNativeTimeline(
         const lines: string[] = [
             `${postLabel} ${authorName}發了一條動態："${post.content}"${photoPart}${locationPart}`,
         ];
+        const short: MomentShort = {
+            head: { before: `${postLabel} ${authorName}發了一條動態："`, text: post.content, after: `"${photoNote(post.photoDescription)}${locationPart}` },
+            lines: [],
+        };
         const structuredComments: NativeMomentComment[] = [];
 
         const resolveLikeName = (like: typeof filteredLikes[number]): string => {
@@ -675,6 +686,7 @@ export function loadNativeTimeline(
         const likeNames = filteredLikes.map(resolveLikeName).filter(Boolean);
         if (likeNames.length > 0) {
             lines.push(`♡ 點贊：${likeNames.join("，")}`);
+            short.lines.push({ before: "", text: lines[lines.length - 1], after: "", keep: false });
         }
 
         // Resolve comment author name
@@ -704,16 +716,24 @@ export function loadNativeTimeline(
         };
 
         // Build two-level threaded comment lines
+        // 要留的：她說的、回她的、角色在她貼文底下說的、他自己說的
+        const matters = (c: typeof filteredComments[number]) => c.authorType === "user" || c.replyToAuthorType === "user" || c.authorId === characterId
+            || (isUserPost && c.authorType === "character" && !c.replyToAuthorId);
         const threads = buildTwoLevelMomentThreads(filteredComments);
         for (const thread of threads) {
             const rootName = resolveCommentName(thread.root);
             const rootTs = timeAware ? formatPromptTimestamp(thread.root.createdAt, timestampOptions) : "";
-            lines.push(`💬 ${rootTs ? `${rootTs} ` : ""}${rootName}評論："${thread.root.content}"`);
+            const rootHead = `💬 ${rootTs ? `${rootTs} ` : ""}${rootName}評論："`;
+            lines.push(`${rootHead}${thread.root.content}"`);
+            // 底下有要留的，起頭那則也留，不然看不出在回什麼
+            short.lines.push({ before: rootHead, text: thread.root.content, after: "\"", keep: matters(thread.root) || thread.replies.some(matters) });
             for (const reply of thread.replies) {
                 const replyName = resolveCommentName(reply);
                 const replyTarget = resolveReplyTarget(reply);
                 const replyTs = timeAware ? formatPromptTimestamp(reply.createdAt, timestampOptions) : "";
-                lines.push(`  ↳ ${replyTs ? `${replyTs} ` : ""}${replyName}→${replyTarget || rootName}："${reply.content}"`);
+                const replyHead = `  ↳ ${replyTs ? `${replyTs} ` : ""}${replyName}→${replyTarget || rootName}："`;
+                lines.push(`${replyHead}${reply.content}"`);
+                short.lines.push({ before: replyHead, text: reply.content, after: "\"", keep: matters(reply) });
             }
         }
 
@@ -739,6 +759,7 @@ export function loadNativeTimeline(
             postAuthorType,
             timestamp: eventTimestamp,
             content: lines.join("\n"),
+            momentShort: short,
             momentsMeta: {
                 author: authorName,
                 content: post.content,
@@ -1480,17 +1501,28 @@ export function prepareShortTermContext(
     const wbActivationContext = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content).join("\n");
     rememberActivationItems(wbActivationContext, timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content));
     const wbCrossAppContext = buildWbCrossAppContext(timeline, appId);
+    const recallEvents = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content);
     const budget = memConfig.shortTermTokenBudget;
     const currentTag = getFeatureTag(appId);
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
     const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
 
+    const lateIds = lateMessageIds(characterId);
+    // 線下、日記、朋友圈附帶的線上私聊：最近 20 則，更早的整理進記憶了才不帶。她選「自訂最近幾則」的照她的
+    const mark = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
+    const attachesChat = mark !== null && ((appId === "chat" && options?.includeDirectChatEntries === true && !options.readingRoom) || appId === "diary" || appId === "moments");
+    const isAttachedChat = (e: NativeTimelineEntry) => e.sourceApp === "chat" && e.sourceDetail === "direct" && !e.id.startsWith("listen_together_");
+    const attached = attachesChat
+        ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL).map(e => [e.id, e]))
+        : null;
+    if (attached) timeline = timeline.flatMap(e => isAttachedChat(e) ? attached.get(e.id) ?? [] : [e]);
+
     // ── Collect non-history entries per block ──
     const raw: { tag: string; order: number; entries: NativeTimelineEntry[] }[] = [];
 
     // All moments-related entries now participate in the unified recent timeline.
-    const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
+    const momentsEntries = fitMoments(timeline.filter(e => e.sourceApp === "moments"));
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }
@@ -1647,10 +1679,11 @@ export function prepareShortTermContext(
     // 對話本身只有私聊／群聊在總結讀的時間線裡，而且那個來源要開著；跨 App 動態總結不讀。
     const sourceRules = memConfig.shortTermAllowedSources ?? {};
     const historySummarizable = (appId === "chat" || appId === "group_chat") && isShortTermSourceAllowed(sourceRules, appId);
-    const lateIds = lateMessageIds(characterId);
     const skip = summarizedRawSkip(pool, memConfig, characterId, item => item.kind === "history"
         ? historySummarizable && !lateIds.has(history[item.msgIdx].id)
         : !lateIds.has(item.entryId) && !["threads", "music", "dwelling", "hotnews"].includes(entryMeta.get(item.entryId)?.entry.sourceApp ?? ""));
+    // 附帶的線上私聊留哪些上面已經決定
+    if (attached) pool.forEach((item, i) => { if (item.kind === "entry" && attached.has(item.entryId)) skip.delete(i); });
     // 範圍：自訂＝最近 N 則；自動調整＝水位之後的原文，另有安全上限（token 預算仍是硬上限）
     const live = limitLiveByHistoryCount(pool, pool.map((_, i) => i).filter(i => !skip.has(i)), resolveContextHistoryLimit(memConfig));
 
@@ -1741,7 +1774,7 @@ export function prepareShortTermContext(
     return { recentBlocks: recentBlocks.flatMap(block => {
         const content = quiet(block.content);
         return content || !block.content ? [content === block.content ? block : { ...block, content }] : [];
-    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
+    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents };
 }
 
 function buildNativeTimelineKey(entry: NativeTimelineEntry): string {
@@ -1895,7 +1928,7 @@ export function prepareGroupShortTermContext(
 
     const raw: { tag: string; order: number; entries: NativeTimelineEntry[] }[] = [];
 
-    const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
+    const momentsEntries = fitMoments(timeline.filter(e => e.sourceApp === "moments"));
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }

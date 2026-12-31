@@ -49,7 +49,7 @@ test("給他看的字：兩天以上才寫，跟事情發生的日期分開，�
     assert.ok(show(talked("2026-12-20", "2026-12-30", 2)).endsWith("〔跟對方聊到這件事：第一次 1 週前（12/20），最近一次 今天（12/30）〕"));
     assert.ok(!show(talked("2026-12-29", "2026-12-29", 1)).includes("聊到")); assert.ok(!/\d+\s*次/.test(show(talked("2026-09-28", "2026-12-29", 40)).replace(/第一次|最近一次/g, "")));
     assert.ok(!show(talked("2026-09-28", "2026-12-29", 6), { talked: false }).includes("聊到"));
-    assert.match(readFileSync("lib/group-chat-engine.ts", "utf8"), /formatLongTermMemories\(results, \{ talked: false \}\)/);
+    assert.match(readFileSync("lib/group-chat-engine.ts", "utf8"), /formatLongTermMemories\(sent, \{ talked: false \}\)/);
 });
 
 test("以前存的：用存下和又被提到的時間；沒有、手動加的、搬來的都不寫", () => {

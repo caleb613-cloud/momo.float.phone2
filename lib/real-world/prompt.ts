@@ -322,10 +322,10 @@ function groupViewText(view: WorldView, userName: string, meet: MeetMode): strin
   }
 }
 
-/** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上 */
-export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter, met = false): string {
+/** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上（who：寫得一字不差的那幾位一起列） */
+export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter, met = false, who = member.name): string {
   const note = worldNoteText(member.id, member.name, userName, cfg);
-  return note ? `世界觀補充（${userName}寫的，只用在${member.name}身上；跟其他規則寫的不同時，${met ? "都照這段，只有見面照見面方式；裡面說的平常怎麼聯絡，是線上聊天的時候" : "包含能不能見面、怎樣算見面，都照這段"}）：${note}` : "";
+  return note ? `世界觀補充（${userName}寫的，只用在${who}身上；跟其他規則寫的不同時，${met ? "都照這段，只有見面照見面方式；裡面說的平常怎麼聯絡，是線上聊天的時候" : "包含能不能見面、怎樣算見面，都照這段"}）：${note}` : "";
 }
 
 export type GroupRealWorldDeps = {
@@ -349,6 +349,25 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
   const future = isFuturePromptNow(deps.now, realNow);
   const who = userName.trim() || "對方";
   const lines: string[] = [];
+  // 見面方式、世界觀補充：一字不差的幾位合成一行，寫明是誰；差一個字就各寫各的
+  const shared = { meet: new Map<string, string[]>(), note: new Map<string, Array<typeof members[number]>>() };
+  const meetOf = (m: typeof members[number], ch: RealWorldCharacter): string => {
+    const view = ch.worldView ?? "default";
+    if (view === "ai_self") return "";
+    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
+    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
+    const text = unchosenApart ? `${describeMeetMode({ mode: "no", note: "" })}（角色卡寫明了怎麼見面的，照角色卡）` : chosenMeetDesc(ch);
+    return text && `能不能見面 ${text}${deps.offline === true && meetsOffline(m.id, ch) ? "" : meetNoteTail(ch)}`;
+  };
+  // 比的是她寫的內容和「線下見不見得到面」那句，名字不算
+  const noteKey = (m: typeof members[number], ch: RealWorldCharacter) => (ch.worldView ?? "default") === "ai_self" ? "" : memberWorldNote(m, who, ch, deps.offline === true && meetsOffline(m.id, ch), "");
+  for (const m of members) {
+    const ch = s.characters[m.id];
+    if (!ch) continue;
+    const meet = meetOf(m, ch), note = noteKey(m, ch);
+    if (meet) shared.meet.set(meet, [...(shared.meet.get(meet) ?? []), m.name]);
+    if (note) shared.note.set(note, [...(shared.note.get(note) ?? []), m]);
+  }
   for (const m of members) {
     const ch = s.characters[m.id];
     if (!ch) continue;
@@ -365,15 +384,17 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     const viewText = groupViewText(view, who, ch.meetMode);
     const met = deps.offline === true && meetsOffline(m.id, ch);
     if (viewText) parts.push(`世界觀 ${met ? viewText.replace("平常靠手機", "線上聊天時靠手機") : viewText}`);
-    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
-    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
-    const meetDesc = unchosenApart ? `${describeMeetMode({ mode: "no", note: "" })}（角色卡寫明了怎麼見面的，照角色卡）` : chosenMeetDesc(ch);
-    if (meetDesc) parts.push(`能不能見面 ${meetDesc}${met ? "" : meetNoteTail(ch)}`);
+    const meet = meetOf(m, ch);
+    if (meet && shared.meet.get(meet)!.length < 2) parts.push(meet);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     // 她寫的補充放這位成員的最後：可能有好幾行，前面幾項才不會被隔開
-    const note = memberWorldNote(m, who, ch, met);
-    if (note) parts.push(note);
+    if ((shared.note.get(noteKey(m, ch))?.length ?? 0) < 2) { const note = memberWorldNote(m, who, ch, met); if (note) parts.push(note); }
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
+  }
+  for (const [text, names] of shared.meet) if (names.length > 1) lines.push(`${names.join("、")}：${text}`);
+  for (const [, same] of shared.note) if (same.length > 1) {
+    const ch = s.characters[same[0].id], met = deps.offline === true && meetsOffline(same[0].id, ch);
+    lines.push(memberWorldNote(same[0], who, ch, met, same.map(m => m.name).join("、")));
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市
   if (lines.length) {

@@ -107,6 +107,8 @@ export interface AssemblerInput {
     worldBookActivationContext?: string;  // override history-based keyword activation context
     /** 其他 App 的最近一兩筆事件（只供世界書觸發掃描，不影響時間線／記憶注入）。 */
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     /** 世界書觸發預設看最近幾則對話，預設 6；條目自己的 scanDepth 優先。 */
     worldBookScanDepth?: number;
     activateAllWorldBooks?: boolean;      // true = skip keyword matching, activate all non-disabled entries
@@ -1568,7 +1570,7 @@ export const WORLD_BOOK_DEFAULT_SCAN_DEPTH = 6;
  * 有這段對話就看對話最近 N 則，沒有就看角色最近 N 筆紀錄（認得出是哪幾筆時），否則整段。
  */
 export function buildWorldBookScan(
-    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number },
+    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number; worldBookEarlier?: { content: string; role?: string }[] },
     history: { content: string; role?: string }[],
     names?: { char?: string; user?: string },
 ): { context: string; scoped?: (depth: number) => string } {
@@ -1584,11 +1586,13 @@ export function buildWorldBookScan(
         return { context, ...(items ? { scoped: (depth: number) => items.slice(-depth).join("\n") } : {}) };
     }
     const cross = input.worldBookCrossAppContext ?? "";
+    const earlier = input.worldBookEarlier ?? [];
+    if (earlier.length) history = [...earlier, ...history];
     const scoped = (depth: number) => {
         const chat = history.slice(-depth).map(line).join("\n");
         return cross ? chat + "\n" + cross : chat;
     };
-    return { context: scoped(input.worldBookScanDepth ?? WORLD_BOOK_DEFAULT_SCAN_DEPTH), scoped };
+    return { context: scoped(input.worldBookScanDepth ?? (earlier.length ? history.length : WORLD_BOOK_DEFAULT_SCAN_DEPTH)), scoped };
 }
 
 /**
@@ -1973,6 +1977,8 @@ export interface GroupAssemblerInput {
     worldBookActivationContext?: string;
     activateAllWorldBooks?: boolean;      // 同 AssemblerInput
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     worldBookScanDepth?: number;
     recentBlocks?: RecentBlock[];
     unifiedRecentItems?: UnifiedRecentItem[];

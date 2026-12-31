@@ -138,6 +138,7 @@ import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus,
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
+import { onlineBefore } from "./online-before";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
 import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
@@ -3119,7 +3120,9 @@ export async function buildChatPromptMessages(
         longTermMemories,
         // 只有呼叫端明確指定才沿用；否則由組裝器掃「目前對話最近幾則 + 其他 App 最近一兩筆」（記憶召回仍用 wbActivationContext）
         worldBookActivationContext: options?.worldBookActivationContext || undefined,
-        worldBookCrossAppContext: wbCrossAppContext,
+        worldBookCrossAppContext: isOfflineMode ? undefined : wbCrossAppContext,
+        // 線下剛開始還沒有往來：先看線上最近幾則，接得上剛才在聊的
+        worldBookEarlier: isOfflineMode && !session.isGroup ? onlineBefore(character.id, historyForPrompt) : undefined,
         activateAllWorldBooks: options?.activateAllWorldBooks,
         recentBlocks,
         unifiedRecentItems,
