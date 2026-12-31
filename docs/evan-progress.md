@@ -15,9 +15,17 @@
 - **合 main 3e26018a（#475 到 #477）：做完。** 內建文風的字全用 main 的；`LONG_BANS_ABOVE`、`inHouse`、`call-talk.ts` 拿掉，各只留一份；冠封號用 main 的完整版。#474 到 #477 改過的每一句都還送得到，併掉的列在 `docs/slim-talk/merge-check.md`，測試 `tests/memory/merge-check.test.ts`。合完之後通話整包跟 main 一字不差。
 - **內建文風重排（負責人 2027-01-01 指定）：做完。** 順序在 `lib/house-prose.ts` 的 `ORDER`，搬兩條在 `moveLines`，標題前面的「### 」最後才加（`titledProse`）。零刪減，出廠文字和存檔沒動。她自己加的標題留在原本那段後面。測試 `tests/memory/prose-reorder.test.ts`：換回原本的順序跟重排前一字不差。
 - **現在：分支推上去了，負責人要拿 main 3e26018a 逐句比過才上。在那之前不合 main、不上線。** 比過之後：再併一次最新 main、重跑、補更新說明（#475 到 #477 和這五批、重排一起寫）、上線。
-- **送出去的內容收短（負責人 2027-01-01 指定，跟五批分開提交）：做完，跟五批一起等負責人比過才上。** 群聊日程 `lib/group-schedule.ts`、朋友圈 `lib/moments-short-term.ts`、附帶的線上私聊和信 `lib/attached-chat.ts`、群聊成員記憶 `lib/group-memory-cap.ts`、線下第一輪的世界書 `lib/online-before.ts`、現實世界合併在 `lib/real-world/prompt.ts`。前後對照 `docs/slim-talk/context-size.md`，測試 `tests/memory/context-size.test.ts`。記憶想起的核心和評分沒動，沒有多打 API。main 已併到 ee69cfb5（#478）。負責人另外在改世界書、API、預設、正則、語音清單的設定頁和 `lib/worldbook-groups.ts`、`lib/use-touch-sort.ts`，先不要碰。
+- **送出去的內容收短（負責人 2027-01-01 指定，跟五批分開提交）：做完，跟五批一起等負責人比過才上。** 群聊日程 `lib/group-schedule.ts`、朋友圈 `lib/moments-short-term.ts`、附帶的線上私聊和信 `lib/attached-chat.ts`、群聊成員記憶 `lib/group-memory-cap.ts`、線下第一輪的世界書 `lib/online-before.ts`、現實世界合併在 `lib/real-world/prompt.ts`。前後對照 `docs/slim-talk/context-size.md`，測試 `tests/memory/context-size.test.ts`。記憶想起的核心和評分沒動，沒有多打 API。產生日程的用語 main 已經有了，沒改。main 已併到 b0be3471（#479）。負責人另外在改世界書、API、預設、正則、語音清單的設定頁和 `lib/worldbook-groups.ts`、`lib/use-touch-sort.ts`，先不要碰。
 - 發現但沒改：文風世界書裡有「身高、體重」那條時，內建那條還會再送一次，main 原本就這樣。
 - 沒試過：真模型、真機。
+
+## 2027-01-01 提示詞檢視器「複製全部」（分支 claude/project-thread-emy72u；退回點 main ee69cfb58）
+
+- 主責：Claude。負責人要求一鍵複製所有提示詞。檢視器結果上方多一顆「複製全部」，每段前面標第幾段、誰的，順序跟畫面一樣；複製不到會說「沒複製到」。
+- 三顆按鈕在 320 寬放不下時自己換到下一行，段數和字數不會被切掉（寬度是照樣式算的，沒有在瀏覽器裡量）。
+- 只在畫面上複製，不送給角色、不多打 API，已存的資料沒動。
+- 測試 `tests/memory/settings-panels.test.ts`。整套和打包結果寫在 PR。
+- 沒試過：真機。
 
 ## 2027-01-01 剩下的字偏心、跳回很久以前的訊息、外面寫進來的記憶（分支 claude/project-thread-74e7u6；退回點 main 3e26018a）
 
