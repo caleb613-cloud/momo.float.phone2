@@ -1,4 +1,5 @@
 import { unwrapModelFence } from "./model-wrap";
+import { dropStoryDraft } from "./story-tail";
 import type { VnFrame, VnOptions, VnParsedResponse } from "./vn-types";
 
 export const VN_PARSER_VERSION = 1;
@@ -134,8 +135,9 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
   const trimmed = stripVnThinking(rawText.trim()).trim();
 
   // Extract <content>...</content> or use full text
-  const contents = [...trimmed.matchAll(/<content>([\s\S]*?)<\/content>/gi)];
-  const body = maskVnHidden(contents.length ? contents.map((found) => found[1].trim()).join("\n") : unwrapModelFence(trimmed)).trim();
+  const story = dropStoryDraft(trimmed);
+  const contents = [...story.matchAll(/<content>([\s\S]*?)<\/content>/gi)];
+  const body = maskVnHidden(contents.length ? contents.map((found) => found[1].trim()).join("\n") : unwrapModelFence(story)).trim();
 
 
   // Parse all <scene> tags

@@ -1,4 +1,5 @@
 import { lengthLimitRule, storyLengthRule } from "./length-limits";
+import { dropStoryDraft } from "./story-tail";
 import { userPronouns } from "./user-pronouns";
 import { swapWholeLines } from "./whole-line";
 import { LONG_TURN_LINES, whoseFactRule } from "./writing-habits";
@@ -477,7 +478,7 @@ export const STORY_WRITING_RULES = [
 
 // 劇情設定要的狀態列／小劇場放哪裡：解析器在哪都認得，但正文只取 <content>（線上線下互通也是），
 // 放進 <content> 裡會被當成正文。出廠只說「兩個 XML 欄位」，劇情設定又說「在正文末尾」，沒講裡外。
-export const STORY_XML_FIELDS_RULE = "- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>";
+export const STORY_XML_FIELDS_RULE = "- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>；<content> 裡只放故事，構思、分析、對設定的確認都禁止寫出來";
 export const STORY_TAIL_PLACEMENT_RULE =
   "- 劇情設定要求的 <story_status>（狀態列）或 <story_theater>（小劇場）寫在 </content> 之後、<summary> 之前，不要放進 <content> 裡；沒要求就不寫";
 
@@ -597,12 +598,13 @@ type Scene = { at: number; source: "線下" | "劇情"; group: boolean; lines: S
 // 劇情訊息的正文：取 <content>，沒有就去掉摘要／思考／尾部標籤；結果快取在訊息物件上
 const storyTextCache = new WeakMap<object, { raw: string; text: string }>();
 const STORY_STRIP_TAGS = /<(summary|think|thinking|story_status|story_theater|status|theater)>[\s\S]*?<\/\1>/gi;
-function storyProse(m: { rawContent: string }): string {
+function storyProse(m: { rawContent: string; role: string }): string {
   const hit = storyTextCache.get(m);
   if (hit && hit.raw === m.rawContent) return hit.text;
-  const inner = /<content>([\s\S]*?)<\/content>/i.exec(m.rawContent);
+  const said = m.role === "assistant" ? dropStoryDraft(m.rawContent) : m.rawContent;
+  const inner = /<content>([\s\S]*?)<\/content>/i.exec(said);
   // 放進 <content> 裡的狀態列、小劇場也拿掉，不當成發生過的事
-  const text = plain((inner ? inner[1] : m.rawContent).replace(STORY_STRIP_TAGS, " "));
+  const text = plain((inner ? inner[1] : said).replace(STORY_STRIP_TAGS, " "));
   storyTextCache.set(m, { raw: m.rawContent, text });
   return text;
 }
