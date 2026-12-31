@@ -1,5 +1,6 @@
 // lib/rested-topics.ts — 她說過不要再提的事，和他最近一直重複講的事：這次先不提。
 // 只做字串比對，不打 API。她說過的記在本機（隨備份走），新的一天、換成通話或主動訊息都還有效，直到她自己再提起。
+import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import { PLAIN_TALK_RULE } from "./plain-talk";
@@ -113,7 +114,7 @@ function restedAfter(saved: readonly RestedTopic[], history: readonly Line[]): R
     const word = askedToStop(text, said);
     if (word) {
       const old = topics.get(word);
-      if (!old || later(line.createdAt, old.at)) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
+      if (!old || later(line.createdAt, old.at)) topics.set(word, { word, said: clipText(text.replace(/\s+/g, " ").trim(), 40), at: line.createdAt });
     }
     for (const [key, item] of topics) if (key !== word && later(line.createdAt, item.at) && reopensTopic(text, key)) topics.delete(key);
   }
