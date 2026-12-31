@@ -81,7 +81,7 @@ export function createBuiltinGlass(): MixTextMaterial {
         author: "獨家特調",
         content: [
             MIX_GLASS_LEAD,
-            "- 敘述裡穿插動作、神態與環境細節，讓畫面能被看見；不要寫成流水賬。",
+            "- 敘述裡穿插動作、神態與環境細節，讓畫面能被看見；不要寫成流水帳。",
             "- 每輪在留有餘韻處收筆，給{{user}}接話的空間；不要替{{user}}總結感受。",
         ].join("\n"),
         tags: ["官方"],

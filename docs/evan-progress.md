@@ -2,6 +2,14 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2027-01-01 提示詞第三、四批修正（退回點：第三批 23c7e943，第四批 d3eb7280）
+
+- 主責：Claude。第三批是 PR #475；第四批照 Gemini 第五到第七份清單，對過程式才改。逐項在 `docs/qa/prompt-tidy/gemini-0101.md`。
+- 換字和換範例集中在 `lib/prompt-wording.ts`，送出前整行換；自己改過的行、存檔、解析標籤不動，禁止沒有變少。
+- 不多打 API，召回和計分沒動，已存的資料沒改。
+- 測試 `tests/memory/prompt-wording.test.ts`、`apps-tidy.test.ts`。
+- 沒試過：真模型、真機。
+
 ## 2027-01-01 提示詞第二輪修正：群聊禁止只送一份等（分支 claude/project-thread-cia0yv；退回點 main 9be6f5f1）
 
 - 主責：Claude。負責人拿整份提示詞給 Gemini 看過，對的才改；逐項對照在 `docs/qa/prompt-tidy/gemini-0101.md`。

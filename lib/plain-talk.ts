@@ -18,6 +18,14 @@ export const withBodyNumbers = (prose: string): string => (prose.includes(BODY_N
 
 export const hasPlainTalk = (text: string) => text.includes(TITLE);
 
+/** 數字那條自己一段，不黏在【感情不是買賣】前面 */
+const WITH_NUMBERS = `${BODY_NUMBERS_RULE}\n\n${PLAIN_TALK_RULE}`;
+/** 不描寫身材的 App：不帶數字那條 */
+const NO_BODY = new Set(["checkphone", "xiaohongshu", "moments", "add_friend"]);
+/** 接在最後的那一段：文風已經有數字那條、或這個 App 不描寫身材，就只帶【感情不是買賣】 */
+export const plainTalkFor = (activeTags: readonly string[], house = ""): string =>
+  house.includes(BODY_NUMBERS_RULE) || activeTags.some(tag => NO_BODY.has(tag)) ? PLAIN_TALK_RULE : WITH_NUMBERS;
+
 /** 不是角色在說話或敘述的請求：排行程 */
 const NOT_SPEECH = new Set(["calendar"]);
 export function wantsPlainTalk(activeTags: readonly string[]): boolean {

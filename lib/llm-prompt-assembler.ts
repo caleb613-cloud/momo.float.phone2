@@ -7,7 +7,7 @@ import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
-import { BODY_NUMBERS_RULE, PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
+import { plainTalkFor, wantsPlainTalk } from "./plain-talk";
 import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
@@ -772,7 +772,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     const readEmoji = activeTags[0] === "chat" ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${BODY_NUMBERS_RULE}\n${PLAIN_TALK_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
     // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
@@ -2190,7 +2190,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
     if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: groupOpenUpRules(members.filter(member => isAiSelfCharacter(member.character.id)).map(member => member.character.name)), role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
-    blocks.push({ text: house.includes(BODY_NUMBERS_RULE) ? PLAIN_TALK_RULE : `${BODY_NUMBERS_RULE}\n${PLAIN_TALK_RULE}`, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
