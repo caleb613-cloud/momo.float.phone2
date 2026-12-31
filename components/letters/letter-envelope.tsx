@@ -15,11 +15,13 @@ import {
   formatWrittenDate,
   isUserLetter,
   letterArrivalDay,
+  loadFutureLetters,
   listUnopenedEnvelopes,
   markEnvelopeOpened,
   type EnvelopeItem,
   type FutureLetter,
 } from "@/lib/future-letters";
+import { LetterFinish } from "./letter-finish";
 import { penDate, zhDate, type ReadKind } from "./letter-labels";
 import { LetterCloth, NewLetter, motionOff, preloadNewLetter } from "./letter-scene";
 
@@ -87,7 +89,7 @@ interface Arrival {
 }
 
 /** 一整頁信紙。角色的信讀 title/body；慢信的回信讀 reply，下面附你寄的原信；sent＝你寄出的那封。 */
-export function LetterReader({ letter, kind, onClose, closeLabel = "收好", opening = false, arrival }: {
+export function LetterReader({ letter: given, kind, onClose, closeLabel = "收好", opening = false, arrival }: {
   letter: FutureLetter;
   kind: ReadKind;
   onClose: () => void;
@@ -96,6 +98,14 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
   opening?: boolean;
   arrival?: Arrival;
 }) {
+  // 讀到一半請他接著寫：寫好就看得到，不用關掉重開
+  const [fresh, setFresh] = useState<FutureLetter>();
+  const letter = fresh?.id === given.id ? fresh : given;
+  useEffect(() => {
+    const refresh = () => setFresh(loadFutureLetters().find(l => l.id === given.id));
+    window.addEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(FUTURE_LETTERS_UPDATED_EVENT, refresh);
+  }, [given.id]);
   const overlay = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"wait" | "tuck" | "open" | "read">(() => arrival ? "wait" : opening && !motionOff() ? "open" : "read");
   const [path, setPath] = useState<CSSProperties>();
@@ -162,6 +172,7 @@ export function LetterReader({ letter, kind, onClose, closeLabel = "收好", ope
             )}
           </header>
           <div className="letter-body" data-hand={isSent ? undefined : ""} style={hand}>{isReply ? letter.reply : letter.body}</div>
+          {!isSent && <LetterFinish letter={letter} />}
           <footer className="letter-foot">
             <LetterSeal />
             {isSent

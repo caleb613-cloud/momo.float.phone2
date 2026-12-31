@@ -7,6 +7,7 @@ import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { LetterReader, LetterSeal } from "./letter-envelope";
+import { LetterFinish } from "./letter-finish";
 import { EnvelopeDate, EnvelopeFrame, EnvelopePhoto, LetterCloth, LetterScene, preloadLetterScene } from "./letter-scene";
 import { LetterWrite, type SealedLetter } from "./letter-write";
 import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, type ReadKind } from "./letter-labels";
@@ -187,7 +188,8 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   }
 
   if (view.kind === "sealed") {
-    const { mode, characterId, date, cut } = view.sealed;
+    const { mode, characterId, date, letterId } = view.sealed;
+    const sealed = letterId ? all.find(l => l.id === letterId) : undefined;
     const who = names.get(characterId) ?? "他";
     return (
       <PageShell title="寫一封信" onBack={() => setView({ kind: "home" })} className="letters-app letters-home">
@@ -198,7 +200,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
             <p className="letters-from">{mode === "mine" ? <>我<i />寄給{who}</> : <>{who}<i />寄給我</>}</p>
             <h2>{mode === "mine" ? "信寄出了" : "信封好了"}</h2>
             <p className="letters-when">{mode === "mine" ? `${zhDate(date)}送到` : `他選了 ${zhDate(date)}寄到`}</p>
-            {cut && <p className="letters-when">模型寫到長度上限，信的結尾可能沒收完</p>}
+            {sealed && <LetterFinish letter={sealed} />}
             <div className="letters-actions">
               <button type="button" className="letter-pill" onClick={() => { setFilter(""); setView({ kind: "box", tab: mode === "mine" ? "sent" : "waiting" }); }}>回到信箱</button>
               <button type="button" className="letter-link" onClick={() => { setWriteTo(characterId); setView({ kind: "write", mode }); }}><span>再寫一封</span></button>
