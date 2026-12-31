@@ -2,6 +2,16 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
+## 2026-12-31 Google 一般生圖 404 急修（分支 claude/google-image；退回點 5003ed91）
+
+- Base URL 是 Google 官方主機時，不帶圖也走原生 `generateContent`，只送文字；直連、代理、伺服器轉發三條都改（`lib/google-image-api.ts` 的 `usesGoogleNativeImage`）。一次只打一次，失敗不重送。其他服務商不變。
+- Imagen 例外：不帶圖照舊走 `/images/generations`，帶圖照舊說不支援；`models/` 開頭也認得。
+- Google 原生回 404 說「找不到這個模型，檢查模型名稱」。
+- 補充提示詞：打開生圖設定時，每一組都拿掉舊版自動加的那句簡體構圖提示，要一字不差才拿；她自己寫的字都留著。
+- 「圖片生成失敗」跳出來前先關掉長按選單（`lib/chat-menu-event.ts`）。
+- 測試：`image-gen-google`、`image-gen-google-proxy`、`settings-services`、`image-error-menu`，先紅後改；私聊、群聊、重新生成、朋友圈、日記、設定頁測試生圖都有。整套和打包過才上線。
+- 沒試過：真的 Google（測試都用假的回覆）、真手機。
+
 ## 2026-12-31 警告框、檔案欄、夢境小修（分支 claude/alert-file-dream；還沒上線，退回點 8339e673）
 
 - 警告框：圖示、間距、換行都在 `components/ui/feedback.tsx` 的 `Alert`，各頁只給文字。圖示用基線對齊第一行字的中心（`LineIcon`），真的 3 倍螢幕量到誤差 0.33px 以內，單行、多行、放大 1.3 倍都量過。資料管理、外掛管理、正則、貼圖自己寫的警告框改用它；購物、資源集市、關於只修對齊。
