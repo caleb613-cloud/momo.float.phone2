@@ -8,6 +8,10 @@ import { realLibs, words } from "./helpers/real-libs";
 import { mount, tick } from "./helpers/mini-mount";
 import * as versions from "../../lib/core-memory-versions";
 import * as types from "../../lib/memory-types";
+import { pushChatMessage } from "../../lib/chat-storage";
+import { retrieveCoreMemoriesForPrompt } from "../../lib/memory-service";
+import { loadMemoryConfig } from "../../lib/memory-storage";
+import { loadBindingConfig, saveUserIdentities } from "../../lib/settings-storage";
 import { restoreCoreVersion } from "../../lib/core-memory-restore";
 import { runCoreMemoryPipeline } from "../../lib/core-memory-builder";
 import { getLastCoreSummarizedTimestamp, loadMemoryEntries, saveMemoryEntry, setLastCoreSummarizedTimestamp } from "../../lib/memory-storage";
@@ -272,4 +276,21 @@ test("API 設定：使用中的向量模型排最上面，存的清單不動", a
     page.render(); await tick();
     const rows = page.render().filter(node => node.props.className === "menu-desc truncate").map(words);
     assert.deepEqual(rows, ["使用中，text-embedding-乙", "text-embedding-甲"]);
+});
+
+test("換回舊版：她後來更正過的，照樣標成以前的說法（再換一次也一樣）", async () => {
+    saveUserIdentities([{ id: "u9", name: "小滿", gender: "女" } as never]);
+    const bound = loadBindingConfig(); saveBindingConfig({ ...bound, globalDefaults: { ...bound.globalDefaults, userIdentityId: "u9" } });
+    const { id, sid } = newChar();
+    const old = core(`mem_core_${id}_1`, 1, { characterId: id, content: "小滿養了一隻狗叫豆豆。小滿和阿澈三月開始交往。", metadata: { coreVersion: 1 } });
+    await saveMemoryEntry(old);
+    await saveMemoryEntry(core(`mem_core_${id}_2`, 2, { characterId: id, content: "小滿和阿澈三月開始交往。", metadata: { coreVersion: 2 } }));
+    for (const content of ["豆豆是貓啦 不是狗", "我在搭捷運"]) pushChatMessage({ sessionId: sid, role: "user", content, createdAt: new Date(Date.now() - 60_000).toISOString() } as never);
+    const sent = async () => (await retrieveCoreMemoriesForPrompt(id, loadMemoryConfig())).filter(entry => entry.type === "core").map(entry => entry.content).join("\n");
+    for (const from of [old.id, `mem_core_${id}_2`, "again"]) {
+        const target = from === "again" ? (await loadMemoryEntries(id)).find(entry => entry.metadata?.restoredFrom === old.id)!.id : from;
+        assert.equal((await restoreCoreVersion(id, target)).success, true);
+        if (from !== `mem_core_${id}_2`) assert.match(await sent(), /豆豆（這是以前的說法；小滿後來說「豆豆是貓啦 不是狗」/);
+        await new Promise(done => setTimeout(done, 5));
+    }
 });

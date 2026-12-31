@@ -40,7 +40,8 @@ export async function restoreCoreVersion(characterId: string, entryId: string): 
                 importance: target.importance,
                 createdAt: now,
                 updatedAt: now,
-                metadata: { ...carried, coreVersion: nextCoreVersion(cores), restoredFrom: target.id },
+                // writtenAt：內容是哪時候寫的。換回來不等於她又說了一次，之後的更正照樣算數
+                metadata: { ...carried, coreVersion: nextCoreVersion(cores), restoredFrom: target.id, writtenAt: target.metadata?.writtenAt ?? target.createdAt },
             };
             if (!(await saveMemoryEntry(entry))) return { success: false, error: "記憶資料庫打不開，核心記憶沒有變動" };
             return { success: true };
