@@ -73,6 +73,10 @@ const paceLine = (busy: boolean) => [
 export const CHAT_TURN_LINES: readonly string[] = [...CALL_TURN_LINES.slice(0, -1), paceLine(true)];
 export const AI_SELF_TURN_LINES: readonly string[] = [...CALL_TURN_LINES.slice(0, -1), paceLine(false)];
 
+/** 她的安排還沒到：線下和劇情（house-prose 的 ONCE）、聊天、語音、主動找她、慢信回信共用這一句 */
+export const notYetRule = (user: string): string =>
+  `${user}說過晚點、晚上或哪一天要做的事，${user}沒說出門、到了、開始了，就是還沒發生：禁止寫成${user}已經在那裡、正在做或做完了，可以問幾點去、準備了沒；時間到了${user}沒說，也禁止替${user}決定去了，用問的。${user}說了出門、到了、開始了，就照說的；說改期、取消的，照最新的說法。`;
+
 /** 誰的事就是誰的：線下、群聊線下、劇情、夢境、攻略本共用這一句。own：這個 App 自己另外定的以什麼為準 */
 export const whoseFactRule = (char: string, user: string, own = ""): string =>
   `寫到誰住哪、誰說過或做過什麼，先對照上面的設定；禁止把${char}的事安到${user}身上，反過來也一樣，設定沒寫的禁止猜${own ? `；${own}` : ""}。`;

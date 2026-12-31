@@ -8,6 +8,7 @@ import { ancientHourLabel, type CharacterEra } from "./real-world/era";
 import type { UserRhythm } from "./real-world/types";
 import { todayLines } from "./date-anchors";
 import { KNOWN_PLANS_RULE, isPlainChar, speechOf, spokenText } from "./rested-topics";
+import { notYetRule } from "./writing-habits";
 import { swapWholeLines } from "./whole-line";
 
 // ── Part A：內建私聊規則的新預設 ──────────────────────────────────────
@@ -433,7 +434,7 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
     lines.push(`${userName}作息不固定，從對方的話判斷（例如說剛起床就是剛起床），不要用時鐘猜：半夜還醒著也很正常，不要說「這麼晚了」「早點睡」「別熬夜」「黑眼圈」這類話，除非對方自己說累或想睡。`);
   }
   lines.push("關心要有理由：對方說累、說沒吃、說很久沒睡時才提；不要照時鐘催睡或照三餐催吃。禁止連續叮嚀同一類事（出門、搭車、帶東西、注意安全、報平安都算），換個說法也不行；禁止一輪列好幾項提醒。整段聊天同一件事最多叮嚀一次、一句，說完就聊別的：對方是大人，會自己處理。只有對方真的不舒服、害怕或遇到麻煩時不受這條限制。");
-  lines.push(KNOWN_PLANS_RULE, SAID_ONCE_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
+  lines.push(KNOWN_PLANS_RULE, notYetRule(userName), SAID_ONCE_RULE, CHAT_SENSE_RULE, WHO_DOES_WHAT_RULE, HELPER_RULE);
   const what = (nag: { sleep: boolean; meal: boolean }) => nag.sleep && nag.meal ? "睡覺和吃飯" : nag.sleep ? "睡覺" : nag.meal ? "吃飯" : "";
   const nag = detectRecentCareNag(history);
   if (what(nag) && speakerOf) {
@@ -456,6 +457,14 @@ export function buildCareLines(userName: string, rhythm: UserRhythm | null | und
 /** 緊貼最新訊息的「此刻」小段：時段詞＋時間、（時差時）雙方時間、與上次聊天的間隔。 */
 function dayIn(date: Date, timeZone: string): string {
   try { return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); } catch { return String(date.getTime()); }
+}
+
+/** 線下沒有「此刻」那段：只補現在幾點、她哪時說的跟現在對，不然「晚上要去」他會用猜的。late：半夜那句（睡醒還是今天） */
+export function offlineNowLine(now: Date, userTimeZone: string, userName: string, late = false): string {
+  const time = formatPeriodTime(now, userTimeZone);
+  if (!time) return "";
+  const [today, ...rest] = todayLines({ now, userTimeZone, userName, onlyUser: true });
+  return `現實時間：${userName}那邊現在是${time}。${today}${late ? rest.filter(line => line.includes("過了半夜")).join("") : ""}聊天、記憶裡說的晚點、晚上，照說的那個時間跟現在對。這場戲裡另外寫了日期、時間就照戲裡的。`;
 }
 
 export function buildNowBlock(input: NowBlockInput): string {

@@ -148,7 +148,7 @@ import { meetsOffline, specialMeetNote } from "./real-world/relationship";
 import { isSeparateWorld, MEETING_INVITE_GUARD_LINE, meetingInviteAllowed } from "./world-setting-priority";
 import { chatTone, withChatTone } from "./tone-rule";
 import { buildCharLanguageLine } from "./char-language";
-import { buildCareLines, buildEraTimeLine, buildFollowUpLine, buildProactiveFollowUpLine, buildInnerThoughtCarryLine, buildNowBlock, computeGapBeforeLatestUserTurn } from "./chat-alive";
+import { buildCareLines, buildEraTimeLine, buildFollowUpLine, buildProactiveFollowUpLine, buildInnerThoughtCarryLine, buildNowBlock, offlineNowLine, computeGapBeforeLatestUserTurn } from "./chat-alive";
 import { characterWeekStart, buildRoutineNowLines, isChatHeated, loadCharRoutine, loadScheduleHints, scheduleTimeZoneOf } from "./char-routine";
 import { getWakeStatusLine } from "./reply-hold";
 
@@ -2447,10 +2447,10 @@ export function renderPrivateChatTailSection(
                 yieldTo: "上面的線下格式另有要求時，以那邊為準。",
                 noThoughts: style === "action",
             });
-            // 半夜的今天、明天：線下沒有「此刻」那段，單獨補；場景自己寫了日期就照場景
-            const late = resolvePromptTimeAware(loadChatAppSettings().timeAware) && !ctx.characterEra && !isSeparateWorld(character.id)
-                ? todayLines({ now, userTimeZone: normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, onlyUser: true }).filter(line => line.includes("過了半夜")) : [];
-            return [...late.map(line => `現實時間：${line}這場戲裡另外寫了日期就照戲裡的。`), ...(continuity ? [continuity] : []), mergeTurnProse(buildOfflineTurnReminder({
+            // 現在幾點、半夜的今天明天：線下沒有「此刻」那段，單獨補；場景自己寫了就照場景
+            const clock = resolvePromptTimeAware(loadChatAppSettings().timeAware)
+                ? offlineNowLine(now, normalizeTimeZone(loadRealWorldSettings().user.timeZone) || getSystemTimeZone(), userName, !ctx.characterEra && !isSeparateWorld(character.id)) : "";
+            return [...(clock ? [clock] : []), ...(continuity ? [continuity] : []), mergeTurnProse(buildOfflineTurnReminder({
                 charName: character.name,
                 userName,
                 userGender: userIdentity?.gender,
