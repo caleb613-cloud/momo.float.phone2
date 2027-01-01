@@ -138,7 +138,7 @@ function voicePage(list: any[] = [profile]) {
         key: (value: string) => input(draw(), "輸入金鑰…").onChange(typed(value)), keyNow: () => input(draw(), "輸入金鑰…").value,
         provider: (value: string) => draw().find(node => node.type === "select" || (node.props.onChange && ["OpenAI", "MinimaxCN"].includes(node.props.value)))!.props.onChange(typed(value)),
         preview: () => draw().find(node => node.type === "button" && typeof node.props["data-active"] === "boolean")!.props.onClick(),
-        clone(size = 1) { press("上傳音訊複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.onPick)!.props.onPick(new File([new Uint8Array(size)], "t.mp3")); return press("開始複製並寫入 Voice ID"); },
+        clone(size = 1) { press("上傳複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.onPick)!.props.onPick(new File([new Uint8Array(size)], "t.mp3")); return press("開始複製並寫入 Voice ID"); },
     };
 }
 const cloud = () => Response.json({ voices: [{ id: "new", name: "新音色" }] });
@@ -171,7 +171,7 @@ test("複製音色：送出途中連按、離開再回來都只送一次；人�
     const first = voicePage(), wait = first.clone(); await first.press("正在複製…"); first.leave();
     const back = voicePage(); assert.throws(() => back.clone()); await back.press("正在複製…"); assert.equal(back.posts.length, 0);
     first.reply.done(Response.json({ base_resp: { status_code: 0 } })); await wait; assert.equal(first.posts.length, 2, "上傳一次、複製一次");
-    const again = voicePage(); again.press("上傳音訊複製音色"); assert.ok(shows(again.draw(), "已經複製好了"));
+    const again = voicePage(); again.press("上傳複製音色"); assert.ok(shows(again.draw(), "已經複製好了"));
 });
 
 test("打開語音頁、存方案：這一頁不認得的舊類型都還在", () => {

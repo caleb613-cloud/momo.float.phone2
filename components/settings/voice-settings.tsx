@@ -1019,7 +1019,7 @@ export function VoiceSettings() {
                                                             className="ui-btn ui-btn-soft-action w-full"
                                                         >
                                                             <Upload size={16} />
-                                                            上傳音訊複製音色
+                                                            上傳複製音色
                                                         </button>
                                                     )}
                                                 </div>
