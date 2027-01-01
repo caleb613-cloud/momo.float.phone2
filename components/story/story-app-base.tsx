@@ -1,5 +1,6 @@
 "use client";
 import { groupSpeakBlock } from "@/lib/group-admin";
+import { BackIcon } from "@/components/ui/back-icon";
 import { storyPhoneGroup, type StoryPhonePick } from "@/lib/story-phone-group";
 import { isReadingDiscussMessage } from "@/lib/chat-storage";
 import { noticeView, withActorName, withDeliveryNote } from "@/lib/chat-line-notes";
@@ -2309,7 +2310,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       <div className="story-header-safe-area" />
       <div className="story-header-content">
         <div className="story-header-left">
-          <button className="story-top-btn" onClick={onClose} aria-label="關閉劇情模式"><LineIcon name="back" /></button>
+          <button className="story-top-btn" onClick={onClose} aria-label="關閉劇情模式"><BackIcon /></button>
         </div>
         <div className="story-header-center">劇情</div>
         <div className="story-header-right" />
@@ -2466,7 +2467,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
           <div className="story-header-safe-area" />
           <div className="story-header-content">
             <div className="story-header-left">
-              <button className="story-top-btn" onClick={openShelf} aria-label="返回書架"><LineIcon name="back" /></button>
+              <button className="story-top-btn" onClick={openShelf} aria-label="返回書架"><BackIcon /></button>
             </div>
             <div className="story-header-center">
               <span className="story-header-name">劇情</span>
@@ -2855,7 +2856,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
       {cssModalOpen && (
         <div className="story-settings-page story-css-page">
           <header className="story-settings-header">
-            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("advanced"); }} aria-label={cssFromSettings ? "返回進階" : "返回劇情"}><LineIcon name="back" /></button>
+            <button type="button" onClick={() => { setCssModalOpen(false); if (cssFromSettings) openSettings("advanced"); }} aria-label={cssFromSettings ? "返回進階" : "返回劇情"}><BackIcon /></button>
             <strong>頁面樣式</strong>
             <span />
           </header>

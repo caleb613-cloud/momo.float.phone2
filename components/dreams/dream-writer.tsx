@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, Feather, PenLine, Send, Sparkles, Sunrise } from "lucide-react";
+import { BackIcon } from "@/components/ui/back-icon";
+import { Feather, PenLine, Send, Sparkles, Sunrise } from "lucide-react";
 import { DREAM_STYLE_LABELS, DREAM_STYLE_NOTES, DREAM_STYLES, type DreamStyle } from "@/lib/style-texts";
 import {
     DREAM_CUT_MESSAGES,
@@ -316,7 +317,7 @@ export function DreamWriter({ characterId, characterName, story: initial, onClos
     return (
         <div className="dream-writer" role="dialog" aria-modal="true" aria-label="寫一場夢">
             <div className="dream-header">
-                <button className="dream-back-btn" onClick={onClose} aria-label="返回"><ChevronLeft size={20} /></button>
+                <button className="dream-back-btn" onClick={onClose} aria-label="返回"><BackIcon /></button>
                 <h2 className="dream-title">寫一場夢</h2>
                 <div className="dream-seg" role="radiogroup" aria-label="寫法">
                     {DREAM_STYLES.map(s => (

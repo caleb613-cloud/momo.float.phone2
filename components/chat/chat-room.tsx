@@ -1,6 +1,7 @@
 "use client";
 
 import { callLineKind, hasOwnPicture, heartsBesideCalls } from "@/lib/call-rows";
+import { BackIcon } from "@/components/ui/back-icon";
 import { findStickerByName } from "@/lib/sticker-data";
 import { findCustomStickerByName } from "@/lib/custom-sticker-storage";
 import { ChatThreadName } from "./chat-thread-name";
@@ -126,7 +127,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { ListenTogetherChip } from "./listen-together-chip";
 import { WatchTogetherView } from "./watch-together-view";
 import { NowMomentChip } from "./now-moment-chip";
-import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, MessageSquareWarning, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, Blocks, Brain, Check, Copy, FileText, ListChecks, ListX, MessageSquareQuote, MessageSquareWarning, PencilLine, Quote, RotateCcw, Trash2, Undo2, User, ChevronRight, Clapperboard, Clock, Download, Gift, Languages, Loader2, MonitorPlay, MoreHorizontal, X } from "lucide-react";
 import { MessageMenu, type MessageMenuItem } from "./message-menu";
 import { setDebugChatState } from "@/lib/debug-store";
 import { setChatActive } from "@/lib/music-action-queue";
@@ -6417,7 +6418,7 @@ export function ChatRoom({ session, onBack, onDeleted, active }: ChatRoomProps) 
                 <div className="page-header-safe-area" />
                 <div className="page-header-content">
                     <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
-                        <ChevronLeft size={24} strokeWidth={1.5} />
+                        <BackIcon />
                     </button>
                     <span className="page-title chat-thread-title">
                         <ChatThreadName>

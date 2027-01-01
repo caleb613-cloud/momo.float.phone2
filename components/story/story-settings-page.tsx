@@ -1,6 +1,7 @@
 "use client";
 
 import { clipText } from "@/lib/clip-text";
+import { BackIcon } from "@/components/ui/back-icon";
 import { CharLimitInput } from "@/components/ui/char-limit-input";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, PhotoIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -504,7 +505,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
     return (
       <div className="story-settings-page story-wallpaper-page">
         <header className="story-settings-header">
-          <button type="button" onClick={() => setWallpaperOpen(false)} aria-label="返回閱讀和語音"><ChevronLeftIcon width={21} /></button>
+          <button type="button" onClick={() => setWallpaperOpen(false)} aria-label="返回閱讀和語音"><BackIcon /></button>
           <strong>背景桌布</strong><span />
         </header>
         <main className="story-wallpaper-main">
@@ -560,7 +561,7 @@ export function StorySettingsPage(props: StorySettingsPageProps) {
   return (
     <div className="story-settings-page">
       <header className="story-settings-header">
-        <button type="button" onClick={inside ? () => setPage("all") : props.onClose} aria-label={inside ? "返回劇情設定" : "返回劇情"}><ChevronLeftIcon width={21} /></button>
+        <button type="button" onClick={inside ? () => setPage("all") : props.onClose} aria-label={inside ? "返回劇情設定" : "返回劇情"}><BackIcon /></button>
         <strong>{inside?.title ?? "劇情設定"}</strong>
         <span />
       </header>

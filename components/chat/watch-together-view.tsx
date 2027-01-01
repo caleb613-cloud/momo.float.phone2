@@ -5,8 +5,9 @@
 // 只在畫面開著時才把「片名、播到哪、字幕」交給提示詞（lib/watch-together.ts 的即時狀態）。
 
 import { isToolFlowMessage } from "@/lib/tool-flow-message";
+import { BackIcon } from "@/components/ui/back-icon";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ImagePlus, Pause, Play, Send } from "lucide-react";
+import { ImagePlus, Pause, Play, Send } from "lucide-react";
 import type { ChatMessage } from "@/lib/chat-storage";
 import { CallPhoto, CallSky, useCallSides } from "./call-sky";
 import {
@@ -277,7 +278,7 @@ export function WatchTogetherView({ chatSessionId, characterName, messages, isGe
       {art === "sky" ? <CallSky /> : art && <CallPhoto />}
       <header className="watch-header">
         <button type="button" className="page-back-btn" onClick={onClose} aria-label="先離開（片會記得播到哪）">
-          <ChevronLeft size={24} strokeWidth={1.5} />
+          <BackIcon />
         </button>
         <span className="watch-title">{target ? (info?.title || "一起看") : "一起看"}</span>
         {target && (

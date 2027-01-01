@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import { ArrowDownUp, ChevronLeft, ChevronRight, Maximize2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { DEFAULT_GLYPH, GLYPHS, MATERIALS, SURFACES, colorParts, numeric, surfaceSettings, type Surface } from "@/lib/desktop-appearance";
 import { DEFAULT_THEME_PROFILE, type ThemeProfile } from "@/lib/theme-types";
@@ -177,7 +178,7 @@ export function DesktopCustomizer({ tab, onTab, draft, onApply, onBack, onSave, 
     <div className="appearance-editor" data-bottom={bottom || undefined} data-expanded={expanded || undefined}>
       <div className="ac-sheet">
         <header>
-          <button type="button" aria-label="返回外觀" onClick={onBack}><ChevronLeft size={22} /></button>
+          <button type="button" aria-label="返回外觀" onClick={onBack}><BackIcon /></button>
           <strong>桌面裝扮</strong>
           <button type="button" aria-label="上一頁桌面" onClick={() => onPageChange((pageIndex + pageCount - 1) % pageCount)}><ChevronLeft size={16}/></button>
           <span className="ac-pages">{pageIndex + 1} / {pageCount}</span>

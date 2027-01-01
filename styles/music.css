@@ -113,7 +113,7 @@
     position: relative;
     height: var(--page-header-content-height, 42px);
     margin-top: var(--page-header-safe-top, 48px);
-    padding: 1px 24px;
+    padding: 1px var(--head-pad);
     flex-shrink: 0;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -143,7 +143,7 @@
     transition-duration: 0s;
 }
 
-.music-header-action svg {
+.music-header-action svg:not(.ui-back-icon) {
     width: 20px;
     height: 20px;
 }

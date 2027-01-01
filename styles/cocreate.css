@@ -44,7 +44,6 @@
   --cc-gap-paper: 25.6px;
   --cc-head-top: 31.5px;
   --cc-head-bottom: 16.5px;
-  --cc-header-shift: 4px;
   --cc-icon-gap: 0px;
   --cc-title-stroke: .14px;
   --cc-hand-stroke: .12px;
@@ -234,7 +233,7 @@
 .cocreate-header .page-header-content {
   grid-template-columns: 96px minmax(0, 1fr) 96px;
   min-height: max(44px, var(--page-header-content-height, 42px));
-  padding: 0 calc(var(--cc-side) - 11px) 0 calc(var(--cc-side) - 13px - var(--cc-header-shift));
+  padding: 0 var(--head-pad);
 }
 
 .phone-shell .cocreate-app.cocreate-app .cocreate-header .page-title.page-title {
@@ -269,7 +268,7 @@
   margin-left: var(--cc-icon-gap);
 }
 
-.cocreate-header button > svg {
+.cocreate-header button > svg:not(.ui-back-icon) {
   transform: scale(var(--cc-k));
 }
 

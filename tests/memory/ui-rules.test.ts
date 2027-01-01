@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-type Rule = "偏心" | "玻璃" | "被吃掉" | "擠排" | "按鈕大小";
+type Rule = "偏心" | "玻璃" | "被吃掉" | "擠排" | "按鈕大小" | "返回鍵";
 type Found = Record<Rule, { line: number; selector: string }[]>;
 const rules = createRequire(import.meta.url)("../../scripts/qa/ui-rules.cjs") as {
-  crowdedRows(text: string): unknown[]; resizedButtonClass(text: string): unknown[]; scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
+  crowdedRows(text: string): unknown[]; resizedButtonClass(text: string): unknown[]; ownBackIcon(text: string): unknown[]; scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
   compare(now: Record<string, Record<string, unknown[]>>, allowed: Record<string, Record<string, number>>): { more: string[]; less: string[] }; LIST_FILE: string;
 };
 const off = (css: string) => rules.scanText(css).偏心.length;
@@ -90,6 +90,17 @@ test("共用按鈕只有兩種高度、一種字級：頁面改大小要抓到�
   assert.equal(tsx("ui-btn ui-btn-outline py-1 px-3 ts-12"), 1);
   assert.equal(tsx("ui-btn ui-btn-primary min-h-11"), 1);
   assert.equal(tsx("ui-btn ui-btn-small ui-btn-outline w-full mt-2"), 0);
+});
+
+test("返回鍵都用同一個圖示：頁面自己放箭頭、自己改大小要抓到", () => {
+  const own = (icon: string, label = "返回") => rules.ownBackIcon(`<button type="button" aria-label="${label}" onClick={() => close()}>${icon}</button>`).length;
+  assert.equal(own("<ChevronLeft size={24} />"), 1);
+  assert.equal(own("<BackIcon />"), 0);
+  assert.equal(own("<ChevronLeft size={24} />", "上一頁桌面"), 0);
+  const css = (text: string) => rules.scanText(text).返回鍵.length;
+  assert.equal(css(".x .ui-back-icon { width: 34px; }"), 1);
+  assert.equal(css(".x svg:not(.ui-back-icon) { width: 34px; }"), 0);
+  assert.deepEqual(rules.scanAll().返回鍵, {});
 });
 
 test("刪工具套件前說清楚會一起刪掉幾個子工具", () => {

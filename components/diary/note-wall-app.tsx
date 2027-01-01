@@ -1,11 +1,12 @@
 "use client";
 
 import { ErrorText } from "@/components/ui/error-text";
+import { BackIcon } from "@/components/ui/back-icon";
 import { RegenerateButton } from "@/components/ui/regenerate-button";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { CLOUD_NOT_SET_TEXT } from "@/lib/server-error-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type TextareaHTMLAttributes, type TouchEvent } from "react";
-import { ChevronLeft, Clock3, Flame, MessageCircle, PenLine, RotateCw, Trash2, UserRound, WandSparkles, X } from "lucide-react";
+import { Clock3, Flame, MessageCircle, PenLine, RotateCw, Trash2, UserRound, WandSparkles, X } from "lucide-react";
 import { CardsThree, DotsThree } from "@phosphor-icons/react";
 
 import { loadCharacters } from "@/lib/character-storage";
@@ -973,7 +974,7 @@ export function NoteWallApp({ onBack, onNotice }: NoteWallAppProps) {
       <ArtBackdrop src="/art/chat/sky-diary.webp" darkSrc="/art/diary/sky-dark.webp" tone="#a3bbe4" />
       <header className="note-wall-header">
         <button type="button" className="page-back-btn" onClick={onBack} aria-label="返回">
-          <ChevronLeft size={24} strokeWidth={1.5} />
+          <BackIcon />
         </button>
         <div className="note-wall-title">
           <h1>便籤牆</h1>

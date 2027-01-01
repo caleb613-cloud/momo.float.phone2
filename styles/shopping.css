@@ -69,8 +69,8 @@
 
 /* ── 頁面骨架 ── */
 .cp-shopping-module.shop-store > .shop-page > .page-header { height: auto !important; margin: 0 !important; padding: 0 !important; }
-.shop-store .page-header-content { grid-template-columns: 84px minmax(0, 1fr) 84px; padding-inline: 4px; }
-.shop-store .page-header .page-back-btn { width: 42px; height: 42px; flex: none; color: var(--shop-ink); }
+.shop-store .page-header-content { grid-template-columns: 88px minmax(0, 1fr) 88px; padding-inline: var(--head-pad); }
+.shop-store .page-header .page-back-btn { width: 44px; height: 44px; flex: none; color: var(--shop-ink); }
 .shop-store .page-header .page-back-btn:disabled { color: var(--shop-muted); }
 .shop-store .page-title { min-width: 0; }
 .shop-title .shop-name { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
@@ -90,9 +90,8 @@
 .shop-sheet .shop-order-detail:last-child { padding-bottom: calc(24px + var(--shop-foot)); }
 
 /* 圖示一律細線 */
-.shop-store .page-header .page-back-btn svg { stroke-width: 1.35; }
+.shop-store .page-header .page-back-btn svg:not(.ui-back-icon) { stroke-width: 1.35; }
 .shop-store .page-back-btn .lucide-ellipsis { fill: currentColor; }
-.shop-store .page-back-btn[aria-label="返回"] svg { width: 28px; height: 28px; margin-left: -1.5px; stroke-width: 1.2; }
 
 /* ── 搜尋與分類 ── */
 .shop-catalog { flex: none; padding: 6px 15px 0; }

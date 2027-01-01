@@ -48,7 +48,7 @@
   top: auto;
   display: flex;
   justify-content: space-between;
-  padding: 0 7px;
+  padding: 0 var(--head-pad);
   border: 0;
 }
 .phone-shell .game-hub-root .game-hub-header::before { content: none; }
@@ -66,8 +66,7 @@
   transform: none;
 }
 .game-hub-root .game-hub-header button:active { opacity: .5; }
-.game-hub-root .game-hub-header .lucide { stroke-width: 1.35; }
-.game-hub-root .game-hub-header .lucide-chevron-left { width: 24px; height: 24px; }
+.game-hub-root .game-hub-header .lucide:not(.ui-back-icon) { stroke-width: 1.35; }
 .gh-header-tools { display: flex; margin-right: -4px; }
 .game-hub-root .game-hub-header > div { position: absolute; inset: 0 54px; display: grid; place-items: center; pointer-events: none; }
 .phone-shell .game-hub-root .game-hub-header > div strong {

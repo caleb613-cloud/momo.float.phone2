@@ -3,7 +3,8 @@
 // 劇情的書架：打開劇情先到這裡。繼續上次、換一本、挑劇本、自己開一個都在這一頁，不用先進別的故事。
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, UserGroupIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { BackIcon } from "@/components/ui/back-icon";
+import { ChevronRightIcon, UserGroupIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Avatar } from "@/components/ui/primitives";
 import { NoOneHere } from "@/components/ui/no-one-here";
 import { StoryAvatarCollage } from "@/components/story/story-pagination-manager";
@@ -132,7 +133,7 @@ export function StoryShelf(props: Props) {
     <div className="story-app-shell story-shelf-shell" data-story-theme="paper" data-art="page" ref={shellRef}>
       <div className="story-settings-page story-shelf">
         <header className="story-settings-header">
-          <button type="button" onClick={props.onClose} aria-label="關閉劇情"><ChevronLeftIcon width={21} /></button>
+          <button type="button" onClick={props.onClose} aria-label="關閉劇情"><BackIcon /></button>
           <strong>劇情</strong>
           <span />
         </header>
@@ -198,7 +199,7 @@ export function StoryShelf(props: Props) {
       {ownOpen ? (
         <div className="story-settings-page story-shelf-own-page" role="dialog" aria-label="自己開一個">
           <header className="story-settings-header">
-            <button type="button" onClick={() => setOwnOpen(false)} aria-label="返回書架"><ChevronLeftIcon width={21} /></button>
+            <button type="button" onClick={() => setOwnOpen(false)} aria-label="返回書架"><BackIcon /></button>
             <strong>自己開一個</strong>
             <span />
           </header>

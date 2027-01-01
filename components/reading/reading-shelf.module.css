@@ -82,8 +82,7 @@
   height: 44px;
   color: var(--green);
 }
-.shelf :global(.page-header .page-back-btn) { margin-inline-start: -9px; }
-.shelf :global(.page-back-btn svg) { stroke-width: 1.35; color: var(--green); }
+.shelf :global(.page-back-btn svg:not(.ui-back-icon)) { stroke-width: 1.35; color: var(--green); }
 .shelf .page :global(.page-header .page-title) { font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--face); color: var(--ink); letter-spacing: .05em; text-indent: .05em; }
 .shelf button:disabled { opacity: .45; }
 .shelf button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 6px; }

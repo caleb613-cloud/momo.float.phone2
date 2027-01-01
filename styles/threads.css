@@ -37,7 +37,7 @@
 .phone-shell .threads-app .page-header .page-title { font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--float-art-serif); }
 .threads-app .page-header { border: 0; box-shadow: none; }
 .threads-app .page-back-btn { color: var(--c-icon); }
-.threads-app :is(svg,.page-back-btn svg) { stroke-width: 1.65; }
+.threads-app :is(svg,.page-back-btn svg):not(.ui-back-icon) { stroke-width: 1.65; }
 .threads-app .threads-icon-btn .lucide-rotate-cw { stroke-width: 1.4; }
 .threads-body {
   padding: 0 16px calc(32px + var(--home-bar, 0px));

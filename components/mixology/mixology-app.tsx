@@ -5,9 +5,10 @@
 // 視覺：晨光窗邊的一杯酒，底圖與杯子在 public/art/mixology，樣式見 styles/mixology.css。
 
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-    Archive, MoveRight, ChevronDown, ChevronLeft, Copy, Download, ImageDown, MoreHorizontal, Pencil, Play, Plug, Plus, RefreshCw, Share2, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
+    Archive, MoveRight, ChevronDown, Copy, Download, ImageDown, MoreHorizontal, Pencil, Play, Plug, Plus, RefreshCw, Share2, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 import {
     clearMixMaterialPublished,
     clearMixRecipePublished,
@@ -635,7 +636,7 @@ export function MixologyApp({ onClose, onBusyChange }: { onClose: () => void; on
                 <MixScene name={ingredients.length ? drinkName : ""} glasses={slotMaterials.glass?.map((item) => item.name)} empty={ingredients.length === 0} parts={ingredients.map((item) => item.id).join()} />
             ) : emptyScene ? <MixScene name="" empty /> : null}
             <div className="mix-header">
-                <button type="button" className="mix-icon-btn" onClick={onClose} aria-label="返回"><ChevronLeft size={32} strokeWidth={1.05} /></button>
+                <button type="button" className="mix-icon-btn" onClick={onClose} aria-label="返回"><BackIcon /></button>
                 <div className="mix-header-title" role="heading" aria-level={1}>獨家特調</div>
                 <div className="mix-header-actions">
                     {tab === "cabinet" ? (

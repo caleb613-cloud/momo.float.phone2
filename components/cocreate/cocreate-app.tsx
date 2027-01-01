@@ -1,6 +1,7 @@
 "use client";
 
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import "@/styles/kai-tc.css";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import ReactMarkdown from "react-markdown";
@@ -13,8 +14,7 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
+    ChevronRight,
   Copy,
   Download,
   Eye,
@@ -2079,7 +2079,7 @@ export function CoCreateApp({ onClose, onNotice }: CoCreateAppProps) {
             onClick={handleBack}
             aria-label={view === "library" ? "返回桌面" : view === "chapterReader" ? "返回章節列表" : "返回作品庫"}
           >
-            <ChevronLeft size={26} strokeWidth={1.25} />
+            <BackIcon />
           </button>
           <span className="page-title">{view === "chapterReader" ? (chapterReaderEditing ? "編輯章節" : "閱讀") : "共創"}</span>
           <span className="page-header-right">

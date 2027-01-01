@@ -4,6 +4,7 @@
 // 疊在正文上面，不拆掉正文，關掉就回到原本讀到的地方。
 
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import { addStoryFileItem, buildStoryFile, editStoryFileItem, STORY_FILE_SECTIONS, type StoryEnding, type StoryFileEdit, type StoryFileItem, type StoryFileKind } from "@/lib/story-file";
 import { cleanScriptAnswer, rollStoryDice, STORY_PACES, STORY_SCRIPT_BOOKS, storyScriptBook, storyScriptCover, type StoryPace, type StoryScriptState } from "@/lib/story-scripts";
@@ -372,7 +373,7 @@ export function StoryScriptPages({ sheet, onSheet, placeArt, session, messages, 
           <div className="story-header-safe-area" />
           <div className="story-header-content">
             <div className="story-header-left"><button type="button" className="story-top-btn" onClick={close} aria-label={sheet.kind === "script" && sheet.from !== "shelf" ? "返回劇本" : session ? "返回劇情" : "返回書架"}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 4.5 7.500 12l7.500 7.500" /></svg>
+              <BackIcon />
             </button></div>
             <div className="story-header-center"><span className="story-header-name">{title}</span></div>
             <div className="story-header-right" />
