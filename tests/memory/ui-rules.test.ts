@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-type Rule = "偏心" | "玻璃" | "被吃掉" | "擠排" | "按鈕大小";
+type Rule = "偏心" | "玻璃" | "被吃掉" | "擠排" | "按鈕大小" | "返回鍵";
 type Found = Record<Rule, { line: number; selector: string }[]>;
 const rules = createRequire(import.meta.url)("../../scripts/qa/ui-rules.cjs") as {
-  crowdedRows(text: string): unknown[]; resizedButtonClass(text: string): unknown[]; scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
+  crowdedRows(text: string): unknown[]; resizedButtonClass(text: string): unknown[]; ownBackIcon(text: string): unknown[]; scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
   compare(now: Record<string, Record<string, unknown[]>>, allowed: Record<string, Record<string, number>>): { more: string[]; less: string[] }; LIST_FILE: string;
 };
 const off = (css: string) => rules.scanText(css).偏心.length;
