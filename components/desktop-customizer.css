@@ -177,7 +177,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-type-test { gap: 16px; padding: 12px 16px; }
 .ac-sheet .ac-type-test h3, .ac-sheet .ac-type-test p { margin: 0; }
 .ac-sheet .ac-type-test h3 { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
-.ac-sheet .ac-type-test p { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+.ac-sheet .ac-type-test p { text-wrap: balance; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .ac-shortcut, .ac-add-wallpaper {
   display: flex;
   align-items: center;

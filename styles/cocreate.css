@@ -1106,6 +1106,7 @@
 
 .cocreate-blank p {
   margin: 0;
+  text-wrap: balance;
   padding: 0 10px;
   color: var(--cc-muted);
   font-size: calc(14px * var(--cc-k) * var(--app-text-scale, 1));
