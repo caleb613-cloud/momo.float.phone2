@@ -367,10 +367,15 @@ export function restedTopicsOf(characterId: string, hers: readonly string[] = []
   return (Array.isArray(saved) ? saved : []).filter(item => item?.word && !hers.some(text => bringsUp(text, item.word)));
 }
 
-/** 放進提示詞的整段；沒有就是空字串。給一串角色是同一份請求裡有好幾個人：寫明是誰 */
+/** 好幾個人在場：她叫其中一個人別提的，其他人也禁止拿出來講。同一個詞只寫一次，不寫是誰被叫停 */
+export const sameForAll = (items: readonly RestedTopic[]): RestedTopic[] => items.filter((item, at) => items.findIndex(other => other.word === item.word) === at);
+export const restedForAll = (items: readonly RestedTopic[], userName: string, all = "在場所有人"): string[] =>
+  sameForAll(items).map(item => `${all}都禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事，也禁止拿來開玩笑；直到${userName}自己再提起。`);
+
+/** 放進提示詞的整段；沒有就是空字串。給一串角色是同一份請求裡有好幾個人：全部一起禁止 */
 export function restedBlock(who: string | ReadonlyArray<{ id: string; name: string }>, userName: string, hers: readonly string[] = []): string {
   const lines = typeof who === "string" ? restedTopicLines(restedTopicsOf(who, hers), [], userName)
-    : who.flatMap(item => restedTopicLines(restedTopicsOf(item.id, hers), [], userName, item.name));
+    : who.length > 1 ? restedForAll(who.flatMap(item => restedTopicsOf(item.id, hers)), userName) : who.flatMap(item => restedTopicLines(restedTopicsOf(item.id, hers), [], userName, item.name));
   if (typeof who !== "string" && lines.length) lines.push(GROUP_REST_SILENCE);
   return lines.length ? `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` : "";
 }

@@ -34,7 +34,7 @@ import { matchesActiveTags } from "./content-tag-utils";
 import { formatXiaohongshuShareForPrompt } from "./chat-share";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware, type PromptTimestampOptions } from "./prompt-time";
-import { formatCharacterRelationsForPrompt } from "./character-world-storage";
+import { formatCharacterRelationsForPrompt, formatSharedRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
@@ -2301,6 +2301,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     // 2. Per-member <member> blocks — preset-driven marker iteration
     const processingOrder = preset ? buildProcessingOrder(preset) : [];
     const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
+    // 同一個世界的成員，世界觀和關係清單只放一份；每個人那段只留他自己的簡介
+    const shared = processingOrder.some(item => item.marker && item.identifier === "characterRelations" && isPromptEnabled(item, preset!.prompt_order))
+        ? formatSharedRelationsForPrompt(members.filter(member => !member.characterRelations?.trim()).map(member => member.character.id)) : null;
+    if (shared?.text) blocks.push({ text: wrapXml("characterRelations", shared.text), role: "system", depth: beforeHistoryDepth, order: orderIdx++, marker: "sharedCharacterRelations" });
     /** 各成員排在聊天紀錄之後的資料（想起的記憶等），全部成員跑完後一起放到聊天紀錄後面 */
     const memberAfterBlocks: string[] = [];
 
@@ -2375,6 +2379,12 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
                 // Skip markers handled at group level
                 if (SKIP_IN_MEMBER.has(p.identifier)) continue;
+
+                if (p.identifier === "characterRelations" && shared?.sharedIds.has(char.id)) {
+                    const own = formatCharacterRelationsForPrompt(char.id, "briefs");
+                    if (own) sections.push(wrapXml("characterRelations", own));
+                    continue;
+                }
 
                 // Get content for this marker using per-member data
                 let markerContent = getMarkerContent(

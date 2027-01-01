@@ -35,7 +35,7 @@ test("每個入口：帶著清單和不准講「她叫我別提」，各一次�
     const [text] = sent, why = place.name;
     assert.equal(times(text, "### 先不要提的事"), ["一起排日程", "朋友圈貼文"].includes(why) ? 0 : 1, why);
     assert.equal(times(text, NAMED.has(why) ? GROUP_REST_SILENCE : SILENT), 1, why);
-    assert.equal(times(text, NAMED.has(why) ? `${CHAR_NAME}：禁止再提「${WORD}」` : `${USER_NAME}說過不想再聽到「${WORD}」：立刻停，禁止再提「${WORD}」`), 1, why);
+    assert.equal(times(text, /^群聊/.test(why) ? `群裡所有成員都禁止再提「${WORD}」` : why === "多人劇情" ? `在場所有人都禁止再提「${WORD}」` : NAMED.has(why) ? `${CHAR_NAME}：禁止再提「${WORD}」` : `${USER_NAME}說過不想再聽到「${WORD}」：立刻停，禁止再提「${WORD}」`), 1, why);
     assert.equal(times(text, STOP_LINE), 0, `${why} 不送那一句`);
     // 聊天室自己的對話紀錄（陪讀討論也是同一個聊天室）原樣；別的地方讀到的私聊不送那兩句
     const room = /^私聊/.test(why) || why === "閱讀討論";
@@ -57,11 +57,11 @@ test("沒有清單：什麼都不多帶，記憶照原樣", async () => {
   }
 });
 
-test("別的角色的清單不混進來；多人劇情寫明是誰", async () => {
+test("別的角色的清單不混進來；多人劇情在場的人都不提", async () => {
   await setList([WORD], [OTHER]);
   assert.doesNotMatch((await sentFrom(sink, at("日記")))[0], /先不要提的事/);
   const [scene] = await sentFrom(sink, at("多人劇情"));
-  assert.match(scene, new RegExp(`- ${OTHER_NAME}：禁止再提「${WORD}」`)); assert.doesNotMatch(scene, new RegExp(`${CHAR_NAME}：禁止再提|說過不想再聽到`));
+  assert.match(scene, new RegExp(`- 在場所有人都禁止再提「${WORD}」`)); assert.doesNotMatch(scene, new RegExp(`${CHAR_NAME}：禁止再提|說過不想再聽到`));
 });
 
 test("她在那個 App 自己寫到：這次照她寫的，存著的清單不改；又叫他別提就照樣帶", async () => {

@@ -105,7 +105,7 @@ test("給配角看的朋友圈：別的世界的留言和讚不帶，同世界�
     await generateSupportingCharacters(a, "", 1);
     moments.saveMomentPosts([]);
     assert.doesNotMatch(calls[0], /外地的話|丙/);
-    assert.match(calls[0], /點贊：乙、使用者、小明/);
+    assert.match(calls[0], /按讚：乙、使用者、小明/);
     for (const line of ["乙 評論：同校的話", "使用者 評論：她的話", "小明 評論：路人的話"]) assert.ok(calls[0].includes(line), line);
     assert.match(calls[0], /不得與已有角色重名或定位重複/);
 });
