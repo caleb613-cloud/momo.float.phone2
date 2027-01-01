@@ -22,7 +22,6 @@
 /* 缺設定的那一行：小按鈕在右邊，按得到的範圍往外補 */
 .auto-api-lack { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .phone-shell[data-home-glass] .settings-inner .auto-api-lack .ui-btn { position: relative; flex: none; width: auto; min-height: 26px; padding: 2px 11px; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); }
-.auto-api-lack .ui-btn::after { content: ""; position: absolute; inset: -9px 0; }
 .auto-api-go { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
 .auto-api-go svg { flex: none; opacity: .5; }
 /* 原本那一頁的設定直接放進來：對齊其他項目，不再包一張卡、不重複圖示，字和行距跟這一頁一樣 */
@@ -45,7 +44,6 @@
 .phone-shell[data-home-glass] .settings-inner .auto-api-embed .menu-item:has(select) { gap: 4px; padding-block: 0; }
 /* 小按鈕：跟設定首頁列上的同一個大小，按得到的範圍往外補 */
 .phone-shell[data-home-glass] .auto-api-embed .ui-btn { position: relative; width: auto; min-height: 32px; padding: 4px 14px; align-self: flex-end; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); }
-.auto-api-embed .ui-btn::after { content: ""; position: absolute; inset: -6px 0; }
 /* 時段、次數是上面那位的，收緊、中間不畫線 */
 .random-visit-fields { padding-bottom: 8px; }
 .random-visit-fields .auto-api-line { min-height: 36px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); box-shadow: none; }

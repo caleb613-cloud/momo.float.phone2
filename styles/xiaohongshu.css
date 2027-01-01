@@ -3468,3 +3468,5 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 /* 回覆、刪除隔開到各有 44 寬可以按 */
 .xhs-comment-text-actions { gap: 22px; }
 .xhs-comment-text-actions > .xhs-comment-time { margin-right: -8px; }
+.xhs-comment-text-actions > button { white-space: nowrap; }
+.xhs-placeholder-actions { row-gap: 14px; }

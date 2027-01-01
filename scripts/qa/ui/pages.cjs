@@ -22,7 +22,7 @@ const APPS = {
   qa: { entry: "components/phone-qa-app.tsx", css: ["qa"], paths: ["", "連線倉庫", "呼叫記錄", "對話記錄", "對話記錄/工坊設定"] },
   resource_hub: { entry: "components/resource-hub/resource-hub-app.tsx", css: [], paths: ["", "資料夾與設定", "資料夾與設定/預設 3 個物件", "資料夾與設定/預設 3 個物件/我的貨攤", "資料夾與設定/預設 3 個物件/分享的資源 0", "資料夾與設定/世界書 2 個物件", "資料夾與設定/倉庫設定"] },
   realitybridge: { entry: "components/reality-bridge-app.tsx", css: ["reality-bridge"], paths: ["", "新建聯動", "新建聯動/下一步", "橋接設定", "主動查詢", "主動查詢/螢幕速聊"] },
-  mixology: { entry: "components/mixology/mixology-app.tsx", css: ["mixology"], paths: ["", "更多", "更多/我 創作者資料", "更多/聯絡器", "改名：我的特調", "我的配方", "我的配方/開始對局", "酒材", "酒材/@作者 線上酒材1", "配方", "酒櫃", "對局"] },
+  mixology: { entry: "components/mixology/mixology-app.tsx", css: ["mixology"], paths: ["", "更多", "更多/我 創作者資料", "更多/聯結器", "改名：我的特調", "我的配方", "我的配方/開始對局", "酒材", "酒材/@作者 線上酒材1", "配方", "酒櫃", "對局"] },
   hotnews: { entry: "components/hotnews/hot-news-app.tsx", css: ["hot-news"], paths: [""] },
   threads: { entry: "components/threads/threads-app.tsx", css: ["threads"], paths: [""] },
   realworld: { entry: "components/real-world/real-world-app.tsx", css: ["real-world"], paths: ["", "我們在哪裡", "我們在哪裡/阿晴", "天氣", "天氣/天氣", "時間與節日", "進階"] },

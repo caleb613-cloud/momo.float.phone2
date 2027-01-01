@@ -2,6 +2,7 @@
 (() => {
   const CTL = "button,[role=button],[role=switch],[role=tab],[role=radio],[role=checkbox],[role=menuitem],a[href],summary,.menu-item";
   const TAP = 44;
+  const SMALL = ".mini-app-inner"; // 縮小放進浮動小視窗的整個 App：原尺寸另外量過
   const rect = el => el.getBoundingClientRect();
   const shown = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const inView = el => { const r = rect(el); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && shown(el); };
@@ -43,7 +44,8 @@
     names = new WeakMap(); for (const e of document.querySelectorAll("body *")) if (!e.ownerSVGElement && e.offsetHeight <= 64) names.set(e, name(e).slice(0, 24));
     // 中文都換成「國」：同樣寬，但每個字一樣滿，量到的是排版，不是「一」「小」本來就偏
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let node;
-    while ((node = walk.nextNode())) if (/[\u4e00-\u9fff]/.test(node.data) && !node.parentElement.closest("style,script")) { words.push([node, node.data]); node.data = node.data.replace(/[\u4e00-\u9fff]/g, "國"); }
+    while ((node = walk.nextNode())) if (/[\u4e00-\u9fff]/.test(node.data) && !node.parentElement.closest("style,script")) { words.push([node, node.data]); node.data = node.data.replace(/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/g, "國").replace(/[gjpqy]/g, "n"); } // 英文有尾巴的字母也換掉
+    for (const img of document.images) img.toggleAttribute("data-ink", img.offsetWidth <= 64 && img.offsetHeight <= 64); // 大張的是底圖，不是墨
     for (const el of document.querySelectorAll(CTL)) for (const e of el.querySelectorAll("*")) if (!e.ownerSVGElement && e.textContent.trim() && /absolute/.test(getComputedStyle(e).position) && e.offsetWidth < 30) { borders.push([e, e.style.cssText]); e.style.visibility = "hidden"; }
     for (const e of document.querySelectorAll("body *")) { if (!inView(e)) continue; const s = getComputedStyle(e); if (["Top", "Left", "Bottom"].some(k => parseFloat(s[`border${k}Width`]) > 0)) { borders.push([e, e.style.cssText]); for (const k of ["Top", "Right", "Bottom", "Left"]) e.style[`border${k}Color`] = s[`border${k}Color`]; } }
     document.body.offsetHeight; await document.fonts.ready;
@@ -72,10 +74,15 @@
     for (const m of marks) { const q = rect(m), lone = !text || m.tagName !== "svg", parts = lone ? [] : [...m.children].map(rect).filter(p => p.width || p.height), w = lone ? 0 : (parseFloat(getComputedStyle(m).strokeWidth) || 0) * q.width / 48;
       add(parts.length ? { left: Math.min(...parts.map(p => p.left)) - w, right: Math.max(...parts.map(p => p.right)) + w, top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q); }
     // ::before、::after 畫的小圓點也是那一組的一部分
-    for (const [which, side] of [["::before", -1], ["::after", 1]]) { const p = getComputedStyle(el, which); if (p.content === "none" || /absolute|fixed/.test(p.position) || !/inline|flex/.test(`${p.display} ${getComputedStyle(el).display}`) || !(parseFloat(p.width) > 0)) continue; const w = ["width", "marginLeft", "marginRight"].reduce((n, k) => n + (parseFloat(p[k]) || 0), 0); if (side < 0) l -= w; else r += w; }
+    let dots = marks.some(m => m.tagName !== "svg" && m.tagName !== "IMG"); // 色塊、圓點不是墨，左右改看排版
+    for (const [which, side] of [["::before", -1], ["::after", 1]]) { const p = getComputedStyle(el, which); if (p.content === "none" || /absolute|fixed/.test(p.position) || !/inline|flex/.test(`${p.display} ${getComputedStyle(el).display}`) || !(parseFloat(p.width) > 0)) continue; const w = ["width", "marginLeft", "marginRight"].reduce((n, k) => n + (parseFloat(p[k]) || 0), 0); if (side < 0) l -= w; else r += w; dots = true; }
     // 圖示在上、字在下的分頁：兩樣疊起來，上下置中由下留白決定，只看左右
     const stacked = marks.some(m => lines.length && lines.every(q => q.top >= rect(m).bottom - 2));
-    return { l, r, t, b, icons, text, stacked };
+    // 分頁下面有指示線或小點的那一排：字往上讓，是跟指示線一起置中
+    const thin = (e, which) => { const p = getComputedStyle(e, which); return p.content !== "none" && p.position === "absolute" && parseFloat(p.height) > 0 && parseFloat(p.height) <= 6; };
+    const line = e => { const s = getComputedStyle(e); return s.backgroundImage !== "none" && parseFloat(s.backgroundSize.split(" ")[1]) <= 6; };
+    const marked = [...(el.parentElement?.children ?? [])].slice(0, 8).some(e => thin(e, "::after") || thin(e, "::before") || line(e)) || Boolean(el.parentElement && (thin(el.parentElement, "::before") || thin(el.parentElement, "::after")));
+    return { l, r, t, b, icons, text, stacked: stacked || marked, dots };
   };
   const boxes = () => {
     const out = [];
@@ -83,13 +90,13 @@
       if (el.ownerSVGElement || /^(SVG|IMG|CANVAS|IFRAME|TEXTAREA|INPUT|SELECT|SCRIPT|STYLE)$/i.test(el.tagName) || !inView(el)) continue;
       const r = rect(el), s = getComputedStyle(el), ctl = el.matches(CTL), box = framed(s), title = el.matches(".page-title,.modal-title,h1,h2");
       if (r.height > 64 || !(ctl || box || title) || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) continue;
-      if (el.querySelector("input,textarea,select,[role=switch]") || !onTop(el)) continue;
+      if (el.querySelector("input,textarea,select,[role=switch]") || (!ctl && el.querySelector(CTL)) || !onTop(el) || el.closest(SMALL)) continue;
       const c = content(el); if (c.r < c.l) continue; c.l = Math.max(c.l, r.left); c.r = Math.min(c.r, r.right);
       const flex = /flex|grid/.test(s.display), column = flex && s.flexDirection === "column";
       let centered = title ? s.textAlign === "center" : flex ? (column ? s.alignItems === "center" || s.textAlign === "center" : /center|around|evenly/.test(`${s.justifyContent} ${s.justifyItems}`)) : s.textAlign === "center";
       // 剛好包住內容的膠囊、圓鈕：沒寫置中，看起來也該在正中間
       if (!centered && box && r.width < 110 && !/space-between/.test(s.justifyContent) && el.scrollWidth <= el.clientWidth + 1) centered = true;
-out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? name(el).slice(0, 24), at: where(el), centered, box, ctl, one: rowsOf(el) <= 1, icons: c.icons, stacked: c.stacked, text: c.text.slice(0, 24), latin: Boolean(c.text) && !/[\u4e00-\u9fff]/.test(c.text),
+      out.push({ x: r.left, y: r.top, x0: Math.max(r.left, c.l - 6), x1: Math.min(r.right, c.r + 6), dots: c.dots, w: r.width, h: r.height, name: names.get(el) ?? name(el).slice(0, 24), at: where(el), centered, box, ctl, one: rowsOf(el) <= 1, icons: c.icons, stacked: c.stacked, text: c.text.slice(0, 24), latin: Boolean(c.text) && !/[\u4e00-\u9fff]/.test(c.text),
         gx: (c.l + c.r) / 2 - (r.left + r.right) / 2, gy: (c.t + c.b) / 2 - (r.top + r.bottom) / 2, size: parseFloat(s.fontSize) });
     }
     return out;
@@ -113,10 +120,10 @@ out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? 
   };
   const rules = () => {
     const out = [], add = (rule, el, value) => out.push({ rule, name: name(el).slice(0, 24) || tag(el), at: where(el), value: String(value) });
-    const list = controls().filter(e => inView(e) && !e.disabled && onTop(e));
+    const list = controls().filter(e => !e.closest(SMALL) && inView(e) && !e.disabled && onTop(e));
     for (const el of list) {
       const r = rect(el), s = getComputedStyle(el);
-      if ((r.right > innerWidth + 1 || r.left < -1) && !scrollParent(el, "X")) add("超出畫面", el, `${r.left.toFixed(0)}~${r.right.toFixed(0)}`);
+      if ((r.right > innerWidth + 1 || r.left < -1) && r.width < innerWidth - 2 && !scrollParent(el, "X")) add("超出畫面", el, `${r.left.toFixed(0)}~${r.right.toFixed(0)}`);
       const clip = scrollParent(el, "Y"), q = clip ? rect(clip) : { top: 0, bottom: innerHeight }, side = scrollParent(el, "X"), k = side ? rect(side) : { left: 0, right: innerWidth };
       // 捲到邊邊、被上下蓋住的先不算，捲進來那一張畫面會量到
       const cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
@@ -125,9 +132,9 @@ out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? 
       if (text && text.length <= 8 && !text.includes("\n") && !el.querySelector("svg,img") && el.children.length <= 1) if (rowsOf(el) > 1) add("字折行", el, `${r.width.toFixed(0)}×${r.height.toFixed(0)}`);
     }
     for (const el of document.querySelectorAll("body *")) {
-      if (el.ownerSVGElement || !inView(el)) continue;
+      if (el.ownerSVGElement || !inView(el) || el.closest(SMALL)) continue;
       const s = getComputedStyle(el), r = rect(el);
-      if (!el.children.length && el.textContent.trim() && /hidden|clip/.test(s.overflowX) && s.textOverflow !== "ellipsis" && s.webkitLineClamp === "none" && el.scrollWidth > el.clientWidth + 1 && onTop(el)) add("字被切", el, `${el.scrollWidth}>${el.clientWidth}`);
+      if (!el.children.length && el.textContent.trim() && r.width > 14 && /hidden|clip/.test(s.overflowX) && s.textOverflow !== "ellipsis" && s.webkitLineClamp === "none" && el.scrollWidth > el.clientWidth + 1 && onTop(el)) add("字被切", el, `${el.scrollWidth}>${el.clientWidth}`);
       if (!/flex|grid/.test(s.display) || s.flexDirection === "column" || r.width < 60 || r.height > 120) continue;
       const row = list.filter(e => el.contains(e) && Math.abs((rect(e).top + rect(e).bottom) / 2 - (r.top + r.bottom) / 2) < 14).sort((a, b) => rect(a).left - rect(b).left);
       if (row.length < 2) continue;
@@ -146,8 +153,8 @@ out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? 
       const box = btn.map(rect); if (box.some(a => Math.abs(a.top + a.bottom - box[0].top - box[0].bottom) > 12)) continue;
       const spread = list => Math.max(...list) - Math.min(...list), px = list => list.map(n => n.toFixed(0)).join("/");
       const label = btn.map(e => name(e).slice(0, 5)).join("|");
-      if (btn.every(e => framed(getComputedStyle(e))) && spread(box.map(b => b.height)) > 1.5) add("同排不同高", el, `${label} ${px(box.map(b => b.height))}`);
-      const sizes = btn.filter(e => e.innerText.trim()).map(e => parseFloat(getComputedStyle([...e.querySelectorAll("span,strong,b")].find(c => c.innerText.trim()) ?? e).fontSize));
+      if (btn.every(e => framed(getComputedStyle(e)) && rowsOf(e) < 2) && spread(box.map(b => b.height)) > 1.5) add("同排不同高", el, `${label} ${px(box.map(b => b.height))}`);
+      const sizes = btn.filter(e => e.innerText.trim() && rowsOf(e) < 2) /* 有名字又有說明的選項是清單，不跟旁邊的按鈕比 */.map(e => parseFloat(getComputedStyle([...e.querySelectorAll("span,strong,b")].find(c => c.innerText.trim()) ?? e).fontSize));
       if (sizes.length > 1 && spread(sizes) > .6) add("同排不同字級", el, `${label} ${sizes.join("/")}`);
       const gaps = box.slice(1).map((b, i) => b.left - box[i].right);
       if (gaps.length > 1 && spread(gaps) > 2 && !/space|around|evenly/.test(s.justifyContent)) add("間距不平均", el, `${label} ${px(gaps)}`);

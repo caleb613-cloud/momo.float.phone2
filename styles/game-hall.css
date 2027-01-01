@@ -376,7 +376,7 @@
 
 /* 詳情 */
 .gh-detail { --case-w: min(66vw, 268px); display: flex; flex-direction: column; align-items: center; min-height: 100%; box-sizing: border-box; padding: 20px 29px calc(80px + var(--gh-bottom)); text-align: center; }
-.phone-shell .game-hub-root .gh-detail h2 { margin: 28px 0 0; font: var(--float-weight, 400) calc(20px * var(--gh-scale))/1.45 var(--gh-serif); letter-spacing: .08em; text-indent: .08em; color: var(--gh-ink); text-wrap: balance; overflow-wrap: anywhere; }
+.phone-shell .game-hub-root .gh-detail h2 { margin: 28px 0 0; font: var(--float-weight, 400) calc(20px * var(--gh-scale))/1.45 var(--gh-serif); letter-spacing: var(--float-tracking, .018em); text-indent: var(--float-tracking, .018em); color: var(--gh-ink); text-wrap: balance; overflow-wrap: anywhere; }
 .phone-shell .gh-detail-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 6px 0 12px; font: var(--float-weight, 400) calc(var(--type-help) * var(--gh-scale))/1.6 var(--gh-serif); letter-spacing: .08em; text-indent: .08em; color: var(--gh-soft); }
 .phone-shell .gh-detail-note { align-self: stretch; margin: 16px 0 0; padding-top: 18px; border-top: .8px solid var(--gh-line); font: var(--float-weight, 400) calc(var(--type-body) * var(--gh-scale))/1.9 var(--gh-sans); letter-spacing: .03em; text-align: left; color: var(--gh-text); white-space: pre-line; overflow-wrap: anywhere; }
 .gh-detail-author { align-self: stretch; display: flex; align-items: center; gap: 10px; margin-top: 20px; }

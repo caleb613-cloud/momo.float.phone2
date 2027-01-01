@@ -83,8 +83,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 42px;
-  min-width: 36px;
+  min-height: var(--tap);
+  min-width: var(--tap);
   border-radius: 14px;
 }
 .ac-pages { font-size: .92em; color: var(--ac-muted); white-space: nowrap; }
@@ -231,7 +231,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-sheet button:active, .ac-return:active, .ac-entry:active { opacity: .64; transform: scale(.97); }
 @media (max-width: 370px) {
   .ac-sheet header { padding-inline: 2px 8px; }
-  .ac-sheet header button { min-width: 30px; }
+  .ac-sheet header button { min-width: var(--tap); }
   .ac-sheet header .ac-save { padding-inline: 8px; }
   .ac-sheet header strong { font-size: min(15px, 1.12em) !important; }
   .ac-sheet .theme-section-page { padding-inline: 10px; }

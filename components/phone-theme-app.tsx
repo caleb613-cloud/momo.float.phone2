@@ -1186,7 +1186,7 @@ function PalettePresetPage({
       <div className="flex items-center gap-2 mt-4">
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
           onClick={() => { if (customCount) setConfirmReset(true); else handleReset(); }}
         >
           <RotateCcw size={15} strokeWidth={1.8} />
@@ -1194,7 +1194,7 @@ function PalettePresetPage({
         </button>
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
           onClick={handleApplyAll}
         >
           <PaintBucket size={15} strokeWidth={1.8} />

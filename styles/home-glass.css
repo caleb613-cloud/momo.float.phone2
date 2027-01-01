@@ -417,7 +417,6 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   color: var(--c-text);
   font-size: calc(var(--text-button) * var(--app-text-scale, 1));
 }
-.phone-shell[data-home-glass] .settings-main-menu .settings-row-top .ui-btn::after { content: ""; position: absolute; inset: -4px 0; }
 .phone-shell[data-home-glass] .settings-main-menu .settings-row-top .ui-btn-primary { border-color: var(--hg-pick-edge); color: var(--c-text-title); }
 .phone-shell[data-home-glass] .settings-main-menu .settings-row-top input[type="color"] { width: 18px !important; height: 18px !important; overflow: hidden; border-radius: 50%; }
 .phone-shell[data-home-glass] .settings-main-menu .settings-row-top input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }

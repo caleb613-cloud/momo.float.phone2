@@ -279,7 +279,7 @@
 .phone-shell .vns-settings h3 { margin: 0 0 8px; font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.4 var(--vn-font); letter-spacing: .05em; color: var(--vn-ink); }
 .vns-asset-entry-desc, .vns-setting-row small, .vns-prompt-helper { display: block; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; color: var(--vn-caption); }
 .vns-asset-entry-btn { width: 100%; margin-top: 10px; }
-.vns-themes { display: grid; grid-template-columns: repeat(6, 1fr); }
+.vns-themes { margin-inline: -12px; display: grid; grid-template-columns: repeat(6, 1fr); }
 .vns-themes button { display: grid; justify-items: center; gap: 5px; min-height: 52px; padding: 4px 0; border: 0; background: none; color: var(--vn-caption); font: inherit; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); cursor: pointer; }
 .vns-themes i { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--vn-box-border); box-shadow: 0 0 0 1px var(--vn-ui-border); }
 .vns-themes [aria-pressed="true"] { color: var(--vn-ink); }

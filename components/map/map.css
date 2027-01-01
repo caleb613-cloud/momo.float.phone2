@@ -272,7 +272,8 @@
 .adventure-shell:not([data-adventure-theme="0"]) .adv-main { color: var(--c-adv-text); }
 .adv-main:disabled { background: none; border-color: var(--adv-line); color: var(--adv-dim); }
 .adv-foot { display: flex; gap: 10px; margin-top: 16px; }
-.adv-foot > * { flex: 1; }
+.adv-foot > * { flex: 1; white-space: nowrap; }
+@media (max-width: 360px) { .adv-foot > * { padding-inline: 6px; } }
 .adv-foot .adv-foot { margin: 0; }
 .adv-foot[data-stack] { flex-direction: column; gap: 2px; }
 

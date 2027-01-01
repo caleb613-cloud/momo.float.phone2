@@ -1108,7 +1108,7 @@ export function ToolboxSettings() {
                                     </button>
                                     <div className="flex items-center gap-3 shrink-0">
                                         {pkg.builtIn
-                                            ? <button type="button" onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="編輯組合套件"><Pencil size={17} strokeWidth={1.6} /></button>
+                                            ? <button type="button" onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)} className="ui-row-menu" data-variant="muted" aria-label="編輯組合套件"><Pencil size={17} strokeWidth={1.6} /></button>
                                             : <RowMenu title={show(pkg.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage) }, { label: "新增組合工具", icon: Plus, run: () => addCompositeTool(pkg.id) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("compositePackage"); } }]} />}
                                         <Toggle checked={pkg.enabled} onChange={v => updateCompositePackage(pkg.id, { enabled: v })} />
                                     </div>
@@ -1717,7 +1717,7 @@ export function ToolboxSettings() {
                             </div>
                             {editMcp.url.trim() && (
                                 <>
-                                    <div className="modal-footer !p-0">
+                                    <div className="modal-footer !p-0 mt-3">
                                         <button className="ui-btn ui-btn-primary" onClick={() => handleDiscover(editMcp)}
                                             disabled={isDiscovering || !editMcp.url.trim()}>
                                             <Search size={14} /> {isDiscovering ? "發現中…" : "發現工具"}

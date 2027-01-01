@@ -16,7 +16,6 @@
   /* 字距會在最後一個字後面多留一格，置中時字就偏左：前面補一樣寬的 */
   & > .modal-footer .ui-btn, & .rewrite-reason .ui-chip { letter-spacing: .03em; text-indent: .03em; }
   & > .modal-header .modal-title { letter-spacing: .04em; text-indent: .04em; }
-  & > .modal-footer .ui-btn::after { content: ""; position: absolute; inset: calc((var(--confirm-btn) - 44px) / 2) 0; }
 }
 /* 聊天室在手機上掛在 body，拿不到 .phone-shell 的字型變數，標題和按鈕會變成系統字：補一份，跟聊天資訊（chat-info-art.css）同一套。
    使用者選了別的字體就照她的 */

@@ -3460,7 +3460,7 @@ button.quick-action-select-shell > span {
 .data-management-menu .data-module-chip-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 9px 8px;
 }
 
 .data-management-menu .data-module-chip {
@@ -3500,6 +3500,7 @@ button.quick-action-select-shell > span {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
+  margin-left: -2px;
   border-radius: 999px;
   color: var(--icon-color, var(--c-icon));
   background: color-mix(in srgb, var(--icon-color, var(--c-icon)) 12%, transparent);
@@ -4388,7 +4389,7 @@ button.quick-action-select-shell > span {
 .chat-sound-mode button {
   border: 0;
   background: transparent;
-  padding: 3px 10px;
+  padding: 2px 10px 4px;
   border-radius: 999px;
   font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
@@ -4619,7 +4620,7 @@ button.quick-action-select-shell > span {
    ══════════════════════════════════════════ */
 
 /* 「＋ 新增」這類按鈕：＋ 的圖示框左邊自帶留白，整組看起來會偏右 1px 多，往回收（只有字和 ＋ 一起的按鈕，純圖示的不是這幾種） */
-:is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn, .vb-pill) > svg.lucide-plus:first-child { margin-inline-start: -2px; }
+:is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn, .vb-pill, .cocreate-pending-actions button, .qa-drawer-new) > svg:is(.lucide-plus, .lucide-x):first-child { margin-inline-start: -2px; }
 
 /* ── Link Button ── */
 .ui-link-btn {
@@ -7228,13 +7229,13 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
 :where(.ui-toggle, .settings-pill, .ui-link-btn, .toolbox-tap, .modal-header-btn, .error-settings-link, .text-link, .data-module-chip, .mini-app-btn,
   .screen-fx-tabs button, .screen-fx-pill-btn, .screen-fx-add-btn, .screen-fx-reset-link, .am-list-action button, .game-modal-actions button, .game-soft-pill-button,
   .rb-freq button, .rb-wiz-dot, .story-shelf-head button, .wb-categories button, .wb-float-close, .wb-modal-tabs button, .wb-modal-btn,
-  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn) { position: relative; }
+  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn, .ui-btn:where(:not([data-call-art] *)), .chat-list-tab, .rh-btn, .rh-key-link, .rh-profile-nickname, .rh-upload, .ac-reset, .ac-save, .ac-shortcut, .ac-add-wallpaper, .app-market-sheet-head button, .cap-btn, .cp-xhs-action-btn) { position: relative; }
 :is(.ui-toggle, .settings-pill, .ui-link-btn, .toolbox-tap, .modal-header-btn, .error-settings-link, .text-link, .data-module-chip, .mini-app-btn,
   .screen-fx-tabs button, .screen-fx-pill-btn, .screen-fx-add-btn, .screen-fx-reset-link, .am-list-action button, .game-modal-actions button, .game-soft-pill-button,
   .rb-freq button, .rb-wiz-dot, .story-shelf-head button, .wb-categories button, .wb-float-close, .wb-modal-tabs button, .wb-modal-btn,
-  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn)::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)); }
+  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn, .ui-btn:where(:not([data-call-art] *)), .chat-list-tab, .rh-btn, .rh-key-link, .rh-profile-nickname, .rh-upload, .ac-reset, .ac-save, .ac-shortcut, .ac-add-wallpaper, .app-market-sheet-head button, .cap-btn, .cp-xhs-action-btn)::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)); }
 /* 這幾列下面緊接著卡片或說明，讓按鈕的外框壓在上面 */
-:is(.settings-section-head, .modal-footer, .api-zone-head, .mem-api-actions) { position: relative; z-index: 1; }
+:is(.settings-section-head, .modal-footer, .api-zone-head, .mem-api-actions, .chat-list-tabs, .xhs-comment-actions, .rh-masthead) { position: relative; z-index: 2; }
 
 /* 一列的「⋯」：44 的框，圖示還是在原來的位置；往左右上下多出來的用負邊距收掉，不撐高那一列 */
 .ui-row-menu { display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); margin: -13px -13px -13px -8px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
@@ -7243,3 +7244,6 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
 /* 單獨一行的文字連結 */
 .text-link { padding: 0; border: 0; background: none; color: var(--c-text); font-size: calc(var(--text-hint) * var(--app-text-scale, 1)); line-height: var(--text-hint-line); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .text-link:disabled { opacity: .4; }
+
+/* 沒有照片、只放一個字的頭像：字型上面的留白比下面多，往上收一點才在圓的正中間 */
+:is(.ui-avatar, .strategy-face, .chat-contact-avatar-fallback):not(:has(img, svg)) { line-height: 1; padding-bottom: .1em; }

@@ -7179,7 +7179,7 @@ button.chat-call-heart > svg { right: auto; left: 6px; bottom: 8px; }
   border: none;
   background: transparent;
   cursor: pointer;
-  padding: 7px 0;
+  padding: 6px 0 8px;
   border-radius: 10px;
   font-size: var(--type-help);
   font-weight: var(--float-weight, 400);
@@ -7288,7 +7288,7 @@ button.chat-call-heart > svg { right: auto; left: 6px; bottom: 8px; }
   font-size: var(--type-note);
   font-weight: var(--float-weight, 400);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 6px 12px 4px;
 }
 
 .screen-fx-icon-btn {
@@ -7332,7 +7332,7 @@ button.chat-call-heart > svg { right: auto; left: 6px; bottom: 8px; }
   cursor: pointer;
   color: var(--c-text);
   font-size: var(--type-note);
-  padding: 5px 0;
+  padding: 6px 0 4px;
 }
 
 .screen-fx-cta {

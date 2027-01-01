@@ -155,7 +155,7 @@
 .mix-chip-row::-webkit-scrollbar { display: none; }
 .mix-chip { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 58px; padding-bottom: 6px; }
 .mix-chip::after { bottom: 0; }
-.mix-chip small { margin-top: 1px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .04em; color: inherit; }
+.mix-chip small { margin-top: 1px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .04em; text-indent: .04em; color: inherit; }
 
 /* ── 底部分頁 ── */
 .mix-nav {
@@ -237,11 +237,11 @@
 .mix-bar-slots::-webkit-scrollbar { display: none; }
 .mix-bar-slots button {
     position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 33.33%; min-height: 54px; padding: 12px 4px 3px;
-    color: var(--mix-off); font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; white-space: nowrap; cursor: pointer;
+    color: var(--mix-off); font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; text-indent: .1em; white-space: nowrap; cursor: pointer;
 }
 .mix-bar-slots span { display: flex; align-items: center; gap: 2px; }
 .mix-bar-slots svg { flex: none; }
-.mix-bar-slots small { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .06em; animation: mixFadeIn .4s ease; }
+.mix-bar-slots small { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .06em; text-indent: .06em; animation: mixFadeIn .4s ease; }
 .mix-bar-slots [data-filled="true"] { color: var(--mix-text); }
 .mix-bar-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 92px; padding: 9px 5px 24px 11px; }
 .mix-bar-foot > .mix-mix-btn { margin-top: 8px; }
@@ -765,7 +765,7 @@
     width: calc(100% - 4px);
     margin: 14px 2px 4px;
     padding: 13px 0;
-    padding-inline-start: 0.08em;
+   
     border: none;
     border-radius: 14px;
     background: var(--mix-fill);
