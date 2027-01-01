@@ -18,7 +18,7 @@ const factory = createBuiltinPreset().prompts.map(p => currentPresetText(p.ident
 test("換字不碰會被解析的標籤：每個條目換完，方括號、角括號、井號標題都跟原本一樣", () => {
   // 群聊範例和路人範例換的是裡面的句子，標籤照舊
   const tags = (text: string) => (text.match(/\[[^\]\n]{1,24}\]|<\/?[a-z_]+>|^#[^\s#].*$/gm) ?? []).join("|");
-  for (const text of factory) assert.equal(tags(reword(text)), tags(text.replace("- 點贊用逗號分隔", "- [NPC點贊] 裡的暱稱用逗號分隔").replace("[回覆 \"羨慕，下次帶我~\"]", "[回覆 \"評論中的原文片段\"]").replace("#發訊息/私信:", "#發訊息/私訊:"))); // 這幾行特地換過：補標籤原字、範例引用的評論改成說明、小標題不是標籤
+  for (const text of factory) assert.equal(tags(reword(text)), tags(text.replaceAll("[摳鼻]、[吃瓜]、[捂臉]", "").replace("[吃瓜]", "").replace("- 點贊用逗號分隔", "- [NPC點贊] 裡的暱稱用逗號分隔").replace("[回覆 \"羨慕，下次帶我~\"]", "[回覆 \"評論中的原文片段\"]").replace("#發訊息/私信:", "#發訊息/私訊:"))); // 這幾行特地換過：補標籤原字、範例引用的評論改成說明、小標題不是標籤
   assert.ok(!WORDING.some(([from]) => /\[(?:領取轉賬|轉賬|NPC點贊|發帖時間)/.test(from)));
 });
 
@@ -88,4 +88,18 @@ test("小紅書網友提示詞：存著上一版出廠的換成現在的字，�
   assert.notEqual(before, now);
   assert.equal(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: before }).npcCommentReplyPrompt, now);
   assert.match(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: `${before}\n我自己寫的跑題` }).npcCommentReplyPrompt, /我自己寫的跑題$/);
+});
+
+test("存著的舊預設跟現在的出廠差幾個字：格式說明裡照樣一句一句換；角色卡和聊天紀錄不動", async () => {
+  const { tidyWording } = await import("../../lib/prompt-wording");
+  const old = "- **Human Feel**: 我改過這行。不要讓小滿因你的話感到被冒犯。";
+  const messages = [
+    { role: "system", content: `<charDescription>\n${old}\n</charDescription>\n<chat_output_format>\n${old}\n- 在私聊里拉黑\n</chat_output_format>` },
+    { role: "user", content: `<chat_output_format>${old}</chat_output_format>` },
+  ] as never[];
+  tidyWording(messages, { char: "阿澈", user: "小滿" });
+  const [system, user] = (messages as unknown as Array<{ content: string }>).map(m => m.content);
+  const [card, format] = system.split("<chat_output_format>");
+  assert.ok(card.includes("被冒犯") && user.includes("被冒犯"));
+  assert.ok(!format.includes("被冒犯") && format.includes("照阿澈的分寸說話") && format.includes("我改過這行。") && format.includes("在私聊裡拉黑"));
 });

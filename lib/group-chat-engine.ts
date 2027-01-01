@@ -111,6 +111,7 @@ import { maybeRunSummarization } from "./memory-summarizer";
 import { prepareShortTermContext, prepareGroupShortTermContext } from "./short-term-assembler";
 import { nextPaint } from "./next-paint";
 import { buildPaceRule } from "./pace-mark";
+import { foldOldToolResults } from "./old-tool-results";
 import { buildToneRule } from "./voice-tone";
 import { buildVoiceBookNote } from "./voice-books";
 import { resolveVoiceConfig } from "./tts-service";
@@ -629,7 +630,7 @@ async function buildGroupChatPromptMessages(
     const truncatedAnnotatedHistory = folded?.kept ?? fittingHistory;
     const unifiedRecentItems = folded?.items ?? fittingItems;
     const promptHistory = applyVisionImagePromptLimit(
-        truncatedAnnotatedHistory.map(msg => ({ ...msg })),
+        foldOldToolResults(truncatedAnnotatedHistory),
         resolveVisionImagePromptLimit(session),
     );
     if (config.enableImageRecognition) {

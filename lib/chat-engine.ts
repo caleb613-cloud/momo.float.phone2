@@ -141,6 +141,7 @@ import { stripFeelingMark } from "./feeling-mark";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
 import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
+import { foldOldToolResults } from "./old-tool-results";
 import { asksForTone, buildToneRule, isToneRule, readToneMarks, takeToneMarks } from "./voice-tone";
 import { buildLiveNowPromptLine } from "./now-moment";
 import { simulatesTyping } from "./typing-speed";
@@ -715,6 +716,13 @@ function isRealUserHistoryMessage(message: ChatMessage): boolean {
             || message.mediaUrl
             || message.mediaData,
     );
+}
+
+/** 他上一則到現在過了幾秒：排程晚到（App 關著）、預覽時，寫的跟歷史裡的時間對得上 */
+function secondsSinceOwnLast(history: ChatMessage[], now: number | Date): number {
+    const last = [...history].reverse().find(m => m.role === "assistant" && !m.isRetracted && m.mediaType !== "tool_call");
+    const at = last ? Date.parse(last.createdAt) : NaN;
+    return Number.isFinite(at) ? Math.max(0, Math.round((new Date(now).getTime() - at) / 1000)) : 0;
 }
 
 /** history 末尾是工具流程訊息（工具結果/工具通知/記憶寫入請求）→ 當前處於同一次生成的工具迴圈中段。 */
@@ -3003,7 +3011,7 @@ export async function buildChatPromptMessages(
     const truncatedHistory = folded?.kept ?? shortTerm.truncatedHistory;
     const unifiedRecentItems = folded?.items ?? shortTerm.unifiedRecentItems;
     const promptHistory = applyVisionImagePromptLimit(
-        truncatedHistory.map(msg => ({ ...msg })),
+        foldOldToolResults(truncatedHistory),
         resolveVisionImagePromptLimit(session),
     );
 
@@ -3106,7 +3114,7 @@ export async function buildChatPromptMessages(
         appTags: effectiveAppTags,
         initialStateValues: getLatestCharacterStateValues(character.id),
         followUpCount: options?.followUpCount,
-        followUpDelay: options?.followUpDelay,
+        followUpDelay: options?.followUpDelay === undefined ? undefined : Math.max(options.followUpDelay, secondsSinceOwnLast(history, now)),
         timedWakeElapsedMinutes: options?.timedWakeElapsedMinutes,
         timedWakeIntent: wakeIntentFor(character.id, options, history),
         periodCareContext: options?.periodCareContext,
@@ -3116,7 +3124,8 @@ export async function buildChatPromptMessages(
         longTermMemories,
         // 只有呼叫端明確指定才沿用；否則由組裝器掃「目前對話最近幾則 + 其他 App 最近一兩筆」（記憶召回仍用 wbActivationContext）
         worldBookActivationContext: options?.worldBookActivationContext || undefined,
-        worldBookCrossAppContext: wbCrossAppContext,
+        // 線上只看你們真的說的話；別的 App 的內容會把沒提到的人一起帶進來
+        worldBookCrossAppContext: isOfflineMode ? wbCrossAppContext : "",
         activateAllWorldBooks: options?.activateAllWorldBooks,
         recentBlocks,
         unifiedRecentItems,
@@ -3208,7 +3217,7 @@ export async function buildChatPromptMessages(
         if (toneRule) llmMessages.push({ role: "system", content: toneRule });
     }
     if ((options?.voiceBooks || options?.paceMarks) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
-        const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: wbCrossAppContext });
+        const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: isOfflineMode ? wbCrossAppContext : "" });
         if (note) llmMessages.push({ role: "system", content: note });
     }
     // 回她的時候偶爾可以自己傳語音條；他主動找她、線下、通話、群聊都不加

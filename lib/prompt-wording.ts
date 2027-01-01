@@ -110,6 +110,9 @@ export const WORDING: ReadonlyArray<readonly [string, string]> = [
   ["的、跑題的、抬槓的", "的、離題的、硬槓的"], ["敲碗後續/抬槓/離題", "敲碗後續/硬槓/離題"], ["敲碗後續/抬槓）", "敲碗後續/硬槓）"], ["調侃/抬槓/看戲", "調侃/硬槓/看戲"],
   ["能定位具體帖子；", "能對到是哪一則貼文；"], ["只能評論{{user}}發的帖子；", "只能評論{{user}}發的貼文；"], ["假大空道理，帖子與評論", "假大空道理，貼文與評論"], ["引用帖子/評論原文", "引用貼文/評論原文"], ["引用帖子原文+", "引用貼文原文+"],
   ["或角色發出轉賬、紅包", "或角色發出轉帳、紅包"],
+  ["在私聊里拉黑", "在私聊裡拉黑"],
+  ["可以喪、可以皮、可以炫、可以陰陽，", "可以喪、可以鬧、可以炫、可以反諷，"], ["別假大空。", "別空泛。"], ["分享一些假大空道理", "分享空泛的大道理"],
+  ["禁止使用 [摳鼻]、[吃瓜]、[捂臉] 這類方括號表情", "禁止使用方括號文字表情"], ["不得使用[吃瓜]這種方括號格式", "不得使用方括號文字表情"],
 ];
 /** 整行拿掉的：冒險裡四句吵鬧的範例，冷靜的角色會被帶歪 */
 const DROPPED: readonly string[] = ["- \"你確定要進去？上次你也這麼說的，然後呢？\" ", "- \"我感知才這麼點你讓我觀察？你自己來啊哈哈\"", "- \"哇這個NPC好帥，不對我在說什麼\"", "- \"完了完了我們要團滅了吧（笑）\""];
@@ -131,12 +134,21 @@ const AFTER_TIDY: readonly string[] = [
   "- 在保持真實備忘錄質感的前提下，標題和正文允許帶一點文學性、詩性、意象和藝術感，但必須克制，不能寫成明顯的散文段落或小說獨白",
 ];
 
+/** App 自己的格式說明；角色卡、世界書、聊天紀錄都不在裡面 */
+const FORMAT_BLOCK = /<([a-z_]+_(?:output_format|instruction))>[\s\S]*?<\/\1>/g;
+
 /** 每一條送出的路最後叫一次 */
 export function tidyWording(messages: Message[], names: Names): void {
   // 主動找她、稍後聯絡那幾段是 App 寫的，但用 user 的身分送：有標是哪個條目、又不是聊天紀錄的，一起換
   const ours = messages.map(m => (m.role === "user" && (m._debugMeta as { marker?: string } | undefined)?.marker && !m._debugMeta?._fromHistory ? { ...m, role: "system" } : m));
   const p = pack(ours, names);
   for (const [from, to] of lines()) p.line(from, to);
+  // 存著的舊預設那一行跟現在的出廠差幾個字，整行對不上：格式說明那幾段再一句一句換
+  const fill = (text: string) => text.replaceAll("{{char}}", names.char).replaceAll("{{user}}", names.user);
+  for (const m of ours) {
+    if (m.role !== "system" || typeof m.content !== "string") continue;
+    m.content = m.content.replace(FORMAT_BLOCK, block => WORDING.reduce((now, [from, to]) => now.split(from).join(to).split(fill(from)).join(fill(to)), block));
+  }
   if (p.has("語氣原則：完全照{{char}}")) for (const line of DROPPED) p.line(line, null);
   ours.forEach((m, i) => { if (m.content !== messages[i].content) messages[i] = { ...messages[i], content: m.content }; });
 }

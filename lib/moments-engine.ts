@@ -76,6 +76,7 @@ import { extractScopedReplies } from "./moments-reply-target";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
 import { isAiSelfCharacter } from "./real-world/prompt";
+import { slimBilingualRule } from "./prompt-slim";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { isAbortError, throwIfAborted } from "./abort-utils";
@@ -335,10 +336,13 @@ async function resolveAssemblerInput(
     };
     const appTags = taskTagMap[task] ?? ["moments"];
     const momentsConfig = loadMomentsConfig();
-    const chatBilingualInstruction = buildMomentsBilingualInstruction(
+    const bilingualRule = buildMomentsBilingualInstruction(
         momentsConfig.bilingualTranslationEnabled === true,
         momentsConfig.bilingualTranslationPrompt,
     );
+    // 路人留言看不出會用什麼語言，照送完整的；角色不會用到外語就送短版
+    const chatBilingualInstruction = isNPC ? bilingualRule
+        : slimBilingualRule(bilingualRule, "moments", { speakers: [character], user: userIdentity, books: worldBooks, history: focus.map(content => ({ content })) });
 
     // 9. Build AssemblerInput — unified short-term context
     const shortTerm = prepareShortTermContext(characterId, "moments");
@@ -396,8 +400,10 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
 
         // Assemble prompt via shared pipeline
         const llmMessages = assemblePromptPayload(input);
+        const ownPosts = ownRecentPostsBlock(characterId, llmMessages);
         const nowMsg = momentsNowMessage(character, llmMessages);
         llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+        if (ownPosts) llmMessages.push({ role: "system", content: ownPosts });
         if (nowMsg) llmMessages.push(nowMsg);
 
         // Append trigger instruction
@@ -1536,6 +1542,16 @@ export function formatMomentAge(createdAt: string, nowMs = Date.now()): string {
 }
 
 /** 朋友圈共用的規矩要看的東西：這次送出的記憶、她在這裡寫了什麼 */
+const OWN_POSTS = 5;
+/** 他自己最近發過的：短期記憶常被私聊佔滿看不到，另外列出來才不會重複。已經看得到的不再列 */
+export function ownRecentPostsBlock(characterId: string, messages: ReadonlyArray<{ content: unknown }>): string {
+    const mine = loadMomentPosts().filter(post => post.authorType === "character" && post.authorId === characterId && post.content.trim())
+        .sort((a, b) => compareTime(b.createdAt, a.createdAt)).slice(0, OWN_POSTS)
+        .map(post => post.content.replace(/\s+/g, " ").trim())
+        .filter(text => !messages.some(m => typeof m.content === "string" && m.content.replace(/\s+/g, " ").includes(text)));
+    return mine.length ? `### 你最近發過的朋友圈（新到舊，禁止重複）\n${mine.map(text => `- ${text.length > 200 ? `${text.slice(0, 200)}…` : text}`).join("\n")}` : "";
+}
+
 function careInput(character: Character, input: AssemblerInput, hers: string[] = []): MomentsCareInput {
     return { character, userName: getUserName(character.id), memories: `${input.coreMemories ?? ""}\n${input.longTermMemories ?? ""}`, hers };
 }
@@ -1879,8 +1895,10 @@ export async function previewMomentsPostPrompt(characterId: string): Promise<Mom
 
     // Assemble via shared pipeline
     const llmMessages = assemblePromptPayload(input);
+    const ownPosts = ownRecentPostsBlock(characterId, llmMessages);
     const nowMsg = momentsNowMessage(character, llmMessages);
     llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+    if (ownPosts) llmMessages.push({ role: "system", content: ownPosts });
     if (nowMsg) llmMessages.push(nowMsg);
 
     // Append trigger instruction

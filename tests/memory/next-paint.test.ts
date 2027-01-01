@@ -20,7 +20,9 @@ async function withScreen(visibility: string, raf: (cb: () => void) => void, run
 
 test("有畫面：先跑完這一格才繼續；連叫兩次都會回來", async () => {
     const order: string[] = [];
-    await withScreen("visible", cb => { setTimeout(() => { order.push("畫面"); cb(); }, 5); }, async () => {
+    // 跟瀏覽器一樣：同一格排的兩個一起跑，不會被計時器拆成兩格
+    const frame: Array<() => void> = [];
+    await withScreen("visible", cb => { if (!frame.length) setTimeout(() => frame.splice(0).forEach(go => { order.push("畫面"); go(); }), 5); frame.push(cb); }, async () => {
         await Promise.all([nextPaint().then(() => order.push("工作")), nextPaint()]);
     });
     assert.deepEqual(order.slice(0, 2).sort(), ["畫面", "畫面"].sort());
