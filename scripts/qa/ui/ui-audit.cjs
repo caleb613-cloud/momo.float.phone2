@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+/* eslint-disable */
+// 介面驗收：正式打包的版本，用假資料走過 pages.cjs 列的每個畫面，四種組合（320／390 × 淺色／深色）量實際畫出來的樣子。
+//
+//   npm run check:ui                     打包、量全部
+//   npm run check:ui -- --changed        只量這次改到的（改共用元件會帶到所有用到它的 App）
+//   npm run check:ui -- --app story,game 只量這幾個
+//   npm run check:ui -- --app settings --only 通知   路徑裡有這幾個字的才量
+//   npm run check:ui -- --url http://localhost:3418  用已經開著的網站（要有 /qa-preview），不打包
+//
+// 量什麼、多少算錯寫在 in-page.js 和這裡的 LIMIT。失敗的印在最後；程式判斷不了的列在「要人看」，不算通過。
+// 報告：output/ui-audit.md、output/ui-audit.json。需要 playwright（NODE_PATH 指到有裝的地方也可以）和中文字型（fonts-noto-cjk）。
+const fs = require("node:fs"), path = require("node:path"), { spawn, execFileSync } = require("node:child_process");
+const ROOT = path.resolve(__dirname, "..", "..", ".."), OUT = path.join(ROOT, "output"), PREVIEW = path.join(ROOT, "app", "qa-preview");
+const { APPS, SETS, EXTRA, KEEP_OUT, SYSTEM } = require("./pages.cjs");
+const LIMIT = { geometry: .5, ink: 1, text: 4.5, icon: 3 };
+const COMBOS = [[390, "light"], [320, "light"], [390, "dark"], [320, "dark"]], HEIGHT = 844, SCALE = 3;
+const args = process.argv.slice(2), flag = key => args.includes(`--${key}`), value = key => { const i = args.indexOf(`--${key}`); return i < 0 ? undefined : args[i + 1]; };
+
+// ── 這次改到哪些 App ──
+function appsTouching(files) {
+  const read = file => { try { return fs.readFileSync(path.join(ROOT, file), "utf8"); } catch { return ""; } };
+  const resolve = (from, spec) => { const base = spec.startsWith("@/") ? spec.slice(2) : path.posix.join(path.posix.dirname(from), spec); return [base, `${base}.tsx`, `${base}.ts`, `${base}/index.ts`, `${base}/index.tsx`].find(file => /\.(tsx?|css)$/.test(file) && fs.existsSync(path.join(ROOT, file))); };
+  const reach = entry => { const seen = new Set([entry]), todo = [entry]; while (todo.length) { const file = todo.pop(); for (const m of read(file).matchAll(/(?:from\s+|import\s*\(?\s*)["'](@\/[^"']+|\.[^"']+)["']/g)) { const next = resolve(file, m[1]); if (next && !seen.has(next)) { seen.add(next); todo.push(next); } } } return seen; };
+  const owned = new Map(Object.entries(APPS).flatMap(([id, app]) => app.css.map(name => [`styles/${name}.css`, id])));
+  const hit = new Set();
+  for (const file of files) {
+    if (/^scripts\/qa\/(ui\/|seed-page)/.test(file)) return Object.keys(APPS);
+    if (/^(styles|components|app)\/.*\.css$/.test(file)) { if (!owned.has(file)) return Object.keys(APPS); hit.add(owned.get(file)); }
+  }
+  const code = files.filter(file => /^(components|app)\/.*\.tsx?$/.test(file));
+  if (code.length) for (const [id, app] of Object.entries(APPS)) { const all = reach(app.entry); if (code.some(file => all.has(file))) hit.add(id); }
+  return [...hit];
+}
+function changedFiles() {
+  const git = (...list) => execFileSync("git", list, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
+  const base = git("merge-base", "HEAD", value("base") ?? "origin/main")[0];
+  return [...new Set([...git("diff", "--name-only", base), ...git("ls-files", "--others", "--exclude-standard")])];
+}
+function plan() {
+  let ids = value("app")?.split(",") ?? Object.keys(APPS);
+  if (flag("changed")) ids = appsTouching(changedFiles());
+  const jobs = [];
+  for (const id of ids) { if (!APPS[id]) throw new Error(`沒有這個 App：${id}`);
+    for (const p of APPS[id].paths) jobs.push({ app: id, path: p, set: "" });
+    if (id !== "chat") for (const set of Object.keys(SETS)) for (const p of [...SETS[set], ...(EXTRA[set]?.[id] ?? [])]) jobs.push({ app: id, path: p, set }); }
+  return value("only") ? jobs.filter(job => `${job.set} ${job.path}`.includes(value("only"))) : jobs;
+}
+
+// ── 一個工人：開瀏覽器量分到的那幾頁 ──
+async function work(jobs, base, file) {
+  const { chromium, devices } = require("playwright"), sharp = require(path.join(ROOT, "node_modules", "sharp")), { reply } = require("./mock-net.cjs");
+  const browser = await chromium.launch(process.env.UI_AUDIT_CHROME ? { executablePath: process.env.UI_AUDIT_CHROME } : {});
+  const results = [], inPage = fs.readFileSync(path.join(__dirname, "in-page.js"), "utf8");
+  let page, cdp, set, app;
+  const size = width => cdp.send("Emulation.setDeviceMetricsOverride", { width, height: HEIGHT, deviceScaleFactor: SCALE, mobile: true, screenWidth: width, screenHeight: HEIGHT });
+  const notices = async () => { for (let i = 0; i < 4; i++) { if (!await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find(x => /^(我知道了|知道了|稍後|永不顯示)$/.test((x.innerText || "").trim()) && window.__ui.inView(x)); b?.click(); return Boolean(b); })) break; await page.waitForTimeout(250); } };
+  const home = async () => { await page.goto(`${base}/`); await page.waitForSelector(".splash-enter-button", { timeout: 30000 }); await page.waitForTimeout(400); await page.evaluate(() => document.querySelector(".splash-enter-button")?.click()); await page.waitForTimeout(900); await notices(); };
+  async function start(next) {
+    await page?.context().close();
+    const context = await browser.newContext({ ...devices["iPhone 13"], deviceScaleFactor: SCALE, viewport: { width: 390, height: HEIGHT }, timezoneId: "Asia/Taipei", locale: "zh-TW", colorScheme: "light", reducedMotion: "reduce" });
+    await context.addInitScript(() => { try { localStorage.setItem("float_color_scheme_v1", "auto"); } catch {}
+      // 蘋果的字型這裡沒有：用外形相近的代替，上下的量照蘋果的，量到的才是手機上的位置
+      document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = `@font-face{font-family:"PingFang TC";src:local("Noto Sans CJK TC"),local("NotoSansCJKtc-Regular");ascent-override:106%;descent-override:34%;line-gap-override:0%}@font-face{font-family:"SF Pro Text";src:local("Inter"),local("Inter Regular"),local("Liberation Sans"),local("Arial");ascent-override:95.2%;descent-override:24.1%;line-gap-override:0%}nextjs-portal{display:none!important}
+        [data-hide-ink] *,[data-hide-ink] *::before,[data-hide-ink] *::after{caret-color:transparent!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important}[data-hide-ink] :is(svg,img){opacity:0!important}`; document.head.append(s); }); });
+    await context.addInitScript(inPage);
+    await context.route(url => url.hostname !== "localhost" || url.pathname.startsWith("/api/"), route => { const body = reply(new URL(route.request().url())); if (body === null) return route.abort(); return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) }); });
+    page = await context.newPage(); page.on("dialog", d => d.dismiss().catch(() => {})); cdp = await context.newCDPSession(page);
+    await page.goto(`${base}/qa-preview?set=${next}`); await page.waitForFunction(() => document.querySelector("#seed")?.textContent.startsWith("done"), null, { timeout: 120000 });
+    const broken = (await page.textContent("#seed")).slice(5).trim(); if (broken) throw new Error(`假資料沒放好：${broken}`);
+    await page.waitForTimeout(1200); await home(); await page.waitForTimeout(1200); await notices(); set = next; app = undefined;
+  }
+  async function open(job) {
+    if (set !== job.set) await start(job.set);
+    await size(390); await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    if (job.app === "worldbuilder") { await page.goto(`${base}/world-builder`); await page.waitForTimeout(2200); app = undefined; }
+    // 這幾個離開後還留著，要重開網頁才是乾淨的；其他的換去別的 App 再回來就好
+    else { const launch = id => page.evaluate(appId => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId } })), id);
+      if (app !== job.app || ["game", "xiaohongshu", "mapmode", "mixology"].includes(job.app)) await home(); else { await launch("focus"); await page.waitForTimeout(250); }
+      await launch(job.app); await page.waitForTimeout(900); await notices(); app = job.app; }
+    for (const step of job.path.split("/").filter(Boolean)) { let ok = false; for (let i = 0; i < 4 && !(ok = await page.evaluate(text => window.__ui.press(text), step)); i++) await page.waitForTimeout(400); if (!ok) return `找不到「${step}」`; await page.waitForTimeout(600); }
+    return "";
+  }
+  // 不用 page.screenshot：它會先把寬度改回 390
+  const snap = async file => sharp(Buffer.from((await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 85 })).data, "base64")).resize({ height: HEIGHT }).jpeg({ quality: 82 }).toFile(file);
+  async function ink() {
+    await page.evaluate(() => window.__ui.prepare()); await page.waitForTimeout(60);
+    const list = await page.evaluate(() => window.__ui.boxes());
+    const shot = async () => sharp(Buffer.from((await cdp.send("Page.captureScreenshot", { format: "png" })).data, "base64")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const A = await shot(); await page.evaluate(() => document.documentElement.setAttribute("data-hide-ink", "")); await page.waitForTimeout(30);
+    const B = await shot(); await page.evaluate(() => { document.documentElement.removeAttribute("data-hide-ink"); window.__ui.restore(); });
+    return list.flatMap(q => measureInk(A.data, B.data, A.info.width, q));
+  }
+  for (const job of jobs) {
+    const row = { ...job, found: [] };
+    try {
+      const missing = await open(job); if (missing) { row.error = missing; results.push(row); continue; }
+      for (const [width, scheme] of flag("roles") ? COMBOS.slice(0, 1) : COMBOS) {
+        await size(width); await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" }); await page.waitForTimeout(220);
+        const combo = `${width}${scheme === "dark" ? "深" : "淺"}`, seen = new Set();
+        for (let i = 0; i < 4; i++) {
+          if (!await page.evaluate(n => window.__ui.scrollTo(n), i) && i) break;
+          if (i) await page.waitForTimeout(110);
+          if (process.env.UI_AUDIT_SHOTS) await snap(path.join(process.env.UI_AUDIT_SHOTS, `${job.app}-${job.set || "一般"}-${job.path.replace(/[/\s]/g, "_") || "首頁"}-${width}${scheme[0]}${i || ""}.jpg`));
+          if (SYSTEM.includes(job.app) && width === 390 && scheme === "light") (row.roles ??= []).push(...await page.evaluate(() => window.__ui.roles()));
+          if (flag("roles")) continue;
+          for (const hit of [...(await ink()).flatMap(judge), ...(await page.evaluate(() => window.__ui.rules())).map(x => ({ ...x, kind: "fail" }))]) {
+            const key = `${hit.rule}|${hit.at}|${hit.name}`; if (seen.has(key)) continue; seen.add(key); row.found.push({ ...hit, combo });
+          }
+        }
+        await page.evaluate(() => window.__ui.scrollTo(0));
+      }
+    } catch (error) { row.error = String(error.message).split("\n")[0].slice(0, 200); await page?.context().close().catch(() => {}); page = undefined; set = undefined; }
+    results.push(row); fs.writeFileSync(file, JSON.stringify(results));
+  }
+  fs.writeFileSync(file, JSON.stringify(results)); await browser.close();
+}
+function measureInk(a, b, width, q) {
+  const pad = q.box ? 1.5 : 0, x0 = Math.ceil((q.x + pad) * SCALE), x1 = Math.floor((q.x + q.w - pad) * SCALE), y0 = Math.ceil((q.y + pad) * SCALE), y1 = Math.floor((q.y + q.h - pad) * SCALE);
+  const diff = i => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+  let best = 0, spot = 0, l = 1e9, r = -1, t = 1e9, o = -1;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * width + x) * 3, d = diff(i); if (d > best) { best = d; spot = i; } }
+  if (best < 24) return [];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (diff((y * width + x) * 3) > best * .45) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > o) o = y; }
+  const light = (buffer, i) => { const [x, y, z] = [0, 1, 2].map(k => { const v = buffer[i + k] / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * x + .7152 * y + .0722 * z; };
+  const p = light(a, spot), s = light(b, spot);
+  return [{ ...q, dx: (l + r + 1) / 2 / SCALE - (q.x + q.w / 2), dy: (t + o + 1) / 2 / SCALE - (q.y + q.h / 2), contrast: (Math.max(p, s) + .05) / (Math.min(p, s) + .05) }];
+}
+/** 一個框的結果：排版框偏、墨色偏算失敗；圖示本身左右不對稱、只有英文數字的墨色、對比，交給人看 */
+function judge(q) {
+  const out = [], add = (kind, rule, value) => out.push({ kind, rule, name: q.name, at: q.at, value: `${value}（${q.w.toFixed(0)}×${q.h.toFixed(0)}）` }), far = (n, max) => Math.abs(n) > max + .01, px = n => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
+  const x = q.centered, y = q.one && (q.box || q.ctl);
+  const gx = x && far(q.gx, LIMIT.geometry), gy = y && !q.text && far(q.gy, LIMIT.geometry) /* 字的上下看墨色：字型自己的上下留白不一樣高 */, ix = x && far(q.dx, LIMIT.ink), iy = y && far(q.dy, LIMIT.ink);
+  const soft = !q.text || q.latin;
+  if (gx || gy) add("fail", "排版偏", `${gx ? `左右 ${px(q.gx)} ` : ""}${gy ? `上下 ${px(q.gy)}` : ""}`.trim());
+  else if (ix || iy) add(soft ? "look" : "fail", "墨色偏", `${ix ? `左右 ${px(q.dx)} ` : ""}${iy ? `上下 ${px(q.dy)}` : ""}`.trim());
+  if (q.contrast < (q.text ? LIMIT.text : LIMIT.icon)) add("look", "對比", q.contrast.toFixed(1));
+  return out;
+}
+
+// ── 報告 ──
+function report(rows) {
+  const groups = new Map(), errors = rows.filter(row => row.error);
+  for (const row of rows) for (const hit of row.found) { const kind = KEEP_OUT.some(re => re.test(hit.at)) ? "keep" : hit.kind, key = `${kind}|${hit.rule}|${row.app}|${hit.at}`; const g = groups.get(key) ?? { kind, rule: hit.rule, app: row.app, at: hit.at, names: new Set(), pages: new Set(), combos: new Set(), value: hit.value }; g.names.add(hit.name); g.pages.add(`${row.set ? `[${row.set}] ` : ""}${row.path || "首頁"}`); g.combos.add(hit.combo); groups.set(key, g); }
+  const some = (set, n) => [...set].slice(0, n).join("、") + (set.size > n ? ` 等 ${set.size} 處` : "");
+  const lines = kind => [...groups.values()].filter(g => g.kind === kind).sort((a, b) => a.rule.localeCompare(b.rule) || a.app.localeCompare(b.app)).map(g => `- ${g.rule}｜${g.app}｜${some(g.names, 2)}｜${g.value}｜${g.combos.size === 4 ? "四種都有" : [...g.combos].join(" ")}｜${some(g.pages, 2)}｜\`${g.at}\``);
+  const fail = lines("fail"), look = lines("look"), keep = lines("keep"), done = rows.length - errors.length;
+  const text = [`# 介面驗收`, ``, `畫面 ${done}/${rows.length}，每個四種組合。失敗 ${fail.length} 種、走不到 ${errors.length} 頁、要人看 ${look.length} 種、不能改的地方 ${keep.length} 種。`, ``,
+    ...(errors.length ? ["## 走不到（沒有量）", ...errors.map(row => `- ${row.app}｜${row.set ? `[${row.set}] ` : ""}${row.path || "首頁"}｜${row.error}`), ""] : []),
+    ...(fail.length ? ["## 失敗", ...fail, ""] : []), ...(keep.length ? ["## 負責人指定不改，只列出來", ...keep, ""] : []), ...(look.length ? ["## 要人看（程式判斷不了，不算通過）", ...look, ""] : [])].join("\n");
+  fs.writeFileSync(path.join(OUT, "ui-audit.md"), text); fs.writeFileSync(path.join(OUT, "ui-audit.json"), JSON.stringify(rows));
+  return { text, bad: fail.length + errors.length };
+}
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const jobs = plan(); if (!jobs.length) { console.log("這次沒有改到介面，不用量。"); return 0; }
+  let base = value("url"), server, placed = false;
+  const run = (command, list, env = {}) => new Promise((done, fail) => spawn(command, list, { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, ...env } }).on("exit", code => code ? fail(new Error(`${command} ${list.join(" ")} 失敗`)) : done()));
+  const env = { NEXT_PUBLIC_SELF_HOSTED_MODE: "1", NEXT_DIST_DIR: ".next-ui", TZ: "Asia/Taipei" };
+  try {
+    if (!base) {
+      if (fs.existsSync(PREVIEW)) throw new Error("app/qa-preview 已經在了，先確認是不是上次留下來的再刪");
+      fs.mkdirSync(PREVIEW); placed = true; fs.copyFileSync(path.join(ROOT, "scripts/qa/seed-page.tsx"), path.join(PREVIEW, "page.tsx"));
+      console.log("打包中…"); await run("npm", ["run", "build"], env);
+      const port = value("port") ?? "3420"; base = `http://localhost:${port}`;
+      server = spawn(process.execPath, [path.join(ROOT, "node_modules/next/dist/bin/next"), "start", "-p", port], { cwd: ROOT, stdio: "ignore", env: { ...process.env, ...env } });
+      for (let i = 0; i < 60; i++) { if (await fetch(base).then(r => r.ok, () => false)) break; await new Promise(r => setTimeout(r, 500)); }
+    }
+    // 同一個 App、同一份資料排在一起，少開幾次網頁；分給幾個工人同時跑
+    const count = Math.min(Number(value("workers") ?? 4), jobs.length), parts = Array.from({ length: count }, () => []); let k = 0;
+    const packs = new Map(); for (const job of jobs) { const key = `${job.set}|${job.app}`; packs.set(key, [...(packs.get(key) ?? []), job]); }
+    const chunks = [...packs.values()].flatMap(pack => Array.from({ length: Math.ceil(pack.length / 8) }, (_, i) => pack.slice(i * 8, i * 8 + 8))).sort((a, b) => b.length - a.length);
+    for (const pack of chunks) parts.sort((a, b) => a.length - b.length)[0].push(...pack);
+    for (const part of parts) part.sort((a, b) => a.set.localeCompare(b.set));
+    const rows = (await Promise.all(parts.filter(p => p.length).map(async part => { const id = ++k, input = path.join(OUT, `ui-part-${id}.in.json`), file = path.join(OUT, `ui-part-${id}.json`); fs.writeFileSync(input, JSON.stringify(part)); fs.writeFileSync(file, "[]");
+      await new Promise(done => spawn(process.execPath, [__filename, "--work", input, "--url", base, "--out", file, ...(flag("roles") ? ["--roles"] : [])], { stdio: "inherit", env: process.env }).on("exit", done));
+      const got = JSON.parse(fs.readFileSync(file, "utf8")); for (const job of part) if (!got.some(row => row.app === job.app && row.path === job.path && row.set === job.set)) got.push({ ...job, found: [], error: "沒有跑完" }); fs.rmSync(input); fs.rmSync(file); return got; }))).flat();
+    const { text, bad } = report(rows); console.log(flag("full") ? text : text.split("## 要人看")[0]); return bad ? 1 : 0;
+  } finally { server?.kill(); if (placed) fs.rmSync(PREVIEW, { recursive: true, force: true }); }
+}
+module.exports = { appsTouching, judge, measureInk, report, LIMIT };
+if (require.main === module) (value("work") ? work(JSON.parse(fs.readFileSync(value("work"), "utf8")), value("url"), value("out")).then(() => 0) : main()).then(code => process.exit(code), error => { console.error(error); process.exit(2); });
