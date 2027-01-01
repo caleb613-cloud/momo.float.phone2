@@ -62,7 +62,7 @@ import {
 import { videoFrameLimit } from "./video-clip";
 import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
-import { buildGroupMemberSchedule } from "./group-schedule";
+import { buildGroupMemberSchedule, SCENE_NOW, sceneCurrentSchedule } from "./group-schedule";
 import { capGroupRecall } from "./group-memory-cap";
 import { onlineBeforeGroup } from "./online-before";
 import { describeScheduleNow } from "./schedule-now";
@@ -538,9 +538,10 @@ async function buildGroupChatPromptMessages(
         if (!options?.preview) settleCancelledPlans(charId);
         const memberTimeZone = scheduleTimeZoneOf(charId);
         // 群聊一次帶好幾個人：每位只帶此刻、今天剩下的、明天的重點，約好的不管哪天都留
-        const scheduleSummary = [aiSelf ? "" : buildGroupMemberSchedule(charId, now), driveLine].filter(Boolean).join("\n\n");
+        const scheduleSummary = [aiSelf ? "" : buildGroupMemberSchedule(charId, now, { scene: isOfflineMode }), driveLine].filter(Boolean).join("\n\n");
         // 這句進全群共用的段落：跟使用者約的事只寫「有私人安排」，完整的在上面他自己的區塊
-        const currentSchedule = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
+        const scheduled = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
+        const currentSchedule = isOfflineMode ? sceneCurrentSchedule(charId, now, scheduled, history.some(msg => msg.role === "assistant" && !msg.isRetracted)) : scheduled;
         const charSlot = resolveBinding(bindings, charId, "group_chat");
         const worldBookSlot = options?.worldBookAppId ? resolveBinding(bindings, charId, options.worldBookAppId) : charSlot;
         const worldBookIds = [...new Set([...(worldBookSlot.worldBookIds || []), ...(options?.extraWorldBookIds ?? [])])];
@@ -654,7 +655,7 @@ async function buildGroupChatPromptMessages(
     const [musicLocal, musicCloud] = await Promise.all([buildMusicLocalMacro(), buildMusicCloudMacro()]);
     const activeMemberSchedules = members
         .map(m => ({ name: m.character.name, schedule: m.currentSchedule?.trim() || "" }))
-        .filter(item => item.schedule && item.schedule !== "無");
+        .filter(item => item.schedule && item.schedule !== "無" && item.schedule !== SCENE_NOW);
     // 群聊的「此刻」：每位成員照作息現在在做什麼、距離群裡上一則隔多久（線上群聊、開時間感知才帶；
     // 自定義 App 的純 appTags 生成不帶）。放在最後，緊貼生成。
     let groupNowBlock = "";
@@ -679,7 +680,7 @@ async function buildGroupChatPromptMessages(
         ? activeMemberSchedules.map(item => `${item.name}：${item.schedule}`).join("\n") + (seeNow ? "\n（忙不忙、睡了沒看「此刻（群成員）」）" : "")
         : seeNow
             ? "日曆上這個時段沒有安排（各成員當下狀態看「此刻（群成員）」）"
-            : "無";
+            : isOfflineMode ? SCENE_NOW : "無";
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推薦任何歌曲，系統會線上搜尋並播放。不侷限於使用者本地音樂庫。\n" : "\n";
     const pluginPrompt = await runChatPluginTransform("prompt.system", {
         sessionId: session.id,

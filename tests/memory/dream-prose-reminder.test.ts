@@ -23,7 +23,7 @@ test("寫一場夢：開場、她寫一步、繼續、接著寫，最後都帶�
     [[turn("char", { cut: "length" })], { kind: "resume" }],
   ] as Array<[DreamStoryTurn[], DreamStoryAction]>) {
     const text = last(turns, action);
-    assert.match(text, /（文筆提醒，每一段都照做：[\s\S]*先否定再翻轉的句子[\s\S]*以世界設定為準。）\n/); assert.ok(text.includes(`為準。）\n${TONE_RULE}\n（最後，這一段照做：`), action.kind);
+    assert.match(text, /（文筆提醒，每一段都照做：[\s\S]*照上面的【內建文風】寫，那裡的每一條禁止都算[\s\S]*「不是……而是……」[\s\S]*以世界設定為準。）\n/); assert.ok(text.includes(`為準。）\n${TONE_RULE}\n（最後，這一段照做：`), action.kind);
     assert.match(text, /使用者乙說停或明顯抗拒時就停下來/);
     assert.match(text, /以世界設定為準/);
   }

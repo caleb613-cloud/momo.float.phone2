@@ -1,18 +1,18 @@
-// lib/prompt-fold.ts — 線下、劇情、夢境送出前：內建文風跟最後那段講同一件事的，合成一條，只留在最後那段（離輸出最近）。
-// 漫卷、日記、訪談、共創沒有最後那段，就在內建文風裡收成一條（foldProseInline）。對照表：docs/slim-talk/offline-story.md、dream-vn.md、diary-interview-cocreate.md。
-// 每條禁止和它的改法都整條帶過去，前面那份拿掉；其他只把同一行裡重複的「禁止」收成一個。
+// lib/prompt-fold.ts — 送出前：內建文風裡講同一件事的收成一條，完整的禁止只留內建文風那一份。
+// 線下、劇情、夢境最後那段只點最常犯的十樣（TURN_ANCHOR）：三十幾條全攤在最後，模型反而漏掉最常犯的、也越寫越短。漫卷、日記、訪談、共創見 foldProseInline。對照表：docs/slim-talk/offline-story.md、dream-vn.md、diary-interview-cocreate.md。
+// 每條禁止和它的改法都整條留著；其他只把同一行裡重複的「禁止」收成一個。
 // 出廠整行一字不差才動：她改過、清空、關掉，或世界書裡已經有的那一行對不上，最後那段就照原本的簡短版送。純字串比對，存著的不回寫。
 import { OFFLINE_WRITING_RULES } from "./chat-offline-bridge";
 import { editHouseProse, MIND_BANS, PROSE_DEFAULTS, PROSE_LINES } from "./house-prose";
 import type { Pack } from "./prompt-pack";
 import { TONE_RULE } from "./tone-rule-text";
 import { swapWholeLines } from "./whole-line";
-import { LONG_TURN_LINES } from "./writing-habits";
+import { LONG_TURN_LINES, TURN_ANCHOR } from "./writing-habits";
 
 /** start：出廠那一行的開頭；to：合併後的字；brief：最後那段原本的簡短說法，換成整條之後拿掉 */
 export type Fold = { start: string; to: string; brief?: string };
 
-/** 搬到最後那段的（上面寫了「下面每一條一律禁止」，這裡就不再每條寫一次「禁止」） */
+/** 收進【禁用 AI 腔】底下的（標題寫了每一條一律禁止，這裡就不再每條寫一次「禁止」） */
 export const FOLD_TO_TURN: readonly Fold[] = [
   { start: "- 禁止先否定再翻轉的句子", brief: "「不是……而是……」", to: "先否定再翻轉的句子：不是……，而是……、與其說……不如說……、這不叫……這叫……、你不是……你只是……。直接寫是什麼。" },
   { start: "- 禁止連著否定", brief: "「沒有……也沒有……」這類連著否定（「不A不B」套話也算）", to: "連著否定：沒有……沒有……、沒有……也沒有……、沒……沒……、沒……也沒……、不是……是……，「不A不B」套話也算。直接寫有什麼、是什麼。" },
@@ -63,7 +63,7 @@ export const FOLD_IN_PLACE: readonly Fold[] = [
 /** 出廠的那一整行；對不到回 undefined（測試會擋） */
 export const shippedLine = (start: string): string | undefined => `${PROSE_DEFAULTS.common}\n${PROSE_DEFAULTS.fiction}`.split("\n").find(line => line.startsWith(start));
 
-export const TURN_BANS_HEAD = "- 【禁用 AI 腔】下面每一條，敘述和對白都一律禁止，換了詞但句型一樣也算；前文出現過也停用、改回來，禁止跟著前文寫。角色固定的口頭禪除外；角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。";
+export const TURN_BANS_HEAD = "- 照上面的【內建文風】寫，【禁用 AI 腔】那裡的每一條，敘述和對白都一律禁止，換了詞但句型一樣也算；前文出現過也停用、改回來，禁止跟著前文寫。角色固定的口頭禪除外；角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。";
 const TURN_VOICE = "- 每個角色照自己的設定寫，禁止大家都同一種口氣、把人設的形容詞直接念出來、寫久了變成另一個人、每次同一種反應，或套霸總、高冷、深情的樣板。設定裡的不同面都用得到，看當下這件事露出哪一面。";
 const TAIWAN = "【台灣語感】全文用台灣繁體中文。參考資料是簡體或大陸網文寫法時，只學內容，不學用詞。";
 
@@ -71,9 +71,10 @@ export const LONG_BANS = LONG_TURN_LINES[2];
 const CHECK_SHORT = "- 下筆前核對角色設定、誰先說了什麼和已經發生的事；禁止只順著最近一兩句接龍，或把檢查過程寫出來。";
 const JOIN_STATE = "禁止退回更早的狀態，禁止重寫上一段寫過的動作，禁止沒有交代就變成另一種狀態。", JOIN_SHORT = "禁止退回更早的狀態、重寫上一段寫過的動作，或沒有交代就變成另一種狀態。";
 
-type Lifted = { prose: string; /** 要放到最後那段的 */ moved: string[]; /** 簡短版裡還沒被整條取代的 */ left: string; /** 「照自己的設定寫」那條也搬走了 */ voice: boolean };
+type Lifted = { prose: string; /** 收成一條的那些 */ moved: string[]; /** 簡短版裡還沒被整條取代的 */ left: string; /** 「照自己的設定寫」那條也搬走了 */ voice: boolean };
 /**
  * 內建文風那一塊：每輪那段也會講的整條抽出來，其他同一行收成一個「禁止」。
+ * 收好的放回【禁用 AI 腔】底下，連同每輪那條簡短清單裡多出來的（left）。
  * tone：台灣用語那段有送；guarded：別處有完整的「不代寫」；inline：沒有每輪那段的 App，不抽走「照自己的設定寫」，也不帶每輪那段才有的字。
  */
 function lift(block: string, { tone, guarded = false, inline = false }: { tone: boolean; guarded?: boolean; inline?: boolean }): Lifted {
@@ -107,13 +108,13 @@ function lift(block: string, { tone, guarded = false, inline = false }: { tone: 
   // 5. 留在原處的，同一行收成一個「禁止」
   for (const { start, to } of FOLD_IN_PLACE) take(start, to);
   swap(MIND_BANS, "- 禁止每隔幾句插一段心理分析、接著反省或講道理，或拿過去的創傷解釋現在的反應。");
-  // 抽出來的先放回【禁用 AI 腔】底下（那個標題寫了每一條一律禁止）；要搬去最後那段的，底下搬空的標題不留。還有她自己寫的行就留著
-  if (moved.length && inline) {
-    const next = prose.replace(/^【禁用 AI 腔】[^\n]*$/mu, head => [head, ...moved].join("\n"));
+  // 收好的放回【禁用 AI 腔】底下（那個標題寫了每一條一律禁止）；底下搬空的標題不留，還有她自己寫的行就留著
+  if (moved.length) {
+    const next = prose.replace(/^【禁用 AI 腔】[^\n]*$/mu, head => [head, ...moved, ...(left && !inline ? [`- ${left}。`] : [])].join("\n"));
     // 她把那個標題改掉了：放不回去就整塊照原本的送
     if (next === prose) return { prose: block, moved: [], left, voice: false };
     prose = next.replace(/^【敘事與收尾】[^\n]*\n(?=【)/gmu, "");
-  } else if (moved.length) prose = prose.replace(/^【(?:禁用 AI 腔|敘事與收尾)】[^\n]*\n(?=【)/gmu, "");
+  }
   return { prose, moved, left, voice };
 }
 
@@ -124,7 +125,7 @@ const SPREAD = "- 段落長短要有變化", OWN_NAMES = "- 禁止給角色加�
 const INLINE_ORDER = [...FOLD_TO_TURN.filter(({ start }) => start !== SPREAD && start !== OWN_NAMES), ...FOLD_TO_TURN.filter(({ start }) => start === OWN_NAMES)];
 const MOLD_INLINE = "- 禁止套霸總、高冷、深情的通用樣板，把人設的形容詞直接念出來，寫久了變成另一個人，或每次都是同一種反應。設定裡的不同面都用得到，看當下這件事露出哪一面。";
 
-/** 線下、劇情：搬到最後「這一輪的寫法」 */
+/** 線下、劇情：完整的留在內建文風，最後「這一輪的寫法」只點最常犯的 */
 export function foldProseIntoTurn(p: Pack, head: string): void {
   const [check, again, bans, voice] = LONG_TURN_LINES;
   if (!p.has(head) || !p.has(bans)) return;
@@ -132,21 +133,20 @@ export function foldProseIntoTurn(p: Pack, head: string): void {
   let done: Lifted | undefined;
   p.edit(text => editHouseProse(text, block => { done = lift(block, { tone, guarded }); return done.prose; }));
   if (!done) return;
-  const { moved, left } = done;
-  if (moved.length) {
+  if (done.moved.length) {
     p.turn(head, check, CHECK_SHORT);
     p.turn("【從這裡接】", JOIN_STATE, JOIN_SHORT);
     p.turn(head, again, TURN_BANS_HEAD);
-    p.turn(head, bans, [...moved, ...(left ? [`- ${left}。`] : [])].join("\n"));
+    p.turn(head, bans, TURN_ANCHOR);
   }
   if (done.voice) p.turn(head, voice, p.line(OFFLINE_WRITING_RULES[3], null) ? `${TURN_VOICE}說話方式、用詞和情緒反應照人設與目前的關係，不要變成通用的文藝腔。` : TURN_VOICE);
 }
 
-/** 夢境：內建文風照出廠送時才用。bans、voice 放進最後的文筆提醒；「前文出現過也停用」和角色卡、世界書優先由夢境自己的最後兩句講 */
+/** 夢境：內建文風照出廠送時才用，同上。bans、voice 放進最後的文筆提醒；「前文出現過也停用」和角色卡、世界書優先由夢境自己的最後兩句講 */
 export function foldDreamProse(house: string, tone: boolean): { prose: string; bans: string[]; voice: string } | undefined {
-  const { prose, moved, left, voice } = lift(house, { tone });
+  const { prose, moved, voice } = lift(house, { tone });
   if (!moved.length || !voice) return undefined;
-  return { prose, bans: ["- 【禁用 AI 腔】下面每一條，敘述和對白都一律禁止，換了詞但句型一樣也算：", ...moved, ...(left ? [`- ${left}。`] : [])], voice: TURN_VOICE };
+  return { prose, bans: [TURN_ANCHOR], voice: TURN_VOICE };
 }
 export const shortJoin = (text: string): string => text.replace(JOIN_STATE, JOIN_SHORT);
 

@@ -4,6 +4,7 @@
 // 特調不走聊天預設/正則管線——一杯特調自帶全部提示詞，正文協議由 App 自有解析器處理。
 // API 走全域性預設介面配置（與角色繫結無關，特調對局是獨立世界）。
 
+import { proseAnchor } from "../writing-habits";
 import { chatApiConfigs } from "../chat-api-configs";
 import { withToneLast } from "../tone-rule";
 import { PLAIN_TALK_RULE, withBodyNumbers } from "../plain-talk";
@@ -299,6 +300,9 @@ function buildMixMessages(
             _debugMeta: { marker: "mixology_strength" },
         });
     }
+    // 內建文風在最前面、中間隔著整局對話：最常犯的幾條在後面再點一次
+    const anchor = proseAnchor(String(messages[0].content));
+    if (anchor) messages.push({ role: "system", content: anchor, _debugMeta: { marker: "mixology_prose" } });
     if (extraUserNudge) {
         messages.push({
             role: "user",

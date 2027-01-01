@@ -985,7 +985,7 @@ export function ToolboxSettings() {
                                             <div className="flex items-center gap-[6px] min-w-0">
                                                 <span className="menu-label truncate min-w-0">{show(pkg.name)}</span>
                                                 {pkg.builtIn && <span className="ui-badge shrink-0" data-variant="success">內建</span>}
-                                                <span className="ui-badge shrink-0">{children.length} 個子工具</span>
+                                                <span className="ui-badge shrink-0" aria-label={`${children.length} 個子工具`}>{children.length} 個</span>
                                             </div>
                                             <span className="menu-desc !mt-0 truncate">{show(pkg.description) || "未設定"}</span>
                                         </div>
@@ -1098,7 +1098,7 @@ export function ToolboxSettings() {
                                             <div className="flex items-center gap-[6px] min-w-0">
                                                 <span className="menu-label truncate min-w-0">{show(pkg.name)}</span>
                                                 {pkg.createdBy === "ai" && <span className="ui-badge shrink-0">AI</span>}
-                                                <span className="ui-badge shrink-0">{children.length} 個組合工具</span>
+                                                <span className="ui-badge shrink-0" aria-label={`${children.length} 個組合工具`}>{children.length} 個</span>
                                             </div>
                                             <span className="menu-desc !mt-0 truncate">{show(pkg.description) || "未設定"}</span>
                                         </div>
@@ -1247,7 +1247,7 @@ export function ToolboxSettings() {
                                             <div className="flex items-center gap-[6px] min-w-0">
                                                 <span className="menu-label truncate min-w-0">{first.appName}工具</span>
                                                 <span className="ui-badge shrink-0">App</span>
-                                                <span className="ui-badge shrink-0">{group.length} 個子工具</span>
+                                                <span className="ui-badge shrink-0" aria-label={`${group.length} 個子工具`}>{group.length} 個</span>
                                             </div>
                                             <span className="menu-desc !mt-0 truncate">來自「{first.appName}」的自訂 App 工具套件</span>
                                         </div>

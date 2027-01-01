@@ -241,7 +241,7 @@ const stockExamples = () => /避免(.*)這類/.exec(OFFLINE_WRITING_RULES[2])?.[
 
 /**
  * 每輪貼在最後的文筆提醒：前面的規則離動筆的地方太遠，套話和前文的比喻還是會漏出來。
- * folded：內建文風裡跟這裡重複的整條搬過來了（prompt-fold），簡短的那串就不列。
+ * folded：完整的禁止收在內建文風裡（prompt-fold），這裡只點最常犯的。
  * house：內建文風整份照出廠的送了（houseProseAsShipped），那邊寫過的只提醒照著寫；關掉或改過就整條列出來。
  * 醒來那段沒有夢裡進行中的事，只留文筆。
  */
@@ -275,7 +275,8 @@ export function dreamStoryWritingRules(style: DreamStyle, names: { char: string;
     ...(lengthLimitText("dream") || awake ? [] : ["- **篇幅**：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。"]),
     inner ? innerNovelRule() : OFFLINE_NOVEL_RULES[0],
     OFFLINE_NOVEL_RULES[1],
-    ...shared.map(rule => (awake ? rule.replace("，每輪約 4–7 句", "") : rule)),
+    // 對白幾句寫在最後一則：開場她還沒開口，給了 4–7 句他就替她把對話演完
+    ...shared.map(rule => rule.replace("，每輪約 4–7 句", "")),
     // 夢常有獨處或她只按繼續的時候：句數不能逼他自言自語
     ...(awake ? [] : ["- 角色獨處、話少或對方還沒開口時，對白可以比規定的少，禁止為了湊句數自言自語或替對方接話。"]),
     // 夢還在進行時併在「夢裡的人」
@@ -302,8 +303,12 @@ export function dreamSceneNote(names: { char: string; user: string }, { aware, b
  * 整包請求的最後一小段：長短（有填才講）、誰的事就是誰的，最後一句管整包：前文寫錯的也不跟著寫。
  * 放這裡離動筆最近，前面的規則和前文都蓋不過去；併成一段，不另外列一串。
  */
-export function dreamFinalNote(names: { char: string; user: string }, { awake, written }: { awake: boolean; written: number }): string {
-  return `（最後，這一段照做：${dreamLengthRule(names.user, { written, wake: awake })}${whoseFactRule(names.char, names.user, awake ? "" : "夢的主題或方向另外定了世界、身分的，以夢為準")}上面每一條，前文寫錯過的從這一段起也停用、改回來，禁止跟著前文寫。）`;
+export function dreamFinalNote(names: { char: string; user: string }, { awake, written, opening = false, inner = false }: { awake: boolean; written: number; opening?: boolean; inner?: boolean }): string {
+  const { char, user } = names;
+  // 開場：字數不能靠替她演來湊。這一條離動筆最近
+  const start = opening ? `這是開場，${user}還沒說話也還沒動：對白 0～2 句就好，篇幅靠${char}自己的觀察、動作${inner ? "和念頭（禁止寫成整段動作）" : ""}寫足；停在第一個要等${user}開口或行動的地方，禁止一口氣換好幾個場景、季節或時間。` : awake ? "" : "對白約 4–7 句。";
+  const notForUser = awake ? "" : `禁止替${user}寫任何一句台詞、動作、表情、反應、睡著或想法，${user}自己寫的才算，禁止為了湊字數或對白替${user}演。`;
+  return `（最後，這一段照做：${dreamLengthRule(names.user, { written, wake: awake })}${start}${notForUser}${whoseFactRule(names.char, names.user, awake ? "" : "夢的主題或方向另外定了世界、身分的，以夢為準")}上面每一條，前文寫錯過的從這一段起也停用、改回來，禁止跟著前文寫。）`;
 }
 
 /** 這一輪寫的是不是醒來之後（按醒來，或醒來那段寫到一半接著寫） */
@@ -325,7 +330,7 @@ export function buildDreamStoryMessages(
   const noThoughts = bansThoughts(DREAM_STYLE_FOCUS[normalizeDreamStyle(story.style)]), calm = noThoughts ? withoutThoughts : (text: string) => text;
   const prose = withBodyNumbers(houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts }));
   const merged = houseProseEnabled(), shipped = houseProseAsShipped();
-  // 跟最後的文筆提醒重複的只留在最後（離動筆最近）；她改過、關掉就照舊
+  // 完整的禁止只留內建文風那一份，最後的文筆提醒點最常犯的；她改過、關掉就照舊
   const folded = shipped ? foldDreamProse(prose, Boolean(toneRule())) : undefined, house = titledProse(folded?.prose ?? prose);
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");
@@ -438,7 +443,7 @@ export function buildDreamStoryMessages(
     awake ? "" : calm(dreamSceneNote(names, { aware: story.aware === true, basis, opened })),
     dreamProseReminder(names, awake, shipped, merged, folded),
     toneRule(),
-    dreamFinalNote(names, { awake, written: action.kind === "resume" ? (story.turns.at(-1)?.text ?? "").replace(/\s/g, "").length : 0 }),
+    dreamFinalNote(names, { awake, written: action.kind === "resume" ? (story.turns.at(-1)?.text ?? "").replace(/\s/g, "").length : 0, opening: !awake && !opened && action.kind !== "user", inner: normalizeDreamStyle(story.style) === "inner" }),
   ].filter(Boolean).join("\n");
   if (last.role === "user") last.content += `\n${reminder}`;
   else messages.push({ role: "user", content: reminder });
@@ -460,7 +465,7 @@ async function buildDreamStoryRequest(story: DreamStory, action: DreamStoryActio
   const lastTurn = story.turns[story.turns.length - 1];
   // 世界書關鍵字也比對這場夢正在寫的內容
   const dreamScan = [story.seed, ...story.turns.slice(-4).map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean).join("\n");
-  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt, segments: [story.seed, ...story.turns.map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean) }, recall);
+  const ctx = await loadDreamContext(story.characterId, dreamScan, { direction: story.direction, shadow: story.shadow, before: story.createdAt, atHome: isWakeTurn(story, action), segments: [story.seed, ...story.turns.map(t => t.text), action.kind === "user" ? action.text : ""].filter(Boolean) }, recall);
   // 接著寫照按下「醒來」那時的狀態；以前沒存的，用那一段寫下的時間推
   const wakingResume = action.kind === "resume" && lastTurn?.role === "wake";
   const wakeReality = wakingResume && lastTurn.reality !== undefined

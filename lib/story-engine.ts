@@ -21,7 +21,7 @@ import { embedContextQuery, retrieveCoreMemoriesForPrompt, retrieveMemoriesForPr
 import { recallForPreview } from "./prompt-preview-recall";
 import { OTHER_MEMORY_MAX_CHARACTERS, OTHER_PROMISE_BUDGET, formatCoreMemories, formatLongTermMemories, formatOtherCharacterMemories, otherMemoryConfig } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildRecentDaysSchedule } from "./group-schedule";
+import { buildGroupMemberSchedule, sceneCurrentSchedule } from "./group-schedule";
 import { describeScheduleNow } from "./schedule-now";
 import { scheduleTimeZoneOf } from "./char-routine";
 import { parseStoryResponse } from "./story-parser";
@@ -460,9 +460,9 @@ async function buildStoryPromptMessages(
     userIdentity,
     appId: "story",
     // 獨立分線只用局內的事：這週行程和現在在做什麼都不帶
-    scheduleSummary: independent ? "" : buildRecentDaysSchedule(characterId, now),
+    scheduleSummary: independent ? "" : buildGroupMemberSchedule(characterId, now, { scene: true }),
     // 跟私聊、群聊同一句：空檔時也寫剛結束什麼、人在哪、接下來什麼，不只寫「無」
-    currentSchedule: independent ? "不帶入，照這條分線裡寫的" : describeScheduleNow(characterId, now, scheduleTimeZoneOf(characterId)),
+    currentSchedule: independent ? "不帶入，照這條分線裡寫的" : sceneCurrentSchedule(characterId, now, describeScheduleNow(characterId, now, scheduleTimeZoneOf(characterId)), historyMessages.some((message) => message.role === "assistant")),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,

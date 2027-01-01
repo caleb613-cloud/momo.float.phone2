@@ -5,6 +5,7 @@
 
 import { ATTACHED_CHAT_TAIL, fitAttachedChat } from "./attached-chat";
 import { clipText } from "./clip-text";
+import { lettersInFull } from "./letter-notices";
 import { fitMoments, photoNote, type MomentShort } from "./moments-short-term";
 import { isSentVideo, sentVideoMemoryText } from "./video-clip";
 import { compareTime } from "./time-order";
@@ -1475,7 +1476,9 @@ export function prepareShortTermContext(
     const chatSourceOff = !directSources.chat && !directSources.reading;
     // 自己關掉「一起看書」：私聊的對話紀錄裡，陪讀時說的話也不帶。沒碰過這個開關的照舊
     const history = allowedRules?.reading === false && !options?.readingRoom ? (options?.history ?? []).filter(msg => !isReadingDiscussMessage(msg)) : options?.history ?? [];
-    const directChatBudget = !directChatOnlyTail && !chatSourceOff
+    // 私聊、私聊線下：還沒聊過的最新一封信、正在聊的信，整封帶著（整理過、超過範圍也帶）
+    const wholeLetters = appId === "chat" && !chatSourceOff && !options?.readingRoom && !options?.activationOnly && memConfig.skipSummarizedRaw !== false ? lettersInFull(characterId, history) : new Set<string>();
+    const directChatBudget = !directChatOnlyTail && !chatSourceOff && !wholeLetters.size
         ? resolveDirectChatBudgetStop(characterId, memConfig, history, options?.includeNativeToolHistory)
         : undefined;
     let timeline = loadNativeTimeline(characterId, {
@@ -1520,7 +1523,7 @@ export function prepareShortTermContext(
     const attachesChat = mark !== null && (appId === "chat" ? options?.includeDirectChatEntries === true : appId !== "group_chat" && !appId.startsWith("custom_app:"));
     const isAttachedChat = (e: NativeTimelineEntry) => e.sourceApp === "chat" && e.sourceDetail === "direct" && !e.id.startsWith("listen_together_");
     const attached = attachesChat
-        ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL).map(e => [e.id, e]))
+        ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL, wholeLetters).map(e => [e.id, e]))
         : null;
     if (attached) timeline = timeline.flatMap(e => isAttachedChat(e) ? attached.get(e.id) ?? [] : [e]);
 
@@ -1704,10 +1707,16 @@ export function prepareShortTermContext(
         }
     }
 
+    const sent = live.slice(startIdx);
+    if (wholeLetters.size) {
+        pool.forEach((item, i) => { if (wholeLetters.has(item.kind === "entry" ? item.entryId : history[item.msgIdx].id) && !sent.includes(i)) sent.push(i); });
+        sent.sort((a, b) => a - b);
+    }
+
     // Determine survivors
     const survivingEntryIds = new Set<string>();
     const survivingMsgIndices = new Set<number>();
-    for (const i of live.slice(startIdx)) {
+    for (const i of sent) {
         const p = pool[i];
         if (p.kind === "entry") survivingEntryIds.add(p.entryId);
         else survivingMsgIndices.add(p.msgIdx);
@@ -1738,7 +1747,7 @@ export function prepareShortTermContext(
 
     const unifiedRecentItems: UnifiedRecentItem[] = [];
     // 只放留下來的（startIdx 是 live 裡的位置；整理過而跳過的事件不再放回來）
-    for (const i of live.slice(startIdx)) {
+    for (const i of sent) {
         const item = pool[i];
         if (item.kind === "entry") {
             const meta = entryMeta.get(item.entryId);
