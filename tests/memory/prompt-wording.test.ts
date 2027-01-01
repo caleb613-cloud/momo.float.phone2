@@ -89,3 +89,17 @@ test("小紅書網友提示詞：存著上一版出廠的換成現在的字，�
   assert.equal(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: before }).npcCommentReplyPrompt, now);
   assert.match(normalizeXiaohongshuSettings({ npcCommentReplyPrompt: `${before}\n我自己寫的跑題` }).npcCommentReplyPrompt, /我自己寫的跑題$/);
 });
+
+test("存著的舊預設跟現在的出廠差幾個字：格式說明裡照樣一句一句換；角色卡和聊天紀錄不動", async () => {
+  const { tidyWording } = await import("../../lib/prompt-wording");
+  const old = "- **Human Feel**: 我改過這行。不要讓小滿因你的話感到被冒犯。";
+  const messages = [
+    { role: "system", content: `<charDescription>\n${old}\n</charDescription>\n<chat_output_format>\n${old}\n- 在私聊里拉黑\n</chat_output_format>` },
+    { role: "user", content: `<chat_output_format>${old}</chat_output_format>` },
+  ] as never[];
+  tidyWording(messages, { char: "阿澈", user: "小滿" });
+  const [system, user] = (messages as unknown as Array<{ content: string }>).map(m => m.content);
+  const [card, format] = system.split("<chat_output_format>");
+  assert.ok(card.includes("被冒犯") && user.includes("被冒犯"));
+  assert.ok(!format.includes("被冒犯") && format.includes("照阿澈的分寸說話") && format.includes("我改過這行。") && format.includes("在私聊裡拉黑"));
+});

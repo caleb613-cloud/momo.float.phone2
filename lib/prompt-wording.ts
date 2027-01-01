@@ -134,12 +134,21 @@ const AFTER_TIDY: readonly string[] = [
   "- 在保持真實備忘錄質感的前提下，標題和正文允許帶一點文學性、詩性、意象和藝術感，但必須克制，不能寫成明顯的散文段落或小說獨白",
 ];
 
+/** App 自己的格式說明；角色卡、世界書、聊天紀錄都不在裡面 */
+const FORMAT_BLOCK = /<([a-z_]+_(?:output_format|instruction))>[\s\S]*?<\/\1>/g;
+
 /** 每一條送出的路最後叫一次 */
 export function tidyWording(messages: Message[], names: Names): void {
   // 主動找她、稍後聯絡那幾段是 App 寫的，但用 user 的身分送：有標是哪個條目、又不是聊天紀錄的，一起換
   const ours = messages.map(m => (m.role === "user" && (m._debugMeta as { marker?: string } | undefined)?.marker && !m._debugMeta?._fromHistory ? { ...m, role: "system" } : m));
   const p = pack(ours, names);
   for (const [from, to] of lines()) p.line(from, to);
+  // 存著的舊預設那一行跟現在的出廠差幾個字，整行對不上：格式說明那幾段再一句一句換
+  const fill = (text: string) => text.replaceAll("{{char}}", names.char).replaceAll("{{user}}", names.user);
+  for (const m of ours) {
+    if (m.role !== "system" || typeof m.content !== "string") continue;
+    m.content = m.content.replace(FORMAT_BLOCK, block => WORDING.reduce((now, [from, to]) => now.split(from).join(to).split(fill(from)).join(fill(to)), block));
+  }
   if (p.has("語氣原則：完全照{{char}}")) for (const line of DROPPED) p.line(line, null);
   ours.forEach((m, i) => { if (m.content !== messages[i].content) messages[i] = { ...messages[i], content: m.content }; });
 }
