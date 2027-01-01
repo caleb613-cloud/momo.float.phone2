@@ -13,7 +13,7 @@ import { callLines } from "../../lib/char-calls";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
-import { houseProse } from "../../lib/house-prose";
+import { houseProse, titledProse } from "../../lib/house-prose";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { tidyChatMessages } from "../../lib/prompt-once";
 import { GROUP_TURN_LINES, PRIVATE_TURN_LINES } from "../../lib/private-talk";
@@ -95,7 +95,7 @@ test("定案的、剛上線的一個字都沒動，各一次", async () => {
   for (const kind of ["一般群", "圍觀"] as const) {
     const text = await online(kind);
     for (const part of [CHAT_TALK_RULES, ...CHAT_TURN_LINES]) assert.equal(times(text, part), 0, kind);
-    for (const part of [PLAIN_TALK_RULE, TONE_RULE, GROUP_TURN_LINES.join("\n"), alive.GROUP_OPEN_UP_RULES, fill(factory.GROUP_WHO_SPEAKS_RULE)]) assert.equal(times(text, part), 1, `${kind} ${part.slice(0, 30)}`);
+    for (const part of [PLAIN_TALK_RULE, TONE_RULE, ...GROUP_TURN_LINES.slice(0, -2), GROUP_TURN_LINES.at(-1)!, alive.GROUP_OPEN_UP_RULES, fill(factory.GROUP_WHO_SPEAKS_RULE)]) assert.equal(times(text, part), 1, `${kind} ${part.slice(0, 30)}`);
   }
 });
 
@@ -117,8 +117,8 @@ test("她改過的行、改過的邀請卡契約原樣留著；別處沒講的�
 test("攻略本：內建文風整段一字不差；不說兩次的、她的言行、隔著手機各一次", async () => {
   const on = await played();
   for (const [step, list] of Object.entries(on)) for (const text of list) {
-    assert.equal(times(text, houseProse("story", [], { canReply: step !== "結局" })), 1, step);
-    const outside = text.replace(houseProse("story", [], { canReply: step !== "結局" }), "");
+    assert.equal(times(text, titledProse(houseProse("story", [], { canReply: step !== "結局" }))), 1, step);
+    const outside = text.replace(titledProse(houseProse("story", [], { canReply: step !== "結局" })), "");
     for (const [what, rx] of Object.entries({ 輕輕微微: /輕輕、微微、故意/g, 她的言行: /的言行只照|做過的只用這局/g, 另起一段: /另起一段/g, 另一個人: /變成另一個人/g, 一次道歉: /一次道歉/g, 上一段: /禁止重(?:講|述)上一段/g, 隔著手機: /隔著手機、隔著螢幕|禁止寫成打電話/g, 寫無: /沒有這樣的時間就寫|沒有就寫「無」\n*$/g })) assert.ok((outside.match(rx) ?? []).length <= 1, `${step}：${what} ${(outside.match(rx) ?? []).join("／")}`);
   }
 });

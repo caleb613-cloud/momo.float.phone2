@@ -17,7 +17,7 @@ import * as xhsStore from "../../lib/xiaohongshu-storage";
 import * as xhsTypes from "../../lib/xiaohongshu-types";
 import { buildBatchMessages, planScheduleBatches } from "../../lib/calendar-batch";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
-import { houseProse } from "../../lib/house-prose";
+import { houseProse, titledProse } from "../../lib/house-prose";
 import { PLAIN_TALK_RULE } from "../../lib/plain-talk";
 import { tidyCalendarMessages, tidyCompanionMessages, tidyDungeonMaster, tidyMixSystem, tidyNetizenPrompt, tidyWorldGen, tidyXiaohongshuMessages } from "../../lib/prompt-once-apps";
 import { TONE_RULE } from "../../lib/tone-rule-text";
@@ -89,12 +89,12 @@ test("同一件事只講一次；打架的只剩一邊；內建文風一字不�
   for (const mode of ["reaction", "comment", "mention"] as const) count(await role(mode), { 裝熟: /裝熟/g, 語氣關係狀態: /當下狀態/g, 像真實評論: /像真實(?:小紅書)?評論|像隨手一打的真實評論/g, 互相搭話: /互相搭話/g });
   assert.doesNotMatch(await role("reaction"), /已有記憶判斷是否熟悉/);
   const run = await rpg();
-  for (const text of [run.scene, run.resolve, run.ending]) { assert.equal(times(text, houseProse("base")), 1); count(text, { 稱呼她: /不要[寫用]"你"或"你們"/g, 全隊: /"隊伍"[或、]"眾人"/g, 打轉: /原地打轉|原地轉圈|劇情停滯/g, 替成員說話: /不替(?:任何|隊伍)成員說話/g }); }
+  for (const text of [run.scene, run.resolve, run.ending]) { assert.equal(times(text, titledProse(houseProse("base"))), 1); count(text, { 稱呼她: /不要[寫用]"你"或"你們"/g, 全隊: /"隊伍"[或、]"眾人"/g, 打轉: /原地打轉|原地轉圈|劇情停滯/g, 替成員說話: /不替(?:任何|隊伍)成員說話/g }); }
   assert.doesNotMatch(run.scene + run.resolve, /隨機選隊伍中一個人/); assert.doesNotMatch(run.world, /personality欄位/); count(run.world, { 五到八句: /5-8 ?句/g });
   // 核對只核對這一杯真的有的
   const none = glass(OFFICIAL), full = glass({ ...OFFICIAL, ticket: [{ materialId: "tk" }], encore: [{ materialId: "ec" }] });
   assert.doesNotMatch(none, /\[狀態列\]|\[小劇場\]/); assert.match(none, /- 正文符合「正文輸出要求」。/);
-  count(full, { 沒有開場白: /沒有開場白就用第三人稱/g }); assert.equal(times(full, houseProse("base")), 1);
+  count(full, { 沒有開場白: /沒有開場白就用第三人稱/g }); assert.equal(times(full, titledProse(houseProse("base"))), 1);
   const text = day(["2099-01-05", "2099-01-06"]); count(text, { 每天一樣: /不要每天一樣|不要每天同一套|重複吃同樣/g, 打算: /只寫他打算做什麼/g });
 });
 

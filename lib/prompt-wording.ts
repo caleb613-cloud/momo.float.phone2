@@ -4,6 +4,7 @@
 import { createBuiltinPreset } from "./builtin-preset";
 import { PRIVATE_HUMAN_FEEL_RULE, PRIVATE_HUMAN_FEEL_RULE_AI_SELF } from "./chat-alive";
 import { PICK_WHAT_MATTERS, READ_PICTURE } from "./chat-read";
+import { editHouseProse, titledProse } from "./house-prose";
 import { currentPresetText } from "./preset-current";
 import type { Message, Names } from "./prompt-pack";
 import { pack } from "./prompt-pack";
@@ -150,5 +151,7 @@ export function tidyWording(messages: Message[], names: Names): void {
     m.content = m.content.replace(FORMAT_BLOCK, block => WORDING.reduce((now, [from, to]) => now.split(from).join(to).split(fill(from)).join(fill(to)), block));
   }
   if (p.has("語氣原則：完全照{{char}}")) for (const line of DROPPED) p.line(line, null);
+  // 內建文風的標題：重複的都收完了才加
+  p.edit(text => editHouseProse(text, titledProse));
   ours.forEach((m, i) => { if (m.content !== messages[i].content) messages[i] = { ...messages[i], content: m.content }; });
 }

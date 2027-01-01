@@ -21,8 +21,10 @@ import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry 
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
 import { loadDiaryEntries } from "./diary-entry-storage";
 import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./diary-generating-tracker";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildDiarySchedule, zonedWallClock } from "./calendar-storage";
+import { scheduleTimeZoneOf } from "./char-routine";
+import { describeScheduleNow } from "./schedule-now";
+import { isAiSelfCharacter } from "./real-world/prompt";
 import { buildGoalsPromptLine } from "./char-goals";
 import { buildLifePromptLine } from "./char-life";
 import { buildMoodPromptLine } from "./mood-tracker";
@@ -37,6 +39,15 @@ type ResolvedDiaryEntryGeneration = {
   messages: LLMMessage[];
   userName: string;
 };
+
+const WAIT_FOR_REPLY = "，到了真的需要使用者回應的時刻，寫到那裡停下來等";
+
+/** 現在幾點、他正在做什麼：早上寫日記時，下午才要做的事不能寫成做完了 */
+function diaryNowBlock(characterId: string, now: Date): string {
+  const wall = zonedWallClock(now, scheduleTimeZoneOf(characterId)), two = (n: number) => String(n).padStart(2, "0");
+  const doing = isAiSelfCharacter(characterId) ? "無" : describeScheduleNow(characterId, now);
+  return ["### 此刻", `- 現在是 ${two(wall.getHours())}:${two(wall.getMinutes())}，你正在寫日記。`, ...(doing === "無" ? [] : [`- 你此刻的日程：${doing}`]), "- 今天還沒到的時段只能寫成打算，禁止寫成已經做完。"].join("\n");
+}
 
 async function resolveDiaryEntryGeneration(
   characterId: string,
@@ -90,6 +101,7 @@ async function resolveDiaryEntryGeneration(
   // 等的時候改過的，帶改好的那份
   const past = entries.map(entry => still.get(entry.id) ?? entry).filter(entry => entry.characterId === character.id && (still.has(entry.id) || !stored.has(entry.id)) && !(Date.parse(entry.createdAt) > soon));
 
+  const now = new Date();
   const messages = assemblePromptPayload({
     character,
     history: [],
@@ -105,19 +117,23 @@ async function resolveDiaryEntryGeneration(
     recentBlocks: recent.recentBlocks,
     unifiedRecentItems: recent.unifiedRecentItems,
     diaryEntryContext: formatDiaryEntryContext(past),
-    // 本週日程：日記寫「今天做了什麼」時對得上他真的排了的事（以前沒帶，日記會自己編一天）
-    scheduleSummary: buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id)),
+    // 昨天和今天的日程：日記寫「今天做了什麼」時對得上他真的排了的事；整週都帶會把還沒到的寫成做完
+    scheduleSummary: buildDiarySchedule(character.id, now, scheduleTimeZoneOf(character.id)),
     // 現實世界段由組裝器放（本體模式的身分說明也在裡面：日記是 AI 本人寫的，不編實體生活）
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(character.id) || apiConfig.defaultModel,
   });
   // 自己的目標、自己在做的事與心情基調（私聊、朋友圈都有）：日記寫「最近狀態」時有依據；畫面上那句「此刻」還有效也帶
-  const drive = [buildGoalsPromptLine(character.id), buildLifePromptLine(character.id, "diary"), buildMoodPromptLine(character.id), buildLiveNowPromptLine(character.id, new Date(), userName, "diary")].filter(Boolean).join("\n");
+  const drive = [buildGoalsPromptLine(character.id), buildLifePromptLine(character.id, "diary"), buildMoodPromptLine(character.id), buildLiveNowPromptLine(character.id, now, userName, "diary")].filter(Boolean).join("\n");
   if (drive) messages.push({ role: "system", content: `### 自己的近況\n${drive}` });
+  messages.push({ role: "system", content: diaryNowBlock(character.id, now) });
   messages.push({ role: "system", content: appStyleRule("diary", savedAppStyle("diary", character.id)) });
   const ownLength = lengthLimitRule("diary", "這一篇日記的文字合計");
   if (ownLength) messages.push({ role: "system", content: ownLength });
   banSpeakingForUser(messages, { char: character.name, user: userName });
+  // 日記寫完就是寫完，沒有人在等著接話
+  for (const message of messages) if (message.role === "system" && typeof message.content === "string") message.content = message.content.replaceAll(WAIT_FOR_REPLY, "");
+  messages.push({ role: "user", content: "請寫一篇今天的日記。", _debugMeta: { marker: "diary_trigger" } });
   return { character, apiConfig, preset, regexes, messages, userName };
 }
 

@@ -1,4 +1,5 @@
 // 劇情、私聊線下、群聊線下送給模型的規則整理：每條禁止都還在、同一件事只講一次、跟文風重複時留文風那句、文風關掉或改過時外面照送。
+// 內建文風和每輪那段逐句還在，由 slim-offline-story.test.ts 對。
 // 對照表 fixtures/story-tidy-map.json 跟 docs/qa/prompt-tidy/story-offline.md 是同一份。真的組出整包來看，不打真的 API。
 import { newChar, put } from "./helpers/memory-kit";
 import test, { afterEach, before } from "node:test";
@@ -12,7 +13,6 @@ import { previewGroupPromptRequestSnapshot } from "../../lib/group-chat-engine";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { loadCharacters, saveCharacters } from "../../lib/character-storage";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
-import { LONG_BANS_ABOVE, LONG_TURN_LINES } from "../../lib/writing-habits";
 import { NOT_FOR_USER_RULE, OFFLINE_PERSON_RULES } from "../../lib/chat-offline-bridge";
 import { tidyOfflineMessages, tidyStoryMessages } from "../../lib/prompt-once";
 import { storyLengthRule } from "../../lib/length-limits";
@@ -59,7 +59,6 @@ const each = async (kinds: Kind[], run: (text: string, name: string, kind: Kind,
 const OFFLINE: Kind[] = ["私聊線下", "群聊線下"], STORY: Kind[] = ["劇情", "劇情多人"];
 
 /** 每輪那段：內建文風整份有送時，禁止那條縮成「照上面的」 */
-const turnLines = (above: boolean) => LONG_TURN_LINES.map((line, i) => (above && i === 2 ? LONG_BANS_ABOVE : line)).join("\n");
 type Row = { when: string; old: string; to: string; keys: string[] };
 const rows = JSON.parse(readFileSync(new URL("./fixtures/story-tidy-map.json", import.meta.url), "utf8")) as Row[];
 test("原本每一條都有去處：對照表的關鍵字真的在送出去的整包裡", async () => {
@@ -88,7 +87,7 @@ test("同一件事整包只講一次：私聊線下、群聊線下、圍觀群�
   for (const change of [() => {}, off]) {
     reset(); change();
     await each(KINDS, (text, name, kind) => {
-      const outside = text.replace(houseProse("story") || "\u0000", "").replace(houseProse("story", [], { noThoughts: true }) || "\u0000", "").replace(turnLines(true), "").replace(turnLines(false), "");
+      const outside = text.replace(houseProse("story") || "\u0000", "").replace(houseProse("story", [], { noThoughts: true }) || "\u0000", "");
       for (const [what, rx] of Object.entries(ONCE)) {
         // 選的寫法（內心、動作）是 Amber 定稿，跟別處重複也照字送，不裁
         const said = outside.replace(/^- \*\*(?:內心|動作)\*\*：.*$|^正文文風方案【.*$/gm, "").match(rx) ?? [];
@@ -98,17 +97,9 @@ test("同一件事整包只講一次：私聊線下、群聊線下、圍觀群�
   }
 });
 
-test("文風的字一個都沒動：五段內建文風和每輪那段，整包裡各一次、一字不差", async () => {
-  await each(KINDS, (text, name, kind, _step, style) => {
-    // 選「動作」時念頭那一條只留禁止，其他一字不差
-    assert.equal(times(text, houseProse("story", [], { canReply: kind !== "圍觀", noThoughts: style === "action" })), 1, name);
-    assert.equal(times(text, turnLines(true)), 1, name);
-  });
-});
-
 test("跟文風重複的：文風有送就留那邊；關掉、清空、只改那一段，外面那句照送", async () => {
   const pairs: Array<[Kind, string, RegExp]> = [
-    ["私聊線下", "開頭從他的新反應", /開頭從角色的新反應、動作或直接回話切進去/], ["私聊線下", "禁止代寫使用者的想法、決定", /禁止替小滿寫台詞、動作、表情、想法或決定/], ["私聊線下", "重要的地方寫細，過場", /把字數留給重要的地方寫細/],
+    ["私聊線下", "開頭從他的新反應", /開頭從角色的新反應、動作或直接回話切進去/], ["私聊線下", "重要的地方寫細，過場", /把字數留給重要的地方寫細/],
     ["群聊線下", "這類需要使用者回應的時刻，寫到那裡就停", /寫到需要小滿回應的地方就停/], ["群聊線下", "禁止寫他不可能知道的事", /不要讓角色知道自己不應知道的資訊/],
     ["劇情", "禁止寫他不可能知道的事", /只能照自己看到、聽到、被告知的事行動/], ["劇情", "一次道歉就解開", /禁止一次道歉就全部沒事/], ["劇情", "第一次見面、第一次知道某件事", /這類第一次只有一次/],
   ];

@@ -18,6 +18,8 @@ export function pack(messages: Message[], names: Names) {
   });
   const has = (text: string) => users.some(user => { const want = fill(text, user); return messages.some(m => own(m) && m.content.includes(want)); });
   return {
+    /** 整包 App 自己寫的字自己改 */
+    edit: each,
     /** 這一包真的有送這幾句（內建文風有沒有送，看這個，不看設定） */
     has: (...texts: string[]) => texts.every(has),
     /** 出廠的那一整行還在（她在後面加過字的不算） */

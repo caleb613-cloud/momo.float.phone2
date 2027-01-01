@@ -57,7 +57,7 @@ export function getScheduleNow(characterId: string, now: Date = new Date(), time
 const PLACE_FRESH_MINUTES = 120;
 
 /** 給提示詞的「現在」：進行中的那項，或空檔時的事實；完全沒有日程回「無」。 */
-export function describeScheduleNow(characterId: string, now: Date = new Date(), timeZone: string = scheduleTimeZoneOf(characterId), /** 給別人看的版本：先把每一項換成別人看得到的樣子 */ visible?: (item: CalendarScheduleItem) => CalendarScheduleItem, /** refer：上一項、下一項只寫幾點，標題看旁邊的本週日程；state：給全群看的，不列上一項、下一項 */ detail: "full" | "refer" | "state" = "full"): string {
+export function describeScheduleNow(characterId: string, now: Date = new Date(), timeZone: string = scheduleTimeZoneOf(characterId), /** 給別人看的版本：先把每一項換成別人看得到的樣子 */ visible?: (item: CalendarScheduleItem) => CalendarScheduleItem, /** state：給全群看的，不列上一項、下一項 */ detail: "full" | "state" = "full"): string {
   const state = getScheduleNow(characterId, now, timeZone, visible);
   const active = visible
     ? (state.current ? formatCalendarScheduleItemForPrompt(state.current, planContextFor(characterId)) : "無")
@@ -68,7 +68,7 @@ export function describeScheduleNow(characterId: string, now: Date = new Date(),
   if (!state.previous && !state.next) return "無";
   const names = planContextFor(characterId);
   const day = (item: CalendarScheduleItem) => item.date === state.today ? "" : item.date < state.today ? "昨天 " : "明天 ";
-  const title = (item: CalendarScheduleItem) => detail === "refer" ? "（內容看本週日程）" : `${planTitle(item, names)}${isUnagreedUserPlan(item, names) ? USER_PLAN_TAG : ""}`;
+  const title = (item: CalendarScheduleItem) => `${planTitle(item, names)}${isUnagreedUserPlan(item, names) ? USER_PLAN_TAG : ""}`;
   // 作息說他這時在上班或睡覺、日程卻是空檔：上一項的地點不一定準
   const routine = loadCharRoutine(characterId);
   const kind = routine ? getRoutineState(routine, now, timeZone, null, loadScheduleHints(characterId, now, timeZone)).kind : "free";

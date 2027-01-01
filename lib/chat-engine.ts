@@ -138,6 +138,7 @@ import { buildOfflineBridgeMessages, buildOfflineTurnReminder, noteOfflineFocus,
 import { asksForPace, buildPaceRule, isPaceRule, stripPaceMarks, takePaceMarks } from "./pace-mark";
 import { asksForFeeling, buildFeelingLine, buildFeelingRule, isFeelingRule, keepFeeling, takeFeelingMark, takeWaitingFeeling } from "./feeling-aftermath";
 import { stripFeelingMark } from "./feeling-mark";
+import { onlineBefore } from "./online-before";
 import { buildVoiceBookNote, isVoiceBookNote } from "./voice-books";
 import { buildVoiceSometimesRule, isVoiceSometimesRule } from "./voice-sometimes";
 import { resolveVoiceConfig } from "./tts-service";
@@ -2488,11 +2489,12 @@ function repeatsHeldTopic(ctx: PrivateChatTailContext, text: string): boolean {
     return words.some(word => text.includes(word));
 }
 
-const onlinePrivate = (ctx: PrivateChatTailContext) => !ctx.isOfflineMode && !ctx.isCall && ctx.resolvedAppId === "chat";
+/** 線上私聊，打字和通話都算 */
+const onlinePrivate = (ctx: PrivateChatTailContext) => !ctx.isOfflineMode && ctx.resolvedAppId === "chat";
 type PrivateHints = { serious: boolean; of: (...kinds: HintKind[]) => string[] };
 /** 同一次組裝只算一次；微信雲端按時段重算會換一份 ctx */
 const hintsByContext = new WeakMap<PrivateChatTailContext, PrivateHints>();
-/** 線上打字私聊：有犯才送的提示一起算，最多三條（lib/private-hints.ts）。各段再拿自己那幾條，放的位置跟以前一樣 */
+/** 線上私聊（通話也是）：有犯才送的提示一起算，最多三條（lib/private-hints.ts）。各段再拿自己那幾條，放的位置跟以前一樣 */
 function privateHints(ctx: PrivateChatTailContext): PrivateHints {
     const known = hintsByContext.get(ctx);
     if (known) return known;
@@ -2526,12 +2528,13 @@ const talkHintsByHistory = new WeakMap<ChatMessage[], Map<string, TalkHints>>();
 function talkHints(ctx: PrivateChatTailContext, rested: RestedTopic[], cooling: CoolingPlan[], everyState: ReturnType<typeof repeatedStates>): TalkHints {
     const { history, character, userIdentity } = ctx, saved = ctx.sharedTalk?.saved ?? talkHintsByHistory.get(history) ?? new Map<string, TalkHints>();
     talkHintsByHistory.set(history, saved);
-    const key = JSON.stringify([ctx.sharedTalk?.tag, everyState.map(state => state.name), cooling.map(plan => plan.words), rested.map(item => item.word), ctx.proactiveTurn, ctx.forLater]);
+    const key = JSON.stringify([ctx.sharedTalk?.tag, ctx.isCall, everyState.map(state => state.name), cooling.map(plan => plan.words), rested.map(item => item.word), ctx.proactiveTurn, ctx.forLater]);
     const known = saved.get(key);
     if (known) return known;
     const skip = topicSkip(ctx), restedWords = rested.map(item => item.word);
     const said = lastTurnText(history), inner = lastInnerText(history), shown = withoutUnseenRetractions(history);
-    const serious = !ctx.proactiveTurn && !ctx.forLater && isSerious(history, () => [character.persona, character.personality, userIdentity?.bio, userIdentity?.customSettings, ctx.memories, ctx.pins].filter(Boolean).join("\n"));
+    // 通話原本就沒有「對方是認真的」那一句
+    const serious = !ctx.isCall && !ctx.proactiveTurn && !ctx.forLater && isSerious(history, () => [character.persona, character.personality, userIdentity?.bio, userIdentity?.customSettings, ctx.memories, ctx.pins].filter(Boolean).join("\n"));
     const covered = (word: string) => cooling.some(plan => plan.words.some(item => item.includes(word) || word.includes(item)));
     const everyOverused = overusedTopics(history, skip).filter(word => !covered(word) && !isStateTalk(word, everyState));
     const count = replyCountOf(loadChatSessions().find(item => item.id === ctx.session.id) ?? ctx.session);
@@ -2542,7 +2545,8 @@ function talkHints(ctx: PrivateChatTailContext, rested: RestedTopic[], cooling: 
         ...make("rhythm", [buildRhythmHint(shown, character.name)]),
         ...make("tired", tiredWordLine(tiredWords(history, [...skip, ...everyOverused, ...restedWords]).filter(word => said.includes(word) && !covered(word) && !isStateTalk(word, everyState)))),
         ...make("inner", innerAgain.length ? [`你最近幾輪的內心都繞著${innerAgain.map(word => `「${word}」`).join("、")}：這一輪的 [內心] 禁止再寫這件事，寫你此刻別的念頭。`] : []),
-        ...make("pace", paceHints(shown, { fixedCount: count.limited && count.min === count.max })),
+        // 通話另外有句數規則
+        ...make("pace", ctx.isCall ? [] : paceHints(shown, { fixedCount: count.limited && count.min === count.max })),
     ] };
     saved.set(key, result);
     return result;
@@ -2993,7 +2997,7 @@ export async function buildChatPromptMessages(
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,
     });
-    const { recentBlocks, wbActivationContext, wbCrossAppContext } = shortTerm;
+    const { recentBlocks, wbActivationContext } = shortTerm;
     // 線下：超過短期範圍、整段送不到的那幾輪換成它們自己的摘要（總量照設定的上限；已整理進長期記憶的、自訂「最近幾則」的不補）
     const summarizedAt = isOfflineMode ? summarizedMark([character.id]) : null;
     const offlineSummaryRx = new RegExp(`<(${[...new Set([preset?.story_summary_tag?.trim() || "summary", "summary"])].map(tag => tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})>([\\s\\S]*?)</\\1>`, "i");
@@ -3124,8 +3128,9 @@ export async function buildChatPromptMessages(
         longTermMemories,
         // 只有呼叫端明確指定才沿用；否則由組裝器掃「目前對話最近幾則 + 其他 App 最近一兩筆」（記憶召回仍用 wbActivationContext）
         worldBookActivationContext: options?.worldBookActivationContext || undefined,
-        // 線上只看你們真的說的話；別的 App 的內容會把沒提到的人一起帶進來
-        worldBookCrossAppContext: isOfflineMode ? wbCrossAppContext : "",
+        // 只看你們真的說的話；別的 App 的內容會把沒提到的人一起帶進來
+        // 線下剛開始還沒有往來：先看線上最近幾則，接得上剛才在聊的
+        worldBookEarlier: isOfflineMode && !session.isGroup ? onlineBefore(character.id, historyForPrompt) : undefined,
         activateAllWorldBooks: options?.activateAllWorldBooks,
         recentBlocks,
         unifiedRecentItems,
@@ -3217,7 +3222,7 @@ export async function buildChatPromptMessages(
         if (toneRule) llmMessages.push({ role: "system", content: toneRule });
     }
     if ((options?.voiceBooks || options?.paceMarks) && !session.isGroup && !isOfflineMode && resolvedAppId === "chat" && !promptProfile && !privateTail.isCall && resolveVoiceConfig(character.id)?.enableTTS) {
-        const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: isOfflineMode ? wbCrossAppContext : "" });
+        const note = buildVoiceBookNote([{ character, worldBooks }], { place: proactiveTurn ? "proactive" : "private", history: promptHistory, userName: userIdentity?.name, activation: options?.worldBookActivationContext, cross: "" });
         if (note) llmMessages.push({ role: "system", content: note });
     }
     // 回她的時候偶爾可以自己傳語音條；他主動找她、線下、通話、群聊都不加
@@ -3257,8 +3262,8 @@ export async function buildChatPromptMessages(
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架
     if (!proactiveTurn && !isOfflineMode) appendEmptyGenerateGuardMessage(llmMessages, config, historyForPrompt, effectiveAppTags);
     // 用詞和口氣：線上接在回話前的提醒後面，線下接在這一輪的寫法後面；後面又接了別的就移到最後
-    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     withChatTone(llmMessages);
+    if (isOfflineMode) tidyOfflineMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });
     if (options?.rewriteNote) llmMessages.push({ role: "system", content: options.rewriteNote });
     slimChatPrompt(llmMessages, { blacklisted: session.isBlacklisted === true });
     if (!isOfflineMode && !promptProfile && effectiveAppTags?.includes("text")) tidyChatMessages(llmMessages, { char: character.name, user: userIdentity?.name || "使用者" });

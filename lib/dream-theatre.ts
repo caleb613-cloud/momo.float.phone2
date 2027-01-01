@@ -2,12 +2,13 @@
 // 一次模型呼叫，輸出固定的「行首標籤」純文字，再由寬鬆的解析器拆成片段。
 // API／使用者身分／記憶的取法照 threads-reply-engine；只存本機，進備份（記憶模組）。
 import { clipText } from "./clip-text";
-import { toneAfter } from "./tone-rule";
+import { toneAfter, toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { withBodyNumbers } from "./plain-talk";
-import { houseProse } from "./house-prose";
+import { houseProse, titledProse } from "./house-prose";
+import { foldProseInline } from "./prompt-fold";
 import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, type DreamStyle } from "./style-texts";
 import { appWorldBooks, recentPrivateChat, recentPrivateChatLines } from "./app-character-context";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
@@ -419,7 +420,7 @@ async function buildDreamRequest(characterId: string, style: DreamStyle, plan: D
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };
-  const house = withBodyNumbers(houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) }));
+  const house = titledProse(foldProseInline(withBodyNumbers(houseProse("dream", appWorldBooks(characterId, "dreams"), { scenes: ["other_apps"], noThoughts: bansThoughts(DREAM_STYLE_FOCUS[style]) })), Boolean(toneRule())));
   // alone：另外補寫的那次請求沒有前面那些共用的禁止，自己帶
   const planLines = (alone = false) => [...dreamDirectionLines(plan, names, { alone }), "", ...dreamOddnessLines(plan, names), "", ...dreamCastLines(plan, names)];
   const recentDreams = recentDreamLines(character.id);

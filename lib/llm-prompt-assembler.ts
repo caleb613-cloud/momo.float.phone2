@@ -15,6 +15,8 @@ import type { OfflineStyle } from "./chat-offline-bridge";
 import { tidyAppMessages } from "./prompt-once-more";
 import { tidyWording } from "./prompt-wording";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
+import { foldProseInline } from "./prompt-fold";
+import { toneRule } from "./tone-rule";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
@@ -105,6 +107,8 @@ export interface AssemblerInput {
     worldBookActivationContext?: string;  // override history-based keyword activation context
     /** 其他 App 的最近一兩筆事件（只供世界書觸發掃描，不影響時間線／記憶注入）。 */
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     /** 世界書觸發預設看最近幾則對話，預設 6；條目自己的 scanDepth 優先。 */
     worldBookScanDepth?: number;
     activateAllWorldBooks?: boolean;      // true = skip keyword matching, activate all non-disabled entries
@@ -201,7 +205,7 @@ export interface AssemblerInput {
     hers?: readonly string[];
     /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
     skipRestedTopics?: boolean;
-    /** 線上打字私聊：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
+    /** 線上私聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
     rulesNearLatest?: boolean;
 }
 
@@ -767,7 +771,10 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
+    const prose = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
+    // 漫卷、日記、訪談、共創沒有每輪那段提醒：講同一件事的在內建文風裡收成一條（prompt-fold）
+    const foldHere = activeTags[0] === "vn" || houseKind === "diary" || houseKind === "interview" || houseKind === "cocreate";
+    const house = foldHere ? foldProseInline(prose, Boolean(toneRule())) : prose;
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
     if (activeTags[0] === "chat" && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
@@ -1565,7 +1572,7 @@ export const WORLD_BOOK_DEFAULT_SCAN_DEPTH = 6;
  * 有這段對話就看對話最近 N 則，沒有就看角色最近 N 筆紀錄（認得出是哪幾筆時），否則整段。
  */
 export function buildWorldBookScan(
-    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number },
+    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number; worldBookEarlier?: { content: string; role?: string }[] },
     history: { content: string; role?: string }[],
     names?: { char?: string; user?: string },
 ): { context: string; scoped?: (depth: number) => string } {
@@ -1581,11 +1588,13 @@ export function buildWorldBookScan(
         return { context, ...(items ? { scoped: (depth: number) => items.slice(-depth).join("\n") } : {}) };
     }
     const cross = input.worldBookCrossAppContext ?? "";
+    const earlier = input.worldBookEarlier ?? [];
+    if (earlier.length) history = [...earlier, ...history];
     const scoped = (depth: number) => {
         const chat = history.slice(-depth).map(line).join("\n");
         return cross ? chat + "\n" + cross : chat;
     };
-    return { context: scoped(input.worldBookScanDepth ?? WORLD_BOOK_DEFAULT_SCAN_DEPTH), scoped };
+    return { context: scoped(input.worldBookScanDepth ?? (earlier.length ? history.length : WORLD_BOOK_DEFAULT_SCAN_DEPTH)), scoped };
 }
 
 /**
@@ -1970,6 +1979,8 @@ export interface GroupAssemblerInput {
     worldBookActivationContext?: string;
     activateAllWorldBooks?: boolean;      // 同 AssemblerInput
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     worldBookScanDepth?: number;
     recentBlocks?: RecentBlock[];
     unifiedRecentItems?: UnifiedRecentItem[];
@@ -1990,11 +2001,11 @@ export interface GroupAssemblerInput {
     cocreateWriteActions?: string;
     cocreateReadActions?: string;
     groupTools?: string;
+    /** 線上群聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】 */
+    rulesNearLatest?: boolean;
     groupRoster?: string;
     /** 群聊公共話題盒（已排好、有上限的一段）；放在聊天紀錄後面 */
     groupTopics?: string;
-    /** 打字群聊：禁止的事收在最新訊息旁邊（private-talk 的 GROUP_TURN_LINES），前面不再放【聊天怎麼說話】 */
-    rulesNearLatest?: boolean;
     customAppRichMediaDirectives?: string;
     chatBilingualInstruction?: string;
     statusRegionSection?: string;

@@ -8,6 +8,7 @@
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { beforeReorder } from "./helpers/prose-order";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as bridge from "../../lib/chat-offline-bridge";
@@ -16,7 +17,7 @@ import { buildChatPromptMessages } from "../../lib/chat-engine";
 import { houseProse, mergeTurnProse, PROSE_DEFAULTS, saveProse, type HouseProseKind } from "../../lib/house-prose";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { BODY_NUMBERS_RULE } from "../../lib/plain-talk";
-import { LONG_BANS_ABOVE, LONG_TURN_LINES, notYetRule } from "../../lib/writing-habits";
+import { LONG_TURN_LINES, notYetRule } from "../../lib/writing-habits";
 
 const FILE = new URL("./fixtures/story-prose-live.json", import.meta.url);
 const textOf = (messages: ReadonlyArray<{ role?: unknown; content: unknown }>) => messages.map(m => `${String(m.role)}\n${String(m.content)}`).join("\n\n");
@@ -33,7 +34,7 @@ const beforeGemini = (text: string) => text.replaceAll("明寫了不同做法，
   // 同一天照第三、四份清單改的
   .replaceAll("像台灣出版的小說", "像台灣出版的小說或散文").replaceAll("拆吃入腹", "吞拆入腹").replaceAll("解說心事或動機的旁白", "解說心事的旁白")
   .replaceAll("禁止每隔幾句插一段心理分析。", "禁止每隔幾句插一段心理分析，禁止旁白解釋動機。")
-  .replaceAll("靠事情往前走、具體的動作、對白和眼前場景的細節，禁止拿同一種情緒或環境來回寫。", "靠場景、動作、對白、心情和這一刻的變化。").replaceAll(LONG_BANS_ABOVE, LONG_TURN_LINES[2]);
+  .replaceAll("靠事情往前走、具體的動作、對白和眼前場景的細節，禁止拿同一種情緒或環境來回寫。", "靠場景、動作、對白、心情和這一刻的變化。");
 const reset = () => { const { houseProse: _off, houseProseText: _text, ...rest } = chat.loadChatAppSettings(); chat.saveChatAppSettings(rest); };
 
 test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一字不差", async t => {
@@ -45,7 +46,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
   const talk = ["我走過去", "他收起傘。", "我看著他"].map((content, i) => ({ id: `t${i}`, sessionId: sid, role: i % 2 ? "assistant" : "user", content, status: "sent", createdAt: new Date(now - (9 - i) * 60_000).toISOString() }));
   const names = { charName: "周遠", userName: "小滿", rand: () => 0 };
   const out: Record<string, string> = {};
-  const put = (key: string, raw: string) => { const text = beforeGemini(raw).replaceAll(notYetRule("使用者"), "").split(`${BODY_NUMBERS_RULE}\n`).join(""); assert.ok(text.length > 0 || /清空|關掉/.test(key), key); out[key] = `${text.length} ${createHash("sha256").update(text.split(id).join("ID").split(sid).join("SID")).digest("hex").slice(0, 24)}`; };
+  const put = (key: string, raw: string) => { const text = beforeGemini(beforeReorder(raw)).replaceAll(notYetRule("使用者"), "").split(`${BODY_NUMBERS_RULE}\n`).join(""); assert.ok(text.length > 0 || /清空|關掉/.test(key), key); out[key] = `${text.length} ${createHash("sha256").update(text.split(id).join("ID").split(sid).join("SID")).digest("hex").slice(0, 24)}`; };
   const states: Array<[string, () => void]> = [
     ["出廠", () => {}], ["關掉", () => chat.saveChatAppSettings({ ...chat.loadChatAppSettings(), houseProse: false })], ["清空", () => { saveProse("common", ""); saveProse("fiction", ""); }],
     ["改過共用", () => saveProse("common", `${PROSE_DEFAULTS.common}\n- 我自己加的。`)], ["改過線下", () => saveProse("fiction", `${PROSE_DEFAULTS.fiction}\n- 我自己加的。`)],
@@ -58,7 +59,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
       for (const style of bridge.OFFLINE_STYLES) {
         const own = { ...session, offlineStyle: style }; chat.saveChatSessions(chat.loadChatSessions().map(item => (item.id === sid ? own : item)));
         const sent = proseOf(textOf((await buildChatPromptMessages(own as never, talk as never, { appTags: ["chat", "offline"], noLiveLocation: true } as never)).llmMessages));
-        if (style === "action") { assert.equal(sent.split(ACTION_MIND).length - 1, /出廠|改過/.test(state) ? 1 : 0, state); }
+        if (style === "action" && !/出廠|改過/.test(state)) { assert.equal(sent.split(ACTION_MIND).length - 1, 0, state); }
         // 四種寫法送的內建文風都一樣，跟當時的「內心」同一個指紋
         const print = sent.split(ACTION_MIND).join(MIND); put(`${state}・線下整包的文風・inner`, print);
       }
@@ -72,5 +73,7 @@ test("劇情、線下和其他長文組出來的文風，跟線上 c2df1102 一�
   // 沒有重寫存檔：當時的指紋原封不動，只略過已經換成定稿的寫法那幾句，和跟「內心」同一份的「動作」
   const saved = JSON.parse(readFileSync(FILE, "utf8")) as Record<string, string>;
   for (const state of states.map(([name]) => name)) assert.equal(saved[`${state}・線下整包的文風・action`], saved[`${state}・線下整包的文風・inner`]);
-  assert.deepEqual(out, Object.fromEntries(Object.entries(saved).filter(([key]) => !/線下寫法・|整包的文風・action/.test(key))));
+  // 2026-12-31 她要求合併重複：線下、劇情整包裡的內建文風和每輪那段合成一份，逐句還在由 slim-offline-story.test.ts 對；沒送內建文風的照舊一字不差
+  const folded = (key: string) => /^(?:出廠|改過).*整包的文風/.test(key), keep = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).filter(([key]) => !folded(key) && !/線下寫法・|整包的文風・action/.test(key)));
+  assert.deepEqual(keep(out), keep(saved));
 });

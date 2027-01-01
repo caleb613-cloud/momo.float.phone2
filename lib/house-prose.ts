@@ -1,4 +1,5 @@
 // lib/house-prose.ts — 內建文風：每個會生成長文的 App 預設都帶的一份寫法，只寫在這裡，各 App 照種類組合。
+// 送出的順序跟設定裡看到的不一樣：照 ORDER 重排、搬兩條，最後才加「### 」（titledProse）；出廠文字和存檔都不動。
 // 線上聊天和通話不帶。設定 › 預設的「內建文風」可以關（存在 ChatAppSettings，跟著備份）。
 // 綁了「文風校正」世界書時，書裡一字不差寫過的那幾條不再送一次，其他照送：書的內容會改，不假設書裡一定有哪一條。
 import { swapWholeLines } from "./whole-line";
@@ -66,9 +67,11 @@ const COMMON_LINES = {
   accuse: "- 禁止用「是誰……」「到底是誰……」這種句型追究以前的事、逼人承認。有火氣或想追究，從眼前的東西、沉默或平實的一句話切入，照個性來。",
   mold: "- 禁止套霸總、高冷、深情的通用樣板，禁止把人設的形容詞直接念出來，禁止寫久了變成另一個人。設定裡的不同面都用得到，看當下這件事露出哪一面；禁止每次都是同一種反應。",
 };
+/** 送出時排在「重要的地方寫細」後面（moveLines） */
+const PROSE_SPREAD = "- 段落長短要有變化，禁止每段一樣長，禁止每段都照總說、分點、總結寫。";
 /** 後來加的整行：存過舊版的人送出時補上（見 withAddedLines） */
 const ADDED_COMMON: readonly string[] = [
-  "- 段落長短要有變化，禁止每段一樣長，禁止每段都照總說、分點、總結寫。",
+  PROSE_SPREAD,
   ...PLAIN_PERSON_LINES,
 ];
 /** 再後來加的一批（句型、敘事）：存過更早版本的人一樣補上 */
@@ -101,7 +104,7 @@ const FICTION_LINES = {
 };
 
 /** 選「動作」時（不寫念頭）：這一條只留它的禁止 */
-const MIND_BANS = "- 禁止每隔幾句插一段心理分析。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
+export const MIND_BANS = "- 禁止每隔幾句插一段心理分析。禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。";
 
 const COMMON_HEAD = "【禁用 AI 腔】敘述和對白都一樣，每一條一律禁止，換了詞但句型一樣也算。角色固定的口頭禪、角色卡和世界書寫明的說法除外。";
 const ENDINGS = [COMMON_LINES.opening, COMMON_LINES.ends, COMMON_LINES.vows, COMMON_LINES.dash, COMMON_LINES.explain, COMMON_LINES.accuse, COMMON_LINES.mold].join("\n");
@@ -455,19 +458,46 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
     if (block.head === "重要的時刻" && !canReply) return block.text.split("\n").filter(line => line !== WAIT).join("\n");
     return block.text;
   };
-  const people = new Set(["像真的人", "合常理"]), wear = (block: { head: string }) => block.head === "穿著";
-  const common = blocks(sentProse("common"));
-  const story = fiction ? blocks(sentProse("fiction")) : [];
-  const parts = [
-    ...common.filter(block => !people.has(block.head) && !wear(block)),
-    ...story.filter(block => block.head !== "重要的時刻" && block.head !== "節奏"),
-    ...common.filter(wear),
-    ...common.filter(block => people.has(block.head) && (fiction || alone)),
-    ...story.filter(block => block.head === "重要的時刻" && kind === "story"),
-    ...story.filter(block => block.head === "節奏"),
-    ...(alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : []),
-  ].map(variant).map(text => (noThoughts ? swapWholeLines(text, FICTION_LINES.mind, MIND_BANS) : text)).map(text => (told.size ? text.split("\n").filter(line => !told.has(line)).join("\n") : text)).map(text => withoutBookLines(text, book)).filter(text => text.trim());
-  return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n") : "";
+  const people = new Set(["像真的人", "合常理"]);
+  const sends = (section: ProseSection, head: string): boolean => (section === "common" ? !people.has(head) || fiction || alone : head !== "重要的時刻" || kind === "story");
+  const ordered = [...inPlace(blocks(sentProse("common")), "common"), ...inPlace(fiction ? blocks(sentProse("fiction")) : [], "fiction")]
+    .filter(({ block, section }) => sends(section, block.head)).sort((a, b) => a.place - b.place).map(({ block }) => block);
+  const own = alone || kind === "cocreate" ? blocks(proseText(diary ? "first" : kind as ProseSection)) : [];
+  const parts = moveLines([...ordered, ...own].map(block => ({ head: block.head, text: variant(block) })))
+    .map(text => (noThoughts ? swapWholeLines(text, FICTION_LINES.mind, MIND_BANS) : text)).map(text => (told.size ? text.split("\n").filter(line => !told.has(line)).join("\n") : text)).map(text => withoutBookLines(text, book)).filter(text => text.trim());
+  // 中間不留空行：送出前靠空一行認這一塊到哪裡（prompt-fold、titleHouseProse）
+  return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n").replace(/\n(?:[ \t]*\n)+/g, "\n") : "";
+}
+
+/** 送出的順序：先講怎麼寫、人怎麼動，再列禁止。私人書寫、專訪、一起寫作品在最後 */
+const ORDER = ["文風", "貼著人寫", "角色帶著劇情走", "節奏", "像真的人", "合常理", "重要的時刻", "穿著", "台灣語感", "禁用套話", "禁用 AI 腔", "敘事與收尾", "比喻與重複"];
+/** 每一塊排第幾；不認得的標題（她自己加的）跟在它原本前面那一塊後面，前面沒有就留在最前面 */
+function inPlace<S extends ProseSection>(list: Array<{ head: string; text: string }>, section: S) {
+  let place = -1;
+  return list.map(block => { const at = ORDER.indexOf(block.head); if (at >= 0) place = at; return { block, section, place }; });
+}
+/** 兩條換位置：段落長短接在「重要的地方寫細」後面，加自稱放到【禁用 AI 腔】最後。整行一字不差才搬，找不到要放的地方就留在原處 */
+function moveLines(parts: ReadonlyArray<{ head: string; text: string }>): string[] {
+  const list = parts.map(part => ({ head: part.head, lines: part.text.split("\n") }));
+  const move = (line: string, to: { lines: string[] } | undefined, after?: string) => {
+    const from = list.find(part => part.lines.includes(line));
+    if (!from || !to) return;
+    from.lines.splice(from.lines.indexOf(line), 1);
+    to.lines.splice(after === undefined ? to.lines.length : to.lines.indexOf(after) + 1, 0, line);
+  };
+  move(PROSE_SPREAD, list.find(part => part.lines.includes(COMMON_LINES.weight)), COMMON_LINES.weight);
+  move(PLAIN_PERSON_LINES[0], list.find(part => part.head === "禁用 AI 腔"));
+  return list.filter(part => part.lines.length > 1 || !/^【[^】]+】$/.test(part.lines[0] ?? "")).map(part => part.lines.join("\n"));
+}
+
+/** 內建文風送出前：每個【標題】自己一行、前面加「### 」，原本接在後面的字換到下一行。只在最後做，出廠文字和存檔都沒有；做過的再做一次不會變 */
+export const titledProse = (house: string): string => house.split("\n").map(line => (line === HOUSE_PROSE_LEAD ? line : line.replace(/^(【[^】]+】)[ \t]*(.*)$/u, (_all, head: string, rest: string) => `### ${head}${rest ? `\n${rest}` : ""}`))).join("\n");
+/** 整包裡的內建文風那一塊（到空一行為止）加標題：世界書、角色卡裡的【標題】是她的，不碰 */
+export function editHouseProse(text: string, change: (house: string) => string): string {
+  const from = text.indexOf(HOUSE_PROSE_LEAD);
+  if (from < 0) return text;
+  const blank = text.indexOf("\n\n", from), to = blank < 0 ? text.length : blank;
+  return text.slice(0, from) + change(text.slice(from, to)) + text.slice(to);
 }
 
 /** 走預設組提示詞的 App：從標籤認出是哪一種；線上聊天、通話、短內容回 null */

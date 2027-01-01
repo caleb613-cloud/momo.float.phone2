@@ -15,6 +15,22 @@
 - 很窄的手機（不到 360）分組那一列不放多選圖示，名字才看得到，改用標題列那顆。
 - 測試 `tests/memory/worldbook-group-move.test.ts`。整套和打包結果寫在 PR。
 - 寬度是照樣式算的，上線前沒有在瀏覽器量過。沒試過：真機。
+## 2027-01-01 其他模式的提示詞精簡（分支 claude/project-thread-hkovso，一批一個提交；底 main 3e26018a；上線後退回點也是它）
+
+負責人要求：照私聊的做法整理其他模式。順序是線下和劇情、群聊和圍觀、夢境和漫卷、通話、日記／訪談／共創。每一批做完給 Even 對，**Even 說可以才上線**，等的時候繼續做下一批。
+
+- 規矩：同一件事只講一次，留在離最新訊息最近的那處；禁止的事一件不少、不改弱、不加新的；打架又拿不準的列出來問；線下和劇情的文風效果不變；群聊長短照私聊那句，通話、線下、劇情不套用；看情況才出現的提示沒犯不送、最多三條；格式說明、改過的預設、世界書、記憶都不動，不多打 API。
+- **第一批 線下和劇情：做完。** 做法在 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/offline-story.md`，測試 `tests/memory/slim-offline-story.test.ts`。「禁止、不要、不得」：私聊線下 159 → 98，群聊線下 167 → 108，圍觀群線下 164 → 105，劇情 184 → 123。其他 90 種情境一字不差。整套測試全過。真模型、真機沒試。更新說明還沒加，上線時補。
+- **第二批 群聊和圍觀（打字）：做完。** 提示怎麼挑在 `lib/group-talk.ts`，對照表 `docs/slim-talk/group.md`，測試 `tests/memory/slim-group.test.ts`。禁止清單 PR 474 先上線了，這裡用同一份（`GROUP_TURN_LINES`）。次數：群聊 155 → 127，圍觀群 134 → 107。長短改成私聊那句。提示改成沒犯不送、全群最多三條、同一個毛病併成一條。其他 96 種情境一字不差。真模型、真機沒試。
+- **第三批 夢境和漫卷：做完。** 夢境跟文筆提醒重複的留最後那份，漫卷在內建文風裡收成一條；清單共用 `lib/prompt-fold.ts`，對照表 `docs/slim-talk/dream-vn.md`，測試 `tests/memory/slim-dream-vn.test.ts`。次數：夢境約 130 → 70 到 78，漫卷 126 → 72。其他情境一字不差。真模型、真機沒試。
+- **第四批 通話：做完。** 私聊、群聊、圍觀群的語音和視訊。清單跟 main 合成同一份（`lib/private-talk.ts` 的 `PRIVATE_CALL_LINES`、`GROUP_CALL_LINES`），對照表 `docs/slim-talk/call.md`，測試 `tests/memory/slim-call.test.ts`。次數：私聊 97、98 → 76、77，群聊 106、107 → 85、86，圍觀群 88、89 → 67、68。15 個字那句不套用。提示改成沒犯不送、最多三條。其他 88 種情境一字不差。真模型、真機沒試。
+- **第五批 日記、訪談、共創：做完。** 跟漫卷同一個做法，在內建文風裡收成一條。對照表 `docs/slim-talk/diary-interview-cocreate.md`，測試 `tests/memory/slim-diary-apps.test.ts`。次數：日記 87 → 41，訪談 82 → 36，共創 78 → 30。其他 97 種情境一字不差。真模型、真機沒試。
+- **合 main 3e26018a（#475 到 #477）：做完。** 內建文風的字全用 main 的；`LONG_BANS_ABOVE`、`inHouse`、`call-talk.ts` 拿掉，各只留一份；冠封號用 main 的完整版。#474 到 #477 改過的每一句都還送得到，併掉的列在 `docs/slim-talk/merge-check.md`，測試 `tests/memory/merge-check.test.ts`。合完之後通話整包跟 main 一字不差。
+- **內建文風重排（負責人 2027-01-01 指定）：做完。** 順序在 `lib/house-prose.ts` 的 `ORDER`，搬兩條在 `moveLines`，標題前面的「### 」最後才加（`titledProse`）。零刪減，出廠文字和存檔沒動。她自己加的標題留在原本那段後面。測試 `tests/memory/prose-reorder.test.ts`：換回原本的順序跟重排前一字不差。
+- **現在：分支推上去了，負責人要拿 main 3e26018a 逐句比過才上。在那之前不合 main、不上線。** 比過之後：再併一次最新 main、重跑、補更新說明（#475 到 #477 和這五批、重排一起寫）、上線。
+- **送出去的內容收短（負責人 2027-01-01 指定，跟五批分開提交）：做完，跟五批一起等負責人比過才上。** 群聊日程 `lib/group-schedule.ts`、朋友圈 `lib/moments-short-term.ts`、附帶的線上私聊和信 `lib/attached-chat.ts`、群聊成員記憶 `lib/group-memory-cap.ts`、線下第一輪的世界書 `lib/online-before.ts`、現實世界合併在 `lib/real-world/prompt.ts`。前後對照 `docs/slim-talk/context-size.md`，測試 `tests/memory/context-size.test.ts`。記憶想起的核心和評分沒動，沒有多打 API。產生日程的用語 main 已經有了，沒改。main 已併到 b0be3471（#479）。負責人另外在改世界書、API、預設、正則、語音清單的設定頁和 `lib/worldbook-groups.ts`、`lib/use-touch-sort.ts`，先不要碰。
+- 發現但沒改：文風世界書裡有「身高、體重」那條時，內建那條還會再送一次，main 原本就這樣。
+- 沒試過：真模型、真機。
 
 ## 2027-01-01 提示詞檢視器「複製全部」（分支 claude/project-thread-emy72u；退回點 main ee69cfb58）
 

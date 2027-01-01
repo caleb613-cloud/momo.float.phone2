@@ -67,7 +67,7 @@ test("跟現有寫法整理成一套：重複的套話、節奏只留內建那�
   assert.match(one(["chat", "offline"]), /\*\*節奏\*\*：動作用短句推/);
   turn(undefined);
   assert.equal(mergeHouseProse("- 我自己寫的：少用套話。"), "- 我自己寫的：少用套話。");
-  assert.match(one(["chat", "offline"]), /【角色帶著劇情走】[\s\S]*【像真的人】[\s\S]*明確說停或不要時，一律停下[\s\S]*【重要的時刻】[\s\S]*【節奏】/);
+  assert.match(one(["chat", "offline"]), /【角色帶著劇情走】[\s\S]*【節奏】[\s\S]*【像真的人】[\s\S]*明確說停或不要時，一律停下[\s\S]*【重要的時刻】/);
   // 原本禁掉的套話，合併後一個都沒有放掉
   const merged = houseProse("story");
   for (const word of ["嘴角勾起一抹弧度", "心跳漏了一拍", "空氣凝固", "時間靜止", "眼底閃過一絲", "指尖微微顫抖"]) assert.ok(merged.includes(word), word);

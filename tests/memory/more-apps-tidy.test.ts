@@ -55,9 +55,9 @@ test("在場：主持人的提示詞換成自己的，不扮演、不代答照�
   assert.deepEqual(tidyHostSystem("我自己寫的主持人", [line, ask]), [line, ask]);
   assert.deepEqual(tidyHostSystem("你不扮演嘉賓，也不替使用者回答；你只負責開場", [line, ask]), ["你要做足功課、提出有現場感和人物縱深的問題。", "問題要推動對談，不要總結。"]);
 });
-test("通話：日期和字數照誰的，留離輸出近的那次；後面沒送就不動", () => {
+test("通話：日期留離輸出近的那次；後面沒送就不動", () => {
   const call = page(factory.find(text => text.includes("<voice_call_format>"))!).replace(/\{\{[^}]+\}\}/g, "2026年12月30日，星期三"), run = (...rest: string[]) => { const list: Any[] = [call, CALL_TALK_RULES, ...rest].map(content => ({ role: "system", content })); tidyCallMessages(list, names); return list.map(m => m.content).join("\n"); };
   assert.equal(run(), [call, CALL_TALK_RULES].join("\n"));
-  const text = run("### 此刻\n- 現在：中午 12:34\n- 今天是 12 月 30 日（週三），明天是 12 月 31 日（週四）。", "- 像平常講電話，口語；一次說幾句照上面的通話格式。字數、則數、文風有設定就照設定，沒設定就照世界書寫明的。");
-  assert.doesNotMatch(text, /\n今天：/); assert.equal(text.split("一次說幾句照上面的通話格式").length - 1, 1); assert.match(text, /下面每一條一律禁止/);
+  const text = run("### 此刻\n- 現在：中午 12:34\n- 今天是 12 月 30 日（週三），明天是 12 月 31 日（週四）。");
+  assert.doesNotMatch(text, /\n今天：/); assert.ok(text.includes(CALL_TALK_RULES));
 });

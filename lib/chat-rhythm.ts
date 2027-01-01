@@ -283,16 +283,3 @@ export function paceHints(history: readonly PaceMessage[], options: PaceOptions 
   if (voice) lines.push(voice);
   return lines;
 }
-
-/** 群聊：好幾位犯同一個毛病時併成一行（名字接在一起），不逐人各貼一次 */
-export function sameHints(hints: ReadonlyArray<readonly [name: string, text: string]>): string[] {
-  const rows = new Map<string, string[]>();
-  for (const [name, text] of hints) for (const line of text.split("\n")) {
-    if (!line) continue;
-    const rest = line.startsWith(name) ? line.slice(name.length) : "";
-    // 名字不在開頭，或後面還提到自己的，不能併
-    const key = rest && !rest.includes(name) ? rest : `\u0000${line}`;
-    rows.set(key, [...(rows.get(key) ?? []), name]);
-  }
-  return [...rows].map(([key, names]) => key.startsWith("\u0000") ? key.slice(1) : `${names.join("、")}${key}`);
-}
