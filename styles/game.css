@@ -1823,7 +1823,7 @@
   box-shadow: none;
 }
 
-.game-hub-header button svg {
+.game-hub-header button svg:not(.ui-back-icon) {
   width: 18px;
   height: 18px;
   stroke-width: 2.2;

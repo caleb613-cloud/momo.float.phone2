@@ -1,12 +1,12 @@
 "use client";
 
 import { lastMarketSync, marketEmptyText, marketStatusText, rememberMarketSync } from "@/lib/market-sync";
+import { BackIcon } from "@/components/ui/back-icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
-  ChevronLeft,
-  CloudUpload,
+    CloudUpload,
   Copy,
   Download,
   ExternalLink,
@@ -1109,7 +1109,7 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
     <div className="app-market-app">
       <header className="app-market-header">
         <button type="button" className="app-market-icon-btn" onClick={onClose} aria-label="返回桌面">
-          <ChevronLeft size={25} />
+          <BackIcon />
         </button>
         <div className="app-market-title">
           <strong>應用市場</strong>

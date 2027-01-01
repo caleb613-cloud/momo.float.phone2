@@ -140,7 +140,7 @@
 .adv-page .page-back-btn, .adv-icon { color: var(--adv-fg); background: none; border: 0; box-shadow: none; }
 .adv-page .page-header-right { position: absolute; right: 8px; top: 0; bottom: 0; }
 .adv-page .page-body { background: transparent; color: inherit; overflow: hidden; }
-.adv-page .page-back-btn svg { stroke-width: 1.35; }
+.adv-page .page-back-btn svg:not(.ui-back-icon) { stroke-width: 1.35; }
 .adv-page .lucide-ellipsis circle { fill: currentcolor; stroke-width: .8; }
 .adv-icon { width: 44px; height: 44px; display: grid; place-items: center; flex: none; padding: 0; cursor: pointer; }
 .adv-page button { font-family: inherit; font-weight: inherit; }

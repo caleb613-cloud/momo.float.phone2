@@ -1,7 +1,8 @@
 "use client";
 
+import { BackIcon } from "@/components/ui/back-icon";
 import { useState } from "react";
-import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { Input } from "../ui/form";
 import { CalendarDialog } from "./calendar-dialog";
 import { EventIcon } from "./event-icon";
@@ -69,7 +70,7 @@ export function CalendarEventEditModal({
     <CalendarDialog label={draft.id ? "編輯行程" : "新增行程"} className="calendar-edit-modal" dataUi="calendar-edit-modal" onClose={onClose} keepOnOutsideTap={isCalendarDraftChanged(opened, draft)}>
         <div className="modal-header" data-ui="modal-header">
           <button onClick={onClose} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
-            <ChevronLeft size={18} />
+            <BackIcon />
           </button>
           <span className="modal-header-title">{draft.id ? "編輯行程" : "新增行程"}</span>
           <button onClick={onSave} className="modal-header-btn modal-header-btn-action" aria-label="儲存">

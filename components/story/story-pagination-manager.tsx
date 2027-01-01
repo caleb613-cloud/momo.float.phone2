@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
+    ChevronRightIcon,
   ArrowDownTrayIcon,
   PlusIcon,
   TrashIcon,
@@ -133,7 +133,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
 
         <div className="story-catalog-overlay">
           <header className="story-settings-header">
-            <button type="button" onClick={props.onClose} aria-label="返回劇情"><ChevronLeftIcon width={21} /></button>
+            <button type="button" onClick={props.onClose} aria-label="返回劇情"><BackIcon /></button>
             <strong>劇情目錄</strong>
             <span />
           </header>

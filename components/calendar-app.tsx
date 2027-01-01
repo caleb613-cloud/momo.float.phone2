@@ -1,8 +1,9 @@
 "use client";
 
+import { BackIcon } from "@/components/ui/back-icon";
 import { isAutoApiPaused } from "@/lib/auto-api-pause";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Check, ChevronLeft, HeartPulse, Plus, Trash2, Users, Wand2, X } from "lucide-react";
+import { Bot, Check, HeartPulse, Plus, Trash2, Users, Wand2, X } from "lucide-react";
 import { Avatar } from "./ui/primitives";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
@@ -927,7 +928,7 @@ export function PhoneCalendarApp({
         <CalendarDialog label="經期設定" className="calendar-edit-modal calendar-menstrual-modal" onClose={() => setShowMenstrualSettings(false)}>
             <div className="modal-header" data-ui="modal-header">
               <button onClick={() => setShowMenstrualSettings(false)} className="modal-header-btn modal-header-btn-muted" aria-label="返回">
-                <ChevronLeft size={18} />
+                <BackIcon />
               </button>
               <span className="modal-header-title">經期設定</span>
               <button onClick={handleSaveMenstrualSettings} className="modal-header-btn modal-header-btn-action" aria-label="儲存">

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, ChevronLeft, Code, Image as ImageIcon, MessageSquare, MoreHorizontal, RotateCcw, Sparkles, Trash2, UserRound } from "lucide-react";
+import { AlertCircle, Code, Image as ImageIcon, MessageSquare, MoreHorizontal, RotateCcw, Sparkles, Trash2, UserRound } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { useDiscardGuard } from "./use-discard-guard";
@@ -1107,7 +1108,7 @@ export function MascotChatRoom({ onBack, onDeleted }: MascotChatRoomProps) {
                 <div className="page-header-safe-area" />
                 <div className="page-header-content">
                     <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
-                        <ChevronLeft size={24} strokeWidth={1.5} />
+                        <BackIcon />
                     </button>
                     <span className="page-title" style={{ position: "relative" }}>
                         {settings.nickname || "AI助手"}

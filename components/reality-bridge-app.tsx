@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 
 import { loadCharacters } from "@/lib/character-storage";
 import { orderCharacters } from "@/lib/character-view";
@@ -1009,7 +1010,7 @@ export function RealityBridgeApp({ onClose, onNotice }: {
     <div className="reality-bridge-app-shell">
       <div className="reality-bridge-app">
         <header className={`rb-header${closing ? " closing" : ""}`}>
-          <button type="button" className="rb-back" onClick={handleClose} aria-label="返回桌面">{RB_ICON_CHEVRON}</button>
+          <button type="button" className="rb-back" onClick={handleClose} aria-label="返回桌面"><BackIcon /></button>
           <h1>iOS現實橋</h1>
           {tab === "history" ? (
             <div className="rb-header-actions">

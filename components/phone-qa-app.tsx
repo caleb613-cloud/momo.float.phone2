@@ -1,6 +1,7 @@
 "use client";
 
 import { MASCOT_SESSION_ID } from "@/lib/mascot-settings";
+import { BackIcon } from "@/components/ui/back-icon";
 import type { CSSProperties } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -9,7 +10,7 @@ import remarkGfm from "remark-gfm";
 // （** 後跟標點時要求前面是空格/標點，中文裡前面通常是漢字），中文訊息大量中招。
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
-import { AppWindow, Send, History, BrushCleaning, Check, ChevronLeft, ChevronRight, Copy, Drama, FileCode2, FileText, Gamepad2, Github, Image as ImageIcon, Loader2, MoreVertical, Paperclip, Pencil, Pin, PinOff, Play, Plus, Square, Trash2, Wrench, X } from "lucide-react";
+import { AppWindow, Send, History, BrushCleaning, Check, ChevronRight, Copy, Drama, FileCode2, FileText, Gamepad2, Github, Image as ImageIcon, Loader2, MoreVertical, Paperclip, Pencil, Pin, PinOff, Play, Plus, Square, Trash2, Wrench, X } from "lucide-react";
 import { getQaApiLogs, clearQaApiLogs, type DebugInfo } from "@/lib/api-log-store";
 import { QaFileCard } from "@/components/qa-file-card";
 import { parseQaFileMarker } from "@/lib/qa-computer-tools";
@@ -1227,7 +1228,7 @@ export function PhoneQaApp({ onClose, onNotice }: PhoneQaAppProps) {
       <header className="qa-header">
         <div className="qa-header-left">
           <button type="button" className="qa-icon-btn" onClick={onClose} aria-label="返回">
-            <ChevronLeft size={34} strokeWidth={1.16} />
+            <BackIcon />
           </button>
         </div>
         <button type="button" className="qa-header-center" aria-label="連線倉庫" onClick={() => setRepoSheetOpen(true)}>

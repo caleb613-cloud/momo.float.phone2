@@ -73,7 +73,7 @@
   background-size: 100% 100%, 100% auto;
   background-position: 0 0, 0 calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 42px) + 277.6px - 104.51cqw);
 }
-.ledger-page > .page-header .page-back-btn svg.lucide { width: 29px; height: 29px; stroke-width: 1.1; translate: -7.8px .3px; }
+.ledger-page > .page-header .page-back-btn svg.lucide:not(.ui-back-icon) { width: 29px; height: 29px; stroke-width: 1.1; translate: -7.8px .3px; }
 
 .ledger-body {
   position: relative;

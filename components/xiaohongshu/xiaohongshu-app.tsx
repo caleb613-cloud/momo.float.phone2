@@ -1,6 +1,7 @@
 "use client";
 
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import { halfWidthDigits } from "@/lib/number-draft";
 import { clipText } from "@/lib/clip-text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type TouchEvent, type UIEvent, type WheelEvent } from "react";
@@ -11,8 +12,7 @@ import {
   Bell,
   Bookmark,
   ChevronDown,
-  ChevronLeft,
-  Heart,
+    Heart,
   Home,
   ImagePlus,
   Loader2,
@@ -2701,7 +2701,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             } : requestClose}
             aria-label={isMessageSubpage ? "返回訊息" : "返回桌面"}
           >
-            <ChevronLeft size={24} strokeWidth={2} />
+            <BackIcon />
           </button>
           <div className="cp-xhs-header-stack">
             {isMessageSubpage ? (
@@ -2775,7 +2775,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
           <div className="cp-xhs-thread-screen xhs-dm-thread-screen">
             <header className="cp-xhs-thread-appbar">
               <button type="button" className="cp-xhs-thread-nav-button" onClick={() => setSelectedDmThreadId(null)} aria-label="返回訊息">
-                <ChevronLeft size={26} strokeWidth={2.4} />
+                <BackIcon />
               </button>
               <div className="cp-xhs-thread-title-block">
                 <XhsAvatar
@@ -2874,7 +2874,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
           >
             <header className="cp-xhs-video-detail-topbar">
               <button type="button" onClick={() => setSelectedNoteId(null)} aria-label="返回">
-                <ChevronLeft size={26} strokeWidth={2} />
+                <BackIcon />
               </button>
               <button type="button" aria-label="更多影片" onClick={() => { setSelectedNoteId(null); setSelectedTab("home"); setHomeFeedTab("video"); }}>
                 <span className="cp-xhs-video-stack-icon" aria-hidden="true" />
@@ -2966,7 +2966,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
           <div ref={detailScrollRef} className="cp-xhs-scroll cp-xhs-scroll--detail xhs-detail-page">
             <div className="cp-xhs-note-detail-header">
               <button type="button" className="cp-xhs-detail-back" onClick={() => setSelectedNoteId(null)} aria-label="返回">
-                <ChevronLeft size={24} strokeWidth={2.1} />
+                <BackIcon />
               </button>
               <div className="cp-xhs-detail-author-info">
                 <XhsAvatar className="cp-xhs-detail-avatar" src={getNoteAvatar(selectedNote)} name={selectedNote.authorName} />
@@ -3206,7 +3206,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
             <section className="cp-xhs-profile xhs-profile">
               <div className={`cp-xhs-profile-topbar ${profileTopbarVisible ? "is-visible" : ""}`}>
                 <button type="button" onClick={requestClose} aria-label="返回桌面">
-                  <ChevronLeft size={24} strokeWidth={2.4} />
+                  <BackIcon />
                 </button>
                 <div>
                   <button type="button" onClick={() => setSettingsOpen(true)} aria-label="設定">

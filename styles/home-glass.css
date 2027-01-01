@@ -254,9 +254,6 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
     font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--float-art-serif);
     letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
   }
-  .page-header .page-back-btn { width: 44px; height: 44px; }
-  .page-header .page-back-btn > svg.lucide-chevron-left { width: 30px; height: 30px; stroke-width: 1; }
-  .page-header-content { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-inline: 8px; }
 }
 /* 深色字壓在亮天空上，細明體會顯得太細，換一般明體 */
 html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:not(:has(> .phone-wallpaper[data-custom])) .page-shell > .page-header .page-title { font-family: var(--float-art-serif-regular); }

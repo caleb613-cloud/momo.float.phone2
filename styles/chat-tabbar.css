@@ -18,7 +18,7 @@
   position: relative;
   top: -2.6px;
   grid-template-columns: 92px minmax(0, 1fr) 92px;
-  padding-inline: 10px 6px;
+  padding-inline: var(--head-pad);
   column-gap: 0;
 }
 .phone-shell .chat-app :is(.chat-list-page, .moments-art.moments-art) .page-header .page-title.page-title {
@@ -29,7 +29,7 @@
   letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
   text-align: center;
 }
-.chat-app :is(.chat-list-page, .moments-art) .page-header-content > .page-back-btn svg { position: relative; top: 1px; left: -1px; width: 31px; height: 31px; stroke-width: 1; }
+.chat-app :is(.chat-list-page, .moments-art) .page-header-content > .page-back-btn svg:not(.ui-back-icon) { position: relative; top: 1px; left: -1px; width: 31px; height: 31px; stroke-width: 1; }
 .chat-app .chat-list-actions { position: relative; display: flex; justify-content: flex-end; gap: 3px; }
 .chat-app .chat-list-actions > .page-back-btn { width: 44px; height: 44px; }
 

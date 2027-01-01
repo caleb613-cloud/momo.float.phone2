@@ -1,14 +1,14 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import { canvasToSmallDataUrl } from "@/lib/canvas-encode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Bookmark,
   ChevronDown,
-  ChevronLeft,
-  Clock,
+    Clock,
   Copy,
   FileText,
   Folder,
@@ -3305,7 +3305,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
           aria-label={selectedTemplate ? "返回上一頁" : creatorPageOpen ? "返回創作工坊" : browseShowing ? "返回遊戲大廳" : "返回桌面"}
           onClick={selectedTemplate ? closeTemplateDetails : creatorPageOpen ? leaveCreatorPage : browseShowing ? closeHallBrowse : onClose}
         >
-          <ChevronLeft size={22} strokeWidth={2.5} />
+          <BackIcon />
         </button>
         <div>
           <strong>{headerTitle}</strong>
@@ -4095,7 +4095,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
             {!isActive ? null : askPermission ? (
               <div className="game-runtime-permission-top">
                 <button type="button" aria-label="返回" onClick={closeRuntime}>
-                  <ChevronLeft size={22} strokeWidth={2.5} />
+                  <BackIcon />
                 </button>
               </div>
             ) : (
@@ -4106,7 +4106,7 @@ export function GameHubApp({ onClose, autoOpenLocalId, visible = true, onBusyCha
                 onClick={closeRuntime}
                 style={backButtonStyle(session.titleBar)}
               >
-                <ChevronLeft size={22} strokeWidth={2.5} />
+                <BackIcon />
               </button>
             )}
 

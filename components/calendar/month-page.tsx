@@ -2,6 +2,7 @@
 
 // 日曆首頁：線圈桌曆。一次一個月，換月時整張紙從線圈往上掀；點日期，下面就列那天的完整行程。
 import { ErrorText } from "@/components/ui/error-text";
+import { BackIcon } from "@/components/ui/back-icon";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref, type TouchEvent } from "react";
 import { CalendarHeart, ChevronDown, ChevronLeft, ChevronRight, Columns2, MapPin, Palette, Pencil, Star } from "lucide-react";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
@@ -257,7 +258,7 @@ export function CalendarMonthPage({
       <div className="calendar-month-header">
         <div className="calendar-apple-topbar">
           <button type="button" className="calendar-pill-btn calendar-back-btn" onClick={onClose} aria-label="返回桌面">
-            <ChevronLeft size={24} strokeWidth={1.2} />
+            <BackIcon />
           </button>
           <h1 className="calendar-topbar-space">日曆</h1>
           <div className="calendar-topbar-actions">

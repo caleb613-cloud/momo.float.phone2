@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
-import { ChevronLeft } from "lucide-react";
+import { BackIcon } from "@/components/ui/back-icon";
+import { } from "lucide-react";
 
 type PageShellProps = {
   title?: ReactNode;
@@ -22,7 +23,7 @@ export function PageShell({ title = "", onBack, leftAction, rightAction, childre
         <div className="page-header-content">
           {onBack ? (
             <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
-              <ChevronLeft size={24} strokeWidth={1.5} />
+              <BackIcon />
             </button>
           ) : leftAction ? (
             <span>{leftAction}</span>
@@ -59,7 +60,7 @@ export function PageOverlayHeader({ title, onBack, rightAction, className }: Pag
       <div className="page-header-safe-area" />
       <div className="page-header-content">
         <button className="page-back-btn pointer-events-auto" type="button" onClick={onBack} aria-label="返回">
-          <ChevronLeft size={24} strokeWidth={1.5} />
+          <BackIcon />
         </button>
         <span className="page-title">{title}</span>
         <span className="page-header-right pointer-events-auto">{rightAction ?? <span style={{ width: 40 }} />}</span>

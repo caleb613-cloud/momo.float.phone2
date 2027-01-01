@@ -2377,12 +2377,11 @@
 
 /* 標題列與捲動區：標題列透明，內容從標題列下緣開始，捲動時不會疊到標題 */
 .diary-app .page-shell { position: absolute; inset: 0; display: flex; flex-direction: column; background: none; }
-.diary-app .page-header-content { grid-template-columns: 88px minmax(0, 1fr) 88px; padding-inline: 0; }
+.diary-app .page-header-content { grid-template-columns: 88px minmax(0, 1fr) 88px; padding-inline: var(--head-pad); }
 .diary-app .page-header :is(.page-title, .page-back-btn, .page-header-right) { color: var(--dy-sky-ink) !important; }
 .diary-app .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diary-app .page-shell > .page-body { margin-top: var(--dy-head); padding-top: 0; background: none; color: var(--dy-ink); }
-.diary-app .page-header .page-back-btn { margin-left: -1px; }
-.diary-app .page-header .page-back-btn svg { width: 32px; height: 32px; stroke-width: 1.1; }
+.diary-app .page-header .page-back-btn svg:not(.ui-back-icon) { width: 32px; height: 32px; stroke-width: 1.1; }
 .phone-shell:not([data-app="dwelling"]) .diary-app .page-header .page-title { font-size: calc(var(--text-page) * var(--app-text-scale, 1)); font-family: var(--dy-serif-ink); font-weight: var(--float-weight, 400); }
 .diary-head-actions { display: flex; margin-block: -2px; }
 .diary-head-actions button { width: 44px; height: 44px; display: grid; place-items: center; background: none; color: inherit; cursor: pointer; }
@@ -3001,7 +3000,7 @@
 .note-wall-app :is(.nw-detail > header span, .nw-comments-header span) { font-family: var(--dy-serif-ink) !important; }
 .note-wall-app .note-wall-header :is(h1, .page-back-btn, .note-wall-menu-btn) { color: var(--dy-sky-ink); }
 .note-wall-app .note-wall-header h1 { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); line-height: 1.35; letter-spacing: .02em; }
-.note-wall-app .page-back-btn svg { width: 29px; height: 29px; stroke-width: 1.05; }
+.note-wall-app .page-back-btn svg:not(.ui-back-icon) { width: 29px; height: 29px; stroke-width: 1.05; }
 
 /* 便籤停在下方那列之上，不會從透明的列底下透出來 */
 .note-wall-app .note-wall-tabbar { bottom: calc(6px + var(--dy-bottom)); }

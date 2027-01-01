@@ -116,10 +116,10 @@
 /* 字距與筆畫照圖量的；使用者自己調過字距時照她的 */
 .phone-shell:not([data-app="dwelling"]) .vb-app.page-shell .page-header .page-title { letter-spacing: var(--float-tracking, var(--vb-track-title, .08em)); text-indent: var(--float-tracking, var(--vb-track-title, .08em)); }
 .phone-shell:not([data-app="dwelling"]) .vb-app.page-shell .page-body .vb-progress h2 { letter-spacing: var(--float-tracking, .085em); }
-.vb-app .page-header-content { grid-template-columns: 88px 1fr 88px; padding-inline: 6px; }
+.vb-app .page-header-content { grid-template-columns: 88px 1fr 88px; padding-inline: var(--head-pad); }
 .vb-app .page-header-right { display: flex; justify-content: flex-end; }
 .vb-app .page-back-btn { width: 44px; height: 44px; }
-.vb-app .page-header-content > .page-back-btn .lucide { translate: -5px; width: 26.5px; height: 26.5px; stroke-width: 1.1; }
+.vb-app .page-header-content > .page-back-btn .lucide:not(.ui-back-icon) { translate: -5px; width: 26.5px; height: 26.5px; stroke-width: 1.1; }
 .vb-app .page-header-right > :first-child .lucide { translate: 9.6px; stroke-width: 1.2; }
 .vb-app .page-header-right > :last-child .lucide { translate: 1.6px; }
 .vb-app button { color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
