@@ -45,7 +45,7 @@ export const APP_STYLES: Record<StyleApp, { keep: string; styles: readonly AppSt
   interview: {
     keep: "維持一問一答，輸出格式照規定。",
     styles: [
-      { id: "casual", name: "輕鬆閒聊", label: "輕鬆聊", prompt: "問題生活化，從眼前的小事或對方剛說到的東西問起。可以岔題、開玩笑、互相吐槽，聊到哪裡算哪裡，不必拉回原本的題目。", note: "聊生活，可以岔題" },
+      { id: "casual", name: "輕鬆閒聊", label: "輕鬆聊", prompt: "語氣輕鬆生活化，從眼前的小事或對方剛說到的東西問起，可以順勢開玩笑、互相吐槽，但都圍繞本期主題往下聊，禁止整場岔成跟主題無關的流水帳。", note: "聊生活，不離主題" },
       { id: "deep", name: "深入長談", label: "深入談", prompt: "順著上一個回答往下追問，抓住對方輕輕帶過的那個細節，少換題，把一件事談透。對方停一下、改口，都照樣寫進來。", note: "抓一件事一直問下去" },
     ],
   },
