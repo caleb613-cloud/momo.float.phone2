@@ -1,5 +1,6 @@
 "use client";
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, Wifi, WifiOff, AlertCircle, MessageSquare, Loader2, RefreshCw, Cloud, CloudUpload, ChevronDown, PlayCircle } from "lucide-react";
 import QRCode from "qrcode";
@@ -490,9 +491,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                     >
                                         {cloudSyncingId === bot.id ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />}
                                     </button>
-                                    <button className="ui-link-btn" data-variant="muted" onClick={() => setConfirmDeleteId(bot.id)}>
-                                        <Trash2 size={14} />
-                                    </button>
+                                    <RowMenu title={char?.name ?? bot.nickname ?? "這個 Bot"} items={[{ label: "刪除 Bot", icon: Trash2, run: () => setConfirmDeleteId(bot.id) }]} />
                                     <Toggle checked={bot.enabled} onChange={v => handleToggle(bot.id, v)} />
                                 </div>
                             </div>
