@@ -109,12 +109,12 @@
 .dream-stage .dream-skip-btn { right: 14px; top: calc(var(--page-header-safe-top, 48px) - 4px); padding-inline: 14px; color: var(--quiet); }
 .dream-fragment, .dream-wake-story, .dream-wake-card {
   width: min(100%, 36ch); max-height: 76%; overflow-y: auto; overflow-wrap: anywhere;
-  font: 400 calc(19px * var(--app-text-scale,1))/2 var(--dream-title);
+  font: 400 calc(var(--type-large) * var(--app-text-scale,1))/2 var(--dream-title);
   letter-spacing: .05em; animation: dream-rise .58s ease-out both;
 }
 .dream-fragment p { margin: 0; }
 .dream-fragment[data-first="true"] { animation-delay: .7s; }
-.dream-fragment[data-type="poem"] { font-size: calc(23px * var(--app-text-scale,1)); text-align: center; }
+.dream-fragment[data-type="poem"] { font-size: calc(var(--type-number) * var(--app-text-scale,1)); text-align: center; }
 .dream-poem-line { animation: dream-rise .6s .1s ease-out both; }
 .dream-poem-line:nth-child(2) { animation-delay: .45s; }
 .dream-poem-line:nth-child(n+3) { animation-delay: .75s; }
@@ -141,7 +141,7 @@
 /* 聚焦：不要外框，只有下面那條線亮起來 */
 .dream-writer .dream-input:focus { outline: none; border-bottom-color: var(--ink); }
 .dream-input::placeholder { color: var(--quiet); opacity: 1; }
-.dream-prose { display: flex; flex-direction: column; gap: 20px; font: 400 calc(16px * var(--app-text-scale,1))/2 var(--dream-title); }
+.dream-prose { display: flex; flex-direction: column; gap: 20px; font: 400 calc(var(--type-title) * var(--app-text-scale,1))/2 var(--dream-title); }
 /* 她寫的那幾句：跟內文同一個顏色往天空淡一階（內文換色就跟著換），左邊的線同色。淺色的雲比較灰，淡少一點才讀得清楚 */
 .dream-prose-user { padding: 0 12px; color: color-mix(in srgb, currentColor var(--hers, 82%), var(--sky)); border-left: 1px solid currentColor; }
 [data-float-dark]:where([data-float-theme="dark"]) .dream-prose { --hers: 74%; }

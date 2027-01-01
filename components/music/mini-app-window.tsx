@@ -6,7 +6,7 @@ import { useRef, useState, useCallback, useEffect, type ReactNode } from "react"
 // Original phone screen dimensions — content renders at this size then scales down
 const PHONE_W = 390;
 const PHONE_H = 844;
-const TITLEBAR_H = 28;
+const TITLEBAR_H = 44;
 
 interface MiniAppWindowProps {
     children: ReactNode;
@@ -95,6 +95,12 @@ export default function MiniAppWindow({
         const clamped = clamp(pos.x, pos.y, size.w, size.h);
         if (clamped.x !== pos.x || clamped.y !== pos.y) setPos(clamped);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // 轉向、換寬度時也收回畫面裡
+    useEffect(() => {
+        const keep = () => setPos(at => clamp(at.x, at.y, size.w, size.h));
+        window.addEventListener("resize", keep);
+        return () => window.removeEventListener("resize", keep);
+    }, [clamp, size.w, size.h]);
 
     return (
         <div

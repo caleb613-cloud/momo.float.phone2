@@ -367,7 +367,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                         <span className="menu-label flex-1">{weixinCloudDeployed ? "已部署" : "未部署"}</span>
                         <button
                             type="button"
-                            className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[length:var(--type-note)]"
+                            className="settings-pill shrink-0"
                             onClick={() => onOpenCloudServices?.()}
                         >
                             <CloudUpload size={14} /> {weixinCloudDeployed ? "重新部署" : "去部署"}

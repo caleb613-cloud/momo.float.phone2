@@ -39,31 +39,43 @@
   let words = [], borders = [], names = new WeakMap();
   const prepare = async () => {
     for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); }
+    document.documentElement.setAttribute("data-measuring", "");
     names = new WeakMap(); for (const e of document.querySelectorAll("body *")) if (!e.ownerSVGElement && e.offsetHeight <= 64) names.set(e, name(e).slice(0, 24));
     // 中文都換成「國」：同樣寬，但每個字一樣滿，量到的是排版，不是「一」「小」本來就偏
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let node;
     while ((node = walk.nextNode())) if (/[\u4e00-\u9fff]/.test(node.data) && !node.parentElement.closest("style,script")) { words.push([node, node.data]); node.data = node.data.replace(/[\u4e00-\u9fff]/g, "國"); }
+    for (const el of document.querySelectorAll(CTL)) for (const e of el.querySelectorAll("*")) if (!e.ownerSVGElement && e.textContent.trim() && /absolute/.test(getComputedStyle(e).position) && e.offsetWidth < 30) { borders.push([e, e.style.cssText]); e.style.visibility = "hidden"; }
     for (const e of document.querySelectorAll("body *")) { if (!inView(e)) continue; const s = getComputedStyle(e); if (["Top", "Left", "Bottom"].some(k => parseFloat(s[`border${k}Width`]) > 0)) { borders.push([e, e.style.cssText]); for (const k of ["Top", "Right", "Bottom", "Left"]) e.style[`border${k}Color`] = s[`border${k}Color`]; } }
     document.body.offsetHeight; await document.fonts.ready;
   };
-  const restore = () => { for (const [n, data] of words) n.data = data; for (const [e, css] of borders) e.style.cssText = css; words = []; borders = []; };
+  const restore = () => { for (const [n, data] of words) n.data = data; for (const [e, css] of borders.reverse()) e.style.cssText = css; document.documentElement.removeAttribute("data-measuring"); words = []; borders = []; };
 
   const seeThrough = color => color === "transparent" || /[,/]\s*0\)$/.test(color);
   const framed = s => !seeThrough(s.backgroundColor) || s.backgroundImage !== "none" || (parseFloat(s.borderTopWidth) > 0 && parseFloat(s.borderLeftWidth) > 0 && !seeThrough(s.borderTopColor))
     || (s.boxShadow !== "none" && !/^rgba?\([^)]*\) 0px -?[\d.]+px 0px 0px$/.test(s.boxShadow));
   /** 一段字分成幾行 */
   const rowsOf = el => { const rows = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let node; while ((node = walk.nextNode())) { if (!node.data.trim()) continue; const range = document.createRange(); range.selectNodeContents(node); for (const q of range.getClientRects()) if (q.width > 1) { const y = (q.top + q.bottom) / 2; if (![...rows].some(v => Math.abs(v - y) < q.height / 2)) rows.add(y); } } return rows.size; };
+  /** 疊在角落的未讀數字、角標：不算在那顆按鈕的內容裡 */
+  const floating = (node, el) => { for (let p = node; p && p !== el; p = p.parentElement) if (/absolute|fixed/.test(getComputedStyle(p).position)) return true; return false; };
   /** 內容的排版框：字的行框（去掉字距最後多的那格）加圖示，整組算 */
   const content = el => {
-    let l = 1e9, r = -1e9, t = 1e9, b = -1e9, icons = 0, text = "";
+    let l = 1e9, r = -1e9, t = 1e9, b = -1e9, icons = 0, text = ""; const marks = [], lines = [];
     const add = q => { if (q.width < .5 || q.height < .5) return; l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); b = Math.max(b, q.bottom); };
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let node;
     while ((node = walk.nextNode())) {
-      if (node.nodeType === 3) { if (!node.data.trim() || !shown(node.parentElement)) continue; const range = document.createRange(); range.selectNodeContents(node); const gap = parseFloat(getComputedStyle(node.parentElement).letterSpacing) || 0; text += node.data.trim();
-        for (const q of range.getClientRects()) add({ left: q.left, right: q.right - gap, top: q.top, bottom: q.bottom, width: q.width - gap, height: q.height }); }
-      else if (node.tagName === "svg" || node.tagName === "IMG") { if (shown(node)) { icons++; add(rect(node)); } }
+      if (node.nodeType === 3) { if (!node.data.trim() || !shown(node.parentElement) || floating(node.parentElement, el)) continue; const range = document.createRange(); range.selectNodeContents(node); const gap = parseFloat(getComputedStyle(node.parentElement).letterSpacing) || 0; text += node.data.trim();
+        for (const q of range.getClientRects()) lines.push(q), add({ left: q.left, right: q.right - gap, top: q.top, bottom: q.bottom, width: q.width - gap, height: q.height }); }
+      else if (node.tagName === "svg" || node.tagName === "IMG") { if (shown(node) && !floating(node, el)) { icons++; marks.push(node); } }
+      else if (!node.ownerSVGElement && !node.childNodes.length && shown(node) && !floating(node, el) && framed(getComputedStyle(node)) && rect(node).width <= 44 && rect(node).height <= 44) marks.push(node); // 色塊、小圓點
     }
-    return { l, r, t, b, icons, text };
+    // 圖示旁邊有字就看畫出來的線（＋ 的外框左右各空五格）；單獨一顆圖示看外框
+    for (const m of marks) { const q = rect(m), lone = !text || m.tagName !== "svg", parts = lone ? [] : [...m.children].map(rect).filter(p => p.width || p.height), w = lone ? 0 : (parseFloat(getComputedStyle(m).strokeWidth) || 0) * q.width / 48;
+      add(parts.length ? { left: Math.min(...parts.map(p => p.left)) - w, right: Math.max(...parts.map(p => p.right)) + w, top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q); }
+    // ::before、::after 畫的小圓點也是那一組的一部分
+    for (const [which, side] of [["::before", -1], ["::after", 1]]) { const p = getComputedStyle(el, which); if (p.content === "none" || /absolute|fixed/.test(p.position) || !/inline|flex/.test(`${p.display} ${getComputedStyle(el).display}`) || !(parseFloat(p.width) > 0)) continue; const w = ["width", "marginLeft", "marginRight"].reduce((n, k) => n + (parseFloat(p[k]) || 0), 0); if (side < 0) l -= w; else r += w; }
+    // 圖示在上、字在下的分頁：兩樣疊起來，上下置中由下留白決定，只看左右
+    const stacked = marks.some(m => lines.length && lines.every(q => q.top >= rect(m).bottom - 2));
+    return { l, r, t, b, icons, text, stacked };
   };
   const boxes = () => {
     const out = [];
@@ -77,7 +89,7 @@
       let centered = title ? s.textAlign === "center" : flex ? (column ? s.alignItems === "center" || s.textAlign === "center" : /center|around|evenly/.test(`${s.justifyContent} ${s.justifyItems}`)) : s.textAlign === "center";
       // 剛好包住內容的膠囊、圓鈕：沒寫置中，看起來也該在正中間
       if (!centered && box && r.width < 110 && !/space-between/.test(s.justifyContent) && el.scrollWidth <= el.clientWidth + 1) centered = true;
-out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? name(el).slice(0, 24), at: where(el), centered, box, ctl, one: rowsOf(el) <= 1, icons: c.icons, text: c.text.slice(0, 24), latin: Boolean(c.text) && !/[\u4e00-\u9fff]/.test(c.text),
+out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? name(el).slice(0, 24), at: where(el), centered, box, ctl, one: rowsOf(el) <= 1, icons: c.icons, stacked: c.stacked, text: c.text.slice(0, 24), latin: Boolean(c.text) && !/[\u4e00-\u9fff]/.test(c.text),
         gx: (c.l + c.r) / 2 - (r.left + r.right) / 2, gy: (c.t + c.b) / 2 - (r.top + r.bottom) / 2, size: parseFloat(s.fontSize) });
     }
     return out;
@@ -145,7 +157,7 @@ out.push({ x: r.left, y: r.top, w: r.width, h: r.height, name: names.get(el) ?? 
   };
   // ── 同一種東西長得一不一樣（系統介面才比，styles/design-system.css 是標準） ──
   const ROLES = [["頁面標題", ".page-title"], ["彈窗標題", ".modal-title"], ["段落標題", ".settings-menu-section-title,.card-section-label,.menu-group-title"], ["清單主文字", ".menu-label,.binding-choice-label,.ui-collapsible-header,.rw-label,.rw-title"], ["清單說明", ".menu-desc,.menu-group-desc,.binding-choice-desc,.settings-tools-menu-desc,.rw-hint,.rw-note"],
-    ["按鈕", ".ui-btn,.settings-pill,.rw-btn"], ["返回", ".page-header .page-back-btn"], ["開關", "[role=switch]"], ["輸入框", "input:not([type]),input[type=text],input[type=password],input[type=url],input[type=number],input[type=search]"], ["下拉", "select"], ["標籤", ".ui-tag,.ui-badge,.ui-status-tag"], ["選項", ".ui-chip"], ["⋯", ".ui-link-btn[aria-label$=選單]"]];
+    ["按鈕", ".ui-btn,.settings-pill,.rw-btn"], ["返回", ".page-header .page-back-btn"], ["開關", "[role=switch]"], ["輸入框", "input:not([type]),input[type=text],input[type=password],input[type=url],input[type=number],input[type=search]"], ["下拉", "select"], ["標籤", ".ui-tag,.ui-badge,.ui-status-tag"], ["選項", ".ui-chip"], ["⋯", ".ui-row-menu"]];
   const roles = () => ROLES.flatMap(([role, selector]) => [...document.querySelectorAll(selector)].filter(e => inView(e) && !e.ownerSVGElement).map(el => {
     const s = getComputedStyle(el), r = rect(el), size = parseFloat(s.fontSize), round = n => Math.round(n * 100) / 100;
     const control = /按鈕|返回|開關|輸入框|下拉|選項|⋯/.test(role), text = !/返回|開關|⋯/.test(role);

@@ -558,7 +558,7 @@ function PackEditor({ pack, onBack }: { pack: StickerPack; onBack: () => void })
                 {/* Sticker grid canvas */}
                 <div className="sticker-library flex-1 mt-4 bg-[var(--c-card)] rounded-t-[32px] p-6 shadow-[0_-8px_32px_rgba(0,0,0,0.02)] border-t border-[var(--c-card-border)]/30 min-h-0 overflow-y-auto">
                     <div className="flex items-center justify-between mb-5 px-1">
-                        <div className="text-[calc(18px*var(--app-text-scale,1))] text-[var(--c-text-title)]">表情庫 <span className="text-[var(--c-text)] opacity-50 ml-1 text-base">{currentPack.stickers.length}</span></div>
+                        <div className="text-[length:calc(var(--type-title)*var(--app-text-scale,1))] text-[var(--c-text-title)]">表情庫 <span className="text-[var(--c-text)] opacity-50 ml-1 text-base">{currentPack.stickers.length}</span></div>
                         <button
                             type="button"
                             onClick={() => setShowBatchDialog(true)}

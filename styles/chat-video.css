@@ -46,7 +46,7 @@
   background: var(--room-sent, var(--chat-received));
   box-shadow: inset 0 0 0 1px var(--room-sent-line, transparent);
   color: var(--room-sent-ink, var(--c-text-title));
-  font-size: calc(14.85px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

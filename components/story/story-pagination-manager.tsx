@@ -178,7 +178,7 @@ export function StoryPaginationManager(props: StoryPaginationManagerProps) {
                   ))}
                   <label><input value={tagDraft} maxLength={12} placeholder="新增標籤" onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); addTag(); }
-                  }} /><PlusIcon width={16} role="button" aria-label="加入標籤" onClick={(event) => { if (tagDraft.trim()) { event.preventDefault(); addTag(); } }} /></label>
+                  }} /><button type="button" className="story-tag-add" aria-label="加入標籤" onClick={(event) => { event.preventDefault(); if (tagDraft.trim()) addTag(); }}><PlusIcon width={16} /></button></label>
                 </div>
               </div>
             </section>

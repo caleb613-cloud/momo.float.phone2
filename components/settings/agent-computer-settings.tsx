@@ -140,7 +140,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                     </span>
                     <button
                         type="button"
-                        className="menu-desc !mt-0 text-center underline bg-transparent border-none cursor-pointer"
+                        className="text-link self-center"
                         onClick={() => window.open("https://github.com/xiaolongbao0709/agent-computer#部署按鈕失敗--想刪掉重新部署", "_blank", "noopener")}
                     >
                         一鍵部署失敗？這裡有另一條路

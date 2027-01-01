@@ -145,7 +145,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   display: grid;
   place-items: center;
   padding: 5px 1px;
-  min-height: 42px;
+  min-height: var(--tap);
   gap: 4px;
   min-width: 0;
   border-radius: calc(var(--ui-radius-card) - 4px);

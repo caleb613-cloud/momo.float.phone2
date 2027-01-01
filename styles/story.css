@@ -128,7 +128,7 @@
         }
         .story-header-left { display: flex; justify-content: flex-start; }
         .story-header-right { display: flex; justify-content: flex-end; margin-right: -2px; }
-        .story-header-right .story-top-btn:last-child svg { transform: translateY(-1.6px); }
+        .story-header-right .story-top-btn:last-child svg { transform: none; }
         .phone-shell .story-header .story-top-btn svg[stroke="currentColor"] { width: 20px; height: 20px; stroke-width: 1.2; }
         .story-app-shell .story-composer-tools svg[stroke="currentColor"] { stroke-width: 1.45; }
         .story-header-center {
@@ -157,7 +157,7 @@
         .story-top-btn {
           position: relative;
           width: 44px;
-          height: 42px;
+          height: var(--tap);
           padding: 0;
           border: 0;
           background: transparent;
@@ -167,7 +167,6 @@
           justify-content: center;
           transition: transform 160ms ease-out, opacity 160ms ease-out;
         }
-        .story-top-btn::after { content: ""; position: absolute; inset: -1px 0; }
         .story-aa-btn { top: -1.5px; left: 5px; font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1 var(--story-font); }
         .story-app-shell :is(button, [role="button"], summary):focus-visible {
           outline: 2px solid var(--story-foil);
@@ -599,7 +598,7 @@
           letter-spacing: 0;
           touch-action: manipulation;
         }
-        .story-composer-tools-scroll > .story-catalog-btn { padding-left: 8px; }
+        .story-composer-tools-scroll > .story-catalog-btn { padding-inline: 8px; }
         .story-composer-tools-scroll > button:active { opacity: .55; }
         .story-composer-tools-scroll > button:disabled { color: var(--story-caption); }
         .story-composer-tools-scroll > button:is([data-open="true"], [data-reading="true"], [data-expanded="true"]) { color: var(--c-story-accent); }
@@ -745,7 +744,7 @@
           flex: 0 0 auto;
         }
         html:not([data-ios-status-bar-contained]) .story-settings-header { margin-top: -7px; }
-        .story-settings-header strong { text-align: center; font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .04em; color: var(--story-header-ink); }
+        .story-settings-header strong { text-align: center; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .04em; color: var(--story-header-ink); }
         .story-settings-header button {
           width: 44px; height: 44px; border: 0; background: transparent;
           color: var(--story-header-ink); display: flex; align-items: center; justify-content: center;
@@ -754,7 +753,7 @@
         .story-settings-card { padding: 22px 0; border-bottom: 1px solid var(--story-rule); }
         .story-settings-scroll > .story-settings-card:last-child { border-bottom: 0; }
         .story-settings-card-head { margin-bottom: 13px; }
-        .story-settings-card h2 { margin: 0; color: var(--c-story-heading); font-size: calc(16px * var(--app-text-scale, 1)); }
+        .story-settings-card h2 { margin: 0; color: var(--c-story-heading); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); }
         .story-settings-card-head p, .story-settings-note, .story-wallpaper-main > p { margin: 3px 0 0; color: var(--story-caption); font-size: var(--art-small); line-height: 1.55; }
         .story-meeting-characters { display: flex; gap: 13px; overflow-x: auto; padding: 3px 1px 7px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         .story-meeting-characters::-webkit-scrollbar { display: none; }
@@ -1411,7 +1410,7 @@
 .story-app-shell :is(.story-owner-avatar-pick, .story-group-select, .story-pagination-summary, .story-tail-editor-entry, .story-settings-row-button, .story-font-upload-button, .story-settings-toggle-row, .story-auto-reading-speed) strong {
   font: var(--float-weight, 400) var(--art-body)/1.4 var(--story-font); color: var(--story-ink);
 }
-.story-app-shell :is(.story-settings-card h2, .story-group-heading strong, .story-directory-head h2) { font: var(--float-weight, 400) calc(16px * var(--app-text-scale, 1))/1.35 var(--story-font); letter-spacing: .03em; color: var(--story-ink); }
+.story-app-shell :is(.story-settings-card h2, .story-group-heading strong, .story-directory-head h2) { font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--story-font); letter-spacing: .03em; color: var(--story-ink); }
 .story-app-shell :is(.story-settings-subhead, .story-tail-field-head, .story-tail-preview-head) strong { font: var(--float-weight, 400) var(--art-body)/1.4 var(--story-font); color: var(--story-ink); }
 .story-app-shell :is(.story-settings-field > span, .story-number-grid span, .story-settings-label-row label) { font-weight: var(--float-weight, 400); }
 .story-settings-label-row { flex-wrap: wrap; gap: 2px 12px; margin-top: 16px; }
@@ -1536,7 +1535,7 @@
 .story-app-shell .modal-dialog { border: 1px solid var(--story-rule); border-radius: 20px; background: var(--story-page); box-shadow: 0 12px 36px rgb(20 28 44 / 10%); font-family: var(--story-font); }
 .story-app-shell .modal-dialog .modal-title { color: var(--story-ink); font-weight: var(--float-weight, 400); }
 .story-app-shell .modal-dialog .modal-body { color: var(--story-caption); }
-.story-app-shell .modal-dialog .ui-btn { min-height: 44px; border-radius: 999px; box-shadow: none; font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.2 var(--story-font); }
+.story-app-shell .modal-dialog .ui-btn { min-height: 44px; border-radius: 999px; box-shadow: none; font: var(--float-weight, 400) calc(var(--text-button) * var(--app-text-scale, 1))/1.2 var(--story-font); }
 .story-app-shell .modal-dialog .ui-btn-ghost { border: 1px solid var(--story-rule); background: transparent; color: var(--story-ink); }
 .story-app-shell .modal-dialog .ui-btn-danger { background: #a5423f; color: #fff; }
 
@@ -1548,7 +1547,7 @@
 .story-app-shell :is(.story-continue-btn, .story-catalog-btn, .story-sequence-play) { -webkit-text-stroke: calc(var(--story-stroke) * .4) currentColor; }
 .story-app-shell .story-meta-title { -webkit-text-stroke: calc(var(--story-stroke) * 1.4) currentColor; }
 .story-app-shell .ui-avatar, .story-app-shell .ui-avatar * { font-family: var(--story-font); font-weight: var(--float-weight, 400); }
-.story-app-shell :is(.story-settings-page, .story-catalog-overlay, .story-dialog, .story-tail-editor-modal, .modal-dialog, .story-mini-phone, .story-more-menu) { --art-body: calc(14px * var(--app-text-scale, 1)); }
+.story-app-shell :is(.story-settings-page, .story-catalog-overlay, .story-dialog, .story-tail-editor-modal, .modal-dialog, .story-mini-phone, .story-more-menu) { --art-body: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .story-app-shell :is(.story-settings-card h2, .story-group-heading strong, .story-directory-head h2) { font: var(--float-weight, 400) calc(15px * var(--app-text-scale, 1))/1.35 var(--story-font); letter-spacing: .06em; }
 .story-app-shell :is(.story-settings-card, .story-dialog, .story-catalog-scroll) :is(strong, small, p) { letter-spacing: .03em; }
 
@@ -1583,7 +1582,7 @@
 /* 按鈕 36px 高、可點 44px */
 .story-app-shell :is(.story-settings-primary, .story-font-apply, .story-tail-editor-footer button, .story-dialog > footer button, .story-css-actions > button, .story-settings-danger, .story-font-reset, .modal-dialog .ui-btn).story-settings-primary,
 .story-app-shell.story-app-shell :is(.story-font-apply, .story-tail-editor-footer button, .story-dialog > footer button, .story-css-actions > button, .story-settings-danger, .story-font-reset, .modal-dialog .ui-btn) {
-  position: relative; min-height: 38px; height: 38px; font-size: calc(14px * var(--app-text-scale, 1)); letter-spacing: .06em;
+  position: relative; min-height: 38px; height: 38px; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); letter-spacing: .06em;
 }
 .story-app-shell :is(.story-settings-primary, .story-font-apply, .story-tail-editor-footer button, .story-dialog > footer button, .story-css-actions > button, .story-settings-danger, .story-font-reset, .modal-dialog .ui-btn)::after { content: ""; position: absolute; inset: -4px 0; }
 .story-app-shell .story-wallpaper-main > button { align-self: center; padding: 0 28px; }
@@ -1605,7 +1604,7 @@
 
 /* 彈窗、小手機 */
 .story-app-shell :is(.story-dialog, .story-tail-editor-modal, .modal-dialog, .story-mini-phone, .story-more-menu, .story-ctx-menu) { border-color: color-mix(in srgb, var(--story-ink) 8%, transparent); box-shadow: 0 10px 32px rgb(60 56 52 / 8%); }
-.story-app-shell :is(.story-dialog > header strong, .story-tail-editor-header strong, .modal-dialog .modal-title) { font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.4 var(--story-font); letter-spacing: .05em; }
+.story-app-shell :is(.story-dialog > header strong, .story-tail-editor-header strong, .modal-dialog .modal-title) { font: var(--float-weight, 400) calc(var(--text-dialog) * var(--app-text-scale, 1))/1.4 var(--story-font); letter-spacing: .05em; }
 .story-app-shell .modal-dialog .modal-body, .story-app-shell .modal-dialog .modal-body p { font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.7 var(--story-font); color: var(--story-caption); }
 .story-app-shell .modal-dialog .ui-icon-circle { background: transparent; box-shadow: none; color: #a5423f; }
 .story-app-shell .modal-dialog .ui-icon-circle svg { stroke-width: 1.2; }
@@ -1744,7 +1743,6 @@ html[data-float-theme="dark"][data-float-dark] :where(.story-app-shell)[data-sto
 .story-shelf .story-settings-card { padding: 18px 0 20px; }
 .story-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .story-shelf-head button { position: relative; padding: 0; border: 0; background: none; color: var(--story-caption); font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.4 var(--story-font); }
-.story-shelf-head button::after { content: ""; position: absolute; inset: -13px -10px; }
 .story-shelf :is(.story-shelf-last, .story-shelf-list > button) { width: 100%; padding: 12px 0; border: 0; background: none; color: var(--story-ink); display: flex; align-items: center; gap: 16px; text-align: left; font-family: var(--story-font); font-weight: var(--float-weight, 400); transition: opacity 160ms ease-out; }
 .story-shelf .story-shelf-last { padding-bottom: 0; }
 .story-shelf :is(.story-shelf-last, .story-shelf-list > button):active { opacity: .6; }
@@ -1756,7 +1754,7 @@ html[data-float-theme="dark"][data-float-dark] :where(.story-app-shell)[data-sto
 .story-shelf-cover { flex: none; width: 44px; }
 .story-shelf-last .story-shelf-cover { width: 74px; }
 .story-shelf-cover > .story-script-cover { width: 100%; }
-.story-shelf .story-settings-scroll strong { font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.4; letter-spacing: .04em; color: var(--story-ink); }
+.story-shelf .story-settings-scroll strong { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.4; letter-spacing: .04em; color: var(--story-ink); }
 .story-shelf .story-shelf-last strong { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); letter-spacing: .06em; }
 .story-shelf small { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; color: var(--story-caption); }
 .story-shelf em { font-style: normal; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; color: var(--c-story-accent); }

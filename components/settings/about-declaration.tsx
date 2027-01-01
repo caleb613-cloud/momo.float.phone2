@@ -37,7 +37,7 @@ export function AboutDeclaration() {
 
             <section className="settings-section">
                 <p className="settings-menu-section-title">相關資訊</p>
-                <button type="button" className="g-card flex-row items-center" onClick={() => setShowViewportLog(true)}>
+                <button type="button" className="g-card min-h-11 flex-row items-center" onClick={() => setShowViewportLog(true)}>
                     <Ruler size={20} className="shrink-0 text-[var(--c-icon-active)]" />
                     <span className="menu-label flex-1">查看畫面量測紀錄</span>
                     <span className="menu-desc !mt-0">底部白條時看這裡</span>

@@ -393,7 +393,7 @@ html:root:root .chat-room-wrapper[data-room-art] {
       border-radius: 17px;
       /* --ink-up：字往上補的量，上下加減一樣多，泡泡大小不變 */
       padding: calc(6.6px - var(--ink-up, 0px)) 12.9px calc(6.6px + var(--ink-up, 0px));
-      font-size: calc(14.85px * var(--app-text-scale, 1));
+      font-size: calc(var(--type-body) * var(--app-text-scale, 1));
       line-height: 1.4;
     }
     & .chat-bubble-role-user:where(:not(.chat-bubble-media, [data-media="audio"])) { padding: calc(7.7px - var(--ink-up, 0px)) 11.4px calc(7.7px + var(--ink-up, 0px)); }

@@ -1,9 +1,9 @@
 /* 設定 › 預設 › 內建文風 */
-.prose-lead { margin: 6px 0 0; font-size: calc(12.5px * var(--app-text-scale, 1)); line-height: 1.7; color: var(--c-text); white-space: pre-wrap; }
+.prose-lead { margin: 6px 0 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.7; color: var(--c-text); white-space: pre-wrap; }
 .prose-section + .prose-section { border-top: 1px solid var(--c-panel-border); }
 .prose-edited { margin-left: 8px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: calc(11px * var(--app-text-scale, 1)); opacity: .75; }
 .prose-chevron { transition: transform .2s ease; }
 .prose-chevron[data-open] { transform: rotate(180deg); }
 .prose-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; }
-.prose-text { width: 100%; min-height: 320px; resize: vertical; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.75; }
+.prose-text { width: 100%; min-height: 320px; resize: vertical; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.75; }
 @media (prefers-reduced-motion: reduce) { .prose-chevron { transition: none; } }

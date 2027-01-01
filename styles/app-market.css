@@ -1006,7 +1006,7 @@
   padding: 3px 9px;
   background: var(--am-chip-bg, color-mix(in srgb, var(--am-accent) 8%, transparent));
   color: var(--am-accent-deep);
-  font-size: calc(10.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -1041,12 +1041,12 @@
 }
 
 .am-icon-style-options button strong {
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--am-ink, #1f2430);
 }
 
 .am-icon-style-options button span {
-  font-size: calc(10.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--am-ink-dim, #7a8394);
   line-height: 1.5;
 }

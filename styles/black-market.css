@@ -75,7 +75,7 @@
 .cp-shopping-black-market-gate-panel strong {
   position: relative;
   color: #d7e4df;
-  font: var(--float-weight, 400) calc(28px*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-number)*var(--app-text-scale,1)) "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.04em;
   line-height: 1;
   text-transform: uppercase;
@@ -854,7 +854,7 @@
 .cp-black-market-file-card h2 {
   margin: 8px 0 2px;
   color: #52ff9e;
-  font: var(--float-weight, 400) calc(24px*var(--app-text-scale,1))/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--float-weight, 400) calc(var(--type-number)*var(--app-text-scale,1))/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -1510,7 +1510,7 @@
 
 .cp-black-market-wallet strong {
   color: var(--bm-green);
-  font-size: calc(34px*var(--app-text-scale,1));
+  font-size: calc(var(--type-cover)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   line-height: 1;
   letter-spacing: 0.04em;
@@ -2859,7 +2859,7 @@
   }
 
   .cp-black-market-wallet strong {
-    font-size: calc(28px*var(--app-text-scale,1));
+    font-size: calc(var(--type-number)*var(--app-text-scale,1));
   }
 
   .cp-black-market-studio-test-grid {

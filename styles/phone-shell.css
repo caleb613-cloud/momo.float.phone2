@@ -164,6 +164,7 @@
 
 .phone-status-bar {
   position: absolute;
+  pointer-events: none; /* 只是時間和電量，不擋標題列按鈕的上緣 */
   top: var(--status-bar-top, 12px);
   left: 0;
   right: 0;
@@ -1552,7 +1553,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.error-settings-link::after { content: ""; position: absolute; inset: -14px -10px; }
 .regen-link { margin-left: 0; }
 .regen-link:disabled { opacity: .5; cursor: default; }
 

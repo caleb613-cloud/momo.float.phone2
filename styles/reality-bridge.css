@@ -425,7 +425,7 @@
   justify-content: space-between;
   padding: 4px 4px 14px;
 }
-.rb-hello h3 { font-size: 30px; font-weight: var(--float-weight, 400); margin: 0; letter-spacing: 0.2px; }
+.rb-hello h3 { font-size: var(--type-number); font-weight: var(--float-weight, 400); margin: 0; letter-spacing: 0.2px; }
 
 /* ── 橋接設定（三點彈窗內的開關行與頻率選擇） ── */
 .rb-main-row { display: flex; align-items: center; gap: 11px; }
@@ -487,7 +487,7 @@
   border: none;
   background: var(--rb-ink);
   color: var(--rb-on-ink);
-  font-size: 22px;
+  font-size: var(--type-large);
   font-weight: var(--float-weight, 400);
   line-height: 1;
   cursor: pointer;
@@ -1031,7 +1031,7 @@
   justify-content: center;
   transition: background 0.2s, color 0.2s, transform 0.2s;
 }
-.rb-wiz-dot.cur { background: var(--rb-acc); color: var(--rb-acc-ink); transform: scale(1.15); }
+.rb-wiz-dot.cur { background: var(--rb-acc); color: var(--rb-acc-ink); }
 .rb-wiz-dot.done { background: var(--rb-pick); color: var(--rb-acc); }
 .rb-wiz-dot:disabled { cursor: default; }
 .rb-wiz-dot svg { width: 13px; height: 13px; }

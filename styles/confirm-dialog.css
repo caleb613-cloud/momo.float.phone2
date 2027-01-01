@@ -4,15 +4,15 @@
 .modal-dialog.confirm-dialog:not(#_) {
   --confirm-title: var(--type-body);
   --confirm-text: var(--type-help);
-  & > .modal-header .modal-title { font-size: calc(var(--confirm-title) * var(--app-text-scale, 1)); }
+  & > .modal-header .modal-title { font-size: calc(var(--text-dialog) * var(--app-text-scale, 1)); }
   & > .modal-body p { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
-  & > .modal-footer .ui-btn { font-size: calc(var(--confirm-text) * var(--app-text-scale, 1)); }
+  & > .modal-footer .ui-btn { font-size: calc(var(--text-button) * var(--app-text-scale, 1)); }
 }
 /* 按鈕：共用彈出框（確認、填內容的都算）每一頁都一樣矮，按得到的範圍用看不見的往外補到 44。通話畫面照它自己的 */
 .modal-dialog:not(#_):not([data-call-art] *) {
   --confirm-btn: 32px;
   & > .modal-footer { gap: 10px; }
-  & > .modal-footer .ui-btn { position: relative; min-height: var(--confirm-btn); height: auto; padding-block: 4px 4.8px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); border-radius: 999px; line-height: 1.4; }
+  & > .modal-footer .ui-btn { position: relative; min-height: var(--confirm-btn); height: auto; padding-block: 4px 4.8px; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); border-radius: 999px; line-height: 1.4; }
   /* 字距會在最後一個字後面多留一格，置中時字就偏左：前面補一樣寬的 */
   & > .modal-footer .ui-btn, & .rewrite-reason .ui-chip { letter-spacing: .03em; text-indent: .03em; }
   & > .modal-header .modal-title { letter-spacing: .04em; text-indent: .04em; }

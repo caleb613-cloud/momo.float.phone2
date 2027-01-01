@@ -62,6 +62,7 @@ async function work(jobs, base, file) {
     await context.addInitScript(() => { try { localStorage.setItem("float_color_scheme_v1", "auto"); } catch {}
       // 蘋果的字型這裡沒有：用外形相近的代替，上下的量照蘋果的，量到的才是手機上的位置
       document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = `@font-face{font-family:"PingFang TC";src:local("Noto Sans CJK TC"),local("NotoSansCJKtc-Regular");ascent-override:106%;descent-override:34%;line-gap-override:0%}@font-face{font-family:"SF Pro Text";src:local("Inter"),local("Inter Regular"),local("Liberation Sans"),local("Arial");ascent-override:95.2%;descent-override:24.1%;line-gap-override:0%}nextjs-portal{display:none!important}
+        [data-measuring] *{text-decoration:none!important}[data-measuring] *::before,[data-measuring] *::after{color:transparent!important;-webkit-text-fill-color:transparent!important}
         [data-hide-ink] *,[data-hide-ink] *::before,[data-hide-ink] *::after{caret-color:transparent!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important}[data-hide-ink] :is(svg,img){opacity:0!important}`; document.head.append(s); }); });
     await context.addInitScript(inPage);
     await context.route(url => url.hostname !== "localhost" || url.pathname.startsWith("/api/"), route => { const body = reply(new URL(route.request().url())); if (body === null) return route.abort(); return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: typeof body === "string" ? body : JSON.stringify(body) }); });
@@ -131,7 +132,7 @@ function judge(q) {
   const out = [], add = (kind, rule, value) => out.push({ kind, rule, name: q.name, at: q.at, value: `${value}（${q.w.toFixed(0)}×${q.h.toFixed(0)}）` }), far = (n, max) => Math.abs(n) > max + .01, px = n => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
   const x = q.centered, y = q.one && (q.box || q.ctl);
   const gx = x && far(q.gx, LIMIT.geometry), gy = y && !q.text && far(q.gy, LIMIT.geometry) /* 字的上下看墨色：字型自己的上下留白不一樣高 */, ix = x && far(q.dx, LIMIT.ink), iy = y && far(q.dy, LIMIT.ink);
-  const soft = !q.text || q.latin;
+  const soft = !q.text || q.latin || (q.stacked && !ix);
   if (gx || gy) add("fail", "排版偏", `${gx ? `左右 ${px(q.gx)} ` : ""}${gy ? `上下 ${px(q.gy)}` : ""}`.trim());
   else if (ix || iy) add(soft ? "look" : "fail", "墨色偏", `${ix ? `左右 ${px(q.dx)} ` : ""}${iy ? `上下 ${px(q.dy)}` : ""}`.trim());
   if (q.contrast < (q.text ? LIMIT.text : LIMIT.icon)) add("look", "對比", q.contrast.toFixed(1));

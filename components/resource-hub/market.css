@@ -61,17 +61,17 @@
 }
 .rh-masthead > div { display: flex; align-items: center; justify-self: end; gap: 2px; }
 .rh-masthead button {
-  display: grid; place-items: center; height: 42px; min-width: 34px; padding: 0;
+  display: grid; place-items: center; height: var(--tap); min-width: var(--tap); padding: 0;
   background: none; border: 0; cursor: pointer;
 }
-.rh-masthead > button { justify-self: start; margin-inline-start: -11px; width: 42px; }
+.rh-masthead > button { justify-self: start; margin-inline-start: -11px; width: var(--tap); }
 .rh-masthead button.rh-upload {
   position: relative; height: 30px; width: 59px; border-radius: 24px;
   background: transparent; border: 1px solid color-mix(in srgb, currentColor 52%, transparent);
   font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.35 var(--float-art-serif-regular);
   color: var(--c-text-title); letter-spacing: .06em;
 }
-.rh-masthead .rh-upload::after { content: ""; position: absolute; inset: -6px 0; }
+.rh-masthead .rh-upload::after { content: ""; position: absolute; inset: -7px 0; }
 .rh-fair .rh-tabs {
   padding: 0; gap: 0; background: none; position: relative;
   border-bottom: 1px solid var(--rh-line); min-height: 58px;

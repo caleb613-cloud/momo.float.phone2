@@ -11,15 +11,15 @@
   --c-header-bg: transparent;
   --c-page-body-bg: #ecebea;
   --c-text-title: var(--news-ink);
-  --art-title: calc(19px * var(--app-text-scale, 1));
-  --art-body: calc(15px * var(--app-text-scale, 1));
-  --art-small: calc(12px * var(--app-text-scale, 1));
+  --art-title: calc(var(--type-large) * var(--app-text-scale, 1));
+  --art-body: calc(var(--type-body) * var(--app-text-scale, 1));
+  --art-small: calc(var(--type-help) * var(--app-text-scale, 1));
   container-type: inline-size;
   overflow-wrap: anywhere;
 }
 .phone-shell .hotnews-page.hotnews-page.page-shell > .page-header .page-title {
-  font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--news-serif);
-  letter-spacing: .04em;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--news-serif);
+  letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
 }
 .hotnews-page > .page-header { box-shadow: inset 0 -1px rgb(80 74 70 / 6%); }
 .hotnews-page .page-back-btn { margin-left: -10px; }

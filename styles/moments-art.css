@@ -178,7 +178,7 @@
   }
   .moments-art :is(.feed-post-more-btn, .feed-like-summary-icon, .feed-like-summary-text, .feed-comment-author, .feed-comment-reply-target, .feed-post-photo-description, .feed-post-location, .feed-inline-translation-toggle) { opacity: 1; }
 
-  .phone-shell .moments-art.moments-art.page-shell > .page-header .page-title.page-title { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); opacity: 1 !important; }
+  .phone-shell .moments-art.moments-art.page-shell > .page-header .page-title.page-title { font-size: calc(var(--text-page) * var(--app-text-scale, 1)); opacity: 1 !important; }
   .moments-art.has-cover:not(.is-scrolled) > .page-header .page-back-btn { background: none !important; }
   .moments-art :is(.feed-notif-banner, .feed-empty-state, .chat-load-more-button) { font-family: var(--sky-sans); font-weight: var(--float-weight, 400); }
   .moments-art .feed-empty-state { margin-inline: 14px; border: 1px solid var(--mo-rim); border-radius: 28px; background: var(--mo-glass); color: var(--mo-paper); font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.5 var(--sky-serif); }

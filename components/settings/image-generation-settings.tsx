@@ -1003,7 +1003,7 @@ export function ImageGenerationSettings() {
                     </>
                 )}
 
-                <div className="flex gap-3">
+                <div className="flex gap-3 [&>.ui-btn]:min-h-11">
                     <button
                         type="button"
                         onClick={() => testGeneration()}

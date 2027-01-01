@@ -100,7 +100,7 @@
 }
 
 .modal-title {
-  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-dialog) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   margin: 0;
@@ -777,8 +777,8 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .binding-picker-icon-btn,
 .binding-picker-done-btn {
-  min-width: 40px;
-  height: 40px;
+  min-width: var(--tap);
+  height: var(--tap);
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -796,8 +796,8 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .binding-picker-header-spacer {
-  width: 40px;
-  height: 40px;
+  width: var(--tap);
+  height: var(--tap);
 }
 
 .binding-picker-body {
@@ -976,7 +976,7 @@ input[type="checkbox"].float-check.float-check:checked {
   padding: 12px 20px;
   border-radius: var(--ui-radius);
   border: none;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: transform 120ms var(--ease-out), opacity 120ms ease;
@@ -1032,7 +1032,7 @@ input[type="checkbox"].float-check.float-check:checked {
   border: none;
   background: color-mix(in srgb, var(--c-icon) 15%, transparent);
   color: var(--c-icon);
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   -webkit-tap-highlight-color: transparent;
@@ -1131,7 +1131,7 @@ input[type="checkbox"].float-check.float-check:checked {
   align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-tag) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   background: var(--c-page-body-bg);
   color: var(--c-icon);
@@ -1368,8 +1368,8 @@ input[type="checkbox"].float-check.float-check:checked {
   border: 0;
   background: transparent;
   padding: 0;
-  width: 40px;
-  height: 40px;
+  width: var(--tap);
+  height: var(--tap);
   display: grid;
   place-items: center;
   font-size: calc(var(--type-title) * var(--app-text-scale, 1));
@@ -1399,11 +1399,11 @@ input[type="checkbox"].float-check.float-check:checked {
 .page-back-btn:has(+ .page-back-btn)::after { width: 100%; }
 
 .page-title {
-  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-page) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   text-align: center;
   color: var(--c-text-title);
-  letter-spacing: 0.01em;
+  letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
 }
 
 .page-header-right {
@@ -1482,7 +1482,7 @@ input[type="checkbox"].float-check.float-check:checked {
   gap: 6px;
   margin: 0 4px;
   color: var(--c-text);
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-section) * var(--app-text-scale, 1));
   font-style: normal;
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.035em;
@@ -1874,8 +1874,8 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .settings-section .settings-menu-section-title {
   margin: 0 4px 6px;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  letter-spacing: 0.02em;
+  font-size: calc(var(--text-section) * var(--app-text-scale, 1));
+  letter-spacing: var(--text-section-track);
   text-transform: none;
   color: var(--c-text);
 }
@@ -1955,16 +1955,16 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .settings-main-menu .settings-row .menu-label {
-  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
-  line-height: 1.35;
+  font-size: calc(var(--text-row) * var(--app-text-scale, 1));
+  line-height: var(--text-row-line);
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
 
 .settings-main-menu .settings-row .menu-desc {
   margin-top: 2px;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  font-weight: 400;
+  font-size: calc(var(--text-hint) * var(--app-text-scale, 1));
+  font-weight: var(--float-weight, 400);
   color: var(--c-text);
 }
 
@@ -2842,19 +2842,19 @@ button.quick-action-select-shell > span {
   border-radius: 22px;
 }
 .card-hero-title {
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   line-height: 1.3;
 }
 .card-hero-desc {
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note)*var(--app-text-scale,1));
   color: var(--c-text);
   line-height: 1.5;
   max-width: 260px;
 }
 .card-hero-action {
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   color: var(--c-icon-active);
   letter-spacing: 0.5px;
@@ -2941,7 +2941,7 @@ button.quick-action-select-shell > span {
 
 .menu-label {
   text-wrap-style: balance;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-row) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   display: block;
@@ -3482,7 +3482,6 @@ button.quick-action-select-shell > span {
 }
 
 /* 模組小籤 36px：透明外框上下各往外 4px 到 44px，剛好不碰到上下排（間距 8px） */
-.data-management-menu .data-module-chip::after { content: ""; position: absolute; inset: -5px 0; }
 
 .data-management-menu .data-module-chip:active {
   transform: scale(0.97);
@@ -4261,10 +4260,10 @@ button.quick-action-select-shell > span {
 
 .menu-desc {
   text-wrap-style: pretty; /* 折行不要只剩一個字；不用 text-wrap，它會把單行加「…」的攤開 */
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-hint) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text);
-  line-height: 1.4;
+  line-height: var(--text-hint-line);
   margin-top: 2px;
   display: block;
 }
@@ -4284,8 +4283,8 @@ button.quick-action-select-shell > span {
   margin: 0;
   padding: 13px 16px 3px;
   color: var(--c-text-title);
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  line-height: 1.4;
+  font-size: calc(var(--text-section) * var(--app-text-scale, 1));
+  line-height: var(--text-section-line);
 }
 /* 同一張卡裡的一段；段和段之間一條細線 */
 .menu-group-part { display: flex; flex-direction: column; }
@@ -4300,7 +4299,7 @@ button.quick-action-select-shell > span {
 .menu-group-desc {
   margin: 0;
   padding: 8px 4px 0;
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-hint) * var(--app-text-scale, 1));
   color: var(--c-text);
   line-height: 1.4;
 }
@@ -4444,7 +4443,7 @@ button.quick-action-select-shell > span {
 /* ── Toggle switch ── */
 .ui-toggle {
   position: relative;
-  width: 40px;
+  width: var(--tap);
   height: 24px;
   flex-shrink: 0;
   cursor: pointer;
@@ -4471,7 +4470,7 @@ button.quick-action-select-shell > span {
   pointer-events: none;
 }
 .ui-toggle[data-checked] .ui-toggle-knob {
-  transform: translateX(16px);
+  transform: translateX(20px);
 }
 
 /* ── Empty state ── */
@@ -4556,7 +4555,7 @@ button.quick-action-select-shell > span {
   margin-bottom: 8px;
 }
 .media-modal-amount {
-  font-size: calc(32.4px*var(--app-text-scale,1));
+  font-size: calc(var(--type-cover)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   color: white;
   letter-spacing: -0.5px;
@@ -4610,7 +4609,7 @@ button.quick-action-select-shell > span {
 .media-modal-actions .ui-btn {
   flex: 1;
   padding: 11px 0;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   border-radius: 10px;
 }
@@ -4642,21 +4641,12 @@ button.quick-action-select-shell > span {
 .api-card-icon + .api-card-icon { margin-left: 0; }
 .api-card-icon::after { content: ""; position: absolute; inset: -13px -3px; }
 
-/* 聊天工具箱裡只有小圖示的按鈕（刪除、新增、更多）：外觀不變，透明外框把點按範圍擴到 44px 高，
-   左右只擴到和隔壁按鈕的間距一半，不搶隔壁的點擊 */
-.toolbox-tap {
-  position: relative;
-}
-.toolbox-tap::after {
-  content: "";
-  position: absolute;
-  inset: -16px -6px;
-}
+
 
 /* ── Icon Button ── */
 .ui-icon-btn {
-  width: 42px;
-  height: 42px;
+  width: var(--tap);
+  height: var(--tap);
   border-radius: var(--ui-radius);
   background: var(--c-card);
   backdrop-filter: blur(var(--ui-blur-light)) saturate(var(--ui-saturate));
@@ -5082,7 +5072,7 @@ button.quick-action-select-shell > span {
   padding: 0;
 }
 .ui-avatar-upload-placeholder {
-  font-size: calc(21.6px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
   color: var(--c-icon);
 }
 .ui-avatar-upload-overlay {
@@ -5398,7 +5388,7 @@ button.quick-action-select-shell > span {
 /* ── Media footer conditional styles ── */
 .ui-media-footer {
   padding: 6px 16px;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note)*var(--app-text-scale,1));
   background: var(--c-transfer-bg);
   color: var(--c-transfer-text);
 }
@@ -5584,7 +5574,7 @@ button.quick-action-select-shell > span {
 .mem-picker-chips .ui-chip {
   display: flex; align-items: center; justify-content: start; gap: 9px;
   padding: 8px; min-height: 56px; height: auto;
-  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   border-radius: var(--ui-radius-card); border: 1px solid transparent;
   background: transparent; color: var(--c-text-title);
 }
@@ -5592,7 +5582,7 @@ button.quick-action-select-shell > span {
 .mem-picker-chips .ui-chip[data-selected] { color: var(--c-text-title); border-color: var(--c-icon-active); background: var(--ui-press); }
 .mem-picker-chips .ui-avatar { flex: none; color: var(--c-text-title); background: color-mix(in srgb,var(--ui-sky) 22%,var(--c-panel)); }
 .mem-picker-action { display: grid; margin: 20px 0; }
-.mem-picker-action .ui-chip { justify-content: center; min-height: 44px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); border: 1px solid var(--ui-hairline); }
+.mem-picker-action .ui-chip { justify-content: center; min-height: 44px; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); border: 1px solid var(--ui-hairline); }
 .mem-picker-action .ui-chip[data-selected] { background: var(--c-icon-active); color: var(--c-panel); }
 
 .mem-picker-footer {
@@ -5614,12 +5604,6 @@ button.quick-action-select-shell > span {
 /* 篩選與更多之間留了 4px，兩顆都能擴到 44px 而不重疊 */
 .memory-header-actions .page-back-btn::after { width: 44px; }
 
-/* 全站開關（原本只有記憶設定）：外觀不變，點按範圍擴到 44px */
-.ui-toggle::after {
-  content: "";
-  position: absolute;
-  inset: -10px -2px;
-}
 
 .mem-detail .page-header-content {
   position: relative;
@@ -6432,7 +6416,7 @@ button.quick-action-select-shell > span {
 .mem-tl-bubble-body {
   padding: 8px 12px;
   border-radius: 12px;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note)*var(--app-text-scale,1));
   line-height: 1.7;
   word-break: break-word;
 }
@@ -6475,7 +6459,7 @@ button.quick-action-select-shell > span {
 
 .mem-tl-bubble-inner {
   margin: 4px 0 0;
-  font-size: calc(9.9px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note)*var(--app-text-scale,1));
   font-style: italic;
   opacity: 0.8;
   white-space: pre-wrap;
@@ -7147,9 +7131,9 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
     align-items: center;
   }
   :is(.page-header .page-title,.calendar-topbar-space,.diary-app-header h1,.music-header-title,.app-market-title strong,.reading-shelf-title,.rb-header h1,.chat-inbox-heading h1) {
-    font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--float-heading);
+    font: 400 calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--float-heading);
     color: var(--c-text-title);
-    letter-spacing: .02em;
+    letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
     text-align: center;
   }
   :is(.page-header-content,.calendar-apple-topbar,.diary-app-header,.app-market-header,.music-header,.reading-shelf-appbar,.rb-header) :is(.page-back-btn,.calendar-back-btn,.calendar-icon-btn,.diary-icon-btn,.app-market-icon-btn,.music-header-action,.reading-shelf-back,.reading-shelf-action-btn,.rb-back,.rb-iconbtn) {
@@ -7237,3 +7221,25 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
 
 /* 320 寬：並排的按鈕左右少留一點，兩個字才不會折成兩行 */
 @media (max-width: 360px) { .phone-shell .ui-btn.ui-btn:is(.flex-1, .w-full), .chat-info-root .ui-btn.ui-btn:is(.flex-1, .w-full) { padding-inline: 8px; } }
+
+/* ── 按得到的範圍 ──
+   看起來比 44px 小的按鈕，透明外框往四邊撐到 44px；本來就夠大的那一邊不動。
+   新的小按鈕把名字加進來就好，不要各自寫一份 ::after（scripts/qa/ui/ui-audit.cjs 會真的去點）。 */
+:where(.ui-toggle, .settings-pill, .ui-link-btn, .toolbox-tap, .modal-header-btn, .error-settings-link, .text-link, .data-module-chip, .mini-app-btn,
+  .screen-fx-tabs button, .screen-fx-pill-btn, .screen-fx-add-btn, .screen-fx-reset-link, .am-list-action button, .game-modal-actions button, .game-soft-pill-button,
+  .rb-freq button, .rb-wiz-dot, .story-shelf-head button, .wb-categories button, .wb-float-close, .wb-modal-tabs button, .wb-modal-btn,
+  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn) { position: relative; }
+:is(.ui-toggle, .settings-pill, .ui-link-btn, .toolbox-tap, .modal-header-btn, .error-settings-link, .text-link, .data-module-chip, .mini-app-btn,
+  .screen-fx-tabs button, .screen-fx-pill-btn, .screen-fx-add-btn, .screen-fx-reset-link, .am-list-action button, .game-modal-actions button, .game-soft-pill-button,
+  .rb-freq button, .rb-wiz-dot, .story-shelf-head button, .wb-categories button, .wb-float-close, .wb-modal-tabs button, .wb-modal-btn,
+  .xhs-sheet-close-btn, .xhs-confirm-actions button, .cp-xhs-detail-follow, .cp-xhs-detail-back, .cp-xhs-detail-share, .xhs-delete-note-btn, .xhs-comment-text-actions button, .xhs-comment-vote-btn, .xhs-reply-target button, .xhs-load-comments-btn, .xhs-placeholder-actions button, .xhs-empty-generate-btn)::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--tap)) / 2)); }
+/* 這幾列下面緊接著卡片或說明，讓按鈕的外框壓在上面 */
+:is(.settings-section-head, .modal-footer, .api-zone-head, .mem-api-actions) { position: relative; z-index: 1; }
+
+/* 一列的「⋯」：44 的框，圖示還是在原來的位置；往左右上下多出來的用負邊距收掉，不撐高那一列 */
+.ui-row-menu { display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); margin: -13px -13px -13px -8px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
+.ui-row-menu:not(:last-child) { margin-right: -6px; }
+
+/* 單獨一行的文字連結 */
+.text-link { padding: 0; border: 0; background: none; color: var(--c-text); font-size: calc(var(--text-hint) * var(--app-text-scale, 1)); line-height: var(--text-hint-line); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.text-link:disabled { opacity: .4; }
