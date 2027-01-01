@@ -74,7 +74,8 @@ test("搬到最後那段的，整包只有一份；簡短版不再另外送", as
 });
 
 test("「禁止、不要、不得」比原本少三成以上；內心、動作、輕快、預設各自的寫法一字不動", async () => {
-  const was: Record<Kind, number> = { 私聊線下: 159, 群聊線下: 167, 圍觀: 164, 劇情: 184, 劇情多人: 185 };
+  const was: Record<Kind, number> = { 私聊線下: 159, 群聊線下: 167, 圍觀: 164, 劇情: 184, // 多人那份後來多了其他在場角色的整張卡和規則
+    劇情多人: 190 };
   for (const kind of KINDS) { const now = ((await pack(kind)).match(/禁止|不要|不得/g) ?? []).length; assert.ok(now <= was[kind] * 0.7, `${kind} ${now}`); }
   const by = { inner: INNER_TEXT, action: ACTION_TEXT, brisk: BRISK_TEXT };
   for (const [style, words] of Object.entries(by)) for (const [name, other] of Object.entries(by)) assert.equal(times(await pack("私聊線下", style), other), name === style ? 1 : 0, `${style} ${words.slice(0, 6)}`);
