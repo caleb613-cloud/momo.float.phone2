@@ -1,10 +1,11 @@
 "use client";
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { appStyle } from "@/lib/app-styles";
 import { StyleChoice } from "@/components/ui/style-choice";
 import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
-import { ArrowRight, BookOpen, Bug, Check, ChevronDown, ChevronLeft, Dices, Lock, LogOut, Map as MapIcon, MessageCircle, MoreHorizontal, Palette, RotateCcw, Save, Scroll, ScrollText, Search, Send, Store, Tent, X, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookOpen, Bug, Check, ChevronDown, Dices, Lock, LogOut, Map as MapIcon, MessageCircle, MoreHorizontal, Palette, RotateCcw, Save, Scroll, ScrollText, Search, Send, Store, Tent, X, Zap, type LucideIcon } from "lucide-react";
 import { ArtBackdrop } from "@/components/ui/art-backdrop";
 import "./map.css";
 import type { MapWorld, GameSave, NodeInteraction, EventScene, EventChoice, StreamMessage, Declaration } from "@/lib/map-types";
@@ -1357,7 +1358,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
         <div className="page-header-safe-area" />
         <div className="page-header-content">
           <button className="page-back-btn" type="button" aria-label="返回" onClick={() => setShowArchiveConfirm(true)}>
-            <ChevronLeft size={24} strokeWidth={1.3} />
+            <BackIcon />
           </button>
           <div className="adv-where">
             <span className="page-title">{skeleton.world.name}</span>
@@ -1842,7 +1843,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
           <header className="page-header">
             <div className="page-header-safe-area" />
             <div className="page-header-content">
-              <button className="page-back-btn" type="button" aria-label="回到故事" onClick={() => setShowToolPanel(false)}><ChevronLeft size={24} strokeWidth={1.3} /></button>
+              <button className="page-back-btn" type="button" aria-label="回到故事" onClick={() => setShowToolPanel(false)}><BackIcon /></button>
               <div className="adv-tabs" role="tablist">
                 {([["map", "地圖"], ["bag", "狀態"], ["contacts", "同伴"]] as const).map(([tab, name]) => (
                   <button key={tab} type="button" role="tab" aria-selected={toolTab === tab} onClick={() => setToolTab(tab)}>{name}</button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import { readNumber } from "@/lib/number-draft";
 import { splitDreamReading } from "@/lib/black-market-builtins";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
@@ -8,8 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
-  ChevronLeft,
-  Copy,
+    Copy,
   Eye,
   FileText,
   MessageSquareWarning,
@@ -2262,7 +2262,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
 
       <header className="cp-black-market-header">
         <button type="button" aria-label="返回購物" onClick={() => draftTouchedRef.current ? setSceneConfirmAction("leaveDraft") : onClose()}>
-          <ChevronLeft size={22} strokeWidth={2.5} />
+          <BackIcon />
         </button>
         <div>
           <span>STYGIAN CHANNEL</span>
@@ -2988,7 +2988,7 @@ export function BlackMarketApp({ onClose, autoOpenLocalId }: BlackMarketAppProps
                 <div className="cp-black-market-scene-toolbar" aria-label="小劇場操作">
                   <div className="cp-black-market-scene-toolbar-group">
                     <button type="button" aria-label="返回黑市" onClick={() => requestSceneConfirm("return")}>
-                      <ChevronLeft size={20} strokeWidth={2.5} />
+                      <BackIcon />
                     </button>
                     <button type="button" aria-label="稍後繼續" onClick={() => requestSceneConfirm("archive")}>
                       <Archive size={18} strokeWidth={2.35} />

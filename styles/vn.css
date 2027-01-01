@@ -535,7 +535,7 @@
 .phone-shell .vna-host.page-shell > .page-body { background: none; }
 .phone-shell .vna-host.vna-host.page-shell > .page-header .page-title { font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--vn-font); letter-spacing: var(--text-page-track); text-indent: var(--text-page-track); color: var(--vn-ink); }
 .phone-shell .vna-host .page-back-btn { color: var(--vn-ink); }
-.vna-host .page-back-btn svg { stroke-width: 1.15; }
+.vna-host .page-back-btn svg:not(.ui-back-icon) { stroke-width: 1.15; }
 .vna-page { padding: 6px 13px calc(var(--vn-safe) + 18px); font-family: var(--vn-font); font-weight: var(--float-weight, 400); }
 .vna-studio-header { display: grid; gap: 12px; }
 .vna-tabs { display: flex; justify-content: center; gap: 42px; }

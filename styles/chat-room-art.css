@@ -55,7 +55,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   }
 
   /* 線條細一點，圖示的位置和點按範圍不變 */
-  & > :is(.page-header, .chat-input-bar) svg { stroke-width: 1.3; }
+  & > :is(.page-header, .chat-input-bar) svg:not(.ui-back-icon) { stroke-width: 1.3; }
 
   & > .chat-reply-hold-banner {
     background: var(--room-notice);
@@ -364,7 +364,6 @@ html:root:root:root:root body:has(.phone-shell:not([data-custom-font], [data-typ
 html:root:root .chat-room-wrapper[data-room-art] {
   & > .page-header {
     & .page-header-content { translate: 0 3px; padding-inline: 8.4px 8.6px; }
-    & .page-back-btn svg.lucide-chevron-left { width: 33px; height: 33px; stroke-width: 1.05; }
     & .page-back-btn svg.lucide-ellipsis { width: 26.4px; height: 26.4px; stroke-width: 1.3; fill: currentColor; }
     & .page-header-right svg.lucide-clock { width: 21.2px; height: 21.2px; stroke-width: 1.7; translate: 5.2px .6px; }
     & .chat-thread-title { gap: 11.5px; translate: -1.4px 0; }

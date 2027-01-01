@@ -23,7 +23,7 @@
 }
 .hotnews-page > .page-header { box-shadow: inset 0 -1px rgb(80 74 70 / 6%); }
 .hotnews-page .page-back-btn { margin-left: -10px; }
-.hotnews-page > .page-header svg.lucide { stroke-width: 1.3; }
+.hotnews-page > .page-header svg.lucide:not(.ui-back-icon) { stroke-width: 1.3; }
 .hotnews-page > .page-body { position: relative; overflow: hidden; }
 
 .hotnews-icon-btn {

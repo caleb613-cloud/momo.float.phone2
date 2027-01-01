@@ -106,7 +106,7 @@
 [data-float-theme="dark"][data-float-dark="app"] .cs-chat { border-color: rgb(255 255 255 / 28%); } /* 壓在亮一點的雲上，框線補到跟淺色同一個亮度差 */
 .char-app svg.lucide { stroke-width: 1.2; }
 .char-app svg:is(.lucide-search, .lucide-pencil) { stroke-width: 1.42; }
-.char-app .page-back-btn svg { width: 32px; height: 32px; stroke-width: 1; }
+.char-app .page-back-btn svg:not(.ui-back-icon) { width: 32px; height: 32px; stroke-width: 1; }
 /* 共用樣式的粗標題、粗按鈕在這裡一律細 */
 .char-app :is(button, input, textarea, select, h2, h3, h4, p, small, span, label, strong, b):not(.char-bg-item *) { font-weight: inherit; }
 .char-app .page-header { --c-text-title: var(--cs-ink); }

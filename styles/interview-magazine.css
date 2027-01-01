@@ -56,7 +56,7 @@
 .interview-app :where(button, select, textarea, input) { color: inherit; font-size: inherit; letter-spacing: inherit; }
 /* 標題字距走共用變數，才不會被全站標題規則蓋掉 */
 .interview-app :is(.page-title, h1, h2) { --float-tracking: .13em; }
-.interview-app .page-back-btn svg { stroke-width: 1.2; }
+.interview-app .page-back-btn svg:not(.ui-back-icon) { stroke-width: 1.2; }
 .interview-app button { transition: opacity .15s ease; }
 .interview-app button:active { opacity: .55; }
 .interview-app button:disabled { opacity: 1; }
@@ -66,7 +66,6 @@
 .interview-app ul[hidden] { display: none; }
 .interview-app ul { list-style: none; margin: 0; padding: 0; }
 .interview-app .page-header-content { padding-inline: 5px 9px; }
-.interview-app .page-back-btn svg.lucide-chevron-left { width: 34.5px; height: 34.5px; stroke-width: 1; translate: 0 -1.3px; }
 .interview-app .interview-home > .page-header .page-back-btn svg.lucide-menu { translate: -6px -1px; scale: 1.33 1; stroke-width: 1.45; }
 .interview-app .page-title { display: flex; justify-content: center; }
 .interview-app .page-body { scrollbar-width: none; font-size: var(--art-body); }

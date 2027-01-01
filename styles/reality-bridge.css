@@ -79,7 +79,6 @@
   animation: rb-btn-in 0.32s ease-out backwards;
 }
 .rb-back:active { transform: scale(0.9); }
-.rb-back svg { width: 24px; height: 24px; }
 .rb-iconbtn {
   animation-delay: 0.06s;
   /* 點選絲滑放大：按下快速微放大，鬆手彈性回落 */

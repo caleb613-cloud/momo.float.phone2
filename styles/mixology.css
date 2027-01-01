@@ -48,7 +48,6 @@
 }
 /* 線條圖示跟細明體一樣輕 */
 .mixology-app svg.lucide { stroke-width: 1.2; }
-:is(.mix-header, .mix-game-header) svg.lucide-chevron-left { width: 32px; height: 32px; stroke-width: .75; }
 .mixology-app .lucide-ellipsis circle { fill: currentColor; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .mixology-app,
 .mix-game[data-scene="night"],

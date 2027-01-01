@@ -3,6 +3,7 @@
 // 資源集市：社群資源市場（GitHub 倉庫當後端，瀏覽走 CDN）。
 import "./market.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BackIcon } from "@/components/ui/back-icon";
 import { currentPresetName } from "@/lib/preset-brand-lines";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
@@ -56,7 +57,7 @@ import { displayOrderPrompts } from "@/lib/preset-entry-import";
 import type { Prompt, PresetConfig } from "@/lib/settings-types";
 // 標題欄圖示用 lucide 向量圖：⚙/⟳ 這些字元在 iOS 上會被當彩色 emoji 畫、
 // 或者字形本身偏小，各裝置長相不一；向量圖示則處處一致且小尺寸清晰。
-import { BookOpen, ChevronLeft, CircleUserRound, Clapperboard, FileText, Folder, Gamepad2, Globe, Hourglass, LayoutGrid, Martini, Medal, MessageCircle, MessagesSquare, Puzzle, ReceiptText, Regex, Signal, SlidersHorizontal, type LucideIcon, KeyRound, MoreHorizontal, Palette, Pencil, ChevronRight, RotateCw, Search, Settings, Trash2, TriangleAlert, X } from "lucide-react";
+import { BookOpen, CircleUserRound, Clapperboard, FileText, Folder, Gamepad2, Globe, Hourglass, LayoutGrid, Martini, Medal, MessageCircle, MessagesSquare, Puzzle, ReceiptText, Regex, Signal, SlidersHorizontal, type LucideIcon, KeyRound, MoreHorizontal, Palette, Pencil, ChevronRight, RotateCw, Search, Settings, Trash2, TriangleAlert, X } from "lucide-react";
 import { LineIcon } from "@/components/ui/feedback";
 import { deleteShareEntry } from "@/lib/resource-hub-review";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
@@ -836,7 +837,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
         <div className="rh-root rh-fair page-shell" data-market={atMarket || undefined}>
             <div className="rh-window">
                 <header className="rh-masthead">
-                    <button type="button" aria-label="返回" onClick={handleBack}><ChevronLeft size={26} strokeWidth={1.2} /></button>
+                    <button type="button" aria-label="返回" onClick={handleBack}><BackIcon /></button>
                     <h1><RichText text={title} mode="sticker" /></h1>
                     <div>
                         <button type="button" aria-label="資料夾與設定" aria-expanded={showDirectory} onClick={() => setShowDirectory(true)}>

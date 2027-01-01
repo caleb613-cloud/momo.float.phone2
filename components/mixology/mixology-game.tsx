@@ -5,8 +5,9 @@
 // 裝飾材料的 CSS 以 <style> 注入本畫面容器（認 .mix-* 官方語義類）。
 
 import { firstChar } from "@/lib/first-char";
+import { BackIcon } from "@/components/ui/back-icon";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronLeft, Copy, History, MessageSquareWarning, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
+import { Copy, History, MessageSquareWarning, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Sun, WandSparkles, X } from "lucide-react";
 import { continueMix, editMixTurn, generateMixReply, canReplayMixFrom, MIX_STORE_SNAPSHOT_TURNS, mixTurnRawText, recordMixPanelStore, refreshMixOpening, regenerateMixTail, rerollMixReply, rerunMixFilters, runMixEditSync, runMixSessionEnd, truncateMixAfterTurn, type MixReplyResult } from "@/lib/mixology/engine";
 import { usePageDraft } from "@/lib/use-page-draft";
 import { steadyTap } from "@/lib/steady-tap";
@@ -758,7 +759,7 @@ export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameP
         return (
             <div className="mix-game">
                 <div className="mix-game-header">
-                    <button type="button" className="mix-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={27} strokeWidth={1.3} /></button>
+                    <button type="button" className="mix-icon-btn" onClick={onBack} aria-label="返回"><BackIcon /></button>
                     <div className="mix-game-title">對局不存在</div>
                     <span style={{ width: 32 }} />
                 </div>
@@ -1136,7 +1137,7 @@ export function MixologyGame({ sessionId, onBack, onToast, onBusyChange }: GameP
             {assets.garnishCss ? <style>{scopeMixCss(assets.garnishCss)}</style> : null}
             <div className="mix-game-bg" data-bg={assets.cover ? "cover" : assets.garnishCss ? undefined : "window"} style={bgStyle} />
             <div className="mix-game-header">
-                <button type="button" className="mix-icon-btn" onClick={onBack} aria-label="返回"><ChevronLeft size={20} /></button>
+                <button type="button" className="mix-icon-btn" onClick={onBack} aria-label="返回"><BackIcon /></button>
                 <div className="mix-game-title">{session.charName}</div>
                 {slotGroups.header.map(({ material, layout }) => (
                     <button

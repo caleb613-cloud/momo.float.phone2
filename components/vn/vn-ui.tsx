@@ -11,7 +11,7 @@ function Line({ w, h, children, width = 0.82 }: { w: number; h: number; children
   );
 }
 
-export const BackIcon = () => <Line w={8} h={14} width={1.05}><path d="M7.2.9.9 7l6.3 6.1" strokeLinecap="butt" strokeLinejoin="miter" /></Line>;
+export { BackIcon } from "@/components/ui/back-icon";
 export const MoreIcon = () => <Line w={17} h={4}><g fill="currentColor" stroke="none"><circle cx="2" cy="2" r="1.5" /><circle cx="8.5" cy="2" r="1.5" /><circle cx="15" cy="2" r="1.5" /></g></Line>;
 export const ReviewIcon = () => <Line w={12.4} h={13.6}><rect x=".5" y=".5" width="11.4" height="12.6" rx="1.4" /><path d="M3.2 4.5h6M3.2 6.8h6M3.2 9.3h2.8M8.1 9.3h.8" /></Line>;
 export const PlayIcon = () => <Line w={11.6} h={13.2}><path d="M.7 1.4v10.4c0 .6.6.9 1.1.6l8.7-5.2c.5-.3.5-.9 0-1.2L1.8.8C1.3.5.7.8.7 1.4Z" /></Line>;

@@ -50,7 +50,7 @@
 /* 選擇器加長：共用樣式（atelier-type.css）的標題字距才蓋得過 */
 .phone-shell .strategy-app.strategy-app.page-shell > .page-header .page-title { letter-spacing: .13em; text-indent: .13em; color: var(--strategy-ink); }
 .strategy-app .page-back-btn { color: var(--strategy-ink); }
-.strategy-app .page-back-btn svg { width: 34px; height: 34px; stroke-width: 1; }
+.strategy-app .page-back-btn svg:not(.ui-back-icon) { width: 34px; height: 34px; stroke-width: 1; }
 .strategy-app :is(button, input, textarea, select) { font-weight: var(--float-weight, 400); font-family: inherit; letter-spacing: inherit; }
 .strategy-app .page-header-right { justify-self: end; }
 .strategy-scroll {

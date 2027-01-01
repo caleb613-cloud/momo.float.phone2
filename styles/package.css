@@ -132,7 +132,7 @@
   white-space: nowrap;
 }
 .package-app-shell .lucide { flex: none; stroke-width: 1.2; }
-.package-app-shell .page-back-btn .lucide { width: 29px; height: 29px; stroke-width: .85; }
+.package-app-shell .page-back-btn .lucide:not(.ui-back-icon) { width: 29px; height: 29px; stroke-width: .85; }
 .package-app-shell .page-header-right .lucide { stroke-width: 1.05; }
 .package-app-shell .page-header-right .lucide-plus { stroke-width: .95; }
 .package-app-shell .page-header-right .pkg-icon-btn + .pkg-icon-btn { margin-inline: -1.2px 1.4px; }
