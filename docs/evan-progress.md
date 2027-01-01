@@ -2,12 +2,12 @@
 
 每完成一個功能切片記一段：做了什麼、PR 號、怎麼實測。
 
-## 2027-01-01 全 App 提示詞體檢（分支 claude/project-thread-borr8m；最後一筆程式 4d8dfb89；退回點 main 8b582148）
+## 2027-01-01 全 App 提示詞體檢（分支 claude/project-thread-borr8m；最後一筆程式 6bea2a4b；退回點 main 2cd8bf3f）
 
 - 主責：Claude。**只推分支，還沒上線，等 Even 比對完、負責人說可以才合。** 上線前再併一次最新 main、重跑測試、補更新說明。
-- 148 個入口用重度假資料實際組一次，改前改後、「禁止」比對、測試資料做法和沒跑的入口都在 `docs/qa/prompt-tidy/health-0101.md`；改了什麼在 `gemini-0101.md` 第十批。
+- 148 個入口用重度假資料實際組一次，改前改後、「禁止」比對、測試資料做法和沒跑的入口都在 `docs/qa/prompt-tidy/health-0101.md`；改了什麼在 `gemini-0101.md` 第十二批。
 - 已決定：還沒整理進記憶的私聊照樣整段帶；解析標籤、使用者自己寫的提示詞、召回、已存的記憶都沒動；不多打 API；禁止一句都沒少。
-- 測試：整套 5,275 條全過，打包過，型別檢查沒有新錯。新增 `tests/memory/prompt-health.test.ts`；體檢腳本在 `scripts/qa/prompt-health*`，那條測試會用到，不要刪。沒試過：真模型、真機。
+- 測試：整套 5,282 條，只有 `slim-dream-vn` 一條偶爾紅（隨機抽到的夢句數 81，上限 80），在 main 2cd8bf3f 上跑 12 次也紅 3 次，不是這次造成的，單獨重跑會過。打包過，型別檢查沒有新錯。新增 `tests/memory/prompt-health.test.ts`；體檢腳本在 `scripts/qa/prompt-health*`，那條測試會用到，不要刪。沒試過：真模型、真機。
 - 下一步：Even 比對。
 
 ## 2027-01-01 按鈕列、置中，加上群聊和在場的修正（PR #483，分支 claude/project-thread-emy72u；退回點 main 8b582148b）
