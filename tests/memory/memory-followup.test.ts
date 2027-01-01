@@ -115,7 +115,7 @@ test("常駐認知：帶今天日期、角色設定和使用者資料；過了�
   const text = batch.map(entry => `- ${entry.content}`).join("\n");
   setModel(() => JSON.stringify({ promises: promises.filter(item => !item.manual).map(item => item.text) }));
   assert.equal((await rewriteCognition(g.me, "林曳", text, "", undefined, undefined, { batch, all: batch })).success, true);
-  for (const want of [/今天是 2026-12-26（週六）/, /沉穩，不輕易承諾/, /個性慢熱/, /一兩次的撒嬌、測試、玩梗、角色扮演，禁止拿來推翻/, /別人之間的關係，也禁止寫進去/, /禁止寫「折騰」「挺」加形容詞、「這會兒」「覆盤」/]) assert.match(calls[0], want);
+  for (const want of [/今天是 2026-12-26（週六）/, /沉穩，不輕易承諾/, /個性慢熱/, /一兩次的撒嬌、測試、玩梗、角色扮演，禁止拿來推翻/, /別人之間的關係，也禁止寫進去/, /禁止寫「折騰」「挺」加形容詞、「這會兒」「一會兒」「覆盤」/]) assert.match(calls[0], want);
   assert.deepEqual(await items(g.me, "promises"), ["12/23 一起打掃", "1/3 一起去還書", "每年 12/24 一起吃蛋糕"]);
 });
 
