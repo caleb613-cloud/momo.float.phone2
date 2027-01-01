@@ -2300,7 +2300,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 }
                 .rh-profile-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); position: relative; z-index: 2; }
                 .rh-profile-name-row .rh-key-link { margin-left: auto; flex: none; }
-                .rh-profile-name-row .rh-profile-nickname { min-width: 0; }
+                .rh-profile-name-row .rh-profile-nickname { min-width: 0; height: var(--tap); }
                 .rh-profile-name-row .rh-profile-nickname-input { flex: 1; min-width: 0; }
                 .rh-profile-stats .rh-key-link { margin-left: auto; }
                 .rh-claim-files { display: flex; flex-wrap: wrap; gap: 4px; }
