@@ -77,8 +77,8 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   display: flex;
   align-items: center;
 }
-.ac-sheet header { padding: 0 14px 0 4px; min-height: 48px; }
-.ac-sheet header strong { margin-inline-end: auto; }
+.ac-sheet header { padding: 0 12px 0 2px; min-height: 48px; }
+.ac-sheet header strong { margin-inline-end: auto; white-space: nowrap; }
 .ac-sheet header button, .ac-return, .ac-reset {
   display: inline-flex;
   align-items: center;
@@ -93,7 +93,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   color: var(--c-on-active);
   padding: 0 14px;
   font-size: 1em;
-  margin-left: 6px;
+  margin-left: 2px; white-space: nowrap;
   line-height: 1.2;
   border-radius: 24px;
   min-height: 36px;
@@ -233,7 +233,9 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
   .ac-sheet header { padding-inline: 2px 8px; }
   .ac-sheet header button { min-width: var(--tap); }
   .ac-sheet header .ac-save { padding-inline: 8px; }
-  .ac-sheet header strong { font-size: min(15px, 1.12em) !important; }
+  /* 六顆按鈕各要 44 寬，標題放不下，下面那排分頁就寫著在哪一頁 */
+  .ac-sheet header strong { display: none; }
+  .ac-sheet header > button:first-child { margin-inline-end: auto; }
   .ac-sheet .theme-section-page { padding-inline: 10px; }
   .ac-paint { flex-wrap: wrap; }
 }

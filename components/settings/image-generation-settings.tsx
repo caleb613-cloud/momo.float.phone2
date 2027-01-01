@@ -1171,7 +1171,7 @@ export function ImageGenerationSettings() {
                                         ) : character.avatar ? (
                                             <img src={character.avatar} alt="" className="h-full w-full object-cover" />
                                         ) : (
-                                            <span className="flex h-full w-full items-center justify-center ts-13 text-[var(--c-icon)]">
+                                            <span className="flex h-full w-full items-center justify-center pb-[2px] ts-13 text-[var(--c-icon)]">
                                                 {firstChar(character.name)}
                                             </span>
                                         )}

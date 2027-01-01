@@ -184,7 +184,6 @@
   opacity: .88;
 }
 .phone-shell .chat-app .chat-list-page .chat-list-tab.active { border-color: rgb(255 255 255 / 34%); background: rgb(255 255 255 / 6%); opacity: 1; }
-.chat-list-page .chat-list-tab::after { inset: -8px -3px; }
 
 /* ── 清單 ── */
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-results { padding: 0 14px; }
