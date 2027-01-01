@@ -1,9 +1,10 @@
 "use client";
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useRef, useContext } from "react";
 import type { ChangeEvent } from "react";
-import { Plus, Trash2, Search, Wrench, AlertCircle, MoreHorizontal, Upload, Download, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Trash2, Search, Wrench, AlertCircle, MoreHorizontal, Pencil, Upload, Download, ChevronDown, ChevronRight } from "lucide-react";
 import type {
     CompositeToolConfig,
     CompositeToolPackageConfig,
@@ -937,7 +938,7 @@ export function ToolboxSettings() {
                         onClick={addRestPackage}
                         className="settings-pill is-primary shrink-0"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
+                        <Plus size={15} strokeWidth={1.8} />
                         新增套件
                     </button>
                 </div>
@@ -966,8 +967,7 @@ export function ToolboxSettings() {
                             </button>
                             <div className="flex items-center gap-3 shrink-0">
                                 {!t.builtIn && (
-                                    <button onClick={() => { setConfirmDeleteId(t.id); setConfirmDeleteType("rest"); }}
-                                        className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
+                                    <RowMenu title={show(t.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(t, setEditRestId, setDraftRest) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(t.id); setConfirmDeleteType("rest"); } }]} />
                                 )}
                                 <Toggle checked={t.enabled} onChange={v => updateRestTool(t.id, { enabled: v })} />
                             </div>
@@ -991,14 +991,7 @@ export function ToolboxSettings() {
                                         </div>
                                     </button>
                                     <div className="flex items-center gap-3 shrink-0">
-                                        {!pkg.builtIn && (
-                                            <>
-                                                <button onClick={() => addRestTool(pkg.id)}
-                                                    className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="新增工具"><Plus size={14} /></button>
-                                                <button onClick={() => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("restPackage"); }}
-                                                    className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
-                                            </>
-                                        )}
+                                        {!pkg.builtIn && <RowMenu title={show(pkg.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(pkg, setEditRestPackageId, setDraftRestPackage) }, { label: "新增子工具", icon: Plus, run: () => addRestTool(pkg.id) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("restPackage"); } }]} />}
                                         <Toggle checked={pkg.enabled} onChange={v => updateRestPackage(pkg.id, { enabled: v })} />
                                     </div>
                                 </div>
@@ -1023,8 +1016,7 @@ export function ToolboxSettings() {
                                             </button>
                                             <div className="flex items-center gap-3 shrink-0">
                                                 {!t.builtIn && (
-                                                    <button onClick={() => { setConfirmDeleteId(t.id); setConfirmDeleteType("rest"); }}
-                                                        className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
+                                                    <RowMenu title={show(t.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(t, setEditRestId, setDraftRest) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(t.id); setConfirmDeleteType("rest"); } }]} />
                                                 )}
                                                 <Toggle checked={t.enabled} onChange={v => updateRestTool(t.id, { enabled: v })} />
                                             </div>
@@ -1056,7 +1048,7 @@ export function ToolboxSettings() {
                         onClick={addCompositePackage}
                         className="settings-pill is-primary shrink-0"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
+                        <Plus size={15} strokeWidth={1.8} />
                         新增套件
                     </button>
                 </div>
@@ -1081,8 +1073,7 @@ export function ToolboxSettings() {
                             </button>
                             <div className="flex items-center gap-3 shrink-0">
                                 {!t.builtIn && (
-                                    <button onClick={() => { setConfirmDeleteId(t.id); setConfirmDeleteType("composite"); }}
-                                        className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
+                                    <RowMenu title={show(t.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(t, setEditCompositeId, setDraftComposite) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(t.id); setConfirmDeleteType("composite"); } }]} />
                                 )}
                                 <Toggle checked={t.enabled} onChange={v => updateCompositeTool(t.id, { enabled: v })} />
                             </div>
@@ -1113,23 +1104,9 @@ export function ToolboxSettings() {
                                         </div>
                                     </button>
                                     <div className="flex items-center gap-3 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)}
-                                            className="ui-link-btn toolbox-tap"
-                                            data-variant="muted"
-                                            aria-label="編輯組合套件"
-                                        >
-                                            <MoreHorizontal size={14} />
-                                        </button>
-                                        {!pkg.builtIn && (
-                                            <>
-                                                <button onClick={() => addCompositeTool(pkg.id)}
-                                                    className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="新增組合工具"><Plus size={14} /></button>
-                                                <button onClick={() => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("compositePackage"); }}
-                                                    className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
-                                            </>
-                                        )}
+                                        {pkg.builtIn
+                                            ? <button type="button" onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="編輯組合套件"><Pencil size={17} strokeWidth={1.6} /></button>
+                                            : <RowMenu title={show(pkg.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage) }, { label: "新增組合工具", icon: Plus, run: () => addCompositeTool(pkg.id) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("compositePackage"); } }]} />}
                                         <Toggle checked={pkg.enabled} onChange={v => updateCompositePackage(pkg.id, { enabled: v })} />
                                     </div>
                                 </div>
@@ -1155,8 +1132,7 @@ export function ToolboxSettings() {
                                                 </button>
                                                 <div className="flex items-center gap-3 shrink-0">
                                                     {!t.builtIn && (
-                                                        <button onClick={() => { setConfirmDeleteId(t.id); setConfirmDeleteType("composite"); }}
-                                                            className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
+                                                        <RowMenu title={show(t.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(t, setEditCompositeId, setDraftComposite) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(t.id); setConfirmDeleteType("composite"); } }]} />
                                                     )}
                                                     <Toggle checked={t.enabled} onChange={v => updateCompositeTool(t.id, { enabled: v })} />
                                                 </div>
@@ -1319,7 +1295,7 @@ export function ToolboxSettings() {
                     onClick={addMcpServer}
                     className="settings-pill is-primary shrink-0"
                 >
-                    <Plus size={14} strokeWidth={1.8} />
+                    <Plus size={15} strokeWidth={1.8} />
                     新增 MCP 工具
                 </button>
             </div>
@@ -1340,8 +1316,7 @@ export function ToolboxSettings() {
                                 </div>
                             </button>
                             <div className="flex items-center gap-3 shrink-0">
-                                <button onClick={() => { setConfirmDeleteId(s.id); setConfirmDeleteType("mcp"); }}
-                                    className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="刪除"><Trash2 size={14} /></button>
+                                <RowMenu title={s.name || "MCP 伺服器"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(s, setEditMcpId, setDraftMcp) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(s.id); setConfirmDeleteType("mcp"); } }]} />
                                 <Toggle checked={s.enabled} onChange={v => updateMcpServer(s.id, { enabled: v })} />
                             </div>
                         </div>

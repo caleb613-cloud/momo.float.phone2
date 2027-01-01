@@ -136,7 +136,7 @@ test("空白、JSON、沒寫完的回覆：讀得出來就用，讀不出來請�
 test("成刊：壞掉的問答略過、題數不超過實錄、摘要不是文字就不記、表情不切半", async () => {
   const qa = [null, { q: "一", a: "甲" }, { q: "二", a: "乙" }];
   reply = () => article({ qa, memorySummary: { content: "摘要" }, title: "", body: [`${"花".repeat(419)}🌼`] });
-  const out = (await compose(undefined, { theme: `${"秋".repeat(9)}🍁` })).article;
+  const out = (await compose([host("一？"), guest("甲")], { theme: `${"秋".repeat(9)}🍁` })).article;
   assert.deepEqual(out.qa, [{ q: "一", a: "甲" }]); assert.equal(out.memorySummary, "");
   assert.equal(out.title, "秋".repeat(9)); assert.equal(out.body[0], "花".repeat(419));
   assert.equal((await compose([])).article.qa.length, 0);

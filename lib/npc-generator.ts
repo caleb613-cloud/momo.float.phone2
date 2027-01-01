@@ -133,7 +133,7 @@ function buildMomentsContext(character: Character, maxPosts = 6, maxChars = 1600
             const likeNames = getVisibleMomentLikesForCharacter(post, character.id, post.likes)
                 .map(like => like.authorType === "user" ? "使用者" : like.authorType === "npc" ? like.authorName : nameById.get(like.authorId))
                 .filter((name): name is string => Boolean(name));
-            if (likeNames.length > 0) lines.push(`  點贊：${likeNames.join("、")}`);
+            if (likeNames.length > 0) lines.push(`  按讚：${likeNames.join("、")}`);
             for (const comment of getVisibleMomentCommentsForCharacter(post, character.id, loadMomentComments(post.id)).slice(0, 6)) {
                 const author = comment.authorType === "user"
                     ? "使用者"

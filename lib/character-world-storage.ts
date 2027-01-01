@@ -371,7 +371,21 @@ export function getVisibleMomentLikesForCharacter(post: MomentPost, viewerCharac
     });
 }
 
-export function formatCharacterRelationsForPrompt(characterId: string): string {
+/** 群聊裡同一個世界的成員：世界觀、同世界角色、關係線只寫一份，每個人自己那段只留和他有關的簡介（briefOnly）。只有一個人在的世界不用抽 */
+export function formatSharedRelationsForPrompt(characterIds: readonly string[]): { text: string; sharedIds: Set<string> } {
+    const sharedIds = new Set<string>(), parts: string[] = [], nameById = new Map(loadCharacters().map(character => [character.id, character.name]));
+    for (const group of loadCharacterWorldGroups()) {
+        const here = characterIds.filter(id => group.memberIds.includes(id));
+        if (here.length < 2) continue;
+        const text = formatCharacterRelationsForPrompt(here[0], "shared");
+        if (!text) continue;
+        here.forEach(id => sharedIds.add(id));
+        parts.push(here.length === characterIds.length ? text : `${here.map(id => nameById.get(id)).filter(Boolean).join("、")}在同一個世界：\n${text}`);
+    }
+    return { text: parts.join("\n\n"), sharedIds };
+}
+
+export function formatCharacterRelationsForPrompt(characterId: string, part: "all" | "shared" | "briefs" = "all"): string {
     const groups = loadCharacterWorldGroups();
     const group = groups.find(item => item.memberIds.includes(characterId)) ?? null;
     if (!group) return "";
@@ -384,7 +398,7 @@ export function formatCharacterRelationsForPrompt(characterId: string): string {
     // 標註哪些同世界角色已是使用者好友——供「推薦聯絡人」判斷是否還需要發名片
     const contactIds = new Set(loadChatContacts().map(contact => contact.characterId));
     const memberNames = group.memberIds
-        .filter(memberId => memberId !== characterId)
+        .filter(memberId => part === "shared" || memberId !== characterId)
         .map(memberId => {
             const name = nameById.get(memberId);
             if (!name) return null;
@@ -408,6 +422,8 @@ export function formatCharacterRelationsForPrompt(characterId: string): string {
         lines.push(`${fromName}是${toName}的${relation.label}。`);
     }
 
+    if (part === "shared") return lines.join("\n");
+    if (part === "briefs") lines.length = 0;
     // 一跳視角簡介：與 viewer 拉過線的角色，附上各自的簡量人設，
     // 讓 viewer 生成時「知道對方是誰」，避免對方在其口中/筆下 OOC。
     // 沒有簡介的角色自然跳過（未生成時行為與舊版一致）。

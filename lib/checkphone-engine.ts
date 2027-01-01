@@ -5896,7 +5896,7 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
   //   #補充動態
   //   [朋友圈] 蔣飛 大半夜被抓壯丁寫報告……
   //   [照片:不使用參考圖:一張電腦螢幕截圖……]
-  //   ♡ 點贊：程思思，張鵬，周廷南
+  //   ♡ 按讚：程思思，張鵬，周廷南
   //   💬 程思思："哈哈哈哈哈哈該！"
   //     ↳ 蔣飛回覆夏以晝："夏哥我錯了！！"
   //   #補充聯絡人
@@ -6052,7 +6052,7 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
           }
           continue;
         }
-        const likes = line.match(/^[♡❤♥👍]?\s*點[贊讚][：:]\s*(.+)$/u);
+        const likes = line.match(/^[♡❤♥👍]?\s*[點按][贊讚][：:]\s*(.+)$/u);
         if (likes) {
           const names = likes[1].split(/[，、,]/).map((item) => item.trim()).filter(Boolean);
           if (names.length > 0) current.likeCountLabel = `${names.length} 贊`;

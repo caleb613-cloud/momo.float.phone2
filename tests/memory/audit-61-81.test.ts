@@ -36,10 +36,10 @@ test("62 63 在場：題數、引語照實錄；停在半路不成刊、不接�
     try {
         setModel(() => article);
         await compose([q(1), say("我最後悔那天沒上船。"), q(2)]);
-        assert.match(user2, /只有 1 題有回答，最多寫 1 條/); assert.match(user2, /pullQuote：嘉賓這次的話都很短，留空字串/); assert.doesNotMatch(user2, /精選 3 條/);
+        assert.match(user2, /只有 1 題有回答，最多寫 1 條/); assert.match(user2, /pullQuote：嘉賓這次的話都很短，留空字串/); assert.doesNotMatch(user2, /挑最多 3 條/);
         const long = "那天風很大，我站在碼頭上看著船慢慢開走，一步也沒有動。";
         await compose([q(1), say(long), q(2), say(long), q(3), say(long)]);
-        assert.match(user2, /精選 3 條 Q&A/); assert.match(user2, /12-36 字的大字引語/);
+        assert.match(user2, /從實錄裡真的問答過的挑最多 3 條/); assert.match(user2, /12-36 字的大字引語/);
         setModel(() => ({ truncated: '{"title":"沒上船","body":["風很大。"],"pull' }));
         await assert.rejects(compose([q(1), say(long)]), /沒收完整/);
         setModel(() => ({ truncated: article }));
