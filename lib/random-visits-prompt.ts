@@ -12,7 +12,7 @@ export function buildRandomVisitPrompt(wake: Pick<TimedWakeSchedule, "characterI
   const last = loadChatMessages(wake.sessionId, 60).filter(item => (item.role === "user" || item.role === "assistant") && !item.isRetracted).pop();
   return [
     "<random_visit_instruction>",
-    `這會兒你想起${userName}，主動傳訊息過去。這次要傳。`,
+    `現在你想起${userName}，主動傳訊息過去。這次要傳。`,
     RANDOM_VISIT_REASON,
     ...(last?.role === "user" ? [`${userName}上次傳的你還沒回，先接著回，再說你的事。`] : []),
     reword(PROACTIVE_OPEN_RULE).replaceAll("{{user}}", userName),

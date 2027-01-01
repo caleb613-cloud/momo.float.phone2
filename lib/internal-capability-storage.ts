@@ -102,7 +102,7 @@ const TIMED_WAKE_PARAMETER_SCHEMA = JSON.stringify({
 const TIMED_WAKE_USAGE_GUIDE = [
     "以下是你獲取指令的返回結果：",
     "動作：稍後主動聯絡",
-    "用途：為當前聊天約定「過一會兒主動聯絡對方」。這不是睡覺醒來——而是你現在決定隔一段時間再主動找對方；到點後系統會把你當時的想法推回上下文，你再決定發訊息還是先不發。",
+    "用途：為當前聊天約定「過一陣子主動聯絡對方」。這不是睡覺醒來——而是你現在決定隔一段時間再主動找對方；到點後系統會把你當時的想法推回上下文，你再決定發訊息還是先不發。",
     "",
     "參數：",
     "- delayMinutes (number): 從現在開始多少分鐘後到點，必須大於 0",
@@ -1263,7 +1263,7 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
     {
         id: TIMED_WAKE_CAPABILITY_ID,
         name: "稍後主動聯絡",
-        description: "讓角色約定「過一會兒主動聯絡對方」：現在設定一個延時與想法，到點後由角色決定主動發訊息或靜默（不是睡覺醒來）。",
+        description: "讓角色約定「過一陣子主動聯絡對方」：現在設定一個延時與想法，到點後由角色決定主動發訊息或靜默（不是睡覺醒來）。",
         enabled: false,
         mode: "auto",
         createdAt: 0,
