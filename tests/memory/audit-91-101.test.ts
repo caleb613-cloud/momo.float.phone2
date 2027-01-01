@@ -119,7 +119,7 @@ test("98 現實世界：世界觀只說住哪裡，見面照她選的；不能�
         return buildRealWorldPromptParts({ characterId: id, characterName: "周遠", userName: "小晴" } as never).stable.join("\n");
     };
     const no = text("same", "no");
-    assert.match(no, /同一個現實世界，各住各的地方/); assert.match(no, /不能實際見面/); assert.match(no, /錢：你們見不到面，你沒辦法真的把錢轉給小晴.*\[轉賬\]/); assert.doesNotMatch(no, /可以見面|隔著世界/);
+    assert.match(no, /同一個現實世界，各住各的地方/); assert.match(no, /不能實際見面/); assert.match(no, /錢：你們見不到面，你沒辦法真的把錢轉給小晴.*禁止傳轉帳/); assert.doesNotMatch(no, /可以見面|隔著世界/);
     assert.equal(money.canSendRealMoney(id), false);
     assert.match(text("same", ""), /可以見面，只是各住各的地方/); assert.match(text("same", "yes"), /可以見面/);
     assert.match(text("same_far", "yes"), /可以實際見面/); assert.doesNotMatch(text("same_far", "yes"), /通常見不到/);

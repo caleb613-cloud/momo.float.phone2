@@ -32,7 +32,7 @@ import { addLinks, buildAutoLinks, linkKey, loadLinks, loadTemperament, restoreC
 import { parseTemperament, temperamentSection, type InferredTemperament } from "./memory-temperament";
 import { loadCharacters } from "./character-storage";
 import { markMemoryBusy, unmarkMemoryBusy, withCognitionLock, withTabLock } from "./memory-busy";
-import { acceptsInsight, correctionsOf, oldSaying, isHers, loadCognitionState, oldestEdited, revertsEdit, saveCognitionBlock, stripMark, type CognitionItem, type CognitionState } from "./memory-cognition";
+import { acceptsInsight, SELF_VIEW_RULE, correctionsOf, oldSaying, isHers, loadCognitionState, oldestEdited, revertsEdit, saveCognitionBlock, stripMark, type CognitionItem, type CognitionState } from "./memory-cognition";
 import { buildCognitionRecord, saveReviseRecords, type ReviseRecord } from "./memory-revise";
 import { consolidateRooms } from "./memory-consolidation";
 import { isBox } from "./memory-boxes";
@@ -290,7 +290,7 @@ ${pins ? `\n貼在便利貼上、近期要記得的事：\n${pins}\n` : ""}${ask
 - aspire：最近的事裡讓我開始期待的，最多 ${MAX_ASPIRE} 條，沒有就空陣列
 - distill：好幾件事合起來，讓我穩定地明白了什麼（不是一次性的情緒），最多 ${MAX_DISTILL} 條；block 選要收進哪一塊：${blocks}
 - causes：最近的事裡有明確前因後果的兩件，例如 ["E1","E3"]，最多 ${MAX_CAUSES} 組
-- insight：如果這次對自己有新的認識，用一句話寫下，寫成 {"text":"…","from":["E1"]}；沒有就空字串
+- insight：如果這次對自己有新的認識，用一句話寫下，寫成 {"text":"…","from":["E1"]}；${SELF_VIEW_RULE.split("{{char}}").join(characterName)}沒有就空字串
 - 都用第一人稱「我」寫，「我」就是${characterName}；每條 20-80 字；不要編造上面沒有的事
 - from 寫依據的經歷代號
 

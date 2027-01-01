@@ -31,7 +31,7 @@ export function isMoneyLine(line: string): boolean {
 
 export function crossWorldMoneyLine(userName: string, gap = "隔著世界"): string {
   const who = userName.trim() || "對方";
-  return `錢：你們${gap}，你沒辦法真的把錢轉給${who}，也沒有共用的帳戶、卡或密碼。不要用[轉賬]、[紅包]、[代付請求]，也不要說「錢轉你了」「密碼老樣子」這類話；想照顧${who}，就用話語、你在你那邊做的事，或之後的約定表達。`;
+  return `錢：你們${gap}，你沒辦法真的把錢轉給${who}，也沒有共用的帳戶、卡或密碼。禁止傳轉帳、紅包、代付請求，也不要說「錢轉你了」「密碼老樣子」這類話；想照顧${who}，就用話語、你在你那邊做的事，或之後的約定表達。`;
 }
 
 const MONEY_CARD_TYPES = new Set(["transfer", "red_packet", "payment_request"]);

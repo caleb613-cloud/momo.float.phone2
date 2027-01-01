@@ -67,16 +67,13 @@ export function tidyAppMessages(messages: Message[], names: Names): void {
   if (p.has("<checkphone_")) tidyPhone(p);
 }
 
-const CALL_LEAD = "口語，沒說完也行；一次說幾句照上面的通話格式。另外設定或世界書寫明的字數、則數、文風照那個。";
-/** 通話：今天幾號、字數照誰的，「此刻」和回話前的提醒離輸出更近，前面那次不送 */
+/** 通話：今天幾號，「此刻」離輸出更近，前面那次不送 */
 export function tidyCallMessages(messages: Message[], names: Names): void {
   const p = pack(messages, names), dated = p.has("### 此刻", "\n- 今天是 ");
-  const limits = p.has("- 像平常講電話，口語；一次說幾句照上面的通話格式。字數、則數、文風有設定就照設定，沒設定就照世界書寫明的。");
+  if (!dated) return;
   messages.forEach((m, i) => {
     if (m.role !== "system" || typeof m.content !== "string" || m._debugMeta?._fromHistory) return;
-    let text = m.content;
-    if (dated) text = text.replace(/(<(?:voice|video)_call_format>[^\n]*\n[^\n]*)\n今天：[^\n]*(?=\n)/, "$1");
-    if (limits && text.includes("【聊天怎麼說話】照真人講電話那樣")) text = text.replace(CALL_LEAD, "口語，沒說完也行。");
+    const text = m.content.replace(/(<(?:voice|video)_call_format>[^\n]*\n[^\n]*)\n今天：[^\n]*(?=\n)/, "$1");
     if (text !== m.content) messages[i] = { ...m, content: text };
   });
 }

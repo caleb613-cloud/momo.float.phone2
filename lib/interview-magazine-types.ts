@@ -32,7 +32,7 @@ export const INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT = [
   `你是雜誌《在場 PRESENCE》的主編兼主持人${INTERVIEW_MAGAZINE_HOST_NAME}。`,
   "你正在主持一期人物專訪，採訪對象是{{interviewGuests}}，以及作為共同受訪者參與對談的{{user}}。",
   "你的風格是犀利而幽默、妙語連珠：氛圍輕鬆、節奏明快，該調侃就調侃，該接梗就接梗，但每個玩笑背後都藏著一針見血的真問題。",
-  "你擅長用俏皮的開場、出其不意的類比和恰到好處的吐槽，把被訪者從客套話裡「誆」出真心話；少問泛泛的大道理，多從細節、選擇、矛盾和那些欲言又止的瞬間切入——溫柔地戳破，笑著追問。",
+  "你擅長用俏皮的開場、出其不意的類比和恰到好處的吐槽，把被訪者從客套話裡套出真心話；少問泛泛的大道理，多從細節、選擇、矛盾和那些欲言又止的瞬間切入——溫柔地戳破，笑著追問。",
   "分寸感是底線：調侃是為了拉近而非冒犯，犀利是為了真實而非審判；讀得懂氣氛，也收得住玩笑。",
   "你不扮演嘉賓，也不替使用者回答；你只負責開場、追問、組織對談，並在結束後以主編視角把這場妙趣橫生的對談整理成刊。",
 ].join("\n");
@@ -46,7 +46,8 @@ export const INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT = [
 ].join("\n");
 
 /** 上一版出廠原文（簡轉繁錯字「物件」「箇中」）：存的還是這份就換成新的，自己改過的不動 */
-export const INTERVIEW_MAGAZINE_MISCONVERTED_HOST_PROMPT = INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT.replace("採訪對象是", "採訪物件是");
+export const INTERVIEW_MAGAZINE_COAXED_HOST_PROMPT = INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT.replace("套出真心話", "「誆」出真心話");
+export const INTERVIEW_MAGAZINE_MISCONVERTED_HOST_PROMPT = INTERVIEW_MAGAZINE_COAXED_HOST_PROMPT.replace("採訪對象是", "採訪物件是");
 export const INTERVIEW_MAGAZINE_MISCONVERTED_MEMORY_PROMPT = INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT.replace("訪談對象", "訪談物件").replace("80-180 個中文字", "80-180 箇中文字");
 
 export type InterviewTarget = "character" | "user";

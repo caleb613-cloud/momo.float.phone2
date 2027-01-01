@@ -8,7 +8,7 @@ import { chatApiConfigs } from "../chat-api-configs";
 import { withToneLast } from "../tone-rule";
 import { PLAIN_TALK_RULE, withBodyNumbers } from "../plain-talk";
 import { tidyMixSystem } from "../prompt-once-apps";
-import { houseProse } from "../house-prose";
+import { houseProse, titledProse } from "../house-prose";
 import { ChatEngineError, previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest } from "../chat-engine";
 import type { LLMMessage } from "../llm-prompt-assembler";
 import type { PromptPreview } from "../prompt-preview-recall";
@@ -273,7 +273,7 @@ function buildMixMessages(
     lastReplyOverride?: string,
 ): LLMMessage[] {
     const messages: LLMMessage[] = [
-        { role: "system", content: tidyMixSystem([assembled.system, PLAIN_TALK_RULE, withBodyNumbers(houseProse("base"))].filter(Boolean).join("\n\n"), assembled.names), _debugMeta: { marker: "mixology_system" } },
+        { role: "system", content: tidyMixSystem([assembled.system, PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base")))].filter(Boolean).join("\n\n"), assembled.names), _debugMeta: { marker: "mixology_system" } },
     ];
     const turns = limitMixTurns(session.turns, session.historyLimit);
     let lastAssistantIdx = -1;

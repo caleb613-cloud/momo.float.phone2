@@ -2,28 +2,28 @@
 // 整包是好幾塊拼的（輸出格式、內建文風、故事檔案、接續提醒、這一輪的寫法），各寫各的時候會重複或互相打架。
 // 這裡只看「這一包真的有什麼」：
 //   - 出廠格式裡的行，整行一字不差才動；使用者改過的對不上，原樣留著。
-//   - 跟內建文風重複的，拿掉外面那句、留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
-//   - 內建文風五段、LONG_TURN_LINES、CHAT_TALK_RULES、每輪最後那段 CHAT_TURN_LINES、感情不是買賣、台灣用語一個字都不動。
+//   - 跟內建文風重複的只留一份。線下、劇情：整條搬到最後「這一輪的寫法」（lib/prompt-fold.ts）；攻略本：留文風那句。文風關掉、清空、改過時包裡沒有那句，外面這句就照送。
+//   - 每輪最後那段（私聊 private-talk、群聊 group-talk）、感情不是買賣、台灣用語不動；群聊只在關心那段講過「說過一次就別再報」時少那半句。
 //   - 其他的留在最後「這一輪的寫法」，離輸出最近。
 // 只動 App 自己寫的系統訊息，不碰對話紀錄；存著的預設也不回寫。純字串比對，不打 API。
+import { foldProseIntoTurn } from "./prompt-fold";
 import { pack, type Message, type Names, type Pack } from "./prompt-pack";
 import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
   OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
-import { CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
-import { PROSE_DEFAULTS, PROSE_LINES } from "./house-prose";
+import { SAID_ONCE_RULE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
+import { PROSE_LINES } from "./house-prose";
 import { GROUP_DRIFT_RULE, GROUP_EACH_OTHER_RULE, GROUP_LENGTH_RULE, GROUP_PERSONA_RULE, GROUP_QUESTION_RULE, GROUP_REALISTIC_RULE, GROUP_WHO_SPEAKS_RULE } from "./preset-factory-compat";
+import { GROUP_TURN_HEAD } from "./group-talk";
 import { PHOTO_SEE_ABOVE } from "./prompt-slim";
 import { PRIVATE_LENGTH_LINE } from "./private-talk";
-import { CHAT_TALK_RULES, LONG_BANS_ABOVE, LONG_TURN_LINES } from "./writing-habits";
+import { CHAT_TALK_RULES, LONG_TURN_LINES } from "./writing-habits";
 
 const OFFLINE_TURN = "### 這一輪的寫法（線下）", STORY_TURN = "### 這一輪的寫法（劇情）", JOIN = "【從這裡接】", STORY_FILE = "# 劇情怎麼走", STORY_SETTINGS = "# 當前劇情 APP 專屬生成設定", STORY_CAST = "# 多人見面劇情";
 
 
 const LONG_BANS = LONG_TURN_LINES[2];
-/** 每輪那條禁止，內建文風裡對應的行：全都原樣送了，每輪那條才縮成「照上面的」 */
-const inHouse = () => PROSE_DEFAULTS.common.split("\n").filter(line => /^- (?:禁止先否定再翻轉|禁止連著否定|「不A不B」|禁止寫他沒有做什麼|禁止硬湊對比|禁止拿倒是|禁止用現成的身體反應|禁止沉默蔓延|禁止在段尾補|禁止習慣性用表態|禁止先肯定|對白禁止像說明書|內容要往下走|禁止套霸總)/.test(line));
 /** 「不代寫」那條去掉標題的內容 */
 const notForUserBody = () => NOT_FOR_USER_RULE.slice(NOT_FOR_USER_RULE.indexOf("只寫發生過的"));
 const KEEP_TO_USER = "打電話、傳訊息過去，寫到等{{user}}接或回就停";
@@ -35,7 +35,6 @@ function noThoughtTurn(p: Pack, head: string): void {
 
 /** 接續提醒、分清她說的和寫的：不代寫只留最完整的那條 */
 function tidyShared(p: Pack, head: string): void {
-  const above = inHouse();
   // 分清她說的和寫的：不替她補台詞，前面那條已經講了
   const speech = USER_SPEECH_RULE.replace("，不改寫、不替{{user}}補台詞。", "，不改寫。");
   const guarded = p.has("禁止替{{user}}寫台詞") || p.has("禁止替{{user}}編台詞");
@@ -43,10 +42,9 @@ function tidyShared(p: Pack, head: string): void {
   if (guarded || p.has(PROSE_LINES.notForUser)) p.turn(JOIN, "禁止替{{user}}決定動作、說話或答應；", "");
   if (p.has(LONG_BANS)) p.turn(JOIN, "禁止只把上一段的描寫換句話再說一次；", "");
   if (p.has(PROSE_LINES.wants)) for (const char of ["{{char}}", "在場的角色", "在場的成員"]) p.turn(JOIN, `先想此刻想要什麼、在意什麼、打算怎麼做，再照${char}的個性、彼此的關係和眼前的情況，主動往那個方向去做、去說、去要。`, "先想打算怎麼做，再照彼此的關係和眼前的情況，主動往那個方向走。");
-  // 開頭怎麼起筆、想法和決定不代寫：內建文風有就留那邊的
+  // 開頭怎麼起筆：內建文風有就用那條完整的（接著由 foldProseIntoTurn 放到最後那段）
   if (p.has(PROSE_LINES.opening)) p.turn(head, "開頭從角色的新反應、動作或直接回話切進去，禁止重播", "禁止重播");
-  if (p.has(PROSE_LINES.notForUser)) p.turn(head, "禁止替{{user}}寫台詞、動作、表情、想法或決定", "禁止替{{user}}寫台詞、動作、表情");
-  if (above.length === 14 && p.has(...above)) p.turn(head, LONG_BANS, LONG_BANS_ABOVE);
+  foldProseIntoTurn(p, head);
 }
 
 // ── 線下（私聊、群聊、圍觀群）──
@@ -158,7 +156,8 @@ export function tidyChatMessages(messages: Message[], names: Names, { group = fa
   if (paced) {
     const style = "- **Style**: 不必硬拆成很短的句子，也不必刻意湊長。說完就停，不要每輪都是差不多的則數、每則都是一句完整的話。";
     for (const rule of [CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF]) p.line(rule, style);
-    p.line(GROUP_LENGTH_RULE, "- 群聊裡短訊息常見；不必硬拆成很短的句子，也不必刻意湊長。");
+    // 打字群聊的長短照私聊那句，「不必硬拆、不必湊長」跟它打架，不送
+    p.line(GROUP_LENGTH_RULE, near ? null : "- 群聊裡短訊息常見；不必硬拆成很短的句子，也不必刻意湊長。");
     if (p.has("可發多條訊息，每條訊息之間用一個【空行】分隔")) p.line("- **Message Splitting**: Decide how many messages to send based on your role setup, personality, speaking style, and preferred way of expression. Separate each message with one blank line.", null);
   }
   // 照抄、換句話、加問號丟回去，和安慰落在這件事上：【聊天怎麼說話】各有一條
@@ -179,6 +178,8 @@ export function tidyChatMessages(messages: Message[], names: Names, { group = fa
     '["角色名"評論 "帖子原文片段"]評論內容[/評論]', "【要求】角色名必須是當前群聊成員；只能評論{{user}}發的帖子；原文片段必須足夠獨特，能定位具體帖子；評論短、自然。"]) p.line(line, line.split("帖子").join("貼文"));
   if (!group) return;
 
+  // 說過一次就別再報：關心那段講了（圍觀群沒有那段，照留）
+  if (near && p.has(SAID_ONCE_RULE)) p.turn(GROUP_TURN_HEAD, "禁止每輪都報在忙或要走、忙起來", "禁止忙起來");
   if (near || p.has("- 每個角色照自己的設定說話，禁止大家都同一種口氣")) p.line(GROUP_PERSONA_RULE, GROUP_PERSONA_RULE.replace("每個角色的語氣和用詞照各自的人設。", ""));
   if (near || p.has(talkLine("- 禁止套霸總"))) p.line(GROUP_REALISTIC_RULE, GROUP_REALISTIC_RULE.replace("不要油膩霸總、", ""));
   if (near || p.has("照真人傳簡訊、講電話那樣：口語")) p.line("- 口語化、可以碎片化；幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗", "- 幽默或嚴肅、話多或寡言，照各自的人設和當下話題，不要每個人都在搞笑接梗");

@@ -10,7 +10,8 @@ import { withBodyNumbers } from "../../lib/plain-talk";
 import { houseProse, PROSE_DEFAULTS, saveProse } from "../../lib/house-prose";
 import { previewStoryPromptPayload } from "../../lib/story-engine";
 import { STORY_NOVEL_PROSE_STYLE_SCHEMES, upgradeStoryProsePrompt } from "../../lib/story-storage";
-import { LONG_BANS_ABOVE, LONG_TURN_LINES } from "../../lib/writing-habits";
+import { TURN_BANS_HEAD } from "../../lib/prompt-fold";
+import { LONG_TURN_LINES } from "../../lib/writing-habits";
 import { buildDreamStoryMessages, newDreamStory } from "../../lib/dream-story";
 import { proseParts } from "./helpers/prose-parts";
 
@@ -96,7 +97,7 @@ test("每輪那段：內建文風有寫的不送第二次；關掉、清空或�
     for (const build of [offline, story]) {
       reset(); let text = await build();
       assert.equal(times(text, "輕輕、微微、故意"), 1); assert.equal(times(text, see), 1); assert.equal(times(text, "禁止知道別人沒說出口的心思"), 1);
-      assert.ok(text.includes(LONG_BANS_ABOVE) && !text.includes(LONG_TURN_LINES[2]));
+      assert.equal(times(text, TURN_BANS_HEAD), 1);
       for (const change of [() => { reset(); chat.saveChatAppSettings({ ...chat.loadChatAppSettings(), houseProse: false }); }, () => { reset(); saveProse("common", ""); saveProse("fiction", ""); }, () => { reset(); saveProse("common", "【文風】我自己的。"); saveProse("fiction", "我自己的。"); }]) {
         change(); text = await build();
         assert.match(text, /輕輕、微微、故意這類詞一輪最多一次，句型和前幾輪錯開/); assert.match(text, /看得出是誰的感受；[^）]*禁止知道別人沒說出口的心思/); assert.ok(text.includes(LONG_TURN_LINES.join("\n")));
@@ -145,7 +146,7 @@ test("這一版存著、自己刪掉幾條新加的：不補回；換段那幾�
   try {
     const drop = (text: string, head: string) => text.split("\n").filter(line => !line.startsWith(head)).join("\n");
     saveProse("common", drop(PROSE_DEFAULTS.common, "- 禁止連著否定")); saveProse("fiction", drop(PROSE_DEFAULTS.fiction, "- 換段看時機"));
-    const sent = houseProse("story"); assert.doesNotMatch(sent, /禁止連著否定|換段看時機/); assert.match(sent, /禁止翻譯腔[\s\S]*禁止寫成碎行現代詩/);
+    const sent = houseProse("story"); assert.doesNotMatch(sent, /禁止連著否定|換段看時機/); assert.match(sent, /禁止翻譯腔/); assert.match(sent, /禁止寫成碎行現代詩/);
     reset(); for (const kind of ["first", "diary", "interview", "cocreate", "base"] as const) { assert.doesNotMatch(houseProse(kind), /換段看時機/); assert.match(houseProse(kind), /禁止連著否定/); }
     assert.match(houseProse("dream"), /換段看時機/);
     assert.match(LONG_TURN_LINES.join("\n"), /「沒有……也沒有……」這類連著否定（「不A不B」套話也算）、寫他沒有做什麼/);

@@ -7,7 +7,7 @@ import { toneRule } from "./tone-rule";
 import { assertCharacterHere } from "./gone";
 import { plainTalkAndRested } from "./rested-topics";
 import { withBodyNumbers } from "./plain-talk";
-import { houseProse, houseProseAsShipped, houseProseEnabled, mergeHouseProse, PROSE_NOT_FOR_USER, PROSE_STOP } from "./house-prose";
+import { houseProse, houseProseAsShipped, houseProseEnabled, mergeHouseProse, PROSE_NOT_FOR_USER, PROSE_STOP, titledProse } from "./house-prose";
 import { appWorldBooks } from "./app-character-context";
 import { dreamLengthRule, lengthLimitText } from "./length-limits";
 import { kvGet, kvReload, kvSet, registerKvMigration } from "./kv-db";
@@ -21,6 +21,7 @@ import {
   dreamCommonRules,
 } from "./chat-offline-bridge";
 import { buildDreamWakeReality, dreamWakeRules, dreamWakeLengthText } from "./dream-wake";
+import { foldDreamProse, shortJoin } from "./prompt-fold";
 import { dreamTurnLines, whoseFactRule } from "./writing-habits";
 import { bansThoughts, DEFAULT_DREAM_STYLE, DREAM_STYLE_FOCUS, DREAM_WAKE_STYLE_FOCUS, normalizeDreamStyle, withoutThoughts, type DreamStyle } from "./style-texts";
 import { fitStoryTurns, storyAdvanceNote, storyFollowNote, storyJoinNote, usedPhrasesNote } from "./story-continuity";
@@ -240,20 +241,21 @@ const stockExamples = () => /避免(.*)這類/.exec(OFFLINE_WRITING_RULES[2])?.[
 
 /**
  * 每輪貼在最後的文筆提醒：前面的規則離動筆的地方太遠，套話和前文的比喻還是會漏出來。
+ * folded：內建文風裡跟這裡重複的整條搬過來了（prompt-fold），簡短的那串就不列。
  * house：內建文風整份照出廠的送了（houseProseAsShipped），那邊寫過的只提醒照著寫；關掉或改過就整條列出來。
  * 醒來那段沒有夢裡進行中的事，只留文筆。
  */
-export function dreamProseReminder(names: { char: string; user: string }, awake = false, house = false, enabled = house): string {
+export function dreamProseReminder(names: { char: string; user: string }, awake = false, house = false, enabled = house, folded?: { bans: string[]; voice: string }): string {
   const { char, user } = names;
   const { check, bans, voice } = dreamTurnLines(house, awake);
   const stop = house ? `${user}說停或明顯抗拒時就停下來，明確說不要也一樣，禁止用「個性如此」當理由。` : `${user}說停或明顯抗拒時就停下來。`;
   return [
     "（文筆提醒，每一段都照做：",
-    check,
-    house
+    folded ? check.replace("，禁止把檢查過程", "，或把檢查過程") : check,
+    ...(folded ? ["- 照上面的【內建文風】寫，那裡的每一條禁止都算，破折號也是：要停就斷句，禁止用破折號。", ...folded.bans] : [house
       ? `- 照上面的【內建文風】寫，那裡的每一條禁止都算，破折號也是：要停就斷句，禁止用破折號。另外一律禁止：${bans}。`
-      : `- ${enabled ? "照上面的【內建文風】寫。" : ""}一律禁止：${bans}、前文用過的比喻、意象、形容又拿出來講。不用小說套話和 AI 腔（${stockExamples()}這類都算），用具體的小動作和當下環境的細節代替；不用破折號製造停頓。`,
-    voice,
+      : `- ${enabled ? "照上面的【內建文風】寫。" : ""}一律禁止：${bans}、前文用過的比喻、意象、形容又拿出來講。不用小說套話和 AI 腔（${stockExamples()}這類都算），用具體的小動作和當下環境的細節代替；不用破折號製造停頓。`]),
+    folded ? folded.voice : voice,
     ...(awake ? (house ? [] : ["- 每一段都要往下走。"]) : [`- ${house ? "" : "每一段都要往下走，"}只順著眼前正在發生的事直接往下寫，${char}不反覆徵詢、不反覆猶豫；${stop}`]),
     "- 角色固定的口頭禪除外；角色卡、世界設定裡寫了文風規則或不同的說法、做法就照著寫，跟這裡衝突時，只有那一條以世界設定為準。）",
   ].join("\n");
@@ -321,8 +323,10 @@ export function buildDreamStoryMessages(
   const awake = isWakeTurn(story, action);
   // 不代寫、說停就停：最後一則有更完整的一條（醒來那段不講說停，照送）
   const noThoughts = bansThoughts(DREAM_STYLE_FOCUS[normalizeDreamStyle(story.style)]), calm = noThoughts ? withoutThoughts : (text: string) => text;
-  const house = withBodyNumbers(houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts }));
+  const prose = withBodyNumbers(houseProse("dream", books, { scenes: ["other_apps"], elsewhere: awake ? [PROSE_NOT_FOR_USER] : [PROSE_NOT_FOR_USER, PROSE_STOP], noThoughts }));
   const merged = houseProseEnabled(), shipped = houseProseAsShipped();
+  // 跟最後的文筆提醒重複的只留在最後（離動筆最近）；她改過、關掉就照舊
+  const folded = shipped ? foldDreamProse(prose, Boolean(toneRule())) : undefined, house = titledProse(folded?.prose ?? prose);
   const names = { char: name, user: userName };
   const opened = story.turns.some(t => t.role === "char");
   const cast = normalizeDreamCast(story.cast);
@@ -402,7 +406,7 @@ export function buildDreamStoryMessages(
     latest: action.kind === "user" ? action.text : "",
     userTexts: [story.seed, ...story.turns.filter(t => t.role === "user").map(t => t.text)],
   });
-  const join = written.length ? storyJoinNote(written[written.length - 1]) : "";
+  const joined = written.length ? storyJoinNote(written[written.length - 1]) : "", join = folded ? shortJoin(joined) : joined;
   // 不替她決定、不換句話重說：最後那段和內建文風（關掉時是文筆提醒）已經講了
   const advance = (streak: number) => calm(storyAdvanceNote(names, streak)).replace(`禁止替${userName}決定動作、說話或答應；`, "").replace("禁止只把上一段的描寫換句話再說一次；", "");
   const withNotes = (...parts: string[]) => parts.filter(Boolean).join("\n\n");
@@ -432,7 +436,7 @@ export function buildDreamStoryMessages(
     awake ? "" : `\n${dreamPlanNote(basis, names, opened)}\n`,
     focus,
     awake ? "" : calm(dreamSceneNote(names, { aware: story.aware === true, basis, opened })),
-    dreamProseReminder(names, awake, shipped, merged),
+    dreamProseReminder(names, awake, shipped, merged, folded),
     toneRule(),
     dreamFinalNote(names, { awake, written: action.kind === "resume" ? (story.turns.at(-1)?.text ?? "").replace(/\s/g, "").length : 0 }),
   ].filter(Boolean).join("\n");

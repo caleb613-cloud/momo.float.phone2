@@ -72,13 +72,15 @@ test("線下、群聊線下：四種各送定稿的字一次；沒選過用預�
   assert.ok(bridge.adaptOfflineFormatRules("chat_offline_format", optin.replace("禁止一步一步交代。", "禁止一步一步交代。我加的。"), undefined, false, "brisk").includes("我加的。"));
 });
 
+// 線下、劇情送出前把同一行的「禁止」收成一個（lib/prompt-fold.ts）
+const SHORT_BANS = "- 禁止每隔幾句插一段心理分析、接著反省或講道理，或拿過去的創傷解釋現在的反應。";
 test("選「動作」：線下、群聊、夢境、劇情都一樣，念頭那條只留禁止，也不提 *心聲*；其他選項整條照舊", async () => {
   const dream = (style: texts.DreamStyle) => joined(dreams.buildDreamStoryMessages({ name: "周遠", userName: "小滿", realWorld: "" } as Any, { ...dreams.newDreamStory(id, "下雨的碼頭", style), turns: [{ role: "char", text: "他推開門，走進雨裡。" }] } as Any, { kind: "continue" }));
   const books = await storyText("style-novel-action");
   for (const text of [await offline("action"), await offline("action", true), dream("action"), books, joined((await previewDreamPrompt(id, "action")).messages)]) {
-    assert.ok(!text.includes(MIND), HALF); assert.equal(times(text, BANS), 1); assert.doesNotMatch(text, /\*心聲\*|、對白和念頭|話、行動和內心|也可以寫出他們的心思/);
+    assert.ok(!text.includes(MIND), HALF); assert.equal(times(text, BANS) + times(text, SHORT_BANS), 1); assert.doesNotMatch(text, /\*心聲\*|、對白和念頭|話、行動和內心|也可以寫出他們的心思/);
   }
-  for (const text of [await offline("plain"), await offline("inner"), await offline("brisk"), dream("inner"), dream("hazy"), await storyText("style-novel-inner"), await storyText(undefined)]) assert.ok(text.includes(MIND) && !text.includes(BANS));
+  for (const text of [await offline("plain"), await offline("inner"), await offline("brisk"), dream("inner"), dream("hazy"), await storyText("style-novel-inner"), await storyText(undefined)]) assert.ok(text.includes(MIND) && !text.includes(BANS) && !text.includes(SHORT_BANS));
   assert.ok((await storyText("style-novel-inner")).includes("- *心聲*：包裹"));
   // 只換那一行，其他一字不差
   for (const kind of ["story", "dream"] as const) assert.equal(houseProse(kind, [], { noThoughts: true }).replace(BANS, `${MIND}禁止每隔幾句插一段心理分析。念頭寫完就往下走，禁止接著反省或講道理，禁止拿過去的創傷解釋現在的反應。`), houseProse(kind));

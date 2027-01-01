@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { GROUP_OPEN_UP_RULES, groupOpenUpRules } from "../../lib/chat-alive";
-import { sameHints } from "../../lib/chat-rhythm";
+import { pickGroupHints } from "../../lib/group-talk";
 import { buildOfflineTurnReminder } from "../../lib/chat-offline-bridge";
 import { buildSummaryAppendix } from "../../lib/memory-summarizer";
 import { GROUP_TURN_LINES, PRIVATE_LENGTH_LINE } from "../../lib/private-talk";
@@ -40,9 +40,10 @@ test("「AI 本人」只在群裡真的有本體時才寫，而且只講那一�
 });
 
 test("好幾位犯同一個毛病：併成一行；不一樣的各自留著；句子裡還提到自己的不併", () => {
-  assert.deepEqual(sameHints([["周遠", "周遠最近每一則都偏長"], ["林澄", "林澄最近每一則都偏長"], ["阿哲", ""]]), ["周遠、林澄最近每一則都偏長"]);
-  assert.deepEqual(sameHints([["周遠", "周遠一直說「好」\n周遠都偏長"], ["林澄", "林澄都偏長"]]), ["周遠一直說「好」", "周遠、林澄都偏長"]);
-  assert.deepEqual(sameHints([["周遠", "周遠一直說「周遠在」"], ["林澄", "林澄一直說「周遠在」"]]), ["周遠一直說「周遠在」", "林澄一直說「周遠在」"]);
+  const run = (...rows: Array<[who: string, text: string]>) => pickGroupHints(rows.map(([who, text]) => ({ kind: "pace", who, text })), () => []).map(hint => hint.text);
+  assert.deepEqual(run(["周遠", "周遠最近每一則都偏長"], ["林澄", "林澄最近每一則都偏長"]), ["周遠、林澄最近每一則都偏長"]);
+  assert.deepEqual(run(["周遠", "周遠一直說「好」"], ["周遠", "周遠都偏長"], ["林澄", "林澄都偏長"]), ["周遠一直說「好」", "周遠、林澄都偏長"]);
+  assert.deepEqual(run(["周遠", "周遠一直說「周遠在」"], ["林澄", "林澄一直說「周遠在」"]), ["周遠一直說「周遠在」", "林澄一直說「周遠在」"]);
 });
 
 test("話少的角色：字數那行照舊，只放寬對白句數；選動作寫法時不提心情", () => {

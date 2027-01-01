@@ -391,7 +391,13 @@ export function profileEntryId(characterId: string): string {
 /** 寫的是使用者的事的那幾塊：新寫的要指得出來自哪條記憶 */
 export const USER_BLOCKS: ReadonlySet<string> = new Set(["user_now", "user_likes", "promises", "relationship", "impression"]);
 
+/** 情話和玩笑不是個性：寫進去每天帶著，他會變成只圍著她轉 */
+export const SELF_VIEW_RULE = "寫{{char}}自己的個性、在意的事和生活重心。聊天裡的撒嬌、情話、一時的玩笑和誇張說法，禁止當成他是怎樣的人寫進去。";
+
 const COGNITION_SOURCE_RULE = `
+
+【我是怎樣的人】
+- self_view ${SELF_VIEW_RULE}目前的清單裡已經有這類的，這次拿掉；標了「手動」「改過」的不動。
 
 【來源】
 - 新增的記憶每條前面的 [N1] 是代號。user_now、user_likes、promises、relationship、impression、self_view、my_craft 和 profile 裡，新寫的或改過意思的，寫成 {"text":"…","from":["N1"]}，from 填它根據的代號；照舊留著的直接寫原本那句。
@@ -838,7 +844,7 @@ export async function rewriteCognition(
         .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile, manual)}`)
         .replace(/\{\{events\}\}/gi, () => numbered)
         + memoryPeopleSection(characterName, memoryUserName(characterId), "cognition")
-        + COGNITION_SOURCE_RULE
+        + COGNITION_SOURCE_RULE.replace(/\{\{char\}\}/g, () => characterName)
         + MEMORY_WRITING_RULES
         + coreRetractedSection(retracted.befores, "清單和側寫");
 

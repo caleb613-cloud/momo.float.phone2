@@ -47,3 +47,16 @@ test("朋友圈：最早那版簡體雙語規則換成現在的，自己寫的�
   assert.doesNotMatch(ownRecentPostsBlock(id, [{ content: "動態：碼頭的風很大" }]), /碼頭/);
   assert.equal(ownRecentPostsBlock("別人", []), "");
 });
+
+test("日記的日程：只帶昨天、今天和之後約好的", async () => {
+  const { buildDiarySchedule, saveCalendarWeekPlan } = await import("../../lib/calendar-storage");
+  const { getWeekStartIso } = await import("../../lib/calendar-utils");
+  const { id } = newChar({ name: "周遠" });
+  const now = new Date("2026-12-23T00:09:00Z"), zone = "Asia/Taipei"; // 星期三 08:09
+  const item = (n: number, date: string, title: string, more = {}) => ({ id: `i${n}`, date, weekday: "", startTime: "14:00", endTime: "15:00", location: "碼頭", title, colorKey: "blue", source: "generated", createdAt: "", updatedAt: "", ...more });
+  saveCalendarWeekPlan({ ownerType: "character", ownerId: id, weekStart: getWeekStartIso(new Date(2026, 11, 23)), items: [item(1, "2026-12-21", "前天的事"), item(2, "2026-12-22", "昨天的事"), item(3, "2026-12-23", "今天下午的事"), item(4, "2026-12-25", "後天的瑣事"), item(5, "2026-12-26", "約好看船", { kind: "meetup", agreed: true })] } as never);
+  const text = buildDiarySchedule(id, now, zone);
+  assert.ok(text.includes("昨天的事") && text.includes("今天下午的事"), text);
+  assert.ok(text.includes("約好看船"), text);
+  assert.ok(!text.includes("前天的事") && !text.includes("後天的瑣事"), text);
+});

@@ -51,7 +51,7 @@ export function putToneLast<T extends ToneMessage>(messages: T[], rule: string):
 
 /**
  * 真的送出去之前再看一次：組好之後各 App 還會在後面接資料、格式、篇幅，把口氣規則帶到最後。
- * 沒帶這條的（整理記憶、排行程、關掉「台灣用語」）原樣回傳；後面已經接了他的回覆或工具結果的不動。
+ * 沒帶這條的（整理記憶、關掉「台灣用語」）原樣回傳；後面已經接了他的回覆或工具結果的不動。
  */
 export function keepToneLast<T extends ToneMessage>(messages: T[]): T[] {
   const at = messages.map(holds).lastIndexOf(true);
