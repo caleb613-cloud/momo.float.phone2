@@ -17,7 +17,7 @@ test("字數、則數：設定最先，沒設定才照世界書；線下沒填�
   newChar();
   for (const lines of [CHAT_TURN_LINES, AI_SELF_TURN_LINES, CALL_TURN_LINES]) assert.match(lines.at(-1)!, /有設定就照設定，沒設定就照世界書寫明的/);
   const said = bridge.buildOfflineTurnReminder({ charName: "阿澈", userName: "小滿", novel: true, factoryLength: true });
-  assert.match(said, /篇幅照世界書寫明的；世界書沒寫，1000 字左右是起點，不是上限：有東西寫就盡量往下寫/);
+  assert.match(said, /篇幅照世界書寫明的；世界書沒寫，這一輪正文禁止少於 800 字；1000 字左右是起點，不是上限：有東西寫就盡量往下寫/);
   assert.match(bridge.OFFLINE_CONTENT_RULE_NOVEL, /過場一兩句帶過[^\n]*整段篇幅不因此變短/);
 });
 

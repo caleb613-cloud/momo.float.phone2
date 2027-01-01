@@ -1,3 +1,4 @@
+import { proseAnchor } from "./writing-habits";
 import { banSpeakingForUser } from "./not-for-user";
 import { buildRewriteNote } from "./rewrite-note";
 import { dropStoryDraft } from "./story-tail";
@@ -283,6 +284,8 @@ async function buildVnPromptMessages(
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
   messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
+  const anchor = proseAnchor(messages.map(message => typeof message.content === "string" ? message.content : "").join("\n"));
+  if (anchor) messages.push({ role: "system", content: anchor });
   const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
   if (ownLength) messages.push({ role: "system", content: ownLength });
   banSpeakingForUser(messages, { char: character.name, user: userName });

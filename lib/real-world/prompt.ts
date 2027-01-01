@@ -211,7 +211,8 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
   // 定位只給看得到的角色；離開平常所在地時虛擬地名先不套用，回來再恢復
-  const canSeeLocation = input.includeLocation === true && locationVisibleTo(s, input.characterId);
+  // 線下是場景自己寫的地方和天氣：手機定位、即時天氣會跟場景打架，不帶
+  const canSeeLocation = input.offline !== true && input.includeLocation === true && locationVisibleTo(s, input.characterId);
   // 只用這一輪取得的位置（chat-engine 每輪重新定位），不讀記憶體裡可能過時的結果
   const turnLocation = canSeeLocation ? input.location ?? null : null;
   const located = canSeeLocation ? locatedWeatherCity(s, turnLocation) : "";
@@ -238,7 +239,7 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
   }
 
   const beforeWeather = live.length;
-  if (s.weatherEnabled && !future && !weatherCompanionActive()) {
+  if (s.weatherEnabled && input.offline !== true && !future && !weatherCompanionActive()) {
     const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity), s.user.timeZone) : "";
     if (uw) live.push(uw);
     if (!aiSelf && ch?.city && charLabel) {
@@ -377,7 +378,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     const place = ch.virtualName || (view === "parallel" ? "" : ch.city);
     if (place) parts.push(`所在地 ${place}${inBrackets(apartNote(ch, who))}`);
     else if (view === "parallel") parts.push(`所在地 他的世界${inBrackets("不說真實城市", apartNote(ch, who))}`);
-    if (s.weatherEnabled && !future && !weatherCompanionActive() && ch.city && place) {
+    if (s.weatherEnabled && deps.offline !== true && !future && !weatherCompanionActive() && ch.city && place) {
       const w = readWeather(ch.city);
       if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
     }
@@ -401,7 +402,7 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     const userPlace = s.location ? userPlaceLabel(s) : s.user?.virtualName || s.user?.city || "";
     const userParts: string[] = [];
     if (userPlace) userParts.push(`所在地 ${userPlace}`);
-    if (s.weatherEnabled && !future && !weatherCompanionActive() && s.user?.city && userPlace) {
+    if (s.weatherEnabled && deps.offline !== true && !future && !weatherCompanionActive() && s.user?.city && userPlace) {
       const w = readWeather(s.user.city);
       if (w && isCurrent(w.fetchedAt, realNow)) userParts.push(groupWeather(w));
     }

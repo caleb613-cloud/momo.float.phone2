@@ -1,4 +1,4 @@
-// lib/attached-chat.ts — 線下、日記、朋友圈、排日程附帶的線上私聊：最近 20 則照帶；更早的，整理進記憶的才不帶，還沒整理的照帶。
+// lib/attached-chat.ts — 線下、劇情、日記、朋友圈、排日程附帶的線上私聊：最近 20 則照帶；更早的，整理進記憶的才不帶，還沒整理的照帶。
 // 整理過的慢信和私聊事件只留日期和開頭一兩句。只決定送什麼，不動存著的。
 import { clipAtSentence } from "./round-summary";
 
@@ -13,9 +13,10 @@ const LETTER = /^([\s\S]*?在信裡寫)：\n「([\s\S]*)」(?:\n([\s\S]*))?$/;
 
 /**
  * entries：這位角色的線上私聊（舊到新）。covered：整理進記憶了沒。eventTail：往回看幾則以內的事件留摘要。
+ * whole：這幾封信整封帶（lettersInFull）。
  * 回傳留下的那些（舊到新）；整理過的事件 content 換成短的。
  */
-export function fitAttachedChat<T extends Attached>(entries: readonly T[], covered: (entry: T) => boolean, eventTail: number): T[] {
+export function fitAttachedChat<T extends Attached>(entries: readonly T[], covered: (entry: T) => boolean, eventTail: number, whole: ReadonlySet<string> = new Set()): T[] {
     const talk = entries.filter(entry => !entry.privateEvent);
     const recent = new Set(talk.slice(-ATTACHED_CHAT_TAIL));
     const events = new Set(entries.slice(-Math.max(eventTail, ATTACHED_CHAT_TAIL)).filter(entry => entry.privateEvent));
@@ -23,7 +24,7 @@ export function fitAttachedChat<T extends Attached>(entries: readonly T[], cover
     const kept: T[] = [];
     for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i];
-        if (!covered(entry) || recent.has(entry)) {
+        if (!covered(entry) || recent.has(entry) || whole.has(entry.id)) {
             const own = entry.privateEvent && LETTER.exec(entry.privateEvent.text)?.[3];
             if (own) rules.add(own);
             kept.push(entry);

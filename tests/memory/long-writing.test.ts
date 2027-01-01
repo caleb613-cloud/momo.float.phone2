@@ -52,7 +52,7 @@ test("以前按過「加進去」的：送出時換成新篇幅、存檔不動�
 test("寫一場夢照原本的字數與對白；醒來那段不套對白句數", () => {
   const dream = dreamStoryWritingRules("inner", { char: "阿澈", user: "小晴" }).join("\n");
   assert.match(dream, /每輪以 1000 字左右為準/);
-  assert.match(dream, /每輪約 4–7 句/);
+  assert.doesNotMatch(dream, /4–7 句/, "對白幾句寫在最後一則（dream-opening.test.ts）");
   assert.doesNotMatch(dream, /每一千字/);
   assert.doesNotMatch(dreamStoryWritingRules("inner", { char: "阿澈", user: "小晴" }, false, true).join("\n"), /4–7|1000 字/, "醒來那段不送對白句數和 1000 字");
   const wake = dreamWakeRules({ char: "阿澈", user: "小晴" }, false).join("\n");

@@ -284,7 +284,7 @@ export function dropQuotedSentences(text: string, recent: string): string {
 
 /**
  * 夢境劇場讀的世界書：夢境劇場自己的 App 綁定；沒另外設定就沿用棲所（棲所沒另綁就是角色預設，再沒有就是全域），
- * 停用的不讀、只在「其他 App」場合用的才算；常駐條目照勾選的觸發機率，關鍵字條目比對核心記憶與夢裡正在寫的內容（不比對私聊）。
+ * 停用的不讀、只在「其他 App」場合用的才算；常駐條目照勾選的觸發機率，關鍵字條目只比對兩人名字、夢的主題與這場夢寫過的內容（不比對記憶、私聊）。
  */
 export function buildDreamWorldSetting(characterId: string, scanText: string, names: { char: string; user: string }, segments: readonly string[] = []): string {
   // 條目自己設了「看最近幾則」：在夢裡一段算一則；偷看沒有段落，照原本比對全部
@@ -321,7 +321,7 @@ export type DreamContext = Awaited<ReturnType<typeof loadDreamContext>>;
  * extraScan：寫一場夢時正在寫的內容（主題、最近幾段、她這一步），只拿去比對世界書關鍵字。
  * source：這場夢抽到的方向與影子；before＝夢開始的時間，之後才聊的不帶進來，每一輪看到的才一樣。
  */
-export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number; /** 寫到現在的每一段（含她這一步） */ segments?: readonly string[] } = {}, /** 提示詞檢視用不花錢的那份 */ recall: RecallMemories = retrieveMemoriesForPrompt) {
+export async function loadDreamContext(characterId: string, extraScan = "", source: DreamPlan & { before?: number; /** 寫到現在的每一段（含她這一步） */ segments?: readonly string[]; /** 會寫到醒來之後：兩人住哪裡也拿去比對 */ atHome?: boolean } = {}, /** 提示詞檢視用不花錢的那份 */ recall: RecallMemories = retrieveMemoriesForPrompt) {
   const character = loadCharacters().find(c => c.id === characterId);
   if (!character) throw new Error("找不到這個角色。");
 
@@ -373,10 +373,10 @@ export async function loadDreamContext(characterId: string, extraScan = "", sour
   let relation = "";
   try { relation = buildRelationshipLine(character.id, userName).replace(/照這個關係互動。$/, "").trim(); } catch { /* 沒設關係不擋 */ }
   const mood = buildMoodPromptLine(character.id);
-  // 兩個人各自住哪裡。地名也拿去比對世界書：那邊寫得清楚、但要提到地名才會帶進來
+  // 兩個人各自住哪裡。寫到醒來時地名也拿去比對世界書：那邊寫得清楚、但要提到地名才會帶進來
   const homes = buildHomesLine(character.id, name, userName);
-  // 世界設定：關鍵字比對記憶與夢裡正在寫的內容（帶兩人名字，用角色名當鍵的條目也會中）；私聊只在「最近的回憶」才比對
-  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, chatUse === "memory" ? chat : "", coreText, longTermText, homes, extraScan].filter(Boolean).join("\n"), { char: name, user: userName }, source.segments?.length ? [...(chatUse === "memory" && chat ? chat.split("\n") : []), ...source.segments] : []);
+  // 世界設定：關鍵字只比對這場夢的主題和寫過的內容（帶兩人名字，用角色名當鍵的條目也會中）。核心記憶、長期記憶、私聊都不掃，不然會拉進一堆無關的條目
+  const worldSetting = buildDreamWorldSetting(character.id, [name, userName, source.atHome ? homes : "", extraScan].filter(Boolean).join("\n"), { char: name, user: userName }, source.segments?.length ? source.segments : []);
 
   // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）
   const realWorld = buildAppRealWorldBlock({
@@ -416,7 +416,7 @@ const drawPeekPlan = (characterId: string) => drawDreamPlan(characterId, { hasCh
 async function buildDreamRequest(characterId: string, style: DreamStyle, plan: DreamPlan, recall?: RecallMemories) {
   const direction = plan.direction!;
   const remembering = direction === "memory";
-  const ctx = await loadDreamContext(characterId, "", plan, recall);
+  const ctx = await loadDreamContext(characterId, "", { ...plan, atHome: true }, recall);
   const { character, apiConfig, name, userName, realWorld } = ctx;
   const wakeReality = buildDreamWakeReality({ characterId: character.id, name, userName, timeZone: character.timeZone });
   const names = { char: name, user: userName };

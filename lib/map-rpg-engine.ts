@@ -24,6 +24,7 @@ import { clipText } from "./clip-text";
 import { resolveBinding, loadBindingConfig, loadPresets, loadWorldBooks, loadRegexes, resolveUserIdentity, loadApiConfigs } from "./settings-storage";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { ADVENTURE_DM_MEET_LINE, STORY_HABIT_LINE } from "./story-meet";
+import { proseAnchor } from "./writing-habits";
 import { retrieveMemoriesForPrompt, retrieveCoreMemoriesForPrompt } from "./memory-service";
 import { recallForPreview } from "./prompt-preview-recall";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
@@ -862,14 +863,19 @@ export function emptyReason(error?: string): string {
   return /再試|重試/.test(plain) ? plain : `${plain}，再試一次。`;
 }
 
+/** 內建文風夾在主持人提示詞裡：最常犯的幾條放到最後再點一次，台灣用語那段照舊收尾 */
+function anchorLast<T extends { content: string }>([system, user]: T[]): T[] {
+  return [system, { ...user, content: toneAfter([user.content, proseAnchor(system.content)].filter(Boolean).join("\n\n")) }];
+}
+
 export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneResult> {
   const dmLog = dmLogger();
   const { system: scenePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
-  const messages = [
+  const messages = anchorLast([
     { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
-    { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
-  ];
+    { role: "user", content: renderUserNameMacro(userMsg, playerName) },
+  ]);
   dmLog("DM場景·傳送", formatDebugMessages(messages, apiConfig));
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
@@ -1300,10 +1306,10 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   const dmLog = dmLogger();
   const { system: resolvePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
-  const messages = [
+  const messages = anchorLast([
     { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
-    { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
-  ];
+    { role: "user", content: renderUserNameMacro(userMsg, playerName) },
+  ]);
   dmLog("DM裁決·傳送", formatDebugMessages(messages, apiConfig));
 
   const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.8 });
@@ -1628,10 +1634,10 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   const dmLog = dmLogger();
   const { system: endingPrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT), buildDMUserMsg(ctx, true));
   const playerName = dmPlayerName(ctx);
-  const messages = [
+  const messages = anchorLast([
     { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
-    { role: "user", content: toneAfter(renderUserNameMacro(userMsg, playerName)) },
-  ];
+    { role: "user", content: renderUserNameMacro(userMsg, playerName) },
+  ]);
 
   dmLog("DM結局·傳送", formatDebugMessages(messages, apiConfig));
 

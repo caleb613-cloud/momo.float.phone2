@@ -1,12 +1,12 @@
-// lib/group-schedule.ts — 群聊裡每位成員自己的日程：此刻、今天剩下的、明天的重點；約好的事不管哪天都留。
-// 私聊和其他 App 照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
+// lib/group-schedule.ts — 群聊成員、私聊線下、劇情用的短版日程：此刻、今天剩下的、明天的重點；約好的事不管哪天都留。
+// 私聊線上和其他 App 照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
 import { asideLines, loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
 import type { CalendarScheduleItem } from "./calendar-types";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, sortScheduleItems, timeToMinutes } from "./calendar-utils";
 import { scheduleTimeZoneOf } from "./char-routine";
 import { loadCharacters } from "./character-storage";
 import { CALENDAR_MEETUP_LABEL } from "./calendar-utils";
-import { describeScheduleNow } from "./schedule-now";
+import { describeScheduleNow, getScheduleNow } from "./schedule-now";
 import { isTogetherItem } from "./schedule-relations";
 import { isUnagreedUserPlan, isUserPromise, planTitle, USER_PLAN_NOTE, USER_PLAN_TAG, type UserPlanContext } from "./schedule-user-plan";
 
@@ -17,7 +17,18 @@ const isSleep = (item: CalendarScheduleItem): boolean => /^(?:睡|就寢|補眠)
 const isMove = (item: CalendarScheduleItem): boolean => item.location.includes("→");
 const isMeal = (item: CalendarScheduleItem): boolean => /早餐|午餐|晚餐|早午餐|宵夜|吃飯/.test(item.title);
 
-export function buildGroupMemberSchedule(characterId: string, now: Date = new Date()): string {
+export const SCENE_NOW = "照場景裡正在發生的事";
+/** 線下、劇情是面對面的場景：場景演起來了（started）就照場景；第一段才看日曆，這時在睡覺的不算數（人就在場上），其他的也讓給場景自己寫的時段和地方 */
+export function sceneCurrentSchedule(characterId: string, now: Date, current: string, started = false): string {
+  if (!current) return "";
+  if (started) return SCENE_NOW;
+  const { current: item } = getScheduleNow(characterId, now, scheduleTimeZoneOf(characterId));
+  if (current === "無" || (item && /^(?:睡(?!前)|午睡|小睡|就寢|補眠)/.test(item.title.trim()))) return SCENE_NOW;
+  return `${current}（場景裡寫了別的時段或地方，就照場景，這條不算）`;
+}
+
+/** scene：線下、劇情，此刻那一項由「當前正在進行的日程」講，這裡不再放 */
+export function buildGroupMemberSchedule(characterId: string, now: Date = new Date(), { scene = false }: { scene?: boolean } = {}): string {
   const timeZone = scheduleTimeZoneOf(characterId);
   const wall = zonedWallClock(now, timeZone);
   const minute = wall.getHours() * 60 + wall.getMinutes();
@@ -43,7 +54,7 @@ export function buildGroupMemberSchedule(characterId: string, now: Date = new Da
   const kept = week.filter(item => agreed(item) && !shown.has(item));
 
   const lines: string[] = [];
-  const current = describeScheduleNow(characterId, now, timeZone);
+  const current = scene ? "無" : describeScheduleNow(characterId, now, timeZone);
   if (current !== "無") lines.push(`你此刻的日程：${current}`);
   const day = (date: string) => `${date} ${getWeekdayLabel(date)}`;
   const list = (items: CalendarScheduleItem[], dated = false) => items.map(item => `${dated ? `${day(item.date)} ` : ""}${lineOf(item, context)}`).join("；");

@@ -103,6 +103,30 @@ export function mentionsHisLetter(said: string, speaker: "user" | "character"): 
   return rest.includes("信") || (speaker === "character" && ASKED_ARRIVED.test(rest.replace(ASKED_OTHER, ""))) || (speaker === "user" ? HIS_FROM_HER : HIS_FROM_HIM).test(rest);
 }
 
+/** 在聊慢信沒有，誰寄的都算（「微信」「相信」、銀行寄的不算） */
+export const talksOfLetters = (said: string): boolean => /信|那封/.test(said.replace(HIS_AS_MAIL, "$1信").replace(OTHER_MAIL, "").replace(NOT_A_LETTER, ""));
+
+/** 最近幾則裡提到信，就把信的全文帶著 */
+const LETTER_TALK_BACK = 6;
+/**
+ * 私聊、私聊線下要整封帶著的信（最多兩封），整理進記憶了也一樣：
+ * 她寄來的、他寄出的最新那封，寄到之後還沒人聊過；或最近幾則正在聊信。
+ */
+export function lettersInFull(characterId: string, history: readonly ChatMessage[]): Set<string> {
+  const session = loadChatSessions().find(item => !item.isGroup && item.contactId === characterId);
+  const all = session ? loadChatMessages(session.id) : [];
+  const letters = all.filter(m => !m.isRetracted && m.mediaType === "system_instruction" && (m.mediaData?.letterEvent === "arrived" || m.mediaData?.letterEvent === "wrote"));
+  if (!letters.length) return new Set();
+  const spoken = (m: ChatMessage) => (m.role === "user" || m.role === "assistant") && !m.isRetracted;
+  const talk = history.filter(spoken);
+  if (talk.slice(-LETTER_TALK_BACK).some(m => talksOfLetters(m.content || ""))) return new Set(letters.slice(-2).map(m => m.id));
+  return new Set((["arrived", "wrote"] as const).flatMap(event => {
+    const newest = letters.filter(m => m.mediaData?.letterEvent === event).at(-1);
+    const cameUp = newest && [...all.filter(spoken), ...talk].some(m => compareTime(m.createdAt, newest.createdAt) > 0 && talksOfLetters(m.content || ""));
+    return newest && !cameUp ? [newest.id] : [];
+  }));
+}
+
 /** 這個時刻之後，私聊、群聊、線下有沒有人提過他寄的信 */
 export function hisLetterCameUp(characterId: string, since: string): boolean {
   const heard = (text: string | undefined, speaker: "user" | "character") => Boolean(text && mentionsHisLetter(text, speaker));
