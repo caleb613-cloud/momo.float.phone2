@@ -282,6 +282,13 @@ export function markTopicsShared(groupId: string, shared: Record<string, string[
     if (changed) writeGroupTopics(groupId, { ...state, boxes });
 }
 
+/** 這麼多天內的話題，有成員還沒收到就補；更早的不補 */
+export const TOPIC_MISSED_DAYS = 14;
+/** 還有成員沒收到的話題盒：整理出來時他正在整理記憶，或中途被關掉。收過、重複、後來自己刪掉的都算收到 */
+export function missedTopics(groupId: string, memberIds: readonly string[], now = Date.now()): TopicBox[] {
+    return loadGroupTopics(groupId).boxes.filter(box => now - Date.parse(box.to) < TOPIC_MISSED_DAYS * 86_400_000 && memberIds.some(id => !box.sharedTo?.includes(id)));
+}
+
 /** 有哪些群的話題盒（給私聊用；只讀）。 */
 export function loadAllGroupTopics(): Record<string, GroupTopicState> {
     return readAll();

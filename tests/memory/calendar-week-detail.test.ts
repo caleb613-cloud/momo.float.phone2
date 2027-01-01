@@ -1,10 +1,10 @@
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findIncompleteScheduleDates, generateWeeklyCalendarSchedule, isScheduleDayRefined, parseScheduleLines, remainingWeekDates } from "../../lib/calendar-engine";
+import { findIncompleteScheduleDates, generateTodayCalendarSchedule, generateWeeklyCalendarSchedule, isScheduleDayRefined, parseScheduleLines, remainingWeekDates, saveScheduleText } from "../../lib/calendar-engine";
 import { layoutDayEvents } from "../../lib/calendar-layout";
 import { cleanScheduleTitle, loadCalendarWeekPlan, saveCalendarWeekPlan, zonedWallClock } from "../../lib/calendar-storage";
-import { formatIsoDate, getWeekDates, getWeekStartIso, getWeekdayLabel } from "../../lib/calendar-utils";
+import { formatIsoDate, getWeekDates, getWeekStartIso, getWeekdayLabel, parseIsoDate } from "../../lib/calendar-utils";
 import { pickAutoScheduleDates } from "../../lib/auto-schedule";
 import { buildRelatedScheduleLines } from "../../lib/schedule-relations";
 import { saveCharacters } from "../../lib/character-storage";
@@ -150,4 +150,45 @@ test("排整週：一次呼叫排完；過完的日子與手動新增的不動�
   assert.equal(past.success, false);
   assert.match(past.error ?? "", /過完/);
   assert.ok(formatIsoDate(next));
+});
+
+test("當天中途重排：過完的照留，正在做的做到新安排開始，新的只收從現在往後的", () => {
+  saveCharacters([{ id: "mid", name: "林曳" }, { id: "wk", name: "測試角色", persona: "工程師" }] as never);
+  const TODAY = "2026-12-23", WEEK = "2026-12-21";
+  const put = () => saveCalendarWeekPlan({ id: "m", ownerType: "character", ownerId: "mid", weekStart: WEEK, updatedAt: "", items: [
+    item({ id: "a", date: TODAY, startTime: "08:00", endTime: "09:00", title: "吃早餐" }),
+    item({ id: "b", date: TODAY, startTime: "13:00", endTime: "18:00", title: "寫報告" }),
+    item({ id: "c", date: TODAY, startTime: "20:00", endTime: "21:00", title: "舊的晚間安排" }),
+    item({ id: "d", date: TODAY, startTime: "19:00", endTime: "19:30", title: "我自己加的", source: "manual" }),
+  ] });
+  const save = (...rows: string[]) => {
+    put();
+    saveScheduleText("mid", WEEK, [TODAY], `${rows.join("\n")}\n【排完】`, false, undefined, { today: TODAY, nowMinute: 15 * 60 });
+    return loadCalendarWeekPlan("character", "mid", WEEK)!.items.map(i => `${i.startTime}-${i.endTime} ${i.title}`).sort();
+  };
+  assert.deepEqual(save(line(TODAY, "08:00", "09:00", "改寫過的早上"), line(TODAY, "15:30", "16:30", "去超市"), line(TODAY, "22:00", "23:00", "看書")),
+    ["08:00-09:00 吃早餐", "13:00-15:30 寫報告", "15:30-16:30 去超市", "19:00-19:30 我自己加的", "22:00-23:00 看書"]);
+  // 照抄正在做的那件：不會變成兩條
+  assert.deepEqual(save(line(TODAY, "13:00", "17:00", "寫報告"), line(TODAY, "17:00", "18:00", "散步")),
+    ["08:00-09:00 吃早餐", "13:00-17:00 寫報告", "17:00-18:00 散步", "19:00-19:30 我自己加的"]);
+  // 只寫了過去的：今天原本的都不動
+  assert.equal(save(line(TODAY, "08:00", "09:00", "改寫過的早上")).length, 4);
+  assert.ok(save(line(TODAY, "08:00", "09:00", "改寫過的早上")).includes("20:00-21:00 舊的晚間安排"));
+});
+
+test("重排今天：舊的 AI 日程不進提示詞，手動的和約好的另外列", async () => {
+  const today = formatIsoDate(zonedWallClock(new Date(), scheduleTimeZoneOf("wk"))), week = getWeekStartIso(parseIsoDate(today));
+  saveCalendarWeekPlan({ id: "t", ownerType: "character", ownerId: "wk", weekStart: week, updatedAt: "", items: [
+    item({ date: today, startTime: "23:50", endTime: "23:55", title: "舊的晚間安排" }),
+    item({ date: today, startTime: "23:40", endTime: "23:50", title: "我自己加的", source: "manual" }),
+    item({ date: today, startTime: "23:55", endTime: "23:59", title: "跟使用者連線看片", agreed: true }),
+  ] });
+  let sent = "";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init: { body: string }) => { sent = init.body; throw new Error("斷線"); }) as never;
+  try { await generateTodayCalendarSchedule("character", "wk"); } finally { globalThis.fetch = realFetch; }
+  assert.ok(sent);
+  assert.doesNotMatch(sent, /舊的晚間安排|原本的大綱/);
+  assert.match(sent, /手動寫好的是這幾條[^]*我自己加的/);
+  assert.match(sent, /約好的是這幾條[^]*連線看片/);
 });

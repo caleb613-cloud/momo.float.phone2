@@ -26,6 +26,7 @@ import { buildAiSelfGroupBlock, buildRealWorldGroupBlock } from "./real-world/pr
 import { loadRealWorldSettings } from "./real-world/types";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { forSharedScene } from "./memory-private-scale";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
@@ -818,7 +819,7 @@ export async function generateCharacterInterviewAnswer(params: AnswerParams & {
     .join("\n");
   const [memories, coreMemories] = await Promise.all([
     retrieveMemoriesForPrompt(guestId, recallQuery, memConfig).catch(() => null),
-    retrieveCoreMemoriesForPrompt(guestId, memConfig).catch(() => null),
+    retrieveCoreMemoriesForPrompt(guestId, memConfig).then(forSharedScene).catch(() => null),
   ]);
 
   // 查記憶要等一下：這段時間撤回的、關掉的、改過的，照送出這一刻的重讀
@@ -990,7 +991,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
   }
 
   const guest = context.primaryGuest;
-  const coreMemories = await retrieveCoreMemoriesForPrompt(guest.character.id, loadMemoryConfig()).catch(() => null);
+  const coreMemories = await retrieveCoreMemoriesForPrompt(guest.character.id, loadMemoryConfig()).then(forSharedScene).catch(() => null);
   const llmMessages = buildAnswerMessages(context, guest, {
     theme: params.theme,
     question: params.question || "請談談你此刻最想回應的問題。",
