@@ -52,8 +52,8 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & .room-sheet :is(.modal-dialog > .ts-15, .modal-dialog > .ts-16, .modal-title, .room-sheet-money-head > .ts-16, .room-sheet-panel .ts-16) {
     color: var(--sheet-ink);
     font-family: var(--float-art-serif);
-    font-size: calc(18px * var(--app-text-scale, 1));
-    font-weight: 400;
+    font-size: calc(var(--text-dialog) * var(--app-text-scale, 1));
+    font-weight: var(--float-weight, 400);
     letter-spacing: .05em;
   }
   & .room-sheet :is(.menu-label, .modal-body, .modal-body p, .font-medium, .font-semibold, .ts-11) { color: var(--sheet-ink); font-family: inherit; font-weight: inherit; }
@@ -79,15 +79,14 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
 
   /* 按鈕：取消最淡，送出亮一點；還不能送的退淡 */
   & .room-sheet :is(.ui-btn, .room-sheet-back, .room-sheet-go) {
-    min-height: 44px;
-    border: 0 !important;
+    min-height: var(--btn-large); border: 0 !important;
     border-radius: 999px;
     background: var(--sheet-back) !important;
     box-shadow: inset 0 0 0 .7px var(--sheet-line) !important;
     color: var(--sheet-ink) !important;
     font-family: var(--float-art-serif);
-    font-size: calc(15px * var(--app-text-scale, 1));
-    font-weight: 400;
+    font-size: calc(var(--text-button) * var(--app-text-scale, 1));
+    font-weight: var(--float-weight, 400);
     letter-spacing: .05em;
     text-shadow: inherit;
   }
@@ -113,7 +112,10 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & .room-sheet .room-sheet-gift .ts-14 { padding-right: 16px; }
   & .room-sheet .room-sheet-gift .ts-12 { color: var(--sheet-soft); }
   & .room-sheet .room-sheet-gift .ts-12 > * { color: inherit; }
-  & .room-sheet [data-sheet-scroll] > button:is(:hover, :active):not(.room-sheet-gift) { background: var(--sheet-back); }
+  & .room-sheet [data-sheet-scroll] > button:active:not(.room-sheet-gift) { background: var(--sheet-back); }
+  @media (hover: hover) and (pointer: fine) {
+    & .room-sheet [data-sheet-scroll] > button:hover:not(.room-sheet-gift) { background: var(--sheet-back); }
+  }
 
   & .room-sheet [data-sheet-scroll]:not(.-mx-2) { padding-bottom: 14px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 
@@ -135,7 +137,7 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] {
   & > .chat-custom-app-layer.is-modal .chat-custom-app-shell { border-radius: 26px; }
   & > .chat-custom-app-layer.is-panel .chat-custom-app-shell { border-bottom: 0; border-radius: 28px 28px 0 0; }
   & > .chat-custom-app-layer .chat-custom-app-head { height: 54px; padding: 0 12px 0 18px; border-bottom: 0; background: none; }
-  & > .chat-custom-app-layer .chat-custom-app-title { color: inherit; font-family: var(--float-art-serif); font-size: calc(17px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
+  & > .chat-custom-app-layer .chat-custom-app-title { color: inherit; font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
   & > .chat-custom-app-layer :is(.chat-custom-app-icon, .chat-custom-app-close) { background: rgb(255 255 255 / 30%); color: inherit; }
 }
 
@@ -150,7 +152,7 @@ html:root:root:root:root:not([data-float-theme="dark"]) .chat-room-wrapper[data-
   --sheet-glass: var(--mist-sheet);
   --sheet-shade: none;
   --sheet-dot: #86380e;
-  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  & :is(.modal-dialog, .modal-sheet, .media-modal, .room-sheet-panel) { --c-danger: var(--mist-danger); border-color: var(--mist-rim); -webkit-backdrop-filter: var(--mist-lift); backdrop-filter: var(--mist-lift); }
   & :is(.ui-btn-danger, .ui-btn-soft-danger) { --sheet-ink: var(--mist-danger); background: rgb(143 31 42 / 11%) !important; }
 }
 
@@ -198,7 +200,7 @@ html:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art] {
 
 /* 標題跟私聊同一個細明體；沒放頭像時是淡玻璃圓 */
 html:root:root:root:root .mascot-chat-session.chat-room-wrapper[data-room-art] {
-  & > .page-header .page-title { font-family: var(--float-art-serif); font-size: calc(20px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .04em; }
+  & > .page-header .page-title { font-family: var(--float-art-serif); font-size: calc(var(--text-page) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: var(--text-page-track); text-indent: var(--text-page-track); }
   & [data-role="user"] > div.chat-msg-avatar:where([data-blank]) { border: 1px solid rgb(255 255 255 / 40%); background: rgb(255 255 255 / 26%); & svg { stroke: var(--room-title); stroke-width: 1.5; } }
 }
 /* 主人格提示詞：上面沒有說明文字，輸入框一樣從雲海開始，整段都是白字 */
@@ -225,19 +227,19 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
 
   /* 編輯：往下放一點，要打的字整段落在雲海上；鍵盤打開時照原本置中 */
   & .room-sheet-edit { gap: 14px; padding: 20px 18px 18px; }
-  & .room-sheet-edit .menu-label { font-family: var(--float-art-serif); font-size: calc(18px * var(--app-text-scale, 1)); letter-spacing: .05em; }
+  & .room-sheet-edit .menu-label { font-family: var(--float-art-serif); font-size: calc(var(--text-row) * var(--app-text-scale, 1)); letter-spacing: var(--text-row-track); }
   & .room-sheet-edit .ui-btn { min-width: 88px; }
 
   /* 紅包、轉帳、代付：同一塊玻璃，顏色留在圖示和幣別 */
   & .media-modal-header { padding: 26px 20px 14px; background: none; }
   & .media-modal-emoji { color: var(--sheet-dot); & svg { stroke-width: 1.4; } }
   & .media-modal-amount { color: var(--sheet-ink); font-family: var(--float-art-serif); font-weight: 400; letter-spacing: .01em; }
-  & .media-modal-label { color: var(--sheet-ink); font-size: calc(14px * var(--app-text-scale, 1)); }
-  & .media-modal-sub { color: var(--sheet-soft); font-size: calc(12px * var(--app-text-scale, 1)); }
+  & .media-modal-label { color: var(--sheet-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+  & .media-modal-sub { color: var(--sheet-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
   & :is(.media-modal-body, .media-modal-status, .media-modal-actions) { background: none; }
   & .media-modal-list-row { border-bottom-color: var(--sheet-line); color: var(--sheet-ink); }
   & .media-modal-list-amt { font-weight: inherit; }
-  & .media-modal-status { color: var(--sheet-ink) !important; font-size: calc(13px * var(--app-text-scale, 1)); }
+  & .media-modal-status { color: var(--sheet-ink) !important; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 
   /* 重新生成圖片、名片 */
   & .contact-card-flow-label { color: var(--sheet-ink); font-weight: inherit; opacity: 1; }
@@ -257,13 +259,13 @@ html:root:root:root:root .chat-room-wrapper[data-room-art] .room-sheet {
   & .modal-sheet .modal-header { padding: 16px 16px 12px; border-bottom: 0; }
   & .modal-header-btn, & .chat-reasoning-sheet-close { width: 34px; height: 34px; border: .7px solid var(--sheet-line); background: var(--sheet-back); color: var(--sheet-ink); }
   & .chat-reasoning-sheet-handle { background: var(--sheet-line); }
-  & .chat-reasoning-sheet-title { color: var(--sheet-ink); font-family: var(--float-art-serif); font-size: calc(18px * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .05em; }
+  & .chat-reasoning-sheet-title { color: var(--sheet-ink); font-family: var(--float-art-serif); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: 400; letter-spacing: .05em; }
   & .chat-reasoning-sheet-body { color: var(--sheet-ink); }
   & .chat-reasoning-translation { border-bottom-color: var(--sheet-line); }
   & .chat-reasoning-view-btn { min-height: 34px; border-color: var(--sheet-line); color: var(--sheet-ink); opacity: .84; }
   & .chat-reasoning-view-btn[data-active] { border-color: transparent; background: var(--sheet-go); color: var(--sheet-ink); opacity: 1; }
   & .modal-sheet .g-card { border: .7px solid var(--sheet-line); border-radius: 18px; background: rgb(255 255 255 / 7%); box-shadow: none; }
-  & .mem-origin-badge { height: 20px; background: var(--sheet-go); color: var(--sheet-ink); font-size: calc(10.5px * var(--app-text-scale, 1)); font-weight: inherit; }
+  & .mem-origin-badge { height: 20px; background: var(--sheet-go); color: var(--sheet-ink); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); font-weight: inherit; }
   & .ui-select { min-height: 44px; border-radius: 999px; & option { background: #3a4152; color: #fff; } }
 }
 html:root:root:root:root .chat-room-wrapper[data-room-art]:not([data-keyboard="open"]) .room-sheet {

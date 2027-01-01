@@ -120,6 +120,8 @@ export type TextMergeRecord = {
     sourceApp: MemoryEntry["sourceApp"];
     /** 補進那條後面的字（原樣）；沒有就是那條的字沒動 */
     added?: string;
+    /** 整段重寫過的話，重寫後的字：還一樣才換回原文 */
+    rewritten?: string;
     /** 她在「重複的記憶」自己選了合併的：被併掉那條的原樣（含向量），分開時整條照原樣放回去，不重算 */
     mergedEntry?: MemoryEntry;
 };
@@ -161,6 +163,7 @@ export function buildTextMergeRecord(input: {
     extra?: Record<string, unknown>;
     sourceApp: MemoryEntry["sourceApp"];
     added?: string;
+    rewritten?: string;
     now: number;
 }): TextMergeRecord {
     const { embedding: _embedding, ...targetBefore } = input.target;
@@ -184,6 +187,7 @@ export function buildTextMergeRecord(input: {
         ...(input.extra ? { extra: input.extra } : {}),
         sourceApp: input.sourceApp,
         ...(input.added ? { added: input.added } : {}),
+        ...(input.rewritten ? { rewritten: input.rewritten } : {}),
     };
 }
 
@@ -210,7 +214,7 @@ export function planTextMergeUndo(
 ): { revived: MemoryEntry; restoredTarget: MemoryEntry | null } {
     const iso = new Date(now).toISOString();
     const added = record.added ?? "";
-    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && current.content === record.targetBefore.content + added;
+    const untouched = current && current.updatedAt === record.targetAfterUpdatedAt && current.content === (record.rewritten ?? record.targetBefore.content + added);
     const restoredTarget = current && !untouched && added && current.content.includes(added)
         // 之後又補過別的：只拿掉這次補的那段，其他照現在的
         ? { ...current, content: current.content.replace(added, () => ""), updatedAt: iso }

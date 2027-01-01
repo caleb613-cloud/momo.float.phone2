@@ -1,6 +1,7 @@
 "use client";
 
 // 日曆首頁：線圈桌曆。一次一個月，換月時整張紙從線圈往上掀；點日期，下面就列那天的完整行程。
+import { ErrorText } from "@/components/ui/error-text";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref, type TouchEvent } from "react";
 import { CalendarHeart, ChevronDown, ChevronLeft, ChevronRight, Columns2, MapPin, Palette, Pencil, Star } from "lucide-react";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
@@ -158,6 +159,7 @@ export function CalendarMonthPage({
   ownerNow,
   isPromise,
   emptyAction,
+  scheduleFailure,
   onSelectDay,
   onOpenTimeline,
   onEditItem,
@@ -177,6 +179,8 @@ export function CalendarMonthPage({
   isPromise: (item: CalendarScheduleItem) => boolean;
   /** 那天沒行程時放的按鈕；沒給就只寫沒排 */
   emptyAction: { label: string; run: () => void } | null;
+  /** 上次沒排成：原因留在這天，可以再排一次 */
+  scheduleFailure?: { text: string; retry: () => void } | null;
   onSelectDay: (iso: string) => void;
   onOpenTimeline: () => void;
   onEditItem: (item: CalendarScheduleItem) => void;
@@ -281,7 +285,7 @@ export function CalendarMonthPage({
           <div className="calendar-day-summary">
             {highlight ? (
               <>
-                <p aria-label={`${live.length} 條行程，已結束 ${elapsed} 條`}>{elapsed}/{live.length}</p>
+                <p aria-label={`${live.length} 筆行程，已結束 ${elapsed} 筆`}>{elapsed}/{live.length}</p>
                 <div className="calendar-day-progress" aria-hidden="true">
                   <span style={{ width: `${live.length ? elapsed / live.length * 100 : 0}%` }} />
                 </div>
@@ -347,16 +351,22 @@ export function CalendarMonthPage({
               {selectedIso === todayIso ? <em>今天</em> : null}
               {date.getMonth() + 1}月{date.getDate()}日 {getWeekdayLabel(selectedIso)}
               {holiday ? <span className="calendar-agenda-holiday">{holiday.name}</span> : null}
-              <small>{ownerName}{dayItems.length ? `・${dayItems.length} 條` : ""}</small>
+              <small>{ownerName}{dayItems.length ? `・${dayItems.length} 筆` : ""}</small>
             </h3>
             <button type="button" className="calendar-agenda-timeline" onClick={onOpenTimeline}>
               <Columns2 size={15} aria-hidden="true" /> 時間軸
             </button>
           </div>
           {cyclePanel}
+          {scheduleFailure ? (
+            <div className="calendar-agenda-empty" role="status">
+              <p><ErrorText text={scheduleFailure.text} comeBack /></p>
+              <button type="button" className="calendar-pill-btn" onClick={scheduleFailure.retry}>再排一次</button>
+            </div>
+          ) : null}
           {dayItems.length > 0 ? (
             <DayAgenda key={selectedIso} highlight={highlight} highlightRef={highlightRef} items={dayItems} now={now} isPromise={isPromise} onEditItem={onEditItem} />
-          ) : (
+          ) : scheduleFailure ? null : (
             <div className="calendar-agenda-empty">
               <p>這天還沒排</p>
               {emptyAction ? <button type="button" className="calendar-pill-btn" onClick={emptyAction.run}>{emptyAction.label}</button> : null}

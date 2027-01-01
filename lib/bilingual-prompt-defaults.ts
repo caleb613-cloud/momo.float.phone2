@@ -1,3 +1,5 @@
+import { normalizeScriptForMatch } from "./simplified-normalizer";
+
 /** 全域的「一律繁體中文」跟保留原文看起來打架，講清楚哪個先 */
 const BILINGUAL_KEEP = "- 「一律使用繁體中文」不包含這裡的原文：非中文的發言保留完整原文，後面再接譯文，禁止只給譯文。";
 
@@ -103,16 +105,18 @@ export const DEFAULT_ADVENTURE_BILINGUAL_PROMPT = [
   BILINGUAL_KEEP,
 ].join("\n");
 
-export type BilingualPlace = "chat" | "group" | "offline" | "groupOffline";
+export type BilingualPlace = "chat" | "group" | "offline" | "groupOffline" | "moments";
 const FACTORY_BILINGUAL: Record<BilingualPlace, string> = {
   chat: DEFAULT_CHAT_BILINGUAL_PROMPT, group: DEFAULT_GROUP_CHAT_BILINGUAL_PROMPT,
   offline: DEFAULT_OFFLINE_CHAT_BILINGUAL_PROMPT, groupOffline: DEFAULT_GROUP_OFFLINE_CHAT_BILINGUAL_PROMPT,
+  moments: DEFAULT_MOMENTS_BILINGUAL_PROMPT,
 };
 export const isFactoryBilingual = (rule: string, place: BilingualPlace): boolean => rule === FACTORY_BILINGUAL[place];
 const SHORT_ONLINE = "【雙語】訊息、語音條或內心整句用了中文以外的語言時，寫成“原文|繁體中文譯文”（中間一個豎線，標記本身不改）；「一律使用繁體中文」不限制這種原文。中文照常輸出，不加譯文。";
 const SHORT_OFFLINE = "【雙語】對白整句用了中文以外的語言時，那句單獨成段，寫成“完整原文|繁體中文譯文”；「一律使用繁體中文」不限制這種原文。中文對白、旁白和摘要照常，不加譯文。";
 /** 看不出會用外語時送的短版：寫法跟完整版一樣，臨時講一句外語照樣有譯文 */
-export const SHORT_BILINGUAL: Record<BilingualPlace, string> = { chat: SHORT_ONLINE, group: SHORT_ONLINE, offline: SHORT_OFFLINE, groupOffline: SHORT_OFFLINE };
+export const SHORT_BILINGUAL: Record<BilingualPlace, string> = { chat: SHORT_ONLINE, group: SHORT_ONLINE, offline: SHORT_OFFLINE, groupOffline: SHORT_OFFLINE,
+  moments: "【雙語】朋友圈、評論或回覆整句用了中文以外的語言時，在同一段寫成“原文|繁體中文譯文”（中間一個豎線，標記本身不改）；「一律使用繁體中文」不限制這種原文。中文照常輸出，不加譯文。" };
 
 /** 舊版出廠預設的譯文目標是簡體中文，或帶著錯字「輪迴復」；讀取時若儲存值仍等於舊版原文，換成現行預設（不回寫儲存資料）。 */
 function toLegacyFactoryPrompt(defaultPrompt: string): string {
@@ -127,7 +131,10 @@ export function normalizeStoredBilingualPrompt(stored: string | undefined, defau
   // 後來多了一行：存過的上一版出廠也算沒改過
   const versions = [defaultPrompt, defaultPrompt.replace(`\n${BILINGUAL_KEEP}`, "")];
   const old = versions.flatMap(text => [text, toLegacyFactoryPrompt(text)]).flatMap(text => [text, withTypo(text)]);
-  return old.some(text => norm(text) === norm(prompt)) ? defaultPrompt : prompt;
+  if (old.some(text => norm(text) === norm(prompt))) return defaultPrompt;
+  // 最早那版整段是簡體：標題只差簡繁就是出廠的，不是她寫的
+  const title = (t: string) => norm(t).split("\n")[0].trim();
+  return title(prompt) !== title(defaultPrompt) && normalizeScriptForMatch(title(prompt)) === normalizeScriptForMatch(title(defaultPrompt)) ? defaultPrompt : prompt;
 }
 
 export function resolveBilingualPrompt(enabled: boolean, customPrompt: string | undefined, defaultPrompt: string): string {

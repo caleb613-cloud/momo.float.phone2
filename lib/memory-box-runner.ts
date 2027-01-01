@@ -2,10 +2,14 @@
 // 事件盒的讀寫：長期總結後把新記憶收進盒、盒滿 4 條（之後每多 4 條、封盒時）整合成一段經過；記憶庫可手動重新整合。
 // 整合失敗時盒照樣存在，只是還沒有經過，盒裡的記憶照常各自被想起。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
+import { callsFor } from "./memory-calls";
+import { withSaid } from "./memory-said";
 import { memoryPeopleSection, memoryUserName } from "./memory-people";
 import type { MemoryEntry } from "./memory-types";
+import { dropWrong, sourceOf } from "./memory-gate";
 import { loadMemoryConfig, loadMemoryEntriesByType, patchMemoryEntry, saveMemoryBatch } from "./memory-storage";
 import { markMemoryBusy, unmarkMemoryBusy } from "./memory-busy";
 import { loadCharacters } from "./character-storage";
@@ -66,19 +70,24 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     const timeZone = normalizeTimeZone(loadCharacters().find(item => item.id === characterId)?.timeZone) ?? getSystemTimeZone();
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: buildIntegratePrompt(characterName, [...members], previous, timeZone) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
+        [{ role: "user", content: withPlainTaiwan(buildIntegratePrompt(characterName, [...members], previous, timeZone) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES) }],
         { temperature: 0.3, label: `事件盒整合·${characterName}` },
     );
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };
-    const text = result.content?.trim().replace(/^```[a-z]*\s*|```$/g, "").trim();
-    if (!text) return { success: false, error: result.error || "整合失敗" };
+    const written = result.content?.trim().replace(/^```[a-z]*\s*|```$/g, "").trim();
+    if (!written) return { success: false, error: result.error || "整合失敗" };
     if (result.wasTruncated) return { success: false, error: "整合結果疑似被截斷，盒子沒有變動" };
+    // 跟盒裡的記憶一句一句比，寫反的那句不收
+    const sources = withSaid(members).map(entry => sourceOf(entry, timeZone));
+    const text = dropWrong(written, () => sources, { user: memoryUserName(characterId), she: "她", calls: callsFor(characterId) }, previous).text;
+    if (!text) return { success: false, error: "整合出來的經過跟盒裡的記憶對不上，盒子沒有變動" };
 
-    let embedding = box.embedding;
+    // 經過變了又拿不到新向量：不留舊的，不然會照舊的那段被想起來
+    let embedding = text === box.content ? box.embedding : undefined;
     const config = loadMemoryConfig();
     const embeddingApiConfig = config.vectorRecallEnabled ? resolveAuxiliaryApiConfig("embeddingApiConfigId") : null;
     if (embeddingApiConfig && resolveEmbeddingModel(embeddingApiConfig)) {
-        try { embedding = (await generateEmbedding(text, embeddingApiConfig)) ?? box.embedding; } catch { /* 沿用 */ }
+        try { embedding = (await generateEmbedding(text, embeddingApiConfig)) ?? embedding; } catch { /* 靠關鍵字 */ }
     }
     const iso = new Date().toISOString();
     // 等模型的時候盒被拆掉、或她改了經過：不寫回去。盒裡的記憶被改過或刪掉：這次的經過已經過期，也不寫

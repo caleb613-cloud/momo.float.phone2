@@ -1,5 +1,6 @@
 // 新手提示：他還沒回時最後一則下面說一聲按星星；收過三次回覆就永遠不出現；不該出現的情況都不出現。線下的空白畫面說明
 import "./helpers/env";
+import * as bridge from "../../lib/chat-offline-bridge";
 import "./helpers/fake-idb";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -40,12 +41,14 @@ test("什麼時候出現：停在她傳的那一則才出現；他回了、收�
   assert.equal(waitsForStar([]), null); assert.equal(waitsForStar([say("assistant")]), null);
   assert.equal(waitsForStar([say("assistant"), mine]), mine); assert.equal(waitsForStar([mine, say("system")]), mine, "骰子的旁白跳過");
   assert.equal(waitsForStar([mine, say("assistant")]), null); assert.equal(waitsForStar([say("user", { isRetracted: true })]), null);
+  const rang = [say("user", { content: "[我向小安發起了語音通話]" }), say("user", { content: "[我取消了語音通話]" })];
+  assert.equal(waitsForStar([say("assistant"), ...rang]), null, "打了又取消：沒傳訊息就不說"); assert.equal(waitsForStar([mine, ...rang, ...rang]), mine, "打之前傳的還在等");
 });
 
 test("聊天室把每一種不該出現的情況都算進去", () => {
   const room = readFileSync("components/chat/chat-room.tsx", "utf8"), at = room.indexOf("const noStarNeeded ="), quiet = room.slice(at, room.indexOf(";", at));
   for (const need of ["isMultiSelectMode", "isGenerating", "revealState", "failedLine", "replyHold", "isBlacklisted", '"sleep"', '"dnd"', '"busy"', "isKeyboardAutoSendEnabled", "isSpectator", "isGroupMuted"]) assert.ok(quiet.includes(need), need);
-  assert.match(room, /\{!offlineMode && <StarHint /);
+  assert.match(room, /\{!offlineMode && !viewingPast && <StarHint /);
 });
 
 test("那行字：他開始回只藏起來、位置留著；他回了才整行拿掉；學會了記一筆，什麼都不放", () => {
@@ -60,16 +63,16 @@ test("那行字：他開始回只藏起來、位置留著；他回了才整行�
 
 test("線下的空白畫面：說可以寫什麼、那兩顆是什麼；圍觀不叫她寫；本體沒有換寫法", () => {
   const words = (node: any): string => Array.isArray(node) ? node.map(words).join("") : node == null || typeof node === "boolean" ? "" : typeof node === "object" ? words(node.props?.children) : String(node);
-  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心", action: "動作" } }, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
+  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": bridge, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
   const lines = (props: object) => (intro.render(props as never) as any[]).filter(node => node.type === "p").map(words);
-  assert.deepEqual(lines({ group: false, spectator: false, style: "inner" }), ["寫你在做什麼、說了什麼，他會接著寫", "「內心」多寫他的心思，按一下換成多寫動作", "按回到傳訊息"]);
-  assert.deepEqual(lines({ group: true, spectator: false, style: "action" }), ["寫你在做什麼、說了什麼，他們會接著寫", "「動作」多寫他們的動作，按一下換成多寫心思", "按回到傳訊息"]);
+  assert.deepEqual(lines({ group: false, spectator: false, style: "inner" }), ["寫你在做什麼、說了什麼，他會接著寫", "「內心」一直聽得到他在想什麼，按一下可以換", "按回到傳訊息"]);
+  assert.deepEqual(lines({ group: true, spectator: false, style: "action" }), ["寫你在做什麼、說了什麼，他們會接著寫", "「動作」只看他怎麼做，心思讓妳猜，按一下可以換", "按回到傳訊息"]);
   assert.equal(lines({ group: true, spectator: true, style: "inner" }).length, 2); assert.equal(lines({ group: false, spectator: false, style: null }).length, 2);
 });
 
 test("還沒選能不能見面那一行：只有平行、架空沒選、又沒寫補充的私聊才有，跟真的會送出「一起想像」的一樣；選好就消失", () => {
   const words = (node: any): string => Array.isArray(node) ? node.map(words).join("") : typeof node === "object" && node ? words(node.props?.children) : typeof node === "string" ? node : "";
-  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": { OFFLINE_STYLE_LABELS: { inner: "內心" } }, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
+  const intro = mountFile("components/chat/chat-room.tsx", "OfflineIntro", { "@/lib/chat-offline-bridge": bridge, "@/lib/real-world/relationship": relationship, "@/lib/real-world/types": rw });
   const shown = (group = false) => (intro.render({ characterId: "a", group, spectator: false, style: "inner" } as never) as any[]).filter(node => node.type === "p").map(words).at(-1) === "還沒選能不能見面，他會寫成想像";
   const set = (over: Partial<rw.RealWorldCharacter>) => { const s = rw.loadRealWorldSettings(); rw.saveRealWorldSettings({ ...s, characters: { a: { ...rw.defaultRealWorldCharacter(), ...over } } }); };
   for (const { id: worldView } of rw.WORLD_VIEWS) for (const meetMode of ["", "yes", "sometimes", "no", "special"] as rw.MeetMode[]) for (const worldNote of ["", "抽到卡才算見面"]) {

@@ -406,7 +406,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="ts-15 text-[var(--c-text-title)]">銀行卡</h2>
-            <button type="button" onClick={() => setAddOpen(true)} className="min-h-[36px] px-3 rounded-full flex items-center gap-1.5 ts-12" style={{ background: "var(--c-icon-active)", color: "#fff" }}>
+            <button type="button" onClick={() => setAddOpen(true)} className="min-h-[36px] px-3 pb-px rounded-full flex items-center gap-1.5 ts-12" style={{ background: "var(--c-icon-active)", color: "#fff" }}>
               <Plus size={15} />
               新增卡
             </button>

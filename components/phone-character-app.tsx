@@ -72,6 +72,7 @@ import {
   getCharacterCurrentVersion,
   getCharacterNextVersion,
   loadCharacterVersions,
+  currentVersionFirst,
   overwriteCharacterVersion,
   switchCharacterVersion,
   type CharacterVersion,
@@ -91,6 +92,7 @@ import { addChatContact, createOrGetSession, loadChatContacts } from "@/lib/chat
 import { ErrorText } from "@/components/ui/error-text";
 import { AutoResizingTextarea } from "@/components/ui/auto-resizing-textarea";
 import { MeetFields, WorldViewFields } from "@/components/real-world/world-view-fields";
+import { isCastPackage, linkCastRelations, moveCastToWorld, readCastPackage, type CastPackage } from "@/lib/cast-package";
 import { applyCardRealWorld, describeCardOverwrite, readCardRealWorld, type CardRealWorld } from "@/lib/real-world/card";
 import { REAL_WORLD_UPDATED_EVENT, rebaseWorldView, saveWorldViewValue, worldViewChanges, worldViewValueOf, type WorldViewValue } from "@/lib/real-world/types";
 
@@ -102,7 +104,7 @@ type CardImportPlan = {
   added: Set<string>;
   overwrites: { id: string; row: BatchResultRow; before: Character; merge: (old: Character) => Character }[];
   rows: BatchResultRow[];
-  items: { id: string; row: BatchResultRow; books: CardWorldBook[]; ownBook: CardOwnBook["book"]; realWorld: CardRealWorld }[];
+  items: { id: string; /** 卡上寫的名字 */ cardName: string; row: BatchResultRow; books: CardWorldBook[]; ownBook: CardOwnBook["book"]; realWorld: CardRealWorld }[];
 };
 
 // 畫布連線：與世界觀關係同步——同一對角色間的多條關係合併為一條線，標籤並列顯示
@@ -1135,7 +1137,7 @@ function CharListView({
       c.polaroidStyle = styleIdx;
       return { char: c, ...booksOf(readCharacterJsonFromPng(buffer), c.name) };
     }
-    throw new Error("只支援 .json 或 .png");
+    throw new Error("只支援 .json、.png 或角色包 .zip");
   }
 
   const addNote = (row: BatchResultRow, note: string) => { row.reason = row.reason ? `${row.reason}；${note}` : note; };
@@ -1155,7 +1157,7 @@ function CharListView({
       try {
         const { char: parsed, books: cardBooks, badBooks, realWorld, skipped, ownBook } = await parseImportFile(file);
         const finish = (id: string, row: BatchResultRow) => {
-          items.push({ id, row, books: cardBooks, ownBook, realWorld });
+          items.push({ id, cardName: parsed.name.trim(), row, books: cardBooks, ownBook, realWorld });
           for (const note of skipped) addNote(row, note);
           if (badBooks > 0) addNote(row, `卡上有 ${badBooks} 本世界書讀不懂，沒有匯入`);
           rows.push(row);
@@ -1304,8 +1306,34 @@ function CharListView({
     importingRef.current = true;
     const plan = newImportPlan();
     try {
-      await readCardFiles(files, plan, done => batchUi.setProgress({ done, total: files.length }));
+      const loose: File[] = [], packs: CastPackage[] = [];
+      for (const file of files) {
+        if (!isCastPackage(file)) { loose.push(file); continue; }
+        try { packs.push(await readCastPackage(file)); }
+        catch (e) { plan.rows.push({ file: file.name, outcome: "fail", reason: e instanceof Error && e.message ? e.message : "無法讀取檔案" }); }
+      }
+      const total = loose.length + packs.reduce((sum, pack) => sum + pack.cards.length, 0);
+      let before = 0;
+      const progress = (done: number) => batchUi.setProgress({ done: before + done, total });
+      if (loose.length > 0) await readCardFiles(loose, plan, progress);
+      before = loose.length;
+      /** 每一包：誰叫什麼，照卡上的名字記；改名另存的也對得到 */
+      const casts: { pack: CastPackage; items: CardImportPlan["items"] }[] = [];
+      for (const pack of packs) {
+        const from = plan.items.length;
+        await readCardFiles(pack.cards, plan, progress);
+        before += pack.cards.length;
+        const items = plan.items.slice(from);
+        for (const item of items) item.books = [...item.books, ...pack.books.filter(book => !item.books.some(own => own.name === book.name))];
+        casts.push({ pack, items });
+      }
       await saveCardImport(plan);
+      for (const { pack, items } of casts) {
+        const saved = items.filter(item => item.row.outcome !== "fail" && item.row.outcome !== "skip");
+        moveCastToWorld(pack.world, saved.filter(item => plan.added.has(item.id)).map(item => item.id));
+        const linked = linkCastRelations(pack.relations, new Map(saved.map(item => [item.cardName, item.id])));
+        if (linked > 0) addNote(saved[0].row, `${pack.world ? `都放進「${pack.world}」，` : ""}連好 ${linked} 條同世界關係`);
+      }
     } finally {
       batchUi.setProgress(null);
       importingRef.current = false;
@@ -1412,7 +1440,7 @@ function CharListView({
           <div className="border-b border-[#999] pb-0.5 mb-1">ROUTING SLIP</div>
           <div><strong>TO:</strong> Agent {hash % 99}</div>
           <div className="mt-2">Needs clearance.</div>
-          {hash % 2 !== 0 && <div className="char-stamp-red" style={{ top: 20, right: -15, fontSize: "calc(12px*var(--app-text-scale,1))", transform: 'rotate(10deg)' }}>URGENT</div>}
+          {hash % 2 !== 0 && <div className="char-stamp-red" style={{ top: 20, right: -15, fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", transform: 'rotate(10deg)' }}>URGENT</div>}
         </>
       );
     } else if (item.type === 'torn') {
@@ -1458,7 +1486,7 @@ function CharListView({
 
   const fileInput = (
     <input
-      ref={fileRef} type="file" multiple accept=".json,.png,image/png,application/json" className="hidden"
+      ref={fileRef} type="file" multiple accept=".json,.png,.zip,image/png,application/json,application/zip" className="hidden"
       onChange={async (e) => {
         const files = Array.from(e.target.files ?? []);
         e.target.value = "";
@@ -2981,7 +3009,7 @@ function CharArchiveView({
       {showVersions && !deleteVersionTarget && (
         <SkySheet title="歷史版本" note={`目前是 V${getCharacterCurrentVersion(char.id)}`} onClose={() => setShowVersions(false)}>
           {versions.length === 0 && <p className="cs-none">還沒有歷史版本。編輯儲存或由小卷修改後會自動留一份。</p>}
-          {versions.map((version) => {
+          {currentVersionFirst(versions, getCharacterCurrentVersion(char.id)).map((version) => {
             const active = getCharacterCurrentVersion(char.id) === version.version;
             return (
               <article key={version.id} className="cs-version">

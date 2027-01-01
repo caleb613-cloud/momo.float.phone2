@@ -1,5 +1,6 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { withoutSecrets } from "@/lib/plain-error";
 import { THINKING_LEVELS, normalizeThinkingLevel, thinkingLevelProblem } from "@/lib/thinking-level";
 import { GEMINI_SAFETY_OPTIONS, normalizeGeminiSafetyThreshold } from "@/lib/gemini-safety";
@@ -7,12 +8,16 @@ import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { clipText } from "@/lib/clip-text";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, List } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
-import type { ApiConfig } from "@/lib/settings-types";
+import type { ApiConfig, BindingConfig } from "@/lib/settings-types";
+import { MemoryApiZone } from "@/components/memory/memory-api-panel";
+import { NON_CHAT_API_NOTES, chatApiConfigs, nonChatApiKind } from "@/lib/chat-api-configs";
+import { VECTOR_SETUP_EVENT, takeVectorSetupRequest } from "@/lib/vector-setup-request";
 import { commitDraft } from "@/lib/settings-drafts";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
-import { apiConfigsUnreadable, ensureGlobalBindingDefaults, loadApiConfigs, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
+import { apiConfigsUnreadable, ensureGlobalBindingDefaults, loadApiConfigs, loadBindingConfig, removeApiConfigReferences, saveApiConfigs } from "@/lib/settings-storage";
 import { generateEmbedding, isEmbeddingModelName } from "@/lib/memory-embedding";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
 import { determineBaseUrl, simpleLLMCall } from "@/lib/api-helpers";
@@ -72,6 +77,11 @@ export function ApiSettings() {
     const [isNewConfig, setIsNewConfig] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [sorting, setSorting] = useState(false);
+    // 整理、向量選了哪一組，跟「記憶設定」「API 套用規則」同一份
+    const [binding, setBinding] = useState<BindingConfig>(loadBindingConfig);
+    /** 新手清單叫我們直接打開向量的表單 */
+    const [vectorFocus, setVectorFocus] = useState(0);
 
     // Testing and Fetching states
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
@@ -103,6 +113,23 @@ export function ApiSettings() {
             setBraveSearchKey(localStorage.getItem("float_brave_search_api_key") || "");
         } catch { /* ignore */ }
         setIsLoaded(true);
+    }, []);
+
+    /** 下面兩區存好，或別處改了選擇：重讀同一份 */
+    const reload = useCallback(() => {
+        const latest = loadApiConfigs();
+        if (latest.length > 0) setConfigs(latest);
+        setBinding(loadBindingConfig());
+    }, []);
+    useEffect(() => {
+        window.addEventListener("settings-bindings-updated", reload);
+        return () => window.removeEventListener("settings-bindings-updated", reload);
+    }, [reload]);
+    useEffect(() => {
+        const open = () => { if (takeVectorSetupRequest()) setVectorFocus(value => value + 1); };
+        open();
+        window.addEventListener(VECTOR_SETUP_EVENT, open);
+        return () => window.removeEventListener(VECTOR_SETUP_EVENT, open);
     }, []);
 
     const updateBraveSearchKey = useCallback((value: string) => {
@@ -150,13 +177,7 @@ export function ApiSettings() {
 
     useEffect(() => {
         setSubpageRightAction("api",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增 API 方案</span>
-            </button>
+            <HeaderAction label="新增 API 方案" items={[{ label: "新增 API 方案", icon: Plus, onSelect: addConfig }]} />
         );
         return () => setSubpageRightAction("api", null);
     }, [addConfig, setSubpageRightAction]);
@@ -331,80 +352,110 @@ export function ApiSettings() {
 
     if (!isLoaded) return null;
 
+    // 全域預設誤選到向量的那組也留在聊天這邊，寫清楚它不能聊天
+    const chatList = chatApiConfigs(configs, binding, binding.globalDefaults.apiConfigId);
+    // 使用中的向量模型排最上面（只排畫面，存的清單不動）
+    const otherList = configs.filter(config => nonChatApiKind(config, binding))
+        .sort((a, b) => Number(b.id === binding.embeddingApiConfigId) - Number(a.id === binding.embeddingApiConfigId));
+    const summaryOf = (config: ApiConfig) => {
+        const kind = nonChatApiKind(config, binding);
+        return !config.apiKey ? "還沒填 API Key" : kind ? NON_CHAT_API_NOTES[kind] : config.defaultModel || "還沒選模型";
+    };
+    const cardActions = (config: ApiConfig) => (
+        <div className="flex gap-2 shrink-0 items-center justify-end">
+            <button
+                type="button"
+                onClick={(event) => {
+                    event.stopPropagation();
+                    openEditor(config);
+                }}
+                aria-label={`編輯 ${config.name || config.provider}`}
+                className="ui-link-btn api-card-icon"
+            >
+                <FileEdit size={18} />
+            </button>
+            <button
+                type="button"
+                onClick={(event) => {
+                    event.stopPropagation();
+                    setConfirmDeleteId(config.id);
+                }}
+                aria-label={`刪除 ${config.name || config.provider}`}
+                className="ui-link-btn api-card-icon"
+                data-variant="danger"
+            >
+                <Trash2 size={18} />
+            </button>
+        </div>
+    );
+
+    /** 一組一列，點哪裡都能打開編輯 */
+    const apiRow = (config: ApiConfig, desc: string) => (
+        <div
+            key={config.id}
+            className="api-other-row cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-label={`編輯 ${config.name || config.provider}`}
+            onClick={() => openEditor(config)}
+            onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openEditor(config);
+                }
+            }}
+        >
+            <span className="flex min-w-0 flex-col">
+                <span className="menu-label truncate">{config.name || config.provider}</span>
+                <span className="menu-desc truncate">{desc}</span>
+            </span>
+            {cardActions(config)}
+        </div>
+    );
+
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">API 設定</h2>
+            <div className="flex flex-col gap-3">
+            <section className="ui-config-card api-zone" style={{ padding: "12px" }}>
+            <div className="api-zone-head">
+                <span className="api-zone-title" role="heading" aria-level={3}>聊天模型</span>
+                {chatList.length > 1 && <button type="button" className="ui-link-btn ts-13" onClick={() => setSorting(true)}>排序</button>}
             </div>
-
-            {configs.length === 0 ? (
+            <span className="menu-desc">他跟你聊天用的</span>
+            {chatList.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
                         <AlertCircle size={24} />
                     </div>
-                    <span className="menu-label">沒有 API 設定</span>
+                    <span className="menu-label">還沒有聊天模型</span>
                     <span className="menu-desc max-w-[240px]">
                         設定 API 金鑰和模型以連線到 AI 服務。
                     </span>
-                    <button onClick={addConfig} className="ui-btn ui-btn-primary rounded-[20px] mt-2">
+                    <button onClick={addConfig} className="ui-btn ui-btn-primary mt-2">
                         <Plus size={16} /> 新增設定
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-2 gap-3">
-                    {configs.map(config => (
-                        <div
-                            key={config.id}
-                            className="ui-config-card min-w-0 cursor-pointer"
-                            style={{ aspectRatio: "3 / 2", padding: "12px", justifyContent: "space-between" }}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`編輯 ${config.name || config.provider}`}
-                            onClick={() => openEditor(config)}
-                            onKeyDown={(event) => {
-                                if (event.target !== event.currentTarget) return;
-                                if (event.key === "Enter" || event.key === " ") {
-                                    event.preventDefault();
-                                    openEditor(config);
-                                }
-                            }}
-                        >
-                            <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
-                                <span className="menu-desc truncate">{!config.apiKey ? "還沒填 API Key" : config.defaultModel || "還沒選模型"}</span>
-                            </div>
-                            <div className="flex gap-2 shrink-0 items-center justify-end">
-                                <button
-                                    type="button"
-                                    onClick={(event) => {
-                                        event.stopPropagation();
-                                        openEditor(config);
-                                    }}
-                                    aria-label={`編輯 ${config.name || config.provider}`}
-                                    className="ui-link-btn api-card-icon"
-                                >
-                                    <FileEdit size={18} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(event) => {
-                                        event.stopPropagation();
-                                        setConfirmDeleteId(config.id);
-                                    }}
-                                    aria-label={`刪除 ${config.name || config.provider}`}
-                                    className="ui-link-btn api-card-icon"
-                                    data-variant="danger"
-                                >
-                                    <Trash2 size={18} />
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                <div className="flex flex-col">{chatList.map(config => apiRow(config, summaryOf(config)))}</div>
             )}
+            </section>
+
+            <MemoryApiZone slot="memorySummaryApiConfigId" data={{ configs, binding }} onSaved={reload} />
+
+            <MemoryApiZone slot="embeddingApiConfigId" data={{ configs, binding }} onSaved={reload} focus={vectorFocus}>
+                {otherList.length > 0 ? (
+                    <div className="flex flex-col">
+                        {otherList.map(config => apiRow(config, nonChatApiKind(config, binding) === "rerank"
+                            ? `重排序用，${config.defaultModel}`
+                            : `${config.id === binding.embeddingApiConfigId ? "使用中，" : ""}${config.defaultModel || "還沒選模型"}`))}
+                    </div>
+                ) : null}
+            </MemoryApiZone>
+            </div>
 
             <div className="ui-config-card flex flex-col gap-2" style={{ padding: "12px" }}>
-                <span className="text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
+                <span className="text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">網頁搜尋 API（Brave Search）</span>
                 <span className="menu-desc">小手機查網頁用的搜尋 API。免費方案每月 $5 額度，約 1000 次搜尋，到 brave.com/search/api 註冊後把 Key 貼在下面，儲存後立即生效。沒填時會改用免費網頁搜尋（常被搜尋引擎擋下）。</span>
                 <div className="flex flex-col gap-1">
                     <label className="menu-desc ml-1">Brave Search API Key</label>
@@ -437,8 +488,7 @@ export function ApiSettings() {
                                     <>
                                         {draftHint && (
                                             <Alert variant="danger">
-                                                <AlertCircle size={16} className="mt-[2px] shrink-0" />
-                                                <span className="leading-[1.5]">{draftHint}</span>
+                                                {draftHint}
                                             </Alert>
                                         )}
                                         <div className="flex flex-col gap-1">
@@ -487,9 +537,9 @@ export function ApiSettings() {
                                                 onChange={(e) => updateConfig(config.id, { baseUrl: e.target.value.trim() })}
                                                 placeholder={
                                                     config.provider === "Custom"
-                                                        ? "https://api.example.com/v1"
+                                                        ? "例如 https://api.example.com/v1"
                                                         : config.provider === "Google"
-                                                            ? "https://your-proxy.example.com/v1beta"
+                                                            ? "例如 https://your-proxy.example.com/v1beta"
                                                             : "預設用官方端點，留空即可"
                                                 }
                                             />
@@ -501,7 +551,7 @@ export function ApiSettings() {
                                                 type="password"
                                                 value={config.apiKey}
                                                 onChange={(e) => updateConfig(config.id, { apiKey: e.target.value.trim() })}
-                                                placeholder="sk-..."
+                                                placeholder="例如 sk-..."
                                             />
                                         </div>
 
@@ -535,7 +585,7 @@ export function ApiSettings() {
                                                         type="text"
                                                         value={config.defaultModel}
                                                         onChange={(e) => updateConfig(config.id, { defaultModel: e.target.value })}
-                                                        placeholder="gpt-4o, claude-3-opus..."
+                                                        placeholder="例如 gpt-4o"
                                                         className="ui-input flex-1"
                                                     />
                                                 )}
@@ -564,10 +614,7 @@ export function ApiSettings() {
 
                                         {testResult[config.id] && testResult[config.id].message && (
                                             <Alert variant={testResult[config.id].notice ? "warning" : testResult[config.id].success ? "success" : "danger"}>
-                                                {testResult[config.id].success && !testResult[config.id].notice
-                                                    ? <Check size={16} className="mt-[2px] shrink-0" />
-                                                    : <AlertCircle size={16} className="mt-[2px] shrink-0" />}
-                                                <span className="break-all leading-[1.5]">{testResult[config.id].message}</span>
+                                                {testResult[config.id].message}
                                             </Alert>
                                         )}
 
@@ -649,6 +696,8 @@ export function ApiSettings() {
                     </div>
                 </div>
             )}
+
+            {sorting && <SortSheet title="調整順序" items={chatList.map(config => ({ id: config.id, name: config.name || config.provider, note: config.defaultModel }))} onSort={ids => { ensureGlobalBindingDefaults(); persist(applySortOrder(loadApiConfigs(), ids)); }} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

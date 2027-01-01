@@ -186,13 +186,13 @@ function DiyWidgetPreviewDialog({ request, onClose }: { request: DiyWidgetPrevie
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, gap: 12 }}>
-          <span style={{ color: "#f2f2f5", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ color: "#f2f2f5", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             元件預覽 · {request.name}（{request.size}）
           </span>
           <button
             type="button"
             onClick={onClose}
-            style={{ border: 0, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 10, padding: "4px 12px", fontSize: "calc(12px*var(--app-text-scale,1))", cursor: "pointer", flex: "0 0 auto" }}
+            style={{ border: 0, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 10, padding: "4px 12px", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", cursor: "pointer", flex: "0 0 auto" }}
           >
             關閉
           </button>
@@ -207,7 +207,7 @@ function DiyWidgetPreviewDialog({ request, onClose }: { request: DiyWidgetPrevie
             />
           </div>
         </div>
-        <div style={{ color: "rgba(255,255,255,0.75)", fontSize: "calc(10.5px*var(--app-text-scale,1))", textAlign: "center", marginTop: 8 }}>
+        <div style={{ color: "rgba(255,255,255,0.75)", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", textAlign: "center", marginTop: 8 }}>
           預覽為沙盒渲染，設定不會儲存
         </div>
       </div>
@@ -1322,7 +1322,7 @@ export function MascotFloat() {
         }
         :where([data-float-theme="dark"][data-float-dark="app"]) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(30 40 52 / 34%); }
         /* 在別的 App 裡：淺色換成霧白玻璃、深字，不在亮的頁面上放一塊深藍 */
-        :where(html:not([data-float-theme="dark"]) .phone-shell:not([data-app=""])) .mascot-panel {
+        :where(html:not([data-float-theme="dark"]) :is(.phone-shell:not([data-app=""]), .phone-float-host[data-raised])) .mascot-panel {
           --msc-text: var(--c-text-title);
           --msc-line: color-mix(in srgb, var(--msc-text) 15%, transparent);
           --msc-fill: color-mix(in srgb, var(--msc-text) 5%, transparent);
@@ -1335,7 +1335,7 @@ export function MascotFloat() {
           /* 頁面上的大字糊開後不能還認得出來，所以比桌面那版厚 */
           --msc-glass: color-mix(in srgb, var(--c-panel) 91%, transparent);
         }
-        :where([data-float-theme="dark"][data-float-dark="app"] .phone-shell:not([data-app=""])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
+        :where([data-float-theme="dark"][data-float-dark="app"] :is(.phone-shell:not([data-app=""]), .phone-float-host[data-raised])) .mascot-panel { --msc-glass: linear-gradient(var(--c-home-glass), var(--c-home-glass)), rgb(36 47 60 / 88%); }
         /* 高度不夠時縮訊息那一塊，輸入框一直看得到 */
         .mascot-panel > * { flex: none; }
         .mascot-panel > .mascot-chat { flex: 0 1 auto; min-height: 108px; display: flex; flex-direction: column; }
@@ -1412,7 +1412,7 @@ export function MascotFloat() {
           line-height: 1;
           transition: background 0.15s;
         }
-        .mascot-nine-close:hover { background: rgba(255,255,255,0.14); }
+        @media (hover: hover) and (pointer: fine) { .mascot-nine-close:hover { background: rgba(255,255,255,0.14); } }
 
         .mascot-nine-progress {
           display: grid;
@@ -1440,10 +1440,10 @@ export function MascotFloat() {
           cursor: pointer;
           transition: background 0.15s, color 0.15s;
         }
-        .mascot-nine-chip:hover {
+        @media (hover: hover) and (pointer: fine) { .mascot-nine-chip:hover {
           background: rgba(255,255,255,0.08);
           color: rgba(255,255,255,0.75);
-        }
+        } }
         .mascot-nine-chip.is-active {
           background: rgba(173,204,238,0.22);
           color: rgba(255,255,255,0.95);
@@ -1723,13 +1723,13 @@ export function MascotFloat() {
           cursor: pointer;
           transition: filter 0.15s, background 0.15s;
         }
-        .mascot-nine-btn:hover { background: rgba(255,255,255,0.14); }
+        @media (hover: hover) and (pointer: fine) { .mascot-nine-btn:hover { background: rgba(255,255,255,0.14); } }
         .mascot-nine-btn-primary {
           background: linear-gradient(180deg, #5d7ea6, #4a6a92);
           color: #fff;
           box-shadow: 0 5px 16px rgba(20,32,50,0.3);
         }
-        .mascot-nine-btn-primary:hover { filter: brightness(1.06); background: linear-gradient(180deg, #5d7ea6, #4a6a92); }
+        @media (hover: hover) and (pointer: fine) { .mascot-nine-btn-primary:hover { filter: brightness(1.06); background: linear-gradient(180deg, #5d7ea6, #4a6a92); } }
         @media (max-width: 380px) {
           .mascot-nine-dialog {
             padding: 14px;
@@ -1867,9 +1867,9 @@ export function MascotFloat() {
           justify-content: center;
           overflow: hidden;
         }
-        .mascot-chat-attach:hover:not([aria-disabled="true"]) {
+        @media (hover: hover) and (pointer: fine) { .mascot-chat-attach:hover:not([aria-disabled="true"]) {
           background: var(--mascot-btn-active, var(--msc-fill-strong));
-        }
+        } }
         .mascot-chat-attach[aria-disabled="true"] {
           opacity: 0.3;
           cursor: not-allowed;
@@ -1974,9 +1974,9 @@ export function MascotFloat() {
           opacity: 0.4;
           transition: opacity 0.15s;
         }
-        .mascot-drawer-handle:hover {
+        @media (hover: hover) and (pointer: fine) { .mascot-drawer-handle:hover {
           opacity: 0.8;
-        }
+        } }
         .mascot-drawer-handle-bar {
           width: 36px;
           height: 4px;

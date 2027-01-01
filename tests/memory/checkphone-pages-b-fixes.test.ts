@@ -8,6 +8,7 @@ import { tick } from "./helpers/mini-mount";
 import * as time from "../../lib/chat-time";
 import * as bilingual from "../../lib/bilingual-text";
 import * as compat from "../../lib/checkphone-text-compat";
+import * as instagramParts from "../../components/checkphone/checkphone-instagram-parts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Options = { cached?: any; next?: any; slow?: boolean; fail?: boolean; win?: Record<string, unknown>; kv?: Map<string, string>; name?: string };
@@ -33,6 +34,7 @@ function open(app: string, options: Options = {}) {
         "@/lib/kv-db": { kvGet: (key: string) => kv.get(key) ?? null, kvSet: (key: string, value: string) => { kv.set(key, value); } },
         "@/lib/chat-time": time, "@/lib/bilingual-text": bilingual, "@/lib/checkphone-text-compat": compat,
         "@/components/checkphone/checkphone-bilingual-text": { CheckPhoneBilingualText: "BT", normalizeCheckPhoneText: (v: string) => v },
+        "@/components/checkphone/checkphone-instagram-parts": instagramParts,
         "pinyin-pro": { pinyin: () => ["a"] },
         "lucide-react": new Proxy({}, { get: (_, key) => String(key) }),
     }, { requestAnimationFrame: () => 1, cancelAnimationFrame: () => { }, window: options.win ?? {} });
@@ -109,7 +111,7 @@ async function douyin() {
     const clock = timerWindow();
     const page = open("douyin", { cached: payloads.douyin, win: clock.win });
     await page.ready();
-    page.view().find(n => n.props.style?.aspectRatio === "3/4")!.props.onClick();
+    page.cls("cp-instagram-tile cp-douyin-tile")!.onClick();
     const layer = () => page.cls("cp-douyin-detail")!;
     const title = () => page.view().find(n => n.type === "BT" && n.props.text.endsWith("支"))?.props.text;
     const back = () => page.cls("cp-douyin-detail-topbar")!.children[0].props.onClick();
@@ -117,7 +119,7 @@ async function douyin() {
     return { ...page, clock, layer, title, back, layers };
 }
 
-test("抖音：滑動照常換片；手勢被取消會復原，切換途中按返回就停在清單", async () => {
+test("Reels：滑動照常換片；手勢被取消會復原，切換途中按返回就停在清單", async () => {
     const normal = await douyin();
     swipe(normal.layer); lift(normal.layer); normal.clock.flush();
     assert.equal(normal.title(), "第二支");
@@ -136,13 +138,33 @@ test("抖音：滑動照常換片；手勢被取消會復原，切換途中按�
     assert.equal(left.cls("cp-douyin-detail"), undefined);
 });
 
-test("抖音：滾輪往下看下一支，到頭的那一下不擋反向；瀏覽人數用實際播放數", async () => {
+test("Reels：滾輪往下看下一支，到頭的那一下不擋反向；播放數用實際的數字", async () => {
     const page = await douyin();
     page.layer().onWheel(wheel(-70));
     assert.equal(page.title(), "第一支");
     page.layer().onWheel(wheel(70));
     assert.equal(page.title(), "第二支");
-    assert.ok(page.view().some(n => n.type === "span" && n.props.children === "9人瀏覽"));
+    assert.ok(page.view().some(n => n.props.children === "9 次播放"));
+});
+
+test("Reels：跟 Instagram 頁同一套上半頁，獲讚、互關、訂單那些不顯示；舊存檔的收藏、喜歡都還在，點得開", async () => {
+    const old = { headerTitle: "抖音", headerSubtitle: "作品、收藏與喜歡", profile: { name: "小明的碼頭", handle: "抖音號：ming", bio: "等船", likesTotal: 888, mutualFollowCount: 3, followingCount: 12, followerCount: 34567 }, works: [video("w", "作品")], savedVideos: [{ ...video("s", "收藏的"), authorName: "小明" }], likedVideos: [{ ...video("l1", "喜歡一"), commentCount: 40, comments: [{ ...comment("1"), createdAt: "2026-01-01T00:00:00Z" }, { ...comment("2"), createdAt: "2026-01-01T00:00:00Z", replyTo: "小明", replyToCommentId: "1" }] }, video("l2", "喜歡二")] };
+    const page = open("douyin", { cached: old });
+    await page.ready();
+    const labels = page.view().filter(n => n.type === "span").map(n => n.props.children);
+    for (const word of ["貼文", "粉絲", "追蹤中", "@ming"]) assert.ok(labels.includes(word), word);
+    assert.ok(page.view().some(n => n.type === "strong" && n.props.children === "35K"));
+    assert.doesNotMatch(page.text(), /獲讚|互關|訂單|預約|觀看歷史|創作者中心|全部功能|抖音/);
+    const tiles = () => page.view().filter(n => n.props.className === "cp-instagram-tile cp-douyin-tile").map(n => n.props["aria-label"]);
+    assert.deepEqual(tiles(), ["作品"]);
+    page.label("收藏")!.onClick(); assert.deepEqual(tiles(), ["收藏的"]);
+    page.label("喜歡")!.onClick(); assert.deepEqual(tiles(), ["喜歡一", "喜歡二"]);
+    page.cls("cp-instagram-tile cp-douyin-tile")!.onClick(); page.view();
+    page.label("留言")!.onClick();
+    const sheet = page.view().find(n => n.type === instagramParts.InstagramCommentSheet)!.props;
+    assert.deepEqual(sheet.comments.map((c: any) => [c.authorName, c.replyName]), [["乙", undefined], ["乙", "小明的碼頭"]]);
+    assert.equal(sheet.note.props.children, "共 40 則，這裡看得到 2 則");
+    sheet.onClose(); assert.equal(page.view().some(n => n.type === instagramParts.InstagramCommentSheet), false);
 });
 
 async function xhsVideo() {

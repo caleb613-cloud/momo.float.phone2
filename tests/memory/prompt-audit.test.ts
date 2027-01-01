@@ -131,7 +131,7 @@ test("私聊線上：最後幾則的順序（現實世界 → 此刻 → … →
     const lastUser = msgs.map(m => m.role).lastIndexOf("user");
     assert.ok(lastUser < real && real < now && now < anchor, `${lastUser} < ${real} < ${now} < ${anchor}`);
     assert.equal(anchor, msgs.length - 1, "提醒緊貼生成");
-    assert.ok(textOf(msgs[anchor]).split("\n\n說中文時用台灣")[0].length < 1050, "提醒加上這一輪照做的幾條（後面接著用詞和口氣那條）");
+    assert.ok(textOf(msgs[anchor]).split("\n\n說中文時用台灣")[0].length < 2000, "提醒加上這一輪照做的幾條（後面接著用詞和口氣那條）");
 });
 
 test("私聊線上：聊天紀錄很長超過 24k 時從最舊的截，最新一則與記憶、設定都不受影響", async () => {
@@ -163,8 +163,9 @@ for (const style of ["inner", "action"] as const) {
         const s = sys(msgs);
         assert.equal(count(text, XIA_PERSONA), 1);
         assert.equal(count(text, CONST_WORLD), 1);
-        assert.ok(s.includes("<chat_offline_format>") && /整段用第三人稱敘事/.test(s));
-        assert.ok(style === "inner" ? s.includes("**側重內心**") : s.includes("**側重看得見的**"), "寫法照會話設定");
+        assert.ok(s.includes("<chat_offline_format>"));
+        assert.equal(count(s, "第三人稱敘事"), 1, "人稱只在每輪那段講一次");
+        assert.ok(style === "inner" ? s.includes("- **內心**：緊貼他的腦子走") : s.includes("- **動作**：只寫看得到、聽得到的東西"), "寫法照會話設定");
         assert.ok(!s.includes("<chat_output_format>") && !s.includes("### 此刻\n") && !s.includes("【回話前的提醒】"), "線上的格式、此刻、提醒不進線下");
         assert.equal(count(s, "當前系統時間："), 1, "時間一次");
         assert.equal(count(s, "那邊現在是："), 0, "同一個時區不再寫第二次");

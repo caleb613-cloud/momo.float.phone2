@@ -1,15 +1,22 @@
 // lib/llm-prompt-assembler.ts
 
+import { promptFitsTags } from "./prompt-tags";
+import { isSentVideo, sentVideoText, withSentVideoView } from "./video-clip";
 import { withoutPrivateSummaries } from "./round-summary";
 import { withToneLast } from "./tone-rule";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { NO_COPY_RULE, wantsNoCopy } from "./no-copy-rule";
-import { PLAIN_TALK_RULE, wantsPlainTalk } from "./plain-talk";
+import { plainTalkFor, wantsPlainTalk } from "./plain-talk";
 import { CALL_TALK_RULES, CHAT_TALK_RULES, SHORT_TALK_RULE, wantsShortTalk } from "./writing-habits";
 import { quietFor } from "./rested-text";
 import { restedBlock } from "./rested-topics";
+import type { OfflineStyle } from "./chat-offline-bridge";
+import { tidyAppMessages } from "./prompt-once-more";
+import { tidyWording } from "./prompt-wording";
 import { houseProse, houseProseEnabled, houseProseKindForTags, mergeHouseProse } from "./house-prose";
+import { foldProseInline } from "./prompt-fold";
+import { toneRule } from "./tone-rule";
 import { isTechnicalNotice, lastRealMessage, speakerRole, unfenceReply, withDeliveryNote } from "./chat-line-notes";
 import { retractedSeen, seenRetractionText, unseenRetractionText } from "./retracted-messages";
 import { Character } from "./character-types";
@@ -27,20 +34,21 @@ import { matchesActiveTags } from "./content-tag-utils";
 import { formatXiaohongshuShareForPrompt } from "./chat-share";
 import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware, type PromptTimestampOptions } from "./prompt-time";
-import { formatCharacterRelationsForPrompt } from "./character-world-storage";
+import { formatCharacterRelationsForPrompt, formatSharedRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
 import { mergeSimplifiedHomographs, normalizeScriptForMatch } from "./simplified-normalizer";
 import { buildAiSelfStableBlock, buildRealWorldPromptBlock, isAiSelfCharacter, resolveAiSelfModelName } from "./real-world/prompt";
-import { adaptChatOutputRules } from "./chat-alive";
+import { groupOpenUpRules, adaptChatOutputRules, readEmojiFor } from "./chat-alive";
 import { pairFormatTag } from "./format-tag-pair";
 import { currentPresetText } from "./preset-current";
 import { adaptSpectatorOfflineText } from "./preset-factory-compat";
 import { buildStoryHabitBlock, buildStoryMeetBlock, type StoryMeetKind } from "./story-meet";
 import { storyWorldNote } from "./real-world/relationship";
 import { adaptGroupOfflineFormatRules, adaptOfflineFormatRules, adaptStoryFormatRules } from "./chat-offline-bridge";
-import { activationItemsFor, dropRepeatedEntries, entryInScenes, scenesForTags } from "./worldbook-scenes";
+import { VOICE_BOOK_LENGTH_RULE } from "./voice-book-rule";
+import { activationItemsFor, dropRepeatedEntries, entryInScenes, isVoiceOnlyEntry, scenesForTags } from "./worldbook-scenes";
 import { exampleDialogueSection } from "./example-dialogue";
 import { chainForPlace } from "./worldbook-chain";
 import { FLAGGED_REGEX_KEY, splitRegexKeys } from "./worldbook-keys";
@@ -50,7 +58,8 @@ export type LLMToolCallPayload = { id: string; name: string; args: Record<string
 
 export type LLMContentPart =
     | { type: "text"; text: string }
-    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } };
+    /** videoFrame：影片抽出來的畫面，只在組請求時認，不送出去 */
+    | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" }; videoFrame?: boolean };
 
 export type LLMMessage = {
     role: LLMMessageRole;
@@ -98,6 +107,8 @@ export interface AssemblerInput {
     worldBookActivationContext?: string;  // override history-based keyword activation context
     /** 其他 App 的最近一兩筆事件（只供世界書觸發掃描，不影響時間線／記憶注入）。 */
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     /** 世界書觸發預設看最近幾則對話，預設 6；條目自己的 scanDepth 優先。 */
     worldBookScanDepth?: number;
     activateAllWorldBooks?: boolean;      // true = skip keyword matching, activate all non-disabled entries
@@ -129,7 +140,9 @@ export interface AssemblerInput {
     statusRegionFullExample?: string;        // {{statusRegionFullExample}} — 完整示例中的狀態值+內心行
     offlineBilingualInstruction?: string;    // offline-mode bilingual output rule for {{offlineBilingualInstruction}}
     offlineSummaryTag?: string;              // XML tag used for offline-mode summary output
-    offlineStyle?: "inner" | "action";       // 線下寫法：內心／動作（只換仍是出廠原文的線下格式）
+    offlineStyle?: OfflineStyle;             // 線下寫法（只換仍是出廠原文的線下格式）
+    /** 選了「動作」（劇情）：內建文風不叫他寫念頭 */
+    noThoughts?: boolean;
     checkPhoneBilingualInstruction?: string; // checkphone bilingual output rule for {{checkPhoneBilingualInstruction}}
     xiaohongshuBilingualInstruction?: string; // independent Xiaohongshu bilingual output rule for {{xiaohongshuBilingualInstruction}}
     phoneAppId?: string;
@@ -147,6 +160,8 @@ export interface AssemblerInput {
     imaginative?: boolean;
     /** 故事類 App（漫卷、共創、冒險、黑市小劇場）：寫明故事裡兩人見得到面，優先於角色卡與世界書裡「能不能見面」。其他 App 不給。 */
     storyMeet?: StoryMeetKind;
+    /** 這個故事有自己的前提：她寫的世界觀補充（平常怎麼聯絡）不帶 */
+    skipWorldNote?: boolean;
     /**
      * 帶完整的現實世界段（世界觀、關係、所在地、天氣、節假日；不帶手機定位）。只給跟現實此刻有關的 App
      * （日記、行事曆、朋友圈發文）；預設只帶本體角色的身分說明。想像類 App 一律不帶。
@@ -190,6 +205,8 @@ export interface AssemblerInput {
     hers?: readonly string[];
     /** 「先不要提的事」由呼叫端自己放（私聊、群聊、朋友圈），或這次不是以他的身分發言 */
     skipRestedTopics?: boolean;
+    /** 線上私聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】，格式也用精簡的 */
+    rulesNearLatest?: boolean;
 }
 
 /** 對話紀錄就是這個 App 自己的：最近幾句裡有她當下寫的 */
@@ -205,6 +222,10 @@ type PromptBlock = {
     marker: string;
     fromHistory?: boolean;
     imageUrl?: string;      // vision: image URL/data URL attached to this prompt block
+    /** 這輪剛傳的照片：送大張；長截圖切開的其他幾塊 */
+    imageLarge?: boolean;
+    moreImageUrls?: string[];
+    videoFrame?: boolean;
     reasoning?: string;
     openRouterReasoningDetails?: unknown[];
     toolCalls?: LLMToolCallPayload[];
@@ -226,8 +247,11 @@ function isImageGenerationMediaMessage(msg: ChatMessage): boolean {
 }
 
 function formatPhotoDirective(msg: ChatMessage, prefix = ""): string {
-    if (msg.mediaData?.avatarRecommendationForCharacterId) {
-        const status = msg.mediaData.avatarRecommendationStatus;
+    const avatarStatus = msg.mediaData?.avatarRecommendationStatus;
+    // 還沒決定、圖就刪掉了：不再問要不要換成這張
+    const avatarGone = Boolean(msg.mediaData?.mediaDeletedAt) && !msg.mediaUrl && avatarStatus !== "accepted" && avatarStatus !== "declined";
+    if (msg.mediaData?.avatarRecommendationForCharacterId && !avatarGone) {
+        const status = avatarStatus;
         if (status === "accepted") return `${prefix}[頭像推薦:你已接受並使用這張頭像]`;
         if (status === "declined") return `${prefix}[頭像推薦:你已拒絕這張頭像]`;
         return `${prefix}[頭像推薦] 使用者向你推薦這張圖片作為你的新頭像。請根據人設自主決定：願意採用就在本次回覆末尾輸出[接受頭像推薦]；不採用則輸出[拒絕頭像推薦]。兩個控制標記不會展示給使用者。`;
@@ -241,7 +265,14 @@ function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
     return formatPhotoDirective(msg, prefix);
 }
 
+/** 一則帶好幾張圖：長截圖切開的其他幾塊、影片的其他畫面 */
+function moreVision(msg: ChatMessage): Pick<PromptBlock, "imageLarge" | "moreImageUrls" | "videoFrame"> {
+    if (msg.visionFrames?.length) return { moreImageUrls: msg.visionFrames.slice(1), videoFrame: true };
+    return msg.visionLarge ? { imageLarge: true, moreImageUrls: msg.visionMore } : {};
+}
+
 function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
+    if (msg.visionFrames?.length) return msg.visionFrames[0];
     if (((msg.mediaType === "image") || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image")) && msg.mediaUrl) {
         return msg.mediaUrl;
     }
@@ -253,7 +284,7 @@ function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
 }
 
 function formatDirectVisionBody(msg: ChatMessage, userName: string, charName: string): string {
-    if (msg.mediaType === "sticker") return formatRichMediaForHistory(msg, userName, charName);
+    if (msg.mediaType === "sticker" || isSentVideo(msg)) return formatRichMediaForHistory(msg, userName, charName);
     return isImageGenerationMediaMessage(msg)
         ? formatImageGenerationDirective(msg)
         : formatPhotoDirective(msg);
@@ -265,6 +296,7 @@ function getAnnotatedSenderPrefix(body: string, msg: ChatMessage): string {
 }
 
 function formatAnnotatedVisionBody(msg: ChatMessage, body: string): string {
+    if (isSentVideo(msg)) return body;
     const prefix = getAnnotatedSenderPrefix(body, msg);
     if (msg.mediaType === "sticker") {
         return `${prefix}${formatRichMediaForHistory(msg, "", "", true)}`;
@@ -421,16 +453,6 @@ function buildProcessingOrder(preset: PresetConfig): Prompt[] {
     }
 
     return ordered;
-}
-
-// ── Helper: resolve effective tags for a prompt (new tags field > legacy featureTag + followUpOnly) ──
-function getPromptTags(p: Prompt): string[] | null {
-    if (p.tags && p.tags.length > 0) return p.tags;
-    // Backward compat: convert legacy fields
-    const legacy: string[] = [];
-    if (p.featureTag) legacy.push(p.featureTag);
-    if (p.followUpOnly) legacy.push("followup");
-    return legacy.length > 0 ? legacy : null;
 }
 
 // ── Helper: check if prompt is enabled (prompt_order overrides prompt.enabled) ──
@@ -636,6 +658,7 @@ function pushChronologicalShortTermBlocks(params: {
         body = withDeliveryNote(msg, body);
         if (!body.trim() && !imageUrl) return;
 
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -648,6 +671,7 @@ function pushChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(imageUrl ? moreVision(msg) : {}),
         });
 
         if (msg.isRetracted) {
@@ -747,12 +771,17 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 緊接在聊天紀錄後面：前文講過的說法才不會一直學下去
     // 內建文風：長文才帶；有送時，出廠寫法裡重複的那幾句換成合併後的
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags) }) : "";
+    const prose = houseKind ? houseProse(houseKind, worldBooks, { scenes: scenesForTags(activeTags), noThoughts: input.noThoughts || input.offlineStyle === "action" }) : "";
+    // 漫卷、日記、訪談、共創沒有每輪那段提醒：講同一件事的在內建文風裡收成一條（prompt-fold）
+    const foldHere = activeTags[0] === "vn" || houseKind === "diary" || houseKind === "interview" || houseKind === "cocreate";
+    const house = foldHere ? foldProseInline(prose, Boolean(toneRule())) : prose;
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags[0] === "chat" && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    if (activeTags[0] === "chat" && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    const readEmoji = activeTags[0] === "chat" ? readEmojiFor(activeTags) : "";
+    if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
     if (wantsShortTalk(activeTags)) blocks.push({ text: SHORT_TALK_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ShortTalk" });
-    if (wantsPlainTalk(activeTags)) blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (wantsPlainTalk(activeTags)) blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const rested = input.skipRestedTopics ? "" : restedBlock(character.id, resolvedUserName, input.hers ?? (OWN_HISTORY_APPS.has(appId) ? latestOwnWords(history) : []));
     if (rested) blocks.push({ text: rested, role: "system", depth: 0, order: -1, marker: "RestedTopics" });
     // 他自己以前寫的日記、便籤、手機內容也一樣：只在講「她叫我別提」的句子不送
@@ -770,6 +799,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     let activatedWBEntries: WorldBookEntry[] = wbCandidates.filter(entry =>
         input.activateAllWorldBooks || entryFires(entry, recentHistoryStr, scopedWbContext));
     activatedWBEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), activatedWBEntries, wbCandidates, new MacroEngine(character.name, resolvedUserName), isWorldBookEntryActivated), entry => entry);
+    if (activatedWBEntries.some(isVoiceOnlyEntry)) blocks.push({ text: VOICE_BOOK_LENGTH_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "VoiceBookLength" });
 
     // {{state}} is the explicit state update input; keep it separate from chat history/short-term memory.
     const latestStateValues = input.initialStateValues?.length ? input.initialStateValues : findLatestStateValues(history);
@@ -889,10 +919,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
             // Tag-based filtering: entry's tags must ALL be present in activeTags
-            if (filterEnabled && !p.marker) {
-                const entryTags = getPromptTags(p);
-                if (entryTags && !entryTags.every(t => activeTags.includes(t))) continue;
-            }
+            if (filterEnabled && !p.marker && !promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
 
@@ -937,7 +964,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Expand macros in prompt content
             const charIsAiSelf = isAiSelfCharacter(character.id);
-            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf), character.id, charIsAiSelf, input.offlineStyle), character.id)));
+            let content = engine.expand(mergeProse(adaptStoryFormatRules(p.identifier, adaptOfflineFormatRules(p.identifier, adaptChatOutputRules(p.identifier, currentPresetText(p.identifier, p.content), charIsAiSelf, !input.rulesNearLatest), character.id, charIsAiSelf, input.offlineStyle), character.id)));
             content = pairFormatTag(p.identifier, content, formatIsOn);
             content = postProcessTrim(content).trim();
             if (!content) continue;
@@ -1158,6 +1185,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             body = withDeliveryNote(msg, body);
 
             if (!body.trim() && !imageUrl) return;
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -1170,6 +1198,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(imageUrl ? moreVision(msg) : {}),
             });
 
             // Retracted: keep the original message above, then append a system notice
@@ -1236,7 +1265,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         // 劇情、漫卷：她寫的世界觀補充。共創、冒險、小劇場、桌遊不帶
         let worldNote = "";
         try {
-            if (input.storyMeet === "story" || input.storyMeet === "vn") worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
+            if (!input.skipWorldNote && (input.storyMeet === "story" || input.storyMeet === "vn")) worldNote = storyWorldNote(character.id, character.name, resolvedUserName || "對方");
         } catch { /* 讀不到設定不影響生成 */ }
         if (worldNote) blocks.push({ text: `### 世界觀補充\n- ${worldNote}`, role: "system", depth: 0, order: 7, marker: "WorldNote" });
     }
@@ -1276,7 +1305,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,
@@ -1332,6 +1361,9 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         }
     }
 
+    tidyAppMessages(finalPayload, { char: character.name, user: resolvedUserName });
+    // 聊天、線下、劇情、小紅書還有自己的整理，用字留到那之後才換
+    if (!["chat", "story", "xiaohongshu"].includes(activeTags[0])) tidyWording(finalPayload, { char: character.name, user: resolvedUserName });
     markPromptCacheBoundary(finalPayload);
     lastAssemblyBreakdown = breakdown;
     return wantsPlainTalk(activeTags) ? toneForTags(activeTags, finalPayload) : finalPayload;
@@ -1397,6 +1429,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
         case "image":
             return formatPhotoDirective(msg);
         case "media_file":
+            if (isSentVideo(msg)) return sentVideoText(msg);
             if (d?.fileType === "image" && isImageGenerationMediaMessage(msg)) {
                 return formatImageGenerationDirective(msg);
             }
@@ -1539,7 +1572,7 @@ export const WORLD_BOOK_DEFAULT_SCAN_DEPTH = 6;
  * 有這段對話就看對話最近 N 則，沒有就看角色最近 N 筆紀錄（認得出是哪幾筆時），否則整段。
  */
 export function buildWorldBookScan(
-    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number },
+    input: { worldBookActivationContext?: string; worldBookCrossAppContext?: string; worldBookScanDepth?: number; worldBookEarlier?: { content: string; role?: string }[] },
     history: { content: string; role?: string }[],
     names?: { char?: string; user?: string },
 ): { context: string; scoped?: (depth: number) => string } {
@@ -1555,11 +1588,13 @@ export function buildWorldBookScan(
         return { context, ...(items ? { scoped: (depth: number) => items.slice(-depth).join("\n") } : {}) };
     }
     const cross = input.worldBookCrossAppContext ?? "";
+    const earlier = input.worldBookEarlier ?? [];
+    if (earlier.length) history = [...earlier, ...history];
     const scoped = (depth: number) => {
         const chat = history.slice(-depth).map(line).join("\n");
         return cross ? chat + "\n" + cross : chat;
     };
-    return { context: scoped(input.worldBookScanDepth ?? WORLD_BOOK_DEFAULT_SCAN_DEPTH), scoped };
+    return { context: scoped(input.worldBookScanDepth ?? (earlier.length ? history.length : WORLD_BOOK_DEFAULT_SCAN_DEPTH)), scoped };
 }
 
 /**
@@ -1652,7 +1687,7 @@ function passesProbability(entry: WorldBookEntry): boolean {
 }
 
 /** 組提示詞用：常駐條目也照勾選的觸發機率。記憶整理仍走 isWorldBookEntryActivated，常駐一律帶 */
-function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
+export function entryFires(entry: WorldBookEntry, contextText: string, scopedContext?: (depth: number) => string): boolean {
     return isWorldBookEntryActivated(entry, contextText, scopedContext) && (!entry.constant || passesProbability(entry));
 }
 
@@ -1944,6 +1979,8 @@ export interface GroupAssemblerInput {
     worldBookActivationContext?: string;
     activateAllWorldBooks?: boolean;      // 同 AssemblerInput
     worldBookCrossAppContext?: string;
+    /** 線下剛開始、還沒有往來：世界書觸發先看線上最近幾則 */
+    worldBookEarlier?: { content: string; role?: string }[];
     worldBookScanDepth?: number;
     recentBlocks?: RecentBlock[];
     unifiedRecentItems?: UnifiedRecentItem[];
@@ -1964,6 +2001,8 @@ export interface GroupAssemblerInput {
     cocreateWriteActions?: string;
     cocreateReadActions?: string;
     groupTools?: string;
+    /** 線上群聊（打字和通話）：禁止的事收在最新訊息旁邊（private-talk），前面不再放【聊天怎麼說話】 */
+    rulesNearLatest?: boolean;
     groupRoster?: string;
     /** 群聊公共話題盒（已排好、有上限的一段）；放在聊天紀錄後面 */
     groupTopics?: string;
@@ -1975,7 +2014,7 @@ export interface GroupAssemblerInput {
     statusRegionFullExample?: string;
     offlineBilingualInstruction?: string;
     offlineSummaryTag?: string;
-    offlineStyle?: "inner" | "action";
+    offlineStyle?: OfflineStyle;
     checkPhoneBilingualInstruction?: string;
     xiaohongshuBilingualInstruction?: string;
     nativeToolHistory?: boolean;
@@ -2092,6 +2131,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             imageUrl = visionImageUrl;
         }
 
+        body = withSentVideoView(msg, body);
         const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
         const text = isAssistantImage
             ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2104,6 +2144,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
             marker: `History [${item.historyIndex}]`,
             fromHistory: true,
             imageUrl,
+            ...(imageUrl ? moreVision(msg) : {}),
         });
     });
 
@@ -2155,15 +2196,18 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     // 每位成員都綁了的才算：只有一個人綁，那本書只在他那一段
     const groupBooks = sharedBooks(members.map(member => member.worldBooks ?? []));
     const houseKind = houseProseKindForTags(activeTags);
-    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags) }) : "";
+    const house = houseKind ? houseProse(houseKind, groupBooks, { canReply: !activeTags.includes("spectator"), scenes: scenesForTags(activeTags), noThoughts: input.offlineStyle === "action" }) : "";
     const mergeProse = houseKind === "story" && houseProseEnabled() ? mergeHouseProse : (text: string) => text;
     if (house) blocks.push({ text: house, role: "system", depth: 0, order: AFTER_FORMAT, marker: "HouseProse" });
-    if (activeTags.includes("group_chat") && !activeTags.includes("offline")) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
-    blocks.push({ text: PLAIN_TALK_RULE, role: "system", depth: 0, order: -1, marker: "PlainTalk" });
+    if (activeTags.includes("group_chat") && !activeTags.includes("offline") && !input.rulesNearLatest) blocks.push({ text: activeTags.some(tag => tag === "voice" || tag === "video") ? CALL_TALK_RULES : CHAT_TALK_RULES, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ChatTalk" });
+    const readEmoji = activeTags.includes("group_chat") ? readEmojiFor(activeTags) : "";
+    if (readEmoji) blocks.push({ text: readEmoji, role: "system", depth: 0, order: AFTER_FORMAT, marker: "ReadEmoji" });
+    if (activeTags.includes("group_chat") && !activeTags.some(tag => tag === "offline" || tag === "voice" || tag === "video")) blocks.push({ text: groupOpenUpRules(members.filter(member => isAiSelfCharacter(member.character.id)).map(member => member.character.name)), role: "system", depth: 0, order: AFTER_FORMAT, marker: "GroupOpenUp" });
+    blocks.push({ text: plainTalkFor(activeTags, house), role: "system", depth: 0, order: -1, marker: "PlainTalk" });
     const beforeHistoryDepth = resolveBeforeHistoryDepth(history.length, unifiedRecentItems?.length);
 
     // Build shared activation context for world books
-    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
+    const { context: activationContext, scoped: scopedActivation } = buildWorldBookScan(input, history.filter(msg => msg.mediaType !== "tool_result").map(msg => msg.content.includes("_private") ? { ...msg, content: withoutPrivateSummaries(msg.content) } : msg));
     const wbScenes = scenesForTags(activeTags);
 
     let orderIdx = 0;
@@ -2226,6 +2270,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         }
     }
     const sharedKept = dropRepeatedEntries(sharedPicks, pick => pick.entry, pick => pick.names);
+    let usesVoiceBook = sharedKept.some(pick => isVoiceOnlyEntry(pick.entry));
     for (const { wb, engine: bookEngine } of sharedRounds) {
         const activated = sharedKept.filter(pick => pick.wb === wb).map(pick => pick.entry);
         activated.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
@@ -2256,6 +2301,10 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     // 2. Per-member <member> blocks — preset-driven marker iteration
     const processingOrder = preset ? buildProcessingOrder(preset) : [];
     const formatIsOn = (identifier: string) => processingOrder.some(item => item.identifier === identifier && isPromptEnabled(item, preset!.prompt_order));
+    // 同一個世界的成員，世界觀和關係清單只放一份；每個人那段只留他自己的簡介
+    const shared = processingOrder.some(item => item.marker && item.identifier === "characterRelations" && isPromptEnabled(item, preset!.prompt_order))
+        ? formatSharedRelationsForPrompt(members.filter(member => !member.characterRelations?.trim()).map(member => member.character.id)) : null;
+    if (shared?.text) blocks.push({ text: wrapXml("characterRelations", shared.text), role: "system", depth: beforeHistoryDepth, order: orderIdx++, marker: "sharedCharacterRelations" });
     /** 各成員排在聊天紀錄之後的資料（想起的記憶等），全部成員跑完後一起放到聊天紀錄後面 */
     const memberAfterBlocks: string[] = [];
 
@@ -2304,6 +2353,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
         const ownShared = new Set(sharedKept.filter(pick => bookBinderIds.get(pick.wb.id)?.has(char.id) && !pick.entry.content?.includes("{{")).map(pick => pick.entry.content?.trim()));
         const activatedEntries = dropRepeatedEntries(chainForPlace(usesWorldBookChain(activeTags), ownFirstRound, ownCandidates, engine, isWorldBookEntryActivated), entry => entry)
             .filter(entry => !ownShared.has(entry.content?.trim()));
+        usesVoiceBook ||= activatedEntries.some(isVoiceOnlyEntry);
         // 獨享書的 at-depth 條目:按深度插入聊天曆史({{char}}=該成員),不進成員塊
         activatedEntries.filter(e => isWBAtDepthPosition(e)).forEach(entry => {
             atDepthInjections.push({ entry, engine });
@@ -2329,6 +2379,12 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
                 // Skip markers handled at group level
                 if (SKIP_IN_MEMBER.has(p.identifier)) continue;
+
+                if (p.identifier === "characterRelations" && shared?.sharedIds.has(char.id)) {
+                    const own = formatCharacterRelationsForPrompt(char.id, "briefs");
+                    if (own) sections.push(wrapXml("characterRelations", own));
+                    continue;
+                }
 
                 // Get content for this marker using per-member data
                 let markerContent = getMarkerContent(
@@ -2398,6 +2454,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             marker: b.marker,
         });
     }
+    if (usesVoiceBook) blocks.push({ text: VOICE_BOOK_LENGTH_RULE, role: "system", depth: 0, order: AFTER_FORMAT, marker: "VoiceBookLength" });
     // 2.6 at-depth 世界書條目(獨享+共享,均已去重):照單聊規則插入聊天曆史對應深度
     for (const inj of atDepthInjections) {
         let content = inj.engine.expand(inj.entry.content);
@@ -2469,8 +2526,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
 
             if (!isPromptEnabled(p, preset!.prompt_order)) continue;
 
-            const gcTags = getPromptTags(p);
-            if (gcTags && !gcTags.every(t => activeTags.includes(t))) continue;
+            if (!promptFitsTags(p, activeTags)) continue;
 
             if (p.marker) {
                 // Skip markers (handled in <member> blocks or at group level)
@@ -2630,6 +2686,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 imageUrl = visionImageUrl;
             }
 
+            body = withSentVideoView(msg, body);
             const isAssistantImage = imageUrl && msg.role === "assistant" && msg.mediaType === "media_file";
             const text = isAssistantImage
                 ? formatAssistantImageHistoryText(msg, body, Boolean(showTs), ts)
@@ -2643,6 +2700,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 marker: `History [${distFromBottom}]`,
                 fromHistory: true,
                 imageUrl,
+                ...(imageUrl ? moreVision(msg) : {}),
             });
         });
     }
@@ -2673,7 +2731,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             // Vision message: build multi-part content with image (never merged)
             const parts: LLMContentPart[] = [];
             if (processedText) parts.push({ type: "text", text: processedText });
-            parts.push({ type: "image_url", image_url: { url: b.imageUrl, detail: "low" } });
+            for (const url of [b.imageUrl, ...(b.moreImageUrls ?? [])]) parts.push({ type: "image_url", image_url: { url, detail: b.imageLarge ? "high" : "low" }, ...(b.videoFrame ? { videoFrame: true as const } : {}) });
             finalPayload.push({
                 role: b.role,
                 content: parts,

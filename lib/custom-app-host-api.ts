@@ -1,5 +1,6 @@
 "use client";
 
+import { chatApiConfigs } from "./chat-api-configs";
 import { roundMoney } from "./number-draft";
 import { contentForApps } from "./retracted-messages";
 import { serverErrorText } from "./server-error-text";
@@ -305,7 +306,7 @@ function resolveCustomAppApiConfig(app: InstalledCustomApp, record: Record<strin
     const found = apiConfigs.find(config => config.id === bindings.globalDefaults.apiConfigId);
     if (found) return found;
   }
-  return apiConfigs[0] ?? null;
+  return chatApiConfigs(apiConfigs, bindings)[0] ?? null;
 }
 
 function resolveCustomAppVoiceConfig(app: InstalledCustomApp, record: Record<string, unknown>): VoiceApiConfig | null {

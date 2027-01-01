@@ -3,6 +3,7 @@
 // 照實際路徑跑：小手機同步執行包（buildWeixinCloudPromptContext）→ 雲端助手拿模板加上新的微信訊息重組（assistant-core 的
 // buildRuntimePromptMessages），和小手機私聊在同一時刻、同一段聊天的組裝結果逐段比對。結果見 docs/prompt-audit.md。
 import "./helpers/env";
+import { SERIOUS_LINE } from "../../lib/private-hints";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { buildChatPromptMessages } from "../../lib/chat-engine";
@@ -86,10 +87,11 @@ const WEATHER = /^- .*(天氣|降雨機率|°C|℃|氣溫)/;
 const floorClock = (line: string) => line.includes("現在：")
     ? line.replace(/(\d{2}):(\d{2})/g, (_m, h: string, mm: string) => `${h}:${String(Math.floor(Number(mm) / 5) * 5).padStart(2, "0")}`)
     : line;
+// 雲端的後段是她傳訊息之前就排好的，還不知道她這次認不認真
 function comparable(tail: string[]): string[] {
     return tail
         .filter(t => !t.startsWith("### 此刻的節奏"))
-        .map(t => t.split("\n").filter(line => !WEATHER.test(line)).map(floorClock).join("\n"));
+        .map(t => t.split("\n").filter(line => !WEATHER.test(line) && line !== SERIOUS_LINE).map(floorClock).join("\n"));
 }
 
 // ── 1. 隔了一陣子她才從微信傳來 ──

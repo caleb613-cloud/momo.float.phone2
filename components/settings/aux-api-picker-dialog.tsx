@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, X } from "lucide-react";
+import { goAndComeBack } from "@/lib/mascot-events";
 
-export type AuxApiPickerOption = { id: string; name: string };
+export type AuxApiPickerOption = { id: string; name: string; note?: string };
 
 /** 幕後小幫手 API 的選擇視窗：API 套用規則頁和記憶設定頁共用。 */
 export function AuxApiPickerDialog({
@@ -53,7 +54,7 @@ export function AuxApiPickerDialog({
                             <span className="binding-sheet-option-text">{emptyLabel}</span>
                         </button>
                         {options.length === 0 ? (
-                            <div className="binding-sheet-empty">還沒有可選 API 設定，請先在 API 設定頁面建立。</div>
+                            <div className="binding-sheet-empty">還沒有可選 API 設定，請先在 API 設定頁面建立。<button type="button" className="error-settings-link" onClick={() => { onClose(); goAndComeBack("settings", "api"); }}>去設定</button></div>
                         ) : (
                             options.map(option => {
                                 const selected = selectedValue === option.id;
@@ -67,7 +68,7 @@ export function AuxApiPickerDialog({
                                         onClick={() => onSelect(option.id)}
                                     >
                                         <span className="binding-sheet-check">{selected && <Check size={15} />}</span>
-                                        <span className="binding-sheet-option-text">{option.name}</span>
+                                        <span className="binding-sheet-option-text">{option.name}{option.note ? <small className="binding-option-note">{option.note}</small> : null}</span>
                                     </button>
                                 );
                             })

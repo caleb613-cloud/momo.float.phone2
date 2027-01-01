@@ -195,6 +195,28 @@
   --phone-case-highlight: rgba(255, 255, 255, 0.5);
   --app-font-family: "SF Pro Text", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla";
   --app-text-scale: 1;
+  /* 全站字級，新畫面只用這七級：calc(var(--type-help) * var(--app-text-scale, 1))。
+     這裡只放大小、不先乘倍率，倍率設在哪一層都跟著放大。scripts/qa/type-scale.cjs 會擋別的大小。 */
+  --type-note: 11px;   /* 註解：時間、筆數、角標 */
+  --type-help: 13px;   /* 說明、按鈕、分頁、段名 */
+  --type-body: 15px;   /* 內文、清單項目 */
+  --type-title: 17px;  /* 頁面標題 */
+  --type-large: 20px;  /* 大標 */
+  --type-number: 26px; /* 數字、封面 */
+  --type-cover: 36px;  /* 最大的數字、封面 */
+  /* 文字用途：同一種用途只有一種大小、行高、字距。寫法 calc(var(--text-button) * var(--app-text-scale, 1))。
+     共用元件（.page-title、.modal-title、.menu-label、.menu-desc、.ui-btn…）只准用自己那一種，scripts/qa/ui-rules.cjs 的「用途」會擋。
+     字體分兩種：標題、項目名、按鈕用 --float-heading，說明、內文用 --float-body；有自己風格的 App 換字體、不換大小。粗細一律 var(--float-weight, 400)。 */
+  --text-page: var(--type-title);    --text-page-line: 1.35;    --text-page-track: .04em;    /* 頁面標題 */
+  --text-dialog: var(--type-body);   --text-dialog-line: 1.4;   --text-dialog-track: .04em;  /* 彈窗標題 */
+  --text-section: var(--type-help);  --text-section-line: 1.4;  --text-section-track: .08em; /* 區塊標題 */
+  --text-row: var(--type-body);      --text-row-line: 1.4;      --text-row-track: .03em;     /* 清單主文字 */
+  --text-body: var(--type-body);     --text-body-line: 1.6;     --text-body-track: .01em;    /* 內文 */
+  --text-hint: var(--type-help);     --text-hint-line: 1.5;     --text-hint-track: .01em;    /* 說明 */
+  --text-button: var(--type-help);   --text-button-line: 1.4;   --text-button-track: .03em;  /* 按鈕 */
+  --text-tag: var(--type-note);      --text-tag-line: 1.4;      --text-tag-track: .02em;     /* 標籤 */
+  --text-note: var(--type-note);     --text-note-line: 1.45;    --text-note-track: .01em;    /* 註解 */
+  --text-figure: var(--type-number); --text-figure-line: 1.2;   --text-figure-track: 0;      /* 數字 */
   /* 主屏頂部外邊距：收緊頂部留白（僅容器外邊距，不影響圖示/元件格子定位）。 */
   --home-grid-top-offset: 64px;
   --home-row-gap-y: 3px;
@@ -226,6 +248,11 @@
   --ui-radius-tab-bar: 32px;
   --ui-gap: 10px;
   --ui-padding: 16px;
+  /* 按得到的範圍一律撐到這麼大，不靠把按鈕畫大（styles/components.css 的「按得到的範圍」） */
+  --tap: 44px;
+  /* 按鈕只有兩種高度：大＝自己站一排的主要動作；小＝列裡、卡片頂、彈窗底部。按得到的範圍都是 --tap */
+  --btn-large: 44px;  --btn-large-pad: 20px;
+  --btn-small: 32px;  --btn-small-pad: 14px;
   --ui-blur: 20px;
   --ui-blur-light: calc(var(--ui-blur) * .5);
   --ui-blur-heavy: calc(var(--ui-blur) * .4);
@@ -293,10 +320,15 @@
   --bubble-self-line: rgb(255 255 255 / 17%);
 }
 
-/* 淺色的卡片：霧藍玻璃配深字，滑到天空、夕陽、雲海都是同一種。設定、現實世界、角色檔案、訊息、聯絡人、主頁、
-   聊天資訊、聊天的彈窗和表情包管理都用這一組，只在這裡改。深色、使用者自己的配色不走這裡 */
+/* 系統介面淺色的玻璃，三種厚度，只在這裡改：
+   薄 --mist-glass 卡片（不模糊；捲動區有遮罩，backdrop-filter 在裡面讀不到天空）；
+   中 --mist-panel 選單、底部面板；厚 --mist-sheet 彈出視窗。中和厚都要配 --mist-lift，把後面的天空提亮再化開。
+   設定、現實世界、角色檔案、訊息、聯絡人、主頁、聊天資訊、聊天的彈窗、資源庫、外觀都用這一組。深色、使用者自己的配色不走這裡 */
 :root {
-  --mist-glass: rgb(204 218 241 / 70%);
+  --mist-glass: rgb(236 244 255 / 63%);
+  --mist-panel: rgb(238 245 255 / 80%);
+  --mist-lift: blur(14px) brightness(1.5) saturate(1.3);
+  --mist-hair: .67px;                            /* 亮邊：3 倍螢幕上是兩條細點 */
   --mist-rim: rgb(255 255 255 / 40%);
   --mist-ink: rgb(24 34 58);
   --mist-soft: rgb(39 50 77);
@@ -306,12 +338,16 @@
   --mist-field-edge: rgb(24 34 58 / 24%);
   --mist-fill: rgb(40 60 112 / 14%);             /* 選中、主要按鈕 */
   --mist-on: rgb(226 235 250 / 88%);             /* 卡片外面的主要按鈕、選中的分頁 */
-  --mist-sheet: rgb(214 226 246 / 88%);          /* 彈窗、面板：厚一點 */
+  --mist-sheet: rgb(238 245 255 / 83%);
   --mist-solid: rgb(208 220 242);                /* 浮在清單上的列 */
   --mist-danger: rgb(104 14 28);
   --mist-danger-dark: #ffcfc8;                   /* 深色玻璃上的刪除類 */
   --mist-good: rgb(12 60 42);
   --mist-warn: rgb(82 42 2);
+}
+/* 不能提亮後面時，回到比較實的底，字才讀得到 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --mist-panel: rgb(214 226 246 / 88%); --mist-sheet: rgb(214 226 246 / 88%); }
 }
 
 /* 沿用美化包的主題訊號與 :root 權重，讓自訂色票優先。 */
@@ -1334,8 +1370,10 @@ html[data-float-theme="dark"][data-float-dark] [data-story-theme="paper"] {
   cursor: pointer;
   transition: transform 0.15s;
 }
-.adv-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+@media (hover: hover) and (pointer: fine) {
+  .adv-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+  }
 }
 .adv-slider::-webkit-slider-thumb:active {
   transform: scale(0.95);

@@ -1,4 +1,5 @@
 import { currentDefaultName } from "./old-default-names";
+import { ACTION_TEXT, INNER_TEXT, STYLE_NOTES } from "./style-texts";
 import { clipText } from "./clip-text";
 import { compareTime } from "./time-order";
 import { ROUND_SUMMARY_MAX, clipAtSentence } from "./round-summary";
@@ -133,16 +134,20 @@ export type StorySchemeRepository = {
   quickInputSchemes: StoryQuickInputScheme[];
 };
 
-// 小說筆法兩種寫法（和聊天線下同一套）：篇幅照劇情 App 自己的字數設定，這裡只管寫法
-// 內心／動作只是描寫的側重，不是禁令（Amber 2026-12）
-const STORY_INNER_EMPHASIS = "側重內心：貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
+// 小說筆法（和聊天線下同一套）：篇幅照劇情 App 自己的字數設定，這裡只管寫法。
+// 下面兩句「側重」是上一版出廠：她在前面加過自己的字的方案照舊用它，整段都是出廠的才換成現在的
+const STORY_INNER_EMPHASIS = "側重內心：貼近角色寫，寫他心裡真的冒出來的念頭（可以用 *心聲*），用他自己的想法和口氣，禁止旁白替他解釋是什麼情緒；跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
+/** 上一版出廠：叫他把感受和拉扯寫出來，會變成旁白解釋情緒 */
+const PREV_STORY_INNER = "側重內心：貼近角色寫，把他當下的念頭、感受和心裡的拉扯寫出來（可以用 *心聲*），跟動作、場景交錯，不要整段停在獨白裡；動作和神情照常寫，只是比重少一些。";
 const STORY_ACTION_EMPHASIS = "側重看得見的：以動作、表情、語氣、停頓和手邊的東西為主，情緒多半從細節裡透出來；內心照常可以寫（可以用 *心聲*），只是比重少一些、點到為止，不大段剖白。";
 const STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫；其他動作讓人看得懂就好，禁止一步一步交代。";
 /** 上一版出廠的開頭：會把動作一筆一筆交代 */
 const PREV_STORY_NOVEL_BASE = "細膩優美、像小說：光影、聲音、溫度、場景裡的物件和角色的動作、神情、對白交織著寫；先寫清楚誰做了什麼、現場因此有什麼改變，再挑一兩個最打動人的瞬間放慢，給光線、力道、溫度或聲音一個特寫。";
+/** 沒選過就用這個：只有小說筆法 */
+const STORY_PLAIN_PROSE_STYLE: StoryProseStyleScheme = { id: "style-novel", name: "預設", prompt: STORY_NOVEL_BASE };
 export const STORY_NOVEL_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
-  { id: "style-novel-inner", name: "小說・內心", prompt: `${STORY_NOVEL_BASE}${STORY_INNER_EMPHASIS}` },
-  { id: "style-novel-action", name: "小說・動作", prompt: `${STORY_NOVEL_BASE}${STORY_ACTION_EMPHASIS}` },
+  { id: "style-novel-inner", name: "小說・內心", prompt: `${STORY_NOVEL_BASE}${INNER_TEXT}` },
+  { id: "style-novel-action", name: "小說・動作", prompt: `${STORY_NOVEL_BASE}${ACTION_TEXT}` },
 ];
 
 // 舊版出廠的兩句（存在使用者倉庫與劇情設定的副本裡）：讀的時候逐字換成新版，改過的不動
@@ -154,6 +159,9 @@ const LEGACY_FACTORY_PROSE: Record<string, string> = {
   [LEGACY_CINEMA_PROMPT]: "style-cinema",
   "使用清晰鏡頭感與場面調度推進劇情，用語克制，畫面明確。": "style-cinema",
   "節奏舒緩，重視細小動作、感官變化和情緒遞進，避免突然跳轉關係。": "style-delicate",
+  "一場只推進一點點，把試探、停頓和兩人之間的距離寫細。關係每往前一步，都要有前面發生過的事撐著。禁止突然親近或突然告白。": "style-delicate",
+  "以畫面和對白為主，場景切得乾脆，少用形容詞，情緒留在動作和沒說完的話裡。禁止旁白解釋心情。": "style-cinema",
+  "寫生活裡的小事、鬥嘴和細節，對白多、節奏快，好笑從各人的個性來。禁止硬塞衝突或沉重的過去。": "style-daily",
 };
 export function upgradeStoryProsePrompt(prompt: string): string {
   // 整段仍是舊出廠的才換
@@ -162,10 +170,10 @@ export function upgradeStoryProsePrompt(prompt: string): string {
   // 舊出廠的那段一定在最後；她在自己的提示詞中間引用（例如當反例）的不動
   const text = prompt.trimEnd();
   // 整段都是出廠的小說筆法：開頭和後面那段一起換
-  const novel = text.startsWith(PREV_STORY_NOVEL_BASE) ? text.slice(PREV_STORY_NOVEL_BASE.length) : "";
-  if ([STORY_INNER_EMPHASIS, LEGACY_STORY_INNER].includes(novel)) return STORY_NOVEL_BASE + STORY_INNER_EMPHASIS;
-  if ([STORY_ACTION_EMPHASIS, LEGACY_STORY_ACTION].includes(novel)) return STORY_NOVEL_BASE + STORY_ACTION_EMPHASIS;
-  for (const [old, now] of [[LEGACY_STORY_ACTION, STORY_ACTION_EMPHASIS], [LEGACY_STORY_INNER, STORY_INNER_EMPHASIS]]) if (text.endsWith(old)) return text.slice(0, -old.length) + now;
+  const base = [PREV_STORY_NOVEL_BASE, STORY_NOVEL_BASE].find(head => text.startsWith(head)), novel = base ? text.slice(base.length) : "";
+  if ([STORY_INNER_EMPHASIS, PREV_STORY_INNER, LEGACY_STORY_INNER].includes(novel)) return STORY_NOVEL_BASE + INNER_TEXT;
+  if ([STORY_ACTION_EMPHASIS, LEGACY_STORY_ACTION].includes(novel)) return STORY_NOVEL_BASE + ACTION_TEXT;
+  for (const [old, now] of [[LEGACY_STORY_ACTION, STORY_ACTION_EMPHASIS], [PREV_STORY_INNER, STORY_INNER_EMPHASIS], [LEGACY_STORY_INNER, STORY_INNER_EMPHASIS]]) if (text.endsWith(old)) return text.slice(0, -old.length) + now;
   return prompt;
 }
 /** 狀態列、小劇場方案的提示詞：舊出廠寫「在正文末尾」，跟輸出格式說的位置打架；整段仍是舊出廠的才換，改過的不動 */
@@ -183,9 +191,12 @@ export function upgradeStoryTailPrompt(prompt: string): string {
 }
 /** 舊使用者的倉庫補上小說筆法兩個方案（只補一次、只補缺的；刪掉後不會再自動加回，不改目前啟用的方案） */
 const STORY_NOVEL_SCHEMES_ADDED_KEY = "ai_phone_story_novel_schemes_added_v1";
-/** 同樣只補一次：輕鬆日常 */
+/** 同樣只補一次：預設（放最前面，沒選過的用它）、輕快 */
+const STORY_PLAIN_SCHEME_ADDED_KEY = "float_story_plain_scheme_added_v1";
 const STORY_DAILY_SCHEME_ADDED_KEY = "float_story_daily_scheme_added_v1";
-const STORY_DAILY_PROSE_STYLE: StoryProseStyleScheme = { id: "style-daily", name: "輕鬆日常", prompt: "寫生活裡的小事、鬥嘴和細節，對白多、節奏快，好笑從各人的個性來。禁止硬塞衝突或沉重的過去。" };
+const STORY_DAILY_PROSE_STYLE: StoryProseStyleScheme = { id: "style-daily", name: "輕快", prompt: "對白多、節奏輕快，重心放在人物之間的鬥嘴、互動和當下細節，好笑從各人的個性來。景物和過場簡單帶過。禁止硬塞衝突或沉重的過去。" };
+/** 改名：還叫舊出廠名字的才換 */
+const currentProseName = (id: string, name: string): string => (id === STORY_DAILY_PROSE_STYLE.id && name === "輕鬆日常" ? STORY_DAILY_PROSE_STYLE.name : name);
 /** 以前的預設。不再列給新使用者；選著它的角色照用，倉庫裡有的不刪 */
 export const STORY_NATURAL_PROSE_STYLE: StoryProseStyleScheme = { id: "style-natural", name: "自然文風", prompt: "自然、連貫地推進場景，動作與對白比例均衡，不替使用者決定心理和行動。" };
 /** 這位選的是「自然文風」、倉庫裡卻沒有（從來沒存過倉庫）：補在最後，選擇才不會被換掉 */
@@ -197,11 +208,29 @@ export function proseSchemesFor(settings: StoryCharacterSettings | undefined, sc
 
 /** 文風方案內建預設（首次使用/倉庫為空時注入公用倉庫）。 */
 export const STORY_DEFAULT_PROSE_STYLE_SCHEMES: StoryProseStyleScheme[] = [
+  STORY_PLAIN_PROSE_STYLE,
   ...STORY_NOVEL_PROSE_STYLE_SCHEMES,
-  { id: "style-delicate", name: "細膩慢熱", prompt: "一場只推進一點點，把試探、停頓和兩人之間的距離寫細。關係每往前一步，都要有前面發生過的事撐著。禁止突然親近或突然告白。" },
-  { id: "style-cinema", name: "電影感", prompt: "以畫面和對白為主，場景切得乾脆，少用形容詞，情緒留在動作和沒說完的話裡。禁止旁白解釋心情。" },
+  { id: "style-delicate", name: "細膩慢熱", prompt: "一場只走一小步，把時間放慢：話出口之前的停頓、試探和接話之間的空檔、兩個人的距離怎麼變。關係每往前一步，都要有前面發生過的事撐著。禁止突然親近或突然告白。" },
+  { id: "style-cinema", name: "電影感", prompt: "新場景直接從事情進行到一半切入。鏡頭有遠有近：遠的看場地和兩個人的位置，近的停在手、臉或一樣東西上。換場乾脆，少用形容詞。對白短、不解釋，可以停在沒說完的地方。禁止旁白解釋心情。" },
   STORY_DAILY_PROSE_STYLE,
 ];
+
+/** 選單上短一點的名字、選到時那句說明（只給她看，不送）；內容或名字改過的就是她自己的，不顯示 */
+const PROSE_SHOWN: Record<string, { label?: string; note: string }> = {
+  "style-novel": { note: STYLE_NOTES.plain },
+  "style-novel-inner": { label: "小說內心", note: STYLE_NOTES.inner },
+  "style-novel-action": { label: "小說動作", note: STYLE_NOTES.action },
+  "style-delicate": { label: "慢熱", note: "一次只靠近一點點" },
+  "style-cinema": { note: "一鏡一鏡切，話不說滿" },
+  "style-daily": { note: "鬥嘴多、節奏快，輕鬆好笑" },
+};
+export function storyProseShown(scheme: StoryProseStyleScheme): { label: string; note: string } {
+  const factory = STORY_DEFAULT_PROSE_STYLE_SCHEMES.find(item => item.id === scheme.id), shown = PROSE_SHOWN[scheme.id];
+  return {
+    label: factory && shown?.label && scheme.name === factory.name ? shown.label : scheme.name,
+    note: factory && shown && upgradeStoryProsePrompt(scheme.prompt).trim() === factory.prompt ? shown.note : "",
+  };
+}
 
 /** 快捷輸入面板內建預設方案。 */
 export const STORY_DEFAULT_QUICK_INPUT_SCHEME: StoryQuickInputScheme = {
@@ -231,9 +260,10 @@ function sanitizeProseStyleScheme(raw: unknown): StoryProseStyleScheme | null {
   const item = raw as Record<string, unknown>;
   if (typeof item.id !== "string" || !item.id.trim()) return null;
   // 新建方案時 prompt 留空是正常狀態（等使用者填寫），不能因此丟棄整個方案。
+  const id = item.id.trim();
   return {
-    id: item.id.trim(),
-    name: typeof item.name === "string" && item.name.trim() ? currentDefaultName(item.name.trim()) : "未命名文風",
+    id,
+    name: typeof item.name === "string" && item.name.trim() ? currentProseName(id, currentDefaultName(item.name.trim())) : "未命名文風",
     prompt: typeof item.prompt === "string" ? item.prompt : "",
   };
 }
@@ -298,6 +328,12 @@ export function loadStorySchemeRepository(): StorySchemeRepository {
     kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
     if (missing.length) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
   }
+  if (proseStyleSchemes.length && kvGet(STORY_PLAIN_SCHEME_ADDED_KEY) !== "1") {
+    const missing = !proseStyleSchemes.some((scheme) => scheme.id === STORY_PLAIN_PROSE_STYLE.id);
+    if (missing) proseStyleSchemes.unshift({ ...STORY_PLAIN_PROSE_STYLE });
+    kvSet(STORY_PLAIN_SCHEME_ADDED_KEY, "1");
+    if (missing) kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify({ ...item, proseStyleSchemes }));
+  }
   if (proseStyleSchemes.length && kvGet(STORY_DAILY_SCHEME_ADDED_KEY) !== "1") {
     const missing = !proseStyleSchemes.some((scheme) => scheme.id === STORY_DAILY_PROSE_STYLE.id);
     if (missing) proseStyleSchemes.push({ ...STORY_DAILY_PROSE_STYLE });
@@ -318,6 +354,7 @@ export function saveStorySchemeRepository(repo: StorySchemeRepository): void {
   if (kvGet(STORY_SCHEME_REPO_KEY) === null) {
     kvSet(STORY_NOVEL_SCHEMES_ADDED_KEY, "1");
     kvSet(STORY_DAILY_SCHEME_ADDED_KEY, "1");
+    kvSet(STORY_PLAIN_SCHEME_ADDED_KEY, "1");
   }
   kvSet(STORY_SCHEME_REPO_KEY, JSON.stringify(repo));
   if (typeof window !== "undefined") {
@@ -414,6 +451,7 @@ export type StoryCharacterSettings = {
   presetName?: string;
   extraPrompt?: string;
   customPromptEntries?: StoryPromptEntry[];
+  /** 以前「大預設的條目」存的勾選：已經不用，資料留著 */
   enabledPresetPromptIds?: string[];
   minChars?: number;
   maxChars?: number;

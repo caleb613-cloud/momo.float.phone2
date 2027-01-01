@@ -1,12 +1,14 @@
 // lib/memory-import-runner.ts
 // 搬家的實際執行：接上 API、向量、記憶資料庫與連結（整理規則見 memory-import.ts）。
 
+import { withPlainTaiwan } from "./tone-rule";
 import type { ApiConfig } from "./settings-types";
 import type { MemoryEntry } from "./memory-types";
 import { loadMemoryConfig, loadMemoryEntries, saveMemoryBatch, saveMemoryEntry } from "./memory-storage";
 import { loadApiConfigs, loadBindingConfig, resolveAuxiliaryApiConfig, resolveBinding } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import { generateEmbedding, resolveEmbeddingModel } from "./memory-embedding";
+import { isEmptyBox } from "./memory-boxes";
 import { addLinks, buildAutoLinks, pruneCharacterLinks, resetLinkBackfill } from "./memory-links";
 import { markMemoryBusy, unmarkMemoryBusy } from "./memory-busy";
 import { CHARACTER_GONE_MESSAGE, assertCharacterHere, isCharacterGone, isCharacterGoneError } from "./gone";
@@ -43,7 +45,7 @@ export async function startMemoryImport(
     try {
         return await runMemoryImport(characterId, characterName, text, {
             call: async (prompt, label) => {
-                const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label });
+                const result = await simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], { temperature: 0.3, label });
                 // 等模型的時候角色被刪了：後面的批次也不送
                 assertCharacterHere(characterId);
                 return result;
@@ -86,7 +88,11 @@ export async function removeMemoryImport(characterId: string, importId: string):
             removed.add(id);
             return "delete" as const;
         } })),
-        ...plan.boxUpdates.map(({ id }) => ({ id, change: (current: MemoryEntry) => withoutBoxMembers(current, removed) })),
+        ...plan.boxUpdates.map(({ id }) => ({ id, change: (current: MemoryEntry) => {
+            const next = withoutBoxMembers(current, removed);
+            // 沒寫過經過、盒裡一條都不剩：空盒一起收
+            return next && isEmptyBox(next, member => !removed.has(member) && entries.some(entry => entry.id === member)) ? "delete" as const : next;
+        } })),
     ]);
     if (!saved) throw new Error("記憶資料庫打不開");
     pruneCharacterLinks(characterId, new Set(entries.filter(entry => !removed.has(entry.id)).map(entry => entry.id)));

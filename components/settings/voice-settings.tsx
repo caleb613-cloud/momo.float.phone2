@@ -1,8 +1,9 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { serverErrorText } from "@/lib/server-error-text";
-import { useState, useEffect, useRef, useCallback, useContext } from "react";
-import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, useContext, useSyncExternalStore } from "react";
+import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List, ListOrdered } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { VoiceApiConfig } from "@/lib/settings-types";
 import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
@@ -11,8 +12,11 @@ import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { synthesizeSpeech } from "@/lib/tts-service";
 import { fetchVoiceModels, voiceModelOptions } from "@/lib/voice-models";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { Toggle, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/feedback";
+import { FileField } from "@/components/ui/file-field";
+import { clearUnseenClone, isVoiceCloning, noteUnseenClone, runVoiceClone, subscribeVoiceCloning, unseenClone } from "@/lib/voice-clone-lock";
 
 const SUPPORTED_VOICE_PROVIDERS = new Set(["Minimax", "OpenAI"]);
 const MINIMAX_BASE_URL_OPTIONS = [
@@ -23,7 +27,7 @@ const DEFAULT_MINIMAX_BASE_URL = MINIMAX_BASE_URL_OPTIONS[0].baseUrl;
 const GLOBAL_MINIMAX_BASE_URL = MINIMAX_BASE_URL_OPTIONS[1].baseUrl;
 const MINIMAX_SPEED_MIN = 0.5;
 const MINIMAX_SPEED_MAX = 2.0;
-const MINIMAX_SPEED_STEP = 0.1;
+const MINIMAX_SPEED_STEP = 0.05;
 const DEFAULT_SPEECH_SPEED = 1.0;
 // Minimax voice_setting.pitch：半音，官方範圍 ±12，0 為原聲
 const MINIMAX_PITCH_MIN = -12;
@@ -238,7 +242,10 @@ export function VoiceSettings() {
     const [cloneVoiceId, setCloneVoiceId] = useState("");
     const [cloneFile, setCloneFile] = useState<File | null>(null);
     const [cloneError, setCloneError] = useState("");
-    const [isCloning, setIsCloning] = useState(false);
+    const isCloning = useSyncExternalStore(subscribeVoiceCloning, isVoiceCloning, () => false);
+    /** 還開著這一頁：不在的話，複製好的先記著，回來再提醒 */
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const [manualModelIds, setManualModelIds] = useState<Record<string, boolean>>({});
     const [manualVoiceIds, setManualVoiceIds] = useState<Record<string, boolean>>({});
     const [isLoaded, setIsLoaded] = useState(false);
@@ -268,6 +275,7 @@ export function VoiceSettings() {
         setIsLoaded(true);
     }, []);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newConfigs: VoiceApiConfig[]) => {
         setConfigs(newConfigs);
         // 這一頁不認得的舊類型不顯示，但不能順手刪掉
@@ -334,16 +342,10 @@ export function VoiceSettings() {
 
     useEffect(() => {
         setSubpageRightAction("voice",
-            <button
-                onClick={addConfig}
-                className="settings-pill is-primary"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增語音方案</span>
-            </button>
+            <HeaderAction label="新增語音方案" items={[{ label: "新增語音方案", icon: Plus, onSelect: addConfig }, ...(configs.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : [])]} />
         );
         return () => setSubpageRightAction("voice", null);
-    }, [addConfig, setSubpageRightAction]);
+    }, [addConfig, configs.length, setSubpageRightAction]);
 
     const updateConfig = (id: string, updates: Partial<VoiceApiConfig>) => {
         setDraftHint("");
@@ -441,7 +443,6 @@ export function VoiceSettings() {
         setCloneVoiceId(makeCloneVoiceId(config));
         setCloneFile(null);
         setCloneError("");
-        setIsCloning(false);
     };
 
     const closeCloneModal = () => {
@@ -479,8 +480,7 @@ export function VoiceSettings() {
             return;
         }
 
-        setIsCloning(true);
-        try {
+        await runVoiceClone(async () => { try {
             // 瀏覽器直連 MiniMax(和 TTS 同路),不走服務端中轉:
             // 避開 Netlify 函式 ~6MB 請求體和 10s 超時限制,本地 dev 也不依賴出網代理。
             const base = (config.baseUrl || DEFAULT_MINIMAX_BASE_URL).replace(/\/$/, "");
@@ -533,6 +533,8 @@ export function VoiceSettings() {
                 name: `克隆音色 (${nextVoiceId})`,
                 createdAt: Date.now(),
             };
+            if (!alive.current) { noteUnseenClone(config.id, nextVoiceId); return; }
+            clearUnseenClone(config.id);
             applyVoices(config, [clonedVoice], nextVoiceId);
             setFetchedVoices(prev => {
                 const current = prev[config.id] || [];
@@ -549,9 +551,7 @@ export function VoiceSettings() {
         } catch (error: unknown) {
             const msg = error instanceof Error ? error.message : String(error);
             setCloneError(msg);
-        } finally {
-            setIsCloning(false);
-        }
+        } });
     };
 
     const fetchVoices = async (config: VoiceApiConfig) => {
@@ -746,10 +746,6 @@ export function VoiceSettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-[var(--c-text-title)]">語音 API</h2>
-            </div>
-
             {configs.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">
@@ -759,7 +755,7 @@ export function VoiceSettings() {
                     <span className="menu-desc max-w-[240px]">
                         設定語音 API 以啟用語音通話和回覆播報。
                     </span>
-                    <button onClick={addConfig} className="ui-btn ui-btn-primary rounded-[20px] mt-2">
+                    <button onClick={addConfig} className="ui-btn ui-btn-primary mt-2">
                         <Plus size={16} /> 新增設定
                     </button>
                 </div>
@@ -783,7 +779,7 @@ export function VoiceSettings() {
                             }}
                         >
                             <div className="min-w-0 flex flex-col gap-1">
-                                <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
+                                <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] font-bold leading-tight text-[var(--c-text-title)]">{config.name || config.provider}</span>
                                 <span className="menu-desc truncate">{config.defaultVoice || config.model || config.provider || "未設定音色"}</span>
                             </div>
                             <div className="flex gap-2 shrink-0 items-center justify-end">
@@ -830,7 +826,6 @@ export function VoiceSettings() {
                                     <div className="flex flex-col gap-4">
                                         {draftHint && (
                                             <Alert variant="danger">
-                                                <AlertCircle size={14} />
                                                 {draftHint}
                                             </Alert>
                                         )}
@@ -895,7 +890,7 @@ export function VoiceSettings() {
                                                 <div className="flex flex-col gap-1">
                                                     <div className="flex items-center justify-between px-1">
                                                         <label className="menu-desc">語速</label>
-                                                        <span className="menu-label font-medium">{(config.speechSpeed ?? DEFAULT_SPEECH_SPEED).toFixed(1)}×</span>
+                                                        <span className="menu-label font-medium">{(config.speechSpeed ?? DEFAULT_SPEECH_SPEED).toFixed(2)}×</span>
                                                     </div>
                                                     <input
                                                         type="range"
@@ -903,7 +898,7 @@ export function VoiceSettings() {
                                                         max={MINIMAX_SPEED_MAX}
                                                         step={MINIMAX_SPEED_STEP}
                                                         value={config.speechSpeed ?? DEFAULT_SPEECH_SPEED}
-                                                        onChange={(e) => updateConfig(config.id, { speechSpeed: Number(e.target.value) })}
+                                                        onChange={(e) => updateConfig(config.id, { speechSpeed: Math.round(Number(e.target.value) * 100) / 100 })}
                                                         className="ui-slider w-full"
                                                         style={{ touchAction: "pan-y" }}
                                                         aria-label="Minimax 語速"
@@ -1024,14 +1019,13 @@ export function VoiceSettings() {
                                                             className="ui-btn ui-btn-soft-action w-full"
                                                         >
                                                             <Upload size={16} />
-                                                            上傳音訊複製音色
+                                                            上傳複製音色
                                                         </button>
                                                     )}
                                                 </div>
 
                                                 {fetchError[config.id] && (
                                                     <Alert variant="danger">
-                                                        <AlertCircle size={14} />
                                                         {fetchError[config.id]}
                                                     </Alert>
                                                 )}
@@ -1053,6 +1047,7 @@ export function VoiceSettings() {
             {cloneTargetId && (() => {
                 const config = draft;
                 if (!config || config.id !== cloneTargetId) return null;
+                const doneAway = unseenClone(config.id);
                 return (
                     <div className="modal-overlay">
                         <div className="modal-expand" data-ui="modal-dialog" style={{ width: "min(420px, calc(100% - 32px))", maxHeight: "82%" }}>
@@ -1075,24 +1070,23 @@ export function VoiceSettings() {
                                         />
                                     </div>
                                     <div className="flex flex-col gap-1">
-                                        <label className="menu-desc ml-1">音訊樣本</label>
-                                        <input
-                                            type="file"
+                                        <span className="menu-desc ml-1">音訊樣本</span>
+                                        <FileField
+                                            label="音訊樣本"
+                                            file={cloneFile}
+                                            onPick={setCloneFile}
                                             accept="audio/mpeg,audio/mp3,audio/mp4,audio/x-m4a,audio/wav,.mp3,.m4a,.wav"
-                                            onChange={(e) => setCloneFile(e.target.files?.[0] || null)}
                                             disabled={isCloning}
-                                            className="ui-input"
                                         />
                                         <span className="menu-desc ml-1">建議上傳 10-30 秒、聲音清晰、背景噪音少的音訊。</span>
-                                        <div className="ui-alert" data-variant="warning">
-                                            <AlertCircle size={16} />
-                                            <span>複製音色初次使用將會扣除 9.9 元 Minimax token 費用（包含試聽）。</span>
-                                        </div>
                                     </div>
+                                    <Alert variant="warning">複製的音色第一次使用時，Minimax 會扣 9.9 元，試聽也算。</Alert>
+                                    {doneAway && (
+                                        <Alert variant="warning" role="status">剛才的「{doneAway}」已經複製好了，不用再複製一次。關掉這裡，按「同步」就會出現在清單。</Alert>
+                                    )}
 
                                     {cloneError && (
                                         <Alert variant="danger">
-                                            <AlertCircle size={14} />
                                             {cloneError}
                                         </Alert>
                                     )}
@@ -1112,6 +1106,8 @@ export function VoiceSettings() {
                     </div>
                 );
             })()}
+
+            {sorting && <SortSheet title="調整語音方案順序" items={configs.map(config => ({ id: config.id, name: config.name || config.provider }))} onSort={ids => persist(applySortOrder(configs, ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

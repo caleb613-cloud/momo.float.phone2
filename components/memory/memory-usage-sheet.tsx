@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { RoomSheetPortal } from "@/components/chat/room-sheet";
 import { X } from "lucide-react";
 import { Input, Textarea, Select } from "@/components/ui/form";
-import { deleteMemoryEntry, loadMemoryConfig, loadMemoryEntries, patchMemoryEntry } from "@/lib/memory-storage";
+import { boxesEmptiedBy } from "@/lib/memory-boxes";
+import { deleteMemoryEntries, loadMemoryConfig, loadMemoryEntries, patchMemoryEntry } from "@/lib/memory-storage";
 import { userEditMeta } from "@/lib/memory-patch";
+import { importanceToLevel } from "@/lib/memory-scoring";
 import { memoryCategoryLabel, type MemoryEntry } from "@/lib/memory-types";
 import { isEditableUsageItem, type MemoryUsageItem, type MemoryUsageRecord } from "@/lib/memory-usage-log";
 import { TRACE_BY_LABEL, explainLeftOut, loadTrace } from "@/lib/memory-recall-trace";
@@ -20,11 +22,6 @@ const TYPE_LABELS: Record<MemoryEntry["type"], string> = {
   cognition: "常駐認知",
 } as Record<MemoryEntry["type"], string>;
 
-/** 與記憶庫一致：重要度 0–1 對應 1–5 級 */
-function importanceToLevel(importance: number | undefined): number {
-  const value = typeof importance === "number" && Number.isFinite(importance) ? importance : 0.5;
-  return Math.min(5, Math.max(1, Math.round(value * 4) + 1));
-}
 
 function levelToImportance(level: number): number {
   return (Math.min(5, Math.max(1, level)) - 1) / 4;
@@ -174,7 +171,10 @@ export function MemoryUsageSheet({ record, onClose }: { record: MemoryUsageRecor
     setBusyId(id);
     setError(id, "");
     try {
-      await deleteMemoryEntry(id);
+      // 盒裡最後一條刪掉了，空的盒一起收
+      const owner = entries[id]?.characterId;
+      const emptied = owner ? boxesEmptiedBy(new Set([id]), await loadMemoryEntries(owner)) : [];
+      await deleteMemoryEntries([id, ...emptied.map(box => box.id)]);
       setEntries(prev => {
         const next = { ...prev };
         delete next[id];

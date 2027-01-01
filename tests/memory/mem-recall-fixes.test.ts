@@ -24,6 +24,7 @@ import { parseRescore } from "../../lib/memory-rescore";
 import { loadRecallStats, recordRecall } from "../../lib/memory-dynamics";
 import { addLinks, linkKey, loadLinks } from "../../lib/memory-links";
 import { recordMemoryUsage } from "../../lib/memory-usage-log";
+import { LIFELIKE } from "../../lib/memory-lifelike";
 import { traceOf } from "../../lib/memory-recall-trace";
 
 const NOW = +new Date(2026, 11, 28, 12), DAY = 86_400_000;
@@ -135,10 +136,12 @@ test("想起的天數：日期退回又調回只多那一天；日期被調到�
   assert.equal(loadRecallStats("future").a.days, 4);
 });
 
-test("同一天先各自想起、後來一起想起：加一次，不重複加；隔天照舊", () => {
+test("同一天先各自想起、後來一起想起：加一次，不重複加；隔天照舊（「聊過才算」關掉時）", () => {
+  LIFELIKE.talkedCounts = false;
   const key = linkKey("a", "b"); addLinks("pair", { [key]: { t: "time", s: 0.4 } });
   const use = (ids: string[], at = NOW) => { recordMemoryUsage("s", "pair", ids.map(id => entry(id)), [], at); return loadLinks("pair")[key].s; };
   assert.deepEqual([use(["a"]), use(["b"]), use(["a", "b"]), use(["a", "b"]), use(["a", "b"], NOW + DAY)], [0.4, 0.4, 0.45, 0.45, 0.5]);
+  LIFELIKE.talkedCounts = true;
 });
 
 test("收回的短句：只拿掉逐字寫著它的那句；常見的短話、只是提到同一個詞的不動", () => {

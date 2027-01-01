@@ -546,7 +546,7 @@ function ClusterDetail({ cluster, characterId }: { cluster: TimelineCluster; cha
                                 const entry = group.entries[0] as ParsedProjection;
                                 return (
                                     <div className="mem-tl-system" style={{ padding: "8px 12px", background: "color-mix(in srgb, var(--c-icon-active) 6%, transparent)", borderRadius: 8, border: "1px solid color-mix(in srgb, var(--c-icon-active) 12%, transparent)" }}>
-                                        <span className="ui-status-tag" data-variant="action" style={{ marginRight: 6, fontSize: "calc(10px*var(--app-text-scale,1))" }}>{entry.label}</span>
+                                        <span className="ui-status-tag" data-variant="action" style={{ marginRight: 6, fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>{entry.label}</span>
                                         <span className="mem-tl-projection-text">{words(entry.message)}</span>
                                         <span className="mem-tl-bubble-ts" style={{ marginLeft: 6 }}>{fmtTime(entry.timestamp)}</span>
                                     </div>

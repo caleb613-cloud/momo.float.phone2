@@ -8,6 +8,8 @@ export const OLD_FACTORY_LINES: Record<string, ReadonlyArray<readonly [string, s
   story_output_format: [
     ["- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>",
       lines("- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>", "- 劇情設定要求的 <story_status>（狀態列）或 <story_theater>（小劇場）寫在 </content> 之後、<summary> 之前，不要放進 <content> 裡；沒要求就不寫")],
+    ["- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>",
+      "- 回覆必須輸出兩個 XML 欄位：<content> 和 <summary>；<content> 裡只放故事，構思、分析、對設定的確認都禁止寫出來"],
   ],
   chat_output_format: [
     ["- **接話**: 直接回應對方實際說的事，用你自己的看法、反應、玩笑，或只有你們之間才有的細節；不要先把對方剛說的話換句話重講一遍。安慰也要落在這件事上，情境變了語氣就跟著變。不必每輪都丟問題回去，更不要一次連問好幾個，真的好奇才問一個；對方在收尾就順著停下。",

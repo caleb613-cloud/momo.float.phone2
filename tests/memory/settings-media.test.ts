@@ -85,3 +85,16 @@ test("多圖貼文：算全部的圖、清就全清；同一張圖在兩則訊�
     assert.equal(of("xiaohongshu_images").bytes, 12); assert.deepEqual([of("chat_images").bytes, of("chat_images").count], [8, 2]);
     await p.clear("xiaohongshu_images"); assert.equal(p.notes()[0].imageAssetIds, undefined); assert.equal((await p.clear("moments_images")).cleared, 0);
 });
+
+test("她傳的影片：大小算進封面和畫面；只留封面的也清得掉畫面、封面留著", async () => {
+    const video = (over: Record<string, unknown> = {}) => photo({ mediaType: "media_file", mediaUrl: ref("mc_1_v"), mediaData: { fileType: "video", videoCover: ref("mc_1_c"), videoFrames: [ref("mc_1_f")] }, ...over });
+    const summaries = [{ id: "mc_1_v", bytes: 100 }, { id: "mc_1_c", bytes: 10 }, { id: "mc_1_f", bytes: 1 }];
+    const file = async (messages: any[]) => ((await phone({ messages, media: summaries }).scan()) as any[]).find(stat => stat.id === "chat_media_files");
+    assert.equal((await file([video()])).bytes, 111);
+    const only = video({ mediaUrl: undefined, mediaData: { fileType: "video", videoCoverOnly: true, videoCover: ref("mc_1_c"), videoFrames: [ref("mc_1_f")] } });
+    assert.equal((await file([only])).bytes, 11);
+    const box = phone({ messages: [only] });
+    assert.equal((await box.clear("chat_media_files")).cleared, 1);
+    assert.deepEqual(box.removed, [ref("mc_1_f")]);
+    assert.equal(box.messages()[0].mediaData.videoCover, ref("mc_1_c"));
+});

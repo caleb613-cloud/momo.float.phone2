@@ -1,13 +1,15 @@
 import { effectiveLengthLimit, LENGTH_MAX, lengthDemandText } from "./length-limits";
-import { toneAfter } from "./tone-rule";
+import { toneAfter, toneRule } from "./tone-rule";
+import { foldProseInline } from "./prompt-fold";
 import { unwrapModelFence } from "./model-wrap";
 import { llmCutReason } from "./llm-cut";
-import { houseProse } from "./house-prose";
+import { houseProse, titledProse } from "./house-prose";
 import { appStyleRule, savedAppStyle } from "./app-styles";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { PLAIN_TALK_RULE, withBodyNumbers } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 import { clipText } from "./clip-text";
+import { restedBlock } from "./rested-topics";
 import { assertCharacterHere, isCharacterGone } from "./gone";
 import { parseGroupChatResponse } from "./group-chat-engine";
 import { AGREED, answerOf, conflictWith, sharedLength, sharesMatter, withoutDates } from "./memory-stance";
@@ -17,9 +19,14 @@ import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
-import { assemblePromptPayload, worldBookRoll, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, worldBookMatcher, type LLMMessage } from "./llm-prompt-assembler";
+import { tidyHostSystem } from "./prompt-once-more";
+import { banSpeakingForUser, speakForUserBanFor } from "./not-for-user";
+import { buildAiSelfGroupBlock, buildRealWorldGroupBlock } from "./real-world/prompt";
+import { loadRealWorldSettings } from "./real-world/types";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { forSharedScene } from "./memory-private-scale";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
@@ -109,23 +116,34 @@ function recordedSize(transcript: InterviewMessage[]): { answered: number; longe
   return { answered, longest };
 }
 
+const QA_ONLY_SAID = "q 用主持人問過的題目縮短，a 照回答的人的原話精簡，最多 80 字，原話短就寫短的。禁止編新題目，禁止替使用者或嘉賓寫沒說過的話；使用者沒回答的題目就不放，不夠就少放。";
+
+/** 這句話是不是實錄裡有人說過的（精簡過也算）：兩個字兩個字比，一半以上要在同一則裡找得到 */
+function wasSaid(text: string, lines: readonly string[]): boolean {
+  const plain = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, "");
+  const said = plain(text);
+  if (said.length < 2) return lines.some((line) => said ? plain(line).includes(said) : line.trim() === text.trim());
+  const pairs = Array.from({ length: said.length - 1 }, (_, i) => said.slice(i, i + 2));
+  return lines.some((line) => { const whole = plain(line); return pairs.filter((pair) => whole.includes(pair)).length >= pairs.length / 2; });
+}
+
 /** 專欄要幾段、幾題、能不能放大字引語：照這次實際錄到的，不逼模型補沒問過的題、沒說過的話 */
 function articleSizeLines(transcript: InterviewMessage[]): string[] {
   const { answered, longest } = recordedSize(transcript);
   const own = lengthDemandText("interview");
   return [
     own
-      ? `- body：全部段落合計${own}，最多 5 段。允許場景描寫、作者觀察、自然引用原話；禁止為了湊字數寫實錄裡沒有的事。`
+      ? `- body：全部段落合計${own}，最多 5 段。允許場景描寫、作者觀察、自然引用原話；引號裡只能放實錄裡真的說過的話；禁止為了湊字數寫實錄裡沒有的事。`
       : answered >= 3
-      ? "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。"
-      : "- body：1-3 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話。這次錄得不多，寫到實錄有的為止。",
+      ? "- body：3-5 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話；引號裡只能放實錄裡真的說過的話。"
+      : "- body：1-3 段，每段 90-180 字。允許場景描寫、作者觀察、自然引用原話；引號裡只能放實錄裡真的說過的話。這次錄得不多，寫到實錄有的為止。",
     longest >= 12
       ? "- pullQuote：從嘉賓回答中抽一句 12-36 字的大字引語；多人時優先選最能代表本期主題的一句。"
       : "- pullQuote：嘉賓這次的話都很短，留空字串 \"\"。",
     answered >= 3
-      ? "- qa：精選 3 條 Q&A，問題簡短，回答 30-80 字。"
+      ? `- qa：從實錄裡真的問答過的挑最多 3 條。${QA_ONLY_SAID}`
       : answered > 0
-        ? `- qa：實錄裡只有 ${answered} 題有回答，最多寫 ${answered} 條。問題簡短，回答照原話，原話短就寫短的。`
+        ? `- qa：實錄裡只有 ${answered} 題有回答，最多寫 ${answered} 條。${QA_ONLY_SAID}`
         : "- qa：實錄裡還沒有回答過的題目，給空陣列 []。",
   ];
 }
@@ -276,27 +294,25 @@ function formatCharacterCard(snapshot: InterviewCharacterSnapshot, userName: str
   ].join("\n");
 }
 
-function formatUserSnapshot(snapshot: InterviewUserSnapshot | null, guestListText: string): string {
+/** 主持人是外人：只給名字這類公開資料。簡介和補充設定是私下的事，給了就會被當成已知的事拿來問、代為轉述 */
+function formatUserSnapshot(snapshot: InterviewUserSnapshot | null): string {
   if (!snapshot) return "（未提供共同受訪者資料）";
-  const fill = cardText(guestListText, snapshot.name || "使用者");
   return [
     `姓名：${snapshot.name || "使用者"}`,
     snapshot.gender ? `性別：${snapshot.gender}` : "",
     snapshot.age ? `年齡：${snapshot.age}` : "",
     snapshot.occupation ? `職業：${snapshot.occupation}` : "",
-    snapshot.bio ? `簡介：${fill(snapshot.bio)}` : "",
-    snapshot.customSettings ? `補充設定：${fill(snapshot.customSettings)}` : "",
   ].filter(Boolean).join("\n") || "（未提供共同受訪者資料）";
 }
 
-function snapshotWorldBooks(worldBooks: WorldBookConfig[], passes: (entry: WorldBookConfig["entries"][number]) => boolean = () => true): InterviewWorldBookSnapshot[] {
+function snapshotWorldBooks(worldBooks: WorldBookConfig[]): InterviewWorldBookSnapshot[] {
   // 跟嘉賓回答同一個場合：限定私聊、記憶整理用的條目不給主持人和編輯
   const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return filterActiveWorldBooks(worldBooks).map((book) => ({
     id: book.id,
     name: book.name,
     entries: (book.entries || [])
-      .filter((entry) => !entry.disable && entryInScenes(entry, scenes) && (!entry.constant || passes(entry)))
+      .filter((entry) => !entry.disable && entryInScenes(entry, scenes))
       .map((entry) => ({
         key: entry.key,
         comment: entry.comment,
@@ -456,25 +472,61 @@ function formatGuestCards(context: InterviewContext): string {
     .join("\n\n");
 }
 
-function formatGuestWorldBooks(context: InterviewContext): string {
+/** 主持人和編輯只需要跟這一期有關的：每位嘉賓最多幾條、共幾個字 */
+const BACKGROUND_ENTRIES = 15;
+const BACKGROUND_CONSTANTS = 8;
+const BACKGROUND_CHARS = 12000;
+/** 親密場面用的書和條目不給主持人看 */
+const INTIMATE = /NSFW|R-?18|18禁|親密|亲密|性愛|性爱|情色|床戲|床戏|體位|体位/i;
+
+function formatGuestWorldBooks(context: InterviewContext, scanText: string): string {
   if (context.guests.every((guest) => guest.worldBookSnapshot.length === 0)) return "（未提供補充資料）";
-  // 常駐條目照勾選的觸發機率；幾位嘉賓共用的書，同一條只抽一次
-  const passes = worldBookRoll();
+  // 常駐照勾選的觸發機率、關鍵字要主題或實錄真的提到才算，跟嘉賓回答同一套；幾位嘉賓共用的書，同一條只抽一次
+  const matches = worldBookMatcher();
+  const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return context.guests
-    .map((guest) => [
-      `【${guest.character.name} 的補充資料】`,
-      formatWorldBooks(snapshotWorldBooks(guest.worldBooks, passes), cardText(guest.character.name, context.userName)),
-    ].join("\n"))
+    .map((guest) => {
+      const books = filterActiveWorldBooks(guest.worldBooks).filter((book) => !INTIMATE.test(book.name));
+      const open = books.flatMap((book) => (book.entries || []).filter((entry) => !entry.disable && entryInScenes(entry, scenes) && entry.content?.trim() && !INTIMATE.test(`${entry.comment} ${entry.key}`)));
+      const constants = open.filter((entry) => entry.constant && matches(entry, scanText)).slice(0, BACKGROUND_CONSTANTS);
+      const named = open.filter((entry) => !entry.constant && matches(entry, scanText));
+      const picked = new Set<WorldBookConfig["entries"][number]>();
+      let chars = 0;
+      for (const entry of [...constants, ...named]) {
+        if (picked.size >= BACKGROUND_ENTRIES) break;
+        if (chars + entry.content.length > BACKGROUND_CHARS) continue;
+        chars += entry.content.length;
+        picked.add(entry);
+      }
+      const snapshot = snapshotWorldBooks(books.map((book) => ({ ...book, entries: (book.entries || []).filter((entry) => picked.has(entry)) }))).filter((book) => book.entries.length > 0);
+      return [
+        `【${guest.character.name} 的補充資料】`,
+        formatWorldBooks(snapshot, cardText(guest.character.name, context.userName)),
+      ].join("\n");
+    })
     .join("\n\n");
 }
+
+/** 主持人不知道嘉賓和使用者在不在同一個世界，會把兩個人的日常揉成同居 */
+function guestRealWorld(context: InterviewContext): string[] {
+  const members = context.guests.map((guest) => ({ id: guest.character.id, name: guest.character.name }));
+  let blocks: string[] = [];
+  try {
+    const settings = loadRealWorldSettings();
+    blocks = [buildRealWorldGroupBlock(members, context.userName, { settings: { ...settings, weatherEnabled: false } }), buildAiSelfGroupBlock(members, context.userName)].filter(Boolean);
+  } catch { /* 讀不到設定不擋生成 */ }
+  return [...blocks.flatMap((block) => [block, ""]), `### 兩個人的生活\n- ${apartRule(context.userName)}`];
+}
+const apartRule = (userName: string) => `嘉賓的角色卡、補充資料、現實世界都沒寫和${userName}住在一起的，就是各住各的：禁止寫成同居，禁止編造沒發生過的日常和回憶。`;
 
 function buildHostBriefing(params: {
   context: InterviewContext;
   theme: string;
   phase: string;
   transcript: InterviewMessage[];
+  wholeTalk?: boolean;
 }): string {
-  const { context, theme, phase, transcript } = params;
+  const { context, theme, phase, transcript, wholeTalk } = params;
   return [
     "<interview_briefing>",
     `本期主題：${theme}`,
@@ -487,12 +539,15 @@ function buildHostBriefing(params: {
     "</guest_reference>",
     "",
     "<guest_background>",
-    formatGuestWorldBooks(context),
+    // 追問看主題和最近幾句，成刊看整份實錄
+    formatGuestWorldBooks(context, [theme, ...(wholeTalk ? transcript : transcript.slice(-6)).map((message) => message.content)].join("\n")),
     "</guest_background>",
     "",
     "<user_profile>",
-    formatUserSnapshot(context.userSnapshot, context.guestListText),
+    formatUserSnapshot(context.userSnapshot),
     "</user_profile>",
+    "",
+    ...guestRealWorld(context),
     "",
     "<transcript>",
     formatInterviewTranscript(transcript, context.character.name, context.userName, getCharacterNameMap(context)),
@@ -538,14 +593,25 @@ function expandMemoryPromptMacros(prompt: string, context: InterviewContext): st
   ).replaceAll(literalUserMacro, "{{user}}");
 }
 
+/** 在場實際寫出來過的：現成句型、北方口語 */
+const NO_STOCK_LINES = "禁止：「這哪裡是……，分明是……」、「是……，而不是……」、拿「偏偏」做轉折、嘴角藏不住笑意、捅破窗戶紙、「一會兒」、「幹……的活」、「挺」加形容詞（挺無奈的）";
+
 /** 好幾位嘉賓時照第一位的；策劃那一頁選的時候，選到的人會一起記 */
 const interviewStyle = (context: InterviewContext) => appStyleRule("interview", savedAppStyle("interview", context.primaryGuest.character.id));
 
-function buildHostSystemPrompt(context: InterviewContext, lines: string[]): string {
+/** 主持人和編輯是外人：只知道公開的事；先不要提的事也不從他們嘴裡出來 */
+const publicOnlyRule = (userName: string) => `你只知道嘉賓對外公開的身分和經歷，還有旁人平常看得到的樣子。參考材料裡的機密、私事、嘉賓瞞著別人的事、只有嘉賓和${userName}知道的事，禁止當成已經知道的事來問、拿來暗示或寫進刊物；嘉賓或${userName}在實錄裡自己說出來的才可以接。
+嘉賓和${userName}的私下習慣、作息、家裡的事、寵物、角色卡裡的私人稱呼和自稱，還沒在 <transcript> 裡說出口的，一律禁止當成已知的事拿來問，也禁止代為轉述。要說「誰剛才說」，只能是 <transcript> 裡那個人真的說過的話，禁止加油添醋。`;
+
+function buildHostSystemPrompt(context: InterviewContext, lines: string[], theme: string, transcript: InterviewMessage[]): string {
+  const host = expandInterviewPromptMacros(loadInterviewHostPrompt(), context);
   return [
-    expandInterviewPromptMacros(loadInterviewHostPrompt(), context),
+    host,
     "",
-    ...lines,
+    ...tidyHostSystem(host, lines),
+    speakForUserBanFor(lines, context.userName),
+    publicOnlyRule(context.userName),
+    ...[restedBlock(context.guests.map((guest) => ({ id: guest.character.id, name: guest.character.name })), context.userName, [theme, ...transcript.filter((message) => message.role === "user").map((message) => message.content)])].filter(Boolean),
     PLAIN_TALK_RULE,
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
@@ -565,7 +631,7 @@ export async function generateHostOpening(
       "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
       "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
       interviewStyle(context),
-    ]),
+    ], theme, []),
     [
       briefing,
       "",
@@ -616,7 +682,7 @@ export async function generateHostQuestion(params: {
       "當前任務：根據嘉賓材料和已有實錄自然追問。",
       "問題要推動對談，不要總結，不要代答。",
       interviewStyle(context),
-    ]),
+    ], params.theme, params.transcript),
     [
       briefing,
       "",
@@ -626,7 +692,7 @@ export async function generateHostQuestion(params: {
       "- 問題必須自然承接上一輪回答。",
       "- 30-70 字。",
       "- 避免“你怎麼看”“有什麼感受”這類泛問。",
-      params.target === "user" ? "- 向使用者提問時，要把嘉賓剛才的話轉成使用者可回應的個人經驗或判斷。" : "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
+      params.target === "user" ? "- 向使用者提問時，要把嘉賓剛才的話轉成使用者可回應的個人經驗或判斷。" : "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談；只能照實錄裡的原話轉述，禁止加上使用者沒說過的內容。",
       params.target === "character" ? `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。` : "",
       "",
       params.target === "character"
@@ -690,6 +756,7 @@ function buildAnswerMessages(context: InterviewContext, guest: InterviewGuestCon
     recentBlocks,
     unifiedRecentItems,
     worldBookActivationContext,
+    includeRealWorld: true,
     hers: [params.theme, params.lastUserAnswer ?? "", ...params.transcript.filter((message) => message.role === "user").map((message) => message.content)],
     interviewTheme: params.theme,
     interviewHostName: INTERVIEW_MAGAZINE_HOST_NAME,
@@ -709,10 +776,13 @@ function buildAnswerMessages(context: InterviewContext, guest: InterviewGuestCon
     role: "system",
     content: [
       interviewStyle(context),
+      `${apartRule(context.userName)}主持人把沒發生過的事當成真的來問，就照實說沒有這回事。`,
+      `${NO_STOCK_LINES}。`,
       // 他說的話其他嘉賓都看得到：跟群聊同一條
       context.guests.length > 1 ? `你和${context.userName}的私聊，同場其他嘉賓都看不到：不要把私聊的事變成訪談的話題，也不要說出私聊的內容。` : "",
     ].filter(Boolean).join("\n"),
   });
+  banSpeakingForUser(llmMessages, { char: guest.character.name, user: context.userName });
   return llmMessages;
 }
 
@@ -749,7 +819,7 @@ export async function generateCharacterInterviewAnswer(params: AnswerParams & {
     .join("\n");
   const [memories, coreMemories] = await Promise.all([
     retrieveMemoriesForPrompt(guestId, recallQuery, memConfig).catch(() => null),
-    retrieveCoreMemoriesForPrompt(guestId, memConfig).catch(() => null),
+    retrieveCoreMemoriesForPrompt(guestId, memConfig).then(forSharedScene).catch(() => null),
   ]);
 
   // 查記憶要等一下：這段時間撤回的、關掉的、改過的，照送出這一刻的重讀
@@ -791,14 +861,15 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
     theme: params.theme,
     phase: "採訪結束，編輯部將實錄整理為雜誌專欄",
     transcript: params.transcript,
+    wholeTalk: true,
   });
   const memoryPrompt = expandMemoryPromptMacros(loadInterviewMemoryPrompt(), context);
   return {
     system: buildHostSystemPrompt(context, [
       "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
       "你不新增使用者事實，不編造參考材料以外的背景。",
-      houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] }),
-    ]),
+      titledProse(foldProseInline(withBodyNumbers(houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] })), Boolean(toneRule()))),
+    ], params.theme, params.transcript),
     user: [
       briefing,
       "",
@@ -807,8 +878,9 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
       "- title：4-10 字中文主標題，凝練有記憶點。",
       "- subtitle：18-40 字副標題，像 deck，不要空泛。",
       ...articleSizeLines(params.transcript),
-      "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文。",
-      "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
+      `- ${NO_STOCK_LINES}；引號裡照實錄的原話除外。上面的禁用套話、禁用 AI 腔，標題、副標題、正文、qa 都要照做。`,
+      "- memorySummary：根據下方“訪談記憶摘要提示詞”生成短期記憶摘要，只寫摘要正文；只寫實錄裡真的說過的事，禁止補沒說過的。",
+      memoryPrompt.includes("凡是指代共同受訪者或使用者本人時，一律寫成 {{user}}，不要寫具體姓名。") ? "" : "- memorySummary 中凡是指代共同受訪者或使用者本人時，必須寫作 {{user}}，不要寫具體姓名。",
       "",
       "<memory_summary_instruction>",
       memoryPrompt,
@@ -844,7 +916,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
           "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
           interviewStyle(context),
-        ]),
+        ], params.theme, []),
       },
       {
         role: "user",
@@ -882,7 +954,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "當前任務：根據嘉賓材料和已有實錄自然追問。",
           "問題要推動對談，不要總結，不要代答。",
           interviewStyle(context),
-        ]),
+        ], params.theme, transcript),
       },
       {
         role: "user",
@@ -893,7 +965,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "- 問題必須自然承接上一輪回答。",
           "- 30-70 字。",
           "- 避免“你怎麼看”“有什麼感受”這類泛問。",
-          "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談。",
+          "- 向嘉賓提問時，要把使用者剛才的話拋回給嘉賓，製造真正的對談；只能照實錄裡的原話轉述，禁止加上使用者沒說過的內容。",
           `- targetGuest：從本期嘉賓中選擇一個被提問者，只能填寫這些名字之一：${targetNames(context)}。`,
           "",
           '返回格式：{"question":"...","targetGuest":"..."}',
@@ -919,7 +991,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
   }
 
   const guest = context.primaryGuest;
-  const coreMemories = await retrieveCoreMemoriesForPrompt(guest.character.id, loadMemoryConfig()).catch(() => null);
+  const coreMemories = await retrieveCoreMemoriesForPrompt(guest.character.id, loadMemoryConfig()).then(forSharedScene).catch(() => null);
   const llmMessages = buildAnswerMessages(context, guest, {
     theme: params.theme,
     question: params.question || "請談談你此刻最想回應的問題。",
@@ -988,17 +1060,20 @@ export async function composeInterviewArticle(params: {
     throw new ChatEngineError("文章沒有生成成功，請再試一次。");
   }
 
+  // 沒人說過的台詞不刊
+  const answers = params.transcript.filter((message) => message.role !== "host").map((message) => message.content);
+  const guestLines = params.transcript.filter((message) => message.role === "character").map((message) => message.content);
   const fallbackTitle = clipText(params.theme, 10) || "未命名訪談";
   const article: InterviewArticle = {
     title: cleanText(result?.title, 40) || fallbackTitle,
     subtitle: cleanText(result?.subtitle, 90),
     body: cleanArray(result?.body, 5, articleParagraphCap()),
-    pullQuote: cleanText(result?.pullQuote, 80),
+    pullQuote: wasSaid(cleanText(result?.pullQuote, 80), guestLines) ? cleanText(result?.pullQuote, 80) : "",
     qa: Array.isArray(result?.qa)
       ? result!.qa!.map((item) => ({
         q: cleanText((item as Partial<typeof item> | null)?.q, 140),
         a: cleanText((item as Partial<typeof item> | null)?.a, 220),
-      })).filter((item) => item.q && item.a).slice(0, Math.min(3, recordedSize(params.transcript).answered))
+      })).filter((item) => item.q && item.a && wasSaid(item.a, answers)).slice(0, Math.min(3, recordedSize(params.transcript).answered))
       : [],
     memorySummary: dropReversedPromises(cleanText(result?.memorySummary, 360), params.transcript, context),
   };

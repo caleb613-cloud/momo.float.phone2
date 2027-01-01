@@ -128,7 +128,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                     </div>
                     <button
                         type="button"
-                        className="ui-btn ui-btn-primary w-full justify-center"
+                        className="ui-btn ui-btn-primary w-full"
                         onClick={() => window.open(containerDeploy ? AGENT_COMPUTER_CONTAINER_DEPLOY_URL : AGENT_COMPUTER_DEPLOY_URL, "_blank", "noopener")}
                     >
                         <Rocket size={16} /> {containerDeploy ? "一鍵部署（容器版）到 Cloudflare" : "一鍵部署到 Cloudflare"}
@@ -140,7 +140,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                     </span>
                     <button
                         type="button"
-                        className="menu-desc !mt-0 text-center underline bg-transparent border-none cursor-pointer"
+                        className="text-link self-center"
                         onClick={() => window.open("https://github.com/xiaolongbao0709/agent-computer#部署按鈕失敗--想刪掉重新部署", "_blank", "noopener")}
                     >
                         一鍵部署失敗？這裡有另一條路
@@ -169,7 +169,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                     </div>
                     <button
                         type="button"
-                        className="ui-btn ui-btn-primary w-full justify-center min-h-11"
+                        className="ui-btn ui-btn-primary w-full"
                         disabled={testing}
                         onClick={() => void handleTest()}
                     >
@@ -187,7 +187,7 @@ export function AgentComputerSettings({ onNotice }: { onNotice?: (msg: string) =
                         </span>
                     )}
                     {(connected || config.endpoint.trim() !== "") && (
-                        <button type="button" className="ui-btn w-full justify-center text-[var(--c-danger)]" onClick={() => setConfirmDisconnect(true)}>
+                        <button type="button" className="ui-btn w-full text-[var(--c-danger)]" onClick={() => setConfirmDisconnect(true)}>
                             斷開連線
                         </button>
                     )}

@@ -17,7 +17,7 @@ test("字數、則數：設定最先，沒設定才照世界書；線下沒填�
   newChar();
   for (const lines of [CHAT_TURN_LINES, AI_SELF_TURN_LINES, CALL_TURN_LINES]) assert.match(lines.at(-1)!, /有設定就照設定，沒設定就照世界書寫明的/);
   const said = bridge.buildOfflineTurnReminder({ charName: "阿澈", userName: "小滿", novel: true, factoryLength: true });
-  assert.match(said, /篇幅照世界書寫明的；世界書沒寫，1000 字左右是起點，不是上限：有東西寫就盡量往下寫/);
+  assert.match(said, /篇幅照世界書寫明的；世界書沒寫，這一輪正文禁止少於 800 字；1000 字左右是起點，不是上限：有東西寫就盡量往下寫/);
   assert.match(bridge.OFFLINE_CONTENT_RULE_NOVEL, /過場一兩句帶過[^\n]*整段篇幅不因此變短/);
 });
 
@@ -67,6 +67,6 @@ test("線下：停在對白不算重複句型，停在短敘述照舊算；感�
 });
 
 test("她的世界書優先：明寫了不同做法的那一條照它，其他禁止照舊；每輪最後也寫明，書還是放得下", () => {
-  assert.match(HOUSE_PROSE_LEAD, /每一條「禁止」[^。]*照樣有效。使用者的世界書、角色卡明寫了不同做法時，只有那一條照它們，其他的禁止照舊有效。/);
+  assert.match(HOUSE_PROSE_LEAD, /每一條「禁止」[^。]*照樣有效。使用者的世界書、角色卡明寫了不同做法，或使用者在對話中直接提出要求時，只有那一條照它們，其他的禁止照舊有效。/);
   for (const lines of [CHAT_TURN_LINES, CALL_TURN_LINES, LONG_TURN_LINES]) assert.match(lines[2], /^- 一律禁止[\s\S]*角色卡、世界書明寫了不同說法或做法時，只有那一條照它們。$/);
 });

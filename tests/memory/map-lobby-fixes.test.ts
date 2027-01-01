@@ -1,5 +1,6 @@
 // 冒險大廳、地圖存檔與地圖畫面：刪掉的不回來、兩個分頁不互相蓋、不送錯人也不多打 API。
 import "./helpers/env";
+import * as chatApis from "../../lib/chat-api-configs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -194,6 +195,7 @@ function lobby() {
         "@/lib/character-storage": { loadCharacters: () => state.people },
         "@/lib/gone": { isCharacterGone: () => false }, "@/lib/clip-text": clip,
         "@/components/ui/use-character-view": { useVisibleCharacters: () => state.people.filter(p => !state.hidden.includes(p.id)) },
+        "@/lib/chat-api-configs": chatApis,
         "@/lib/settings-storage": {
             loadApiConfigs: () => state.apis, loadBindingConfig: () => state.bindings, resolveBinding,
         },
@@ -260,6 +262,10 @@ test("大廳：沒設冒險的 API、綁的那份刪了或沒金鑰，都照原�
     assert.equal(await used(state => { state.apis[3].apiKey = ""; }), "A-chat", "綁的那份沒金鑰");
     assert.equal(await used(state => { state.apis[2].apiKey = ""; }, "乙"), "adventure", "他自己那份不能用，還有冒險那格");
     assert.equal(await used(state => { state.apis = []; }), undefined);
+    const only = (...list: any[]) => (state: any) => { state.bindings = { globalDefaults: {}, characterBindings: [] }; state.apis = list; };
+    const vector = { id: "vector", apiKey: "k", defaultModel: "bge-m3" };
+    assert.equal(await used(only(vector, { id: "talk", apiKey: "k" })), "talk", "清單第一組是向量的就跳過");
+    assert.equal(await used(only(vector)), undefined, "只有向量的，當成沒設定");
 });
 
 test("大廳：下載時刪掉世界、地圖沒有地形都不叫模型；失敗時表單放回去", async () => {

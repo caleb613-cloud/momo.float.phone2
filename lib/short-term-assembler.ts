@@ -3,7 +3,13 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
+import { ATTACHED_CHAT_TAIL, fitAttachedChat } from "./attached-chat";
+import { clipText } from "./clip-text";
+import { lettersInFull } from "./letter-notices";
+import { fitMoments, photoNote, type MomentShort } from "./moments-short-term";
+import { isSentVideo, sentVideoMemoryText } from "./video-clip";
 import { compareTime } from "./time-order";
+import { briefToolResult, foldOldToolEntries } from "./old-tool-results";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
@@ -67,6 +73,10 @@ export type NativeTimelineEntry = {
     sourceDetail?: "direct" | "group" | "system" | "story" | "chat_offline" | "game" | "diary_entry" | "notewall" | "xiaohongshu" | "black_market_theater" | "interview_issue" | "interview_shared_issue" | "cocreate_project" | "checkphone" | "custom_app_event"; // chat sub-type: 1:1 vs group chat vs system note
     authorType?: "user" | "character" | "npc"; // who authored this entry
     byUser?: true; // 私聊、群聊：這則是使用者自己說的
+    authorId?: string; // 群聊：說這則的是哪個角色（名字會改、會重複，認編號）
+    /** 這則紀錄裡使用者親手寫的字（從原始資料看作者）；空的＝整則都不是使用者寫的。沒有這欄的照來源判斷 */
+    herWords?: string[];
+    reading?: true; // 一起看書：陪讀時說的話、共讀紀錄（有自己的來源開關）
     postAuthorType?: "user" | "character"; // for moments: who owns the parent post
     sessionId?: string;
     groupSessionId?: string; // for group chat: which group session
@@ -77,6 +87,12 @@ export type NativeTimelineEntry = {
     sharedContent?: string;
     ownFacts?: string[];
     momentsMeta?: NativeMomentMeta;
+    /** 朋友圈：短期記憶送的那份（照片縮成一句、放不下時先拿掉別人的留言） */
+    momentShort?: MomentShort;
+    /** 慢信、頭像這類私聊事件：標籤和內容分開，整理過的只送開頭 */
+    privateEvent?: { head: string; text: string };
+    /** 查網頁這類的結果縮成一行的樣子：過了幾輪送出時用這個，整理記憶讀的還是原文 */
+    toolShort?: string;
     customAppId?: string;
     customAppName?: string;
     customAppLabel?: string;
@@ -133,6 +149,7 @@ export function directMessageBody(msg: ChatMessage): string {
     else if (msg.mediaType === "accept_payment_request") content = "[接受代付]";
     else if (msg.mediaType === "decline_payment_request") content = "[拒絕代付]";
     else if (msg.mediaType === "poke") content = `[我拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+    else if (isSentVideo(msg)) content = sentVideoMemoryText(msg);
     // Represent rich media as text when content is empty
     else if (!content && msg.mediaType) {
         if (msg.mediaType === "sticker") content = `[表情包:${msg.mediaData?.label || "貼紙"}]`;
@@ -203,9 +220,24 @@ function renderCharacterMacro(text: string, charName?: string | null): string {
     return String(text ?? "").replace(/\{\{\s*char\s*\}\}/gi, resolvedName);
 }
 
+/** 信件那一則裡使用者寫的字：只有她寄來、已經送到的那封才有 */
+function herLetterWords(msg: ChatMessage): string[] {
+    if (msg.mediaData?.letterEvent !== "arrived") return [];
+    const body = /在信裡寫：\n「([\s\S]*)」\n你會/.exec(msg.content || "")?.[1]?.trim();
+    return body ? [body, `${/([^\n]*寫給你的慢信)/.exec(msg.content || "")?.[1] ?? ""}`].filter(Boolean) : [];
+}
+
+/** 小紅書那一則裡使用者寫的字：角色回覆她的評論、評論她的筆記時才有；角色自己發的、回別人的都不是 */
+function herXiaohongshuWords(content: string): string[] {
+    const HER = "“[^”]*”（使用者的小紅書帳號）";
+    const comment = new RegExp(`，${HER}評論：“([\\s\\S]*?)”，回覆：“`).exec(content)?.[1];
+    const note = new RegExp(`評論了(${HER}的筆記《[^》]*》)`).exec(content)?.[1];
+    return [comment, note].filter((text): text is string => Boolean(text));
+}
+
 function clipTimelineText(value: string, maxLength: number): string {
     const normalized = value.replace(/\s+/g, " ").trim();
-    return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized;
+    return normalized.length > maxLength ? `${clipText(normalized, maxLength)}...` : normalized;
 }
 
 function formatDiaryBlockForTimeline(block: DiaryEntryBlock): string {
@@ -234,6 +266,8 @@ function formatDiaryEntryForTimeline(entry: DiaryEntry, timeAware: boolean, time
 
 /** prepareShortTermContext 用到時間軸尾端的筆數（世界書觸發、想起記憶） */
 const RECENT_TIMELINE_TAIL = 10;
+/** 寫日記時，群聊、朋友圈、查手機往回帶幾天 */
+const DIARY_RECENT_DAYS = 3;
 
 const CANONICAL_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -300,7 +334,7 @@ function resolveDirectChatBudgetStop(
     const countAfter = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
     if (tokens === Infinity && countAfter === null) return undefined;
     return {
-        minEntries: Math.max(RECENT_TIMELINE_TAIL, rawTail),
+        minEntries: Math.max(RECENT_TIMELINE_TAIL, ATTACHED_CHAT_TAIL, rawTail),
         tokens,
         countAfter,
         notAfter,
@@ -350,6 +384,8 @@ export function loadNativeTimeline(
         directChatNeedsLastUser?: boolean;
         /** 短期上下文照預算截斷時用：私聊條目從最新往回產生到「更早的一定會被截掉」為止，條件見 DirectChatBudgetStop。 */
         directChatBudget?: DirectChatBudgetStop;
+        /** 私聊、一起看書的來源開關；關掉的那種連條目都不產生。不給就都產生 */
+        directSources?: { chat: boolean; reading: boolean };
     }
 ): NativeTimelineEntry[] {
     const entries: NativeTimelineEntry[] = [];
@@ -405,6 +441,7 @@ export function loadNativeTimeline(
             else if (msg.mediaType === "accept_payment_request") content = `[${msg.mediaData?.claimer || ""}接受了${msg.mediaData?.owner || ""}的代付]`;
             else if (msg.mediaType === "decline_payment_request") content = `[${msg.mediaData?.claimer || ""}拒絕了${msg.mediaData?.owner || ""}的代付]`;
             else if (msg.mediaType === "poke") content = `[${msg.mediaData?.pokeSender || ""}拍了拍${msg.mediaData?.pokeTarget || ""}]`;
+            else if (isSentVideo(msg)) content = sentVideoMemoryText(msg);
             else if (msg.mediaType === "group_admin_notice" && msg.mediaData?.adminAction) {
                 content = buildGroupAdminBracketText(
                     msg.mediaData.adminAction,
@@ -465,7 +502,7 @@ export function loadNativeTimeline(
                 sourceDetail: "group",
                 groupSessionId: gs.id,
                 groupName: gs.groupName || "群聊",
-                ...(msg.role === "user" ? { byUser: true as const } : {}),
+                ...(msg.role === "user" ? { byUser: true as const } : msg.senderCharacterId ? { authorId: msg.senderCharacterId } : {}),
                 timestamp: msg.createdAt,
                 content: `${msgLabel} ${sender}: ${content}`,
             });
@@ -480,9 +517,12 @@ export function loadNativeTimeline(
             if (msg.isRetracted) return;
             if (isPromptHiddenChatMessage(msg)) return;
             if (options?.afterTimestamp && compareTime(msg.createdAt, options.afterTimestamp) <= 0 && !lateIds.has(msg.id)) return;
+            const isReading = isReadingDiscussMessage(msg);
+            if (options?.directSources && !options.directSources[isReading ? "reading" : "chat"]) return;
+            const reading = isReading ? { reading: true as const } : {};
 
             // 陪讀時說的話寫明在聊哪本書，不跟平常的私聊混在一起
-            const msgLabel = formatPromptEventLabel(isReadingDiscussMessage(msg) ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
+            const msgLabel = formatPromptEventLabel(isReading ? `共讀《${getReadingBookTitle(msg)}》` : "私聊", msg.createdAt, timeAware, timestampOptions);
             const role = speakerRole(msg);
 
             if (msg.role === "system") {
@@ -495,11 +535,14 @@ export function loadNativeTimeline(
                     entries.push({
                         id: msg.id,
                         sourceApp: "chat",
+                        ...reading,
                         // 內部備註/頭像等事件明確進入私聊短期記憶；普通手動系統指令
                         // 仍保留 system 分類，避免改變已有記憶行為。
                         sourceDetail: msg.mediaData?.shortTermMemoryEvent ? "direct" : "system",
+                        ...(msg.mediaData?.letterEvent ? { herWords: herLetterWords(msg) } : {}),
                         timestamp: msg.createdAt,
                         content: `${msgLabel} ${msg.mediaData?.shortTermMemoryEvent ? "[私聊事件]" : "[系統指令]"} ${instructionContent}`,
+                        ...(msg.mediaData?.shortTermMemoryEvent ? { privateEvent: { head: `${msgLabel} [私聊事件]`, text: instructionContent } } : {}),
                     });
                     return;
                 }
@@ -510,6 +553,7 @@ export function loadNativeTimeline(
                         id: msg.id,
                         sourceApp: "chat",
                         sourceDetail: "system",
+                        ...reading,
                         timestamp: msg.createdAt,
                         content: `${msgLabel} ${mTitle}未被檢索到，播放失敗`,
                     });
@@ -519,6 +563,7 @@ export function loadNativeTimeline(
                     id: msg.id,
                     sourceApp: "chat",
                     sourceDetail: "system",
+                    ...reading,
                     timestamp: msg.createdAt,
                     content: `${msgLabel} ${msg.content || ""}`,
                 });
@@ -538,6 +583,8 @@ export function loadNativeTimeline(
                 // 現實橋、自訂 App 可以指定「角色記成誰說的」：跟聊天送出去的同一個說法
                 authorType: role === "user" ? "user" : role === "assistant" ? "character" : undefined,
                 ...(role === "user" ? { byUser: true as const } : {}),
+                ...reading,
+                ...(msg.mediaType === "tool_result" ? { toolShort: `${msgLabel} ${sender}: ${briefToolResult(content, msg.nativeToolResult?.name)}` } : {}),
                 timestamp: msg.createdAt,
                 content: role === "system" ? `${msgLabel} ${content}` : `${msgLabel} ${sender}: ${content}`,
             });
@@ -630,6 +677,10 @@ export function loadNativeTimeline(
         const lines: string[] = [
             `${postLabel} ${authorName}發了一條動態："${post.content}"${photoPart}${locationPart}`,
         ];
+        const short: MomentShort = {
+            head: { before: `${postLabel} ${authorName}發了一條動態："`, text: post.content, after: `"${photoNote(post.photoDescription)}${locationPart}` },
+            lines: [],
+        };
         const structuredComments: NativeMomentComment[] = [];
 
         const resolveLikeName = (like: typeof filteredLikes[number]): string => {
@@ -641,7 +692,8 @@ export function loadNativeTimeline(
 
         const likeNames = filteredLikes.map(resolveLikeName).filter(Boolean);
         if (likeNames.length > 0) {
-            lines.push(`♡ 點贊：${likeNames.join("，")}`);
+            lines.push(`♡ 按讚：${likeNames.join("，")}`);
+            short.lines.push({ before: "", text: lines[lines.length - 1], after: "", keep: false });
         }
 
         // Resolve comment author name
@@ -671,16 +723,24 @@ export function loadNativeTimeline(
         };
 
         // Build two-level threaded comment lines
+        // 要留的：她說的、回她的、角色在她貼文底下說的、他自己說的
+        const matters = (c: typeof filteredComments[number]) => c.authorType === "user" || c.replyToAuthorType === "user" || c.authorId === characterId
+            || (isUserPost && c.authorType === "character" && !c.replyToAuthorId);
         const threads = buildTwoLevelMomentThreads(filteredComments);
         for (const thread of threads) {
             const rootName = resolveCommentName(thread.root);
             const rootTs = timeAware ? formatPromptTimestamp(thread.root.createdAt, timestampOptions) : "";
-            lines.push(`💬 ${rootTs ? `${rootTs} ` : ""}${rootName}評論："${thread.root.content}"`);
+            const rootHead = `💬 ${rootTs ? `${rootTs} ` : ""}${rootName}評論："`;
+            lines.push(`${rootHead}${thread.root.content}"`);
+            // 底下有要留的，起頭那則也留，不然看不出在回什麼
+            short.lines.push({ before: rootHead, text: thread.root.content, after: "\"", keep: matters(thread.root) || thread.replies.some(matters) });
             for (const reply of thread.replies) {
                 const replyName = resolveCommentName(reply);
                 const replyTarget = resolveReplyTarget(reply);
                 const replyTs = timeAware ? formatPromptTimestamp(reply.createdAt, timestampOptions) : "";
-                lines.push(`  ↳ ${replyTs ? `${replyTs} ` : ""}${replyName}→${replyTarget || rootName}："${reply.content}"`);
+                const replyHead = `  ↳ ${replyTs ? `${replyTs} ` : ""}${replyName}→${replyTarget || rootName}："`;
+                lines.push(`${replyHead}${reply.content}"`);
+                short.lines.push({ before: replyHead, text: reply.content, after: "\"", keep: matters(reply) });
             }
         }
 
@@ -706,6 +766,7 @@ export function loadNativeTimeline(
             postAuthorType,
             timestamp: eventTimestamp,
             content: lines.join("\n"),
+            momentShort: short,
             momentsMeta: {
                 author: authorName,
                 content: post.content,
@@ -863,6 +924,7 @@ export function loadNativeTimeline(
             sourceApp: "diary",
             sourceDetail: "diary_entry",
             authorType: "character",
+            herWords: [],
             timestamp: diaryEntry.createdAt,
             content: formatDiaryEntryForTimeline(diaryEntry, timeAware, timestampOptions),
         });
@@ -878,6 +940,7 @@ export function loadNativeTimeline(
             sourceApp: "diary",
             sourceDetail: "notewall",
             authorType: "character",
+            herWords: [],
             timestamp: noteWallEntry.timestamp,
             content: formatStoredPromptEventContent(noteWallEntry.content, {
                 label: "便籤牆",
@@ -898,6 +961,7 @@ export function loadNativeTimeline(
             sourceApp: "xiaohongshu",
             sourceDetail: "xiaohongshu",
             authorType: "character",
+            herWords: herXiaohongshuWords(xiaohongshuEntry.content),
             timestamp: xiaohongshuEntry.timestamp,
             content: formatStoredPromptEventContent(xiaohongshuEntry.content, {
                 label: "小紅書",
@@ -1016,7 +1080,7 @@ export function loadNativeTimeline(
             entries.push({
                 id: item.id,
                 sourceApp: item.source,
-                authorType: item.source === "threads" && item.id.startsWith("threads_reply_") ? "character" : "user",
+                ...(item.source === "threads" && item.id.startsWith("threads_reply_") ? { authorType: "character" as const, herWords: [] } : { authorType: "user" as const }),
                 timestamp: item.timestamp,
                 content: `${formatPromptEventLabel(item.label, item.timestamp, timeAware, timestampOptions)} ${item.summary}`,
             });
@@ -1275,16 +1339,9 @@ export function filterTimelineByAllowedSources(
 ): NativeTimelineEntry[] {
     const rules = allowed ?? loadMemoryConfig().shortTermAllowedSources ?? {};
     return entries.filter(entry => {
-        const source = entry.sourceApp;
-        if (source === "chat") {
-            // 群聊的線下也算群聊
-            if (entry.sourceDetail === "group" || (entry.sourceDetail === "chat_offline" && entry.groupSessionId)) return rules.group_chat !== false;
-            return rules.chat !== false;
-        }
-        if (source === "story") return rules.story !== false;
-        if (source === "vn") return rules.vn !== false;
-        if (source === "map") return rules.adventure !== false;
-        return isShortTermSourceAllowed(rules, source);
+        // 群聊的線下也算群聊
+        const inGroup = entry.sourceApp === "chat" && (entry.sourceDetail === "group" || (entry.sourceDetail === "chat_offline" && entry.groupSessionId));
+        return isShortTermSourceAllowed(rules, inGroup ? "group_chat" : entry.reading ? "reading" : entry.sourceApp);
     });
 }
 
@@ -1316,6 +1373,7 @@ export function loadReadingTogetherEntries(characterId: string, options: {
         id: `${READING_ENTRY_PREFIX}${record.id}`,
         sourceApp: "chat",
         sourceDetail: "system",
+        reading: true,
         timestamp: record.at,
         content: `${formatPromptEventLabel("共讀紀錄", record.at, resolvePromptTimeAware(options.timeAware), options.promptTimestampOptions)} ${readingTogetherText(record, names)}${options.withRule && i === list.length - 1 ? `\n${readingTogetherRule(names)}` : ""}`,
     }));
@@ -1391,6 +1449,8 @@ export function prepareShortTermContext(
         maxOtherEvents?: number;
         /** 這幾筆（事件 id）不帶：共創刪掉的章留下的總結 */
         excludeEvents?: ReadonlySet<string>;
+        /** 現在就是陪讀的對話：「一起看書」關著，這份對話自己的內容照送 */
+        readingRoom?: boolean;
         /** 私聊：帶上共讀紀錄 */
         includeReading?: boolean;
         /** 只讀取該時間之後的跨應用最近事件；劇情分線用它隔離建立前的短期記憶。 */
@@ -1413,10 +1473,15 @@ export function prepareShortTermContext(
     const allowedRules = memConfig.shortTermAllowedSources;
     // 私聊這一輪：私聊本身由聊天紀錄送，時間軸上的私聊條目只會用到最後 10 筆（世界書觸發、想起記憶），不必整段格式化
     const directChatOnlyTail = (appId === "chat" && !options?.includeDirectChatEntries) || options?.activationOnly === true;
-    // 其他 App（劇情、日記、查手機……）要私聊條目：私聊來源關掉就一筆都不會留；開著就照短期預算往回產生到夠用為止
-    const chatSourceOff = allowedRules?.chat === false;
-    const directChatBudget = !directChatOnlyTail && !chatSourceOff
-        ? resolveDirectChatBudgetStop(characterId, memConfig, options?.history ?? [], options?.includeNativeToolHistory)
+    // 其他 App（劇情、日記、查手機……）要私聊條目：私聊和一起看書都關掉就一筆都不會留；開著就照短期預算往回產生到夠用為止
+    const directSources = { chat: isShortTermSourceAllowed(allowedRules, "chat"), reading: isShortTermSourceAllowed(allowedRules, "reading") };
+    const chatSourceOff = !directSources.chat && !directSources.reading;
+    // 自己關掉「一起看書」：私聊的對話紀錄裡，陪讀時說的話也不帶。沒碰過這個開關的照舊
+    const history = allowedRules?.reading === false && !options?.readingRoom ? (options?.history ?? []).filter(msg => !isReadingDiscussMessage(msg)) : options?.history ?? [];
+    // 私聊、私聊線下：還沒聊過的最新一封信、正在聊的信，整封帶著（整理過、超過範圍也帶）
+    const wholeLetters = appId === "chat" && !chatSourceOff && !options?.readingRoom && !options?.activationOnly && memConfig.skipSummarizedRaw !== false ? lettersInFull(characterId, history) : new Set<string>();
+    const directChatBudget = !directChatOnlyTail && !chatSourceOff && !wholeLetters.size
+        ? resolveDirectChatBudgetStop(characterId, memConfig, history, options?.includeNativeToolHistory)
         : undefined;
     let timeline = loadNativeTimeline(characterId, {
         userName: options?.userName,
@@ -1428,6 +1493,7 @@ export function prepareShortTermContext(
         ...(directChatOnlyTail ? { directChatTail: RECENT_TIMELINE_TAIL } : {}),
         ...(!directChatOnlyTail && chatSourceOff && directChatBudgetWalkEnabled ? { directChatTail: 0 } : {}),
         ...(directChatBudget ? { directChatBudget } : {}),
+        directSources,
         // 關掉的來源連讀取都跳過
         crossAppSources: {
             threads: isShortTermSourceAllowed(allowedRules, "threads"),
@@ -1440,22 +1506,45 @@ export function prepareShortTermContext(
     timeline = filterTimelineByAllowedSources(timeline, memConfig.shortTermAllowedSources);
     if (options?.excludeEvents?.size) timeline = timeline.filter(e => !options.excludeEvents!.has(e.id));
 
+    timeline = foldOldToolEntries(timeline);
+
     // Activation context: full timeline for keyword matching (not truncated)
     const wbActivationContext = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content).join("\n");
     rememberActivationItems(wbActivationContext, timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content));
     const wbCrossAppContext = buildWbCrossAppContext(timeline, appId);
+    const recallEvents = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content);
     const budget = memConfig.shortTermTokenBudget;
     const currentTag = getFeatureTag(appId);
-    const history = options?.history ?? [];
     const characterName = loadCharacters().find(c => c.id === characterId)?.name ?? "角色";
     const wrapsCurrentHistory = appId === "chat" || appId === "group_chat" || appId === "story" || appId === "vn" || appId === "adventure";
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
+
+    const lateIds = lateMessageIds(characterId);
+    // 線下和其他 App（日記、朋友圈、查手機、小紅書、劇情……）附帶的線上私聊：最近 20 則，更早的整理進記憶了才不帶。她選「自訂最近幾則」的照她的
+    const mark = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
+    const attachesChat = mark !== null && (appId === "chat" ? options?.includeDirectChatEntries === true : appId !== "group_chat" && !appId.startsWith("custom_app:"));
+    const isAttachedChat = (e: NativeTimelineEntry) => e.sourceApp === "chat" && e.sourceDetail === "direct" && !e.id.startsWith("listen_together_");
+    const attached = attachesChat
+        ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL, wholeLetters).map(e => [e.id, e]))
+        : null;
+    if (attached) timeline = timeline.flatMap(e => isAttachedChat(e) ? attached.get(e.id) ?? [] : [e]);
+
+    // 寫日記：以前的日記「日記脈絡」那段會帶，這裡不再放；群聊、朋友圈、查手機只帶最近三天，還沒整理進記憶的群聊照帶
+    if (appId === "diary") {
+        const since = new Date(Date.now() - DIARY_RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const isGroup = (e: NativeTimelineEntry) => e.sourceDetail === "group" || Boolean(e.groupSessionId);
+        timeline = timeline.filter(e => {
+            if (e.sourceApp === "diary") return e.sourceDetail !== "diary_entry";
+            if (e.sourceApp !== "moments" && e.sourceApp !== "checkphone" && !isGroup(e)) return true;
+            return compareTime(e.timestamp, since) >= 0 || (isGroup(e) && (!mark || lateIds.has(e.id) || compareTime(e.timestamp, mark) > 0));
+        });
+    }
 
     // ── Collect non-history entries per block ──
     const raw: { tag: string; order: number; entries: NativeTimelineEntry[] }[] = [];
 
     // All moments-related entries now participate in the unified recent timeline.
-    const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
+    const momentsEntries = fitMoments(timeline.filter(e => e.sourceApp === "moments"));
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }
@@ -1611,11 +1700,12 @@ export function prepareShortTermContext(
     // 整理過的原文不再整段送：長期記憶已整理到的部分只留最近幾則銜接，其餘靠記憶想起。
     // 對話本身只有私聊／群聊在總結讀的時間線裡，而且那個來源要開著；跨 App 動態總結不讀。
     const sourceRules = memConfig.shortTermAllowedSources ?? {};
-    const historySummarizable = (appId === "chat" && sourceRules.chat !== false) || (appId === "group_chat" && sourceRules.group_chat !== false);
-    const lateIds = lateMessageIds(characterId);
+    const historySummarizable = (appId === "chat" || appId === "group_chat") && isShortTermSourceAllowed(sourceRules, appId);
     const skip = summarizedRawSkip(pool, memConfig, characterId, item => item.kind === "history"
         ? historySummarizable && !lateIds.has(history[item.msgIdx].id)
         : !lateIds.has(item.entryId) && !["threads", "music", "dwelling", "hotnews"].includes(entryMeta.get(item.entryId)?.entry.sourceApp ?? ""));
+    // 附帶的線上私聊留哪些上面已經決定
+    if (attached) pool.forEach((item, i) => { if (item.kind === "entry" && attached.has(item.entryId)) skip.delete(i); });
     // 範圍：自訂＝最近 N 則；自動調整＝水位之後的原文，另有安全上限（token 預算仍是硬上限）
     const live = limitLiveByHistoryCount(pool, pool.map((_, i) => i).filter(i => !skip.has(i)), resolveContextHistoryLimit(memConfig));
 
@@ -1630,10 +1720,16 @@ export function prepareShortTermContext(
         }
     }
 
+    const sent = live.slice(startIdx);
+    if (wholeLetters.size) {
+        pool.forEach((item, i) => { if (wholeLetters.has(item.kind === "entry" ? item.entryId : history[item.msgIdx].id) && !sent.includes(i)) sent.push(i); });
+        sent.sort((a, b) => a - b);
+    }
+
     // Determine survivors
     const survivingEntryIds = new Set<string>();
     const survivingMsgIndices = new Set<number>();
-    for (const i of live.slice(startIdx)) {
+    for (const i of sent) {
         const p = pool[i];
         if (p.kind === "entry") survivingEntryIds.add(p.entryId);
         else survivingMsgIndices.add(p.msgIdx);
@@ -1664,7 +1760,7 @@ export function prepareShortTermContext(
 
     const unifiedRecentItems: UnifiedRecentItem[] = [];
     // 只放留下來的（startIdx 是 live 裡的位置；整理過而跳過的事件不再放回來）
-    for (const i of live.slice(startIdx)) {
+    for (const i of sent) {
         const item = pool[i];
         if (item.kind === "entry") {
             const meta = entryMeta.get(item.entryId);
@@ -1706,7 +1802,7 @@ export function prepareShortTermContext(
     return { recentBlocks: recentBlocks.flatMap(block => {
         const content = quiet(block.content);
         return content || !block.content ? [content === block.content ? block : { ...block, content }] : [];
-    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents: timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content) };
+    }), truncatedHistory, wbActivationContext, wbCrossAppContext, unifiedRecentItems: quietEvents(unifiedRecentItems, quiet), recallEvents };
 }
 
 function buildNativeTimelineKey(entry: NativeTimelineEntry): string {
@@ -1860,7 +1956,7 @@ export function prepareGroupShortTermContext(
 
     const raw: { tag: string; order: number; entries: NativeTimelineEntry[] }[] = [];
 
-    const momentsEntries = timeline.filter(e => e.sourceApp === "moments");
+    const momentsEntries = fitMoments(timeline.filter(e => e.sourceApp === "moments"));
     if (momentsEntries.length > 0) {
         raw.push({ tag: "recent_moments", order: FEATURE_ORDER.moments, entries: momentsEntries });
     }
@@ -1971,7 +2067,7 @@ export function prepareGroupShortTermContext(
 
     // 整理過的原文不再整段送（跟私聊同一套）：每個成員都整理到的部分只留最近幾則銜接，其餘靠記憶想起。
     // 群聊本身要「群聊」來源開著才算總結讀得到。
-    const groupSummarizable = allowed.group_chat !== false;
+    const groupSummarizable = isShortTermSourceAllowed(allowed, "group_chat");
     const lateIds = new Set(uniqueCharacterIds.flatMap(id => [...lateMessageIds(id)]));
     const skip = summarizedRawSkip(pool, memConfig, uniqueCharacterIds, item => item.kind === "history"
         ? groupSummarizable && !lateIds.has(history[item.msgIdx].id)

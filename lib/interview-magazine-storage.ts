@@ -2,6 +2,7 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { keepUnreadableSave, unreadableRows } from "./keep-unreadable";
 import { compareTime } from "./time-order";
 import {
+  INTERVIEW_MAGAZINE_COAXED_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT,
   INTERVIEW_MAGAZINE_DEFAULT_MEMORY_PROMPT,
   INTERVIEW_MAGAZINE_GENERIC_HOST_PROMPT,
@@ -123,6 +124,7 @@ export function loadInterviewHostPrompt(): string {
       || trimmed === INTERVIEW_MAGAZINE_GENERIC_HOST_PROMPT
       || trimmed === INTERVIEW_MAGAZINE_SINGLE_HOST_PROMPT
       || trimmed === INTERVIEW_MAGAZINE_PRIOR_DEFAULT_HOST_PROMPT
+      || trimmed === INTERVIEW_MAGAZINE_COAXED_HOST_PROMPT
       || trimmed === INTERVIEW_MAGAZINE_MISCONVERTED_HOST_PROMPT
     ) {
       return INTERVIEW_MAGAZINE_DEFAULT_HOST_PROMPT;

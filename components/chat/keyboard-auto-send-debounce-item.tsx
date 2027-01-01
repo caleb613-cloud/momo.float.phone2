@@ -39,7 +39,7 @@ export function KeyboardAutoSendDebounceItem({ sessionId }: { sessionId: string 
                 </span>
                 <div className="menu-label-group">
                     <span className="menu-label">收起鍵盤後自動回覆</span>
-                    <span className="menu-desc">打完字收起鍵盤，TA 就會開始回；不用再點「觸發回覆」（只對本聊天生效）</span>
+                    <span className="menu-desc">打完字收起鍵盤，TA 就會開始回；不用再按星星（只對本聊天生效）</span>
                 </div>
                 <div className="menu-right">
                     <Toggle

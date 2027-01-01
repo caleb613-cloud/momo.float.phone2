@@ -46,6 +46,8 @@ const PROMPT_ROWS = 40, PROMPT_CHARS = 2200;
 const key = (text = "") => text.normalize("NFKC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
 /** 「小雨（同事）」的名字是小雨 */
 const nameOnly = (text: string) => key(text.replace(/[（(][^（）()]*[）)]/g, "")) || key(text);
+/** 模型照格式寫成「對小雨」：顯示和比對都只留名字 */
+const bareTo = (to = "") => to.replace(/^對(?!方)\s*(?=.)/, "");
 const labelled = (kind: StoryWorldKind) => kind === "item" || kind === "person" || kind === "relation";
 
 /** 名字指的是誰：寫法一樣最準；沒寫身分而只有一個人叫這名字，就是那個人；有兩個以上分不出來 */
@@ -68,7 +70,7 @@ const namesIn = (items: Iterable<StoryWorldItem>, kind: StoryWorldKind): string[
 function findSame(items: Iterable<StoryWorldItem>, value: StoryWorldValue): StoryWorldItem | undefined {
   for (const item of items) {
     if (item.kind !== value.kind) continue;
-    if (value.kind === "secret" || value.kind === "open" ? sameStoryThing(item.who, value.who) : key(item.who) === key(value.who) && key(item.to) === key(value.to)) return item;
+    if (value.kind === "secret" || value.kind === "open" ? sameStoryThing(item.who, value.who) : key(item.who) === key(value.who) && (value.kind === "relation" ? key(bareTo(item.to)) === key(bareTo(value.to)) : key(item.to) === key(value.to))) return item;
   }
   return undefined;
 }
@@ -133,7 +135,7 @@ export function buildStoryWorld(turns: readonly WorldTurn[], edits: readonly Sto
 
 /** 一整條寫成一句，給提示詞、待核對和朗讀用 */
 export function storyWorldLine({ kind, who, to, text }: StoryWorldValue): string {
-  if (kind === "relation") return `${who}對${to}：${text}`;
+  if (kind === "relation") return `${who}對${bareTo(to)}：${text}`;
   if (kind === "person") return `${who}・${to}：${text}`;
   if (kind === "secret") return `${who}（知道的人：${text}）`;
   return text ? `${who}：${text}` : who;
@@ -167,8 +169,9 @@ function readLine(raw: string, shown: readonly StoryWorldItem[], newId: () => st
   const line = raw.replace(/<[^>]*>/g, "").replace(/^[\s\-*•]+/, "").replace(/\s+/g, " ").trim();
   if (!line || /^`{3}/.test(line) || /^[（(]?(?:無|沒有|沒有變化|無變化)[)）]?[。.]?$/.test(line)) return null;
   const check = (guess?: StoryWorldValue): StoryWorldOp => ({ t: "check", id: newId(), raw: line.slice(0, VALUE_MAX), ...(guess ? { guess } : {}) });
-  const [head, a = "", b = "", ...rest] = line.split(/[｜|]/).map(part => part.trim());
+  const [head, a = "", second = "", ...rest] = line.split(/[｜|]/).map(part => part.trim());
   if (line.length > VALUE_MAX + 60) return check();
+  const b = head === "關係" ? bareTo(second) : second;
   if (head === "更新" || head === "結束") {
     const target = /^\D{0,3}\d+\D{0,3}$/.test(a.normalize("NFKC")) ? shown[storyLineNumber(a) - 1] : undefined;
     if (!target || (head === "更新" && (!b || rest.some(Boolean)))) return check(target && valueOf(target));
@@ -289,7 +292,7 @@ export function buildStoryWorldPrompt({ turns, edits, names }: {
     "  人物｜名字｜狀況｜身體和傷勢",
     "  人物｜名字｜穿著｜現在穿什麼",
     "  物品｜東西｜在誰手上或放在哪",
-    "  關係｜誰｜對誰｜現在怎麼看對方",
+    "  關係｜誰｜對象的名字（前面不加「對」）｜現在怎麼看對方",
     "  秘密｜什麼事｜所有知道的人",
     "  未了｜約好、欠著或還沒做完的事｜走到哪了",
     "  更新｜上面的編號｜最後一格的新內容，寫完整",

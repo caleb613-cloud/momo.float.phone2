@@ -1,5 +1,6 @@
 "use client";
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, Wifi, WifiOff, AlertCircle, MessageSquare, Loader2, RefreshCw, Cloud, CloudUpload, ChevronDown, PlayCircle } from "lucide-react";
 import QRCode from "qrcode";
@@ -366,7 +367,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                         <span className="menu-label flex-1">{weixinCloudDeployed ? "已部署" : "未部署"}</span>
                         <button
                             type="button"
-                            className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !text-[12px]"
+                            className="settings-pill shrink-0"
                             onClick={() => onOpenCloudServices?.()}
                         >
                             <CloudUpload size={14} /> {weixinCloudDeployed ? "重新部署" : "去部署"}
@@ -391,7 +392,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
                     <button
                         type="button"
-                        className="ui-btn ui-btn-outline w-full justify-center"
+                        className="ui-btn ui-btn-outline w-full"
                         disabled={!cloudSupabaseReady || Boolean(cloudAssistantBusy)}
                         onClick={() => void handleTestCloudAssistant()}
                     >
@@ -436,7 +437,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
                     <button
                         type="button"
-                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[13px] text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
+                        className="flex h-11 w-full items-center justify-between rounded-[14px] border border-black/10 bg-black/[0.035] px-3 text-left text-[length:var(--type-help)] text-[var(--c-text)] transition-colors hover:bg-black/[0.055] active:scale-[0.99] focus:outline-none"
                         onClick={() => setShowCloudAssistantNotes(v => !v)}
                         aria-expanded={showCloudAssistantNotes}
                     >
@@ -488,11 +489,9 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                         disabled={!cloudSupabaseReady || Boolean(cloudSyncingId)}
                                         title="同步本機助手執行包"
                                     >
-                                        {cloudSyncingId === bot.id ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />}
+                                        {cloudSyncingId === bot.id ? <Loader2 size={17} strokeWidth={1.6} className="animate-spin" /> : <CloudUpload size={17} strokeWidth={1.6} />}
                                     </button>
-                                    <button className="ui-link-btn" data-variant="muted" onClick={() => setConfirmDeleteId(bot.id)}>
-                                        <Trash2 size={14} />
-                                    </button>
+                                    <RowMenu title={char?.name ?? bot.nickname ?? "這個 Bot"} items={[{ label: "刪除 Bot", icon: Trash2, run: () => setConfirmDeleteId(bot.id) }]} />
                                     <Toggle checked={bot.enabled} onChange={v => handleToggle(bot.id, v)} />
                                 </div>
                             </div>
@@ -551,7 +550,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                 {qrStatusText[qrStatus] ?? "等待中…"}
                             </span>
                             {qrStatus === "expired" && (
-                                <button className="ui-btn flex items-center gap-1" onClick={startQrLogin}>
+                                <button className="ui-btn" onClick={startQrLogin}>
                                     <RefreshCw size={12} /> 重新整理 QR Code 
                                 </button>
                             )}

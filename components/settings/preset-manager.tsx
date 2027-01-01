@@ -1,9 +1,10 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { currentPresetName } from "@/lib/preset-brand-lines";
 import { HouseProsePage, HouseProseRow } from "./house-prose-row";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal } from "lucide-react";
+import { Plus, Upload, Download, Trash2, RotateCcw, ChevronLeft, ChevronDown, GripVertical, MessageSquare, AlertCircle, Maximize2, Copy, Replace, CheckSquare, Check, Filter, MoreHorizontal, ListOrdered } from "lucide-react";
 import {
     loadPresets,
     savePresets,
@@ -36,6 +37,7 @@ import { useListScroll } from "./use-list-scroll";
 import { describeDeleteImpact } from "@/lib/settings-delete-notice";
 import { parseStripTexts } from "@/lib/line-list";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { useTouchSort } from "@/lib/use-touch-sort";
@@ -642,6 +644,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         return () => window.removeEventListener("mascot-fill-field", onFill);
     }, []);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newPresets: PresetConfig[]) => {
         setPresets(newPresets);
         savePresets(newPresets);
@@ -677,27 +680,14 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             return;
         }
         setSubpageRightAction("presets",
-            <div className="flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="settings-pill"
-                >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>匯入預設</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={addPreset}
-                    className="settings-pill is-primary"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新增預設</span>
-                </button>
-            </div>
+            <HeaderAction label="新增或匯入" items={[
+                { label: "新增預設", icon: Plus, onSelect: addPreset },
+                { label: "匯入預設", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+                ...(presets.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : []),
+            ]} />
         );
         return () => setSubpageRightAction("presets", null);
-    }, [addPreset, setSubpageRightAction, viewMode]);
+    }, [addPreset, presets.length, setSubpageRightAction, viewMode]);
 
     const updatePreset = (id: string, updates: Partial<PresetConfig>) => {
         // 照最新存著的改：讀檔案、別頁編輯的時候這一份可能已經變了
@@ -1132,9 +1122,6 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "prose" ? <HouseProsePage /> : viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">預設</h2>
-                    </div>
                     <HouseProseRow onOpen={() => setViewMode("prose")} />
 
                     {presets.length === 0 ? (
@@ -1174,7 +1161,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 >
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{preset.name}</span>
+                                            <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{preset.name}</span>
                                             {preset.builtIn && (
                                                 <span className="ui-badge shrink-0" data-variant="success">內建</span>
                                             )}
@@ -1197,7 +1184,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                         const enabledGenerationParameters = resolveEnabledGenerationParameters(preset);
                         return (
                             <div key={preset.id} className="flex flex-col gap-4 pb-[24px]">
-                                <div className="flex justify-center gap-2">
+                                <div className="settings-pill-row">
                                     <button
                                         type="button"
                                         onClick={() => duplicatePreset(preset)}
@@ -1515,8 +1502,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             <button
                                                 type="button"
                                                 onClick={() => setAppFilterOpen(true)}
-                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !=="highlight" ? "border-[var(--c-icon-active)] bg-(--c-icon-active) text-[var(--c-on-active,#fff)]" : "border-[color-mix(in_srgb,var(--c-text-title)_16%,transparent)] bg-[var(--c-panel)] text-[var(--c-text-title)] hover:bg-[var(--c-input)]"}`}
-                                                data-hg-chip={appFilterTags.size > 0 || appFilterMode !== "highlight" ? "on" : "off"}
+                                                className={`settings-pill ${appFilterTags.size > 0 || appFilterMode !== "highlight" ? "is-primary" : ""}`}
                                             >
                                                 <Filter size={14} strokeWidth={1.8} />
                                                 <span>按 App{appFilterTags.size > 0 ? ` · ${appFilterTags.size} 個` : ""}</span>
@@ -2069,6 +2055,8 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                     />
                 );
             })()}
+
+            {sorting && <SortSheet title="調整預設順序" items={presets.map(item => ({ id: item.id, name: item.name || "未命名" }))} onSort={ids => persist(applySortOrder(loadPresets(), ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteId && (
                 <ConfirmDialog

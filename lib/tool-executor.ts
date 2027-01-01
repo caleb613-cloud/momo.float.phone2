@@ -31,6 +31,7 @@ import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_
 import { bridgeConnection, loadBridgeDataItems, loadBridgeShortcutActions, readAllBridgeStateSnapshots, readBridgeStateSnapshot } from "./reality-bridge/storage";
 import { createShortcutCommand, deliverShortcutCommand, waitForShortcutCommand } from "./shortcut-command-client";
 import { loadMemoryEntriesByType, saveMemoryEntry } from "./memory-storage";
+import { checkToldMemory } from "./memory-spot-check";
 import type { MemoryEntry } from "./memory-types";
 import { loadCharacters } from "./character-storage";
 import {
@@ -154,6 +155,7 @@ export type ToolResult = {
     mediaAttachments?: MediaAttachment[];
 };
 
+import { weatherInsteadOfSearch } from "./real-world/weather-lookup";
 import { extractBase64Blocks, storeMediaBase64, storeMediaBlob, detectMediaType, MEDIA_STORE_PROTOCOL } from "./media-cache-storage";
 
 const MAX_RESULT_LENGTH = 2000;
@@ -546,7 +548,7 @@ async function executeSingleToolCall(
             && toolNameMatches(t.name, call.name, nameMacroContext)
             && (!t.packageId || !restPackageIds.has(t.packageId) || enabledRestPackageIds.has(t.packageId))
         ));
-        if (restTool) return executeRestTool(restTool, call.args, context?.signal);
+        if (restTool) return executeRestTool(restTool, call.args, context?.signal, context?.characterId);
         return null;
     };
 
@@ -3104,7 +3106,20 @@ async function executeMemoryWriteTool(
         };
     }
 
-    const saved = await persistMemoryWriteRequest(request, { approvedByUser: false });
+    // 沒有她點頭的：存之前照剛剛的聊天核對，反了的放進「沒存進去的」，下次整理照原話重寫
+    const checked = await checkToldMemory(request);
+    if (checked.refused) {
+        return {
+            name: "寫入記憶",
+            success: false,
+            error: `跟聊天內容對不上，沒有寫入（${checked.refused}）`,
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: "這條記憶跟聊天內容對不上，先放在「沒存進去的」",
+        };
+    }
+
+    const saved = await persistMemoryWriteRequest(request, { approvedByUser: false, metadata: checked.metadata });
     if (!saved.success) return saved;
 
     return {
@@ -3210,7 +3225,7 @@ async function isDuplicateLongTermMemory(characterId: string, content: string): 
 
 async function persistMemoryWriteRequest(
     request: MemoryWriteRequest,
-    options?: { approvedByUser?: boolean },
+    options?: { approvedByUser?: boolean; /** 核對到的出處 */ metadata?: Record<string, unknown> },
 ): Promise<ToolResult> {
     const duplicate = await isDuplicateLongTermMemory(request.characterId, request.content);
     if (duplicate) {
@@ -3235,6 +3250,7 @@ async function persistMemoryWriteRequest(
         createdAt: now,
         updatedAt: now,
         metadata: {
+            ...(options?.metadata ?? {}),
             origin: "ai_tool",
             sessionId: request.sessionId,
             ...(request.reason ? { reason: request.reason } : {}),
@@ -3461,6 +3477,9 @@ function renderRestHeaders(
 // 並在結果裡要求模型誠實說看不到，禁止編造沒看過的內容。
 
 const WEB_HONESTY_NOTE = "只能根據上面實際抓到的內容回答；上面沒寫的不要編造。若內容不足以回答，就誠實告訴使用者你看不到/查不到，請對方貼連結或截圖，禁止假裝看過。";
+/** 查完用聊天的口氣講，不要報資料 */
+export const WEB_TALK_NOTE = "回覆時先回對方真正在問的（要不要、值不值得、要不要一起），再帶出查到的。只挑一兩件跟對方有關的講，加上你自己的看法或反應；禁止把名稱、日期、數字、人名一條條報出來，對方要完整資料才列。這是剛剛才查到的，禁止說成早就知道、早就看過；不用每次交代查過。";
+const WEB_RESULT_NOTE = `${WEB_HONESTY_NOTE}\n${WEB_TALK_NOTE}`;
 
 const WEB_FETCH_HEADERS: Record<string, string> = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
@@ -3648,7 +3667,7 @@ async function executeWebSearchTool(tool: RestToolConfig, args: Record<string, u
                         ...lines,
                         "",
                         "下一步：用「檢視網頁」打開最相關的連結讀取正文後再回覆使用者，不要只憑標題猜內容。",
-                        WEB_HONESTY_NOTE,
+                        WEB_RESULT_NOTE,
                     ].join("\n"),
                 };
             } catch (err) {
@@ -3684,7 +3703,7 @@ async function executeWebSearchTool(tool: RestToolConfig, args: Record<string, u
                         ...lines,
                         "",
                         "下一步：用「檢視網頁」打開最相關的連結讀取正文後再回覆使用者，不要只憑標題猜內容。",
-                        WEB_HONESTY_NOTE,
+                        WEB_RESULT_NOTE,
                     ].join("\n"),
                 };
             } catch (err) {
@@ -4092,7 +4111,7 @@ const frameNote = attachments.length > 0
 return {
 name: tool.name,
 success: true,
-data: `以下是實際打開 ${url} 抓到的公開內容：\n\n${result.text ?? ""}${frameNote}\n\n${WEB_HONESTY_NOTE}`,
+data: `以下是實際打開 ${url} 抓到的公開內容：\n\n${result.text ?? ""}${frameNote}\n\n${WEB_RESULT_NOTE}`,
 mediaAttachments: attachments.length? attachments: undefined,
 };
 }
@@ -4151,7 +4170,7 @@ async function executeWebReaderTool(tool: RestToolConfig, args: Record<string, u
         return {
             name: tool.name,
             success: true,
-            data: `以下是實際打開 ${url} 抓到的內容：\n\n${body}\n\n${WEB_HONESTY_NOTE}`,
+            data: `以下是實際打開 ${url} 抓到的內容：\n\n${body}\n\n${WEB_RESULT_NOTE}`,
         };
     } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError" && signal?.aborted) throw err;
@@ -4163,7 +4182,10 @@ async function executeWebReaderTool(tool: RestToolConfig, args: Record<string, u
     }
 }
 
-async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+async function executeRestTool(tool: RestToolConfig, args: Record<string, unknown>, signal?: AbortSignal, characterId?: string): Promise<ToolResult> {
+    // 天氣手上有就不連網；虛擬地名不拿去搜
+    const weather = tool.id === "builtin_web_search" ? weatherInsteadOfSearch(String(args.query ?? args.q ?? args.keyword ?? ""), characterId) : null;
+    if (weather) return { name: tool.name, success: true, data: weather, userNotice: "" };
     if (tool.id === "builtin_web_search") return executeWebSearchTool(tool, args, signal);
     if (tool.id === "builtin_web_reader") return executeWebReaderTool(tool, args, signal);
     try {

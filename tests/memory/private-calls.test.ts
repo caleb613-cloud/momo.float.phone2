@@ -78,7 +78,7 @@ function phone(kind: "voice" | "video", over: { mode?: string; last?: string; ca
         "@/lib/stt-service": { createSTTSession: (cb: unknown) => { s.stt = cb; return { isSupported: true, start: () => { s.heard += 1; }, abort() {} }; } },
         "./voice-input-platform": { isIOSDevice: () => false, isAndroidBrowser: () => over.mode === "text" },
         "./use-hold-to-talk": { useHoldToTalk: (cb: unknown) => { s.hold = cb; return { recState: "idle", pressHandlers: {} }; } },
-        "@/lib/tts-service": { resolveVoiceConfig: () => ({}), setCallAudioSessionActive() {}, synthesizeSpeech: () => new Promise(resolve => { s.synth = () => resolve(new Blob(["a"])); }), playAudioBlobViaMediaElement: () => { s.plays += 1; return { promise: Promise.resolve(), abort() {} }; } },
+        "@/lib/voice-tone": { toneFor: () => undefined, voiceDelivery: (text: string) => ({ text }) }, "@/lib/tts-service": { resolveVoiceConfig: () => ({}), setCallAudioSessionActive() {}, synthesizeSpeech: () => new Promise(resolve => { s.synth = () => resolve(new Blob(["a"])); }), playAudioBlobViaMediaElement: () => { s.plays += 1; return { promise: Promise.resolve(), abort() {} }; } },
     }, { navigator: { mediaDevices: { getUserMedia: over.camera } }, setTimeout: later, clearTimeout: clear, setInterval: later, clearInterval: clear, window: { setTimeout: later, clearTimeout: clear } });
     let nodes = m.render(props);
     const draw = () => { nodes = m.render(props); };

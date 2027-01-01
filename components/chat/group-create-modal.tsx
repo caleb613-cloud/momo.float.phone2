@@ -144,6 +144,7 @@ export function GroupCreateModal({ onClose, onCreate }: GroupCreateModalProps) {
                                 建立時會一起加為好友：{newFriends.map(c => c.name).join("、")}
                             </p>
                         )}
+                        <p className="w-full m-0 ts-12 text-[var(--c-text)]">建立後他們會先開口，用 1 次 API</p>
                         <label
                             className="flex items-start gap-2 w-full cursor-pointer select-none"
                         >

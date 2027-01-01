@@ -1,4 +1,5 @@
 // 劇情查錯：整頁真的跑（沒有 DOM，模型用假的，存檔、聊天、解析都是真的）——草稿不跑到別人那裡、內心不傳出去、續寫不刪剛聊的、離開再回來
+import { replaceStoryAccents } from "../../lib/story-accent";
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { clipText } from "../../lib/clip-text";
 import * as runs from "../../lib/generation-runs";
 import { groupVoiceQuotes } from "../../lib/story-voice-groups";
 import { quoteVoiceEmotions } from "../../lib/voice-emotion";
+import { isQuotedReference } from "../../lib/quoted-speech";
 import { userPronouns } from "../../lib/user-pronouns";
 import { groupSpeakBlock } from "../../lib/group-admin";
 import * as kv from "../../lib/kv-db";
@@ -49,7 +51,7 @@ async function open(over: { /** 平常打開：先到書架 */ shelf?: boolean; 
     Object.assign(page, { innerWidth: 390, innerHeight: 844, setTimeout, clearTimeout });
     const ui = mountFile(APP, "StoryApp", {
         "@/lib/story-storage": { ...story, hydrateStoryStorage: async () => {}, isStoryHydrated: () => env.hydrated(), storyJustLaunched: () => !over.shelf },
-        "@/lib/story-shelf": shelf, "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/reply-failure": replyFailure, "@/lib/usage-log": { formatFailureLine }, "@/components/ui/regenerate-button": { RegenerateButton: "Regenerate" }, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
+        "@/lib/story-shelf": shelf, "@/lib/story-scripts": scripts, "@/lib/story-phone-group": phone, "@/lib/reply-failure": replyFailure, "@/lib/usage-log": { formatFailureLine }, "@/components/ui/regenerate-button": { RegenerateButton: "Regenerate" }, "@/components/chat/chat-notice-line": { ChatNoticeLine: "Notice" }, "@/lib/story-failure": failure, "@/lib/story-file": file, "@/lib/character-storage": characters, "@/lib/chat-storage": { ...chat, hydrateChatStorage: async () => {}, markChatSessionRead: (id: string) => { env.read.push(id); } }, "@/lib/kv-db": kv, "@/lib/settings-storage": settings,
         "@/lib/character-view": { visibleCharacters: () => characters.loadCharacters(), visibleIdIn: (_: string, id: string) => id, allHiddenIn: () => false }, "@/components/ui/use-character-view": { useVisibleCharacters: () => characters.loadCharacters() },
         "@/lib/llm-cut": cuts, "@/lib/rich-message-parser": { parseAIResponse }, "@/lib/chat-line-notes": lines, "@/lib/short-term-assembler": assembler, "@/lib/group-admin": { groupSpeakBlock }, "@/lib/generation-runs": { ...runs, claimAcrossTabs: async () => () => {} },
         "@/lib/story-engine": { getStoryRenderSignature: () => ({ regexSignature: "r", parserVersion: 10, regexes: [] }), rebuildStorySessionRenderCache: (_: string, id: string) => story.loadStoryMessages(id), generateStoryCompletion: (...args: unknown[]) => { env.calls.push(args); return env.reply(); } },
@@ -95,13 +97,13 @@ test("小手機沒回成：那句下面有原因和重新生成；按了只再�
     let asked = 0; h.env.wait = Promise.reject(new Error("API Error 429"));
     h.phone(); h.type("在嗎"); h.send(); await tick();
     assert.equal(texts(`${h.a}s`).length, 2); assert.match(texts(`${h.a}s`)[1][1], /^⚠️ 回覆失敗：/);
-    const again = () => h.find(n => n.type === "Regenerate")!;
-    again().onClick(); await tick(); assert.equal(texts(`${h.a}s`).length, 2, "又沒成也只有一行");
+    const again = () => h.find(n => n.type === "Notice")!;
+    again().onRedo(); await tick(); assert.equal(texts(`${h.a}s`).length, 2, "又沒成也只有一行");
     h.env.wait = Promise.resolve().then(() => { asked += 1; });
-    const press = again().onClick; press(); press(); await tick();
+    const press = again().onRedo; press(); press(); await tick();
     assert.equal(asked, 1);
     assert.deepEqual(texts(`${h.a}s`), [["user", "在嗎"], ["assistant", "在"]]);
-    assert.ok(!h.find(n => n.type === "Regenerate"));
+    assert.ok(!h.find(n => n.type === "Notice"));
     assert.ok(h.rows().some(text => text.includes("在嗎") && text.includes("阿澈：在")));
     h.ui.leave();
 });
@@ -406,7 +408,7 @@ test("書頁：標籤裡、強調裡、場景裡的對白都看得到，錢號�
     const { marked } = await import("marked");
     const html = (content: string, voice = true) => {
         const render = localFn("components/ui/story-html-renderer.tsx", "MarkdownSegment", {
-            groupVoiceQuotes, quoteVoiceEmotions,
+            groupVoiceQuotes, quoteVoiceEmotions, replaceStoryAccents, isQuotedReference,
             useMemo: (make: () => unknown) => make(), useRef: () => ({ current: null }), useEffect() {}, useLayoutEffect() {}, marked, isSafeTag: (tag: string) => /^(?:div|p|b|em|span|small|aside|br)$/i.test(tag), scopeStyles: (x: string) => x, markStyledTags: (x: string) => x,
             escapeHtmlAttribute: (x: string) => x.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"), encodeSpoken: localFn("components/ui/story-html-renderer.tsx", "encodeSpoken"), parseLegacyStoryVoiceMarker: (text: string) => ({ text }),
             exports: {}, require: () => ({ jsx: (_: unknown, p: object) => p, jsxs: (_: unknown, p: object) => p }),

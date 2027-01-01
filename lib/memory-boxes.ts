@@ -66,6 +66,23 @@ export function isSealed(box: MemoryEntry): boolean {
     return box.metadata?.sealed === true;
 }
 
+/** 盒裡的記憶都不在了，盒自己也沒寫經過：沒有東西可看。有經過文字的不算 */
+export function isEmptyBox(box: MemoryEntry, has: (id: string) => boolean): boolean {
+    return isBox(box) && !box.content.trim() && !boxMemberIds(box).some(has);
+}
+
+/** 刪掉這幾條之後會變空的盒：跟著一起收掉。本來就空的不在這裡動 */
+export function boxesEmptiedBy(removed: ReadonlySet<string>, all: readonly MemoryEntry[]): MemoryEntry[] {
+    const left = new Set(all.filter(entry => !removed.has(entry.id)).map(entry => entry.id));
+    return all.filter(entry => !removed.has(entry.id) && boxMemberIds(entry).some(id => removed.has(id)) && isEmptyBox(entry, id => left.has(id)));
+}
+
+/** 畫面用：空盒不列出來（資料不動） */
+export function withoutEmptyBoxes(entries: MemoryEntry[]): MemoryEntry[] {
+    const ids = new Set(entries.map(entry => entry.id));
+    return entries.some(entry => isEmptyBox(entry, id => ids.has(id))) ? entries.filter(entry => !isEmptyBox(entry, id => ids.has(id))) : entries;
+}
+
 /** 盒有沒有整合過（有一段經過可以代表整盒） */
 export function isIntegrated(box: MemoryEntry): boolean {
     return isBox(box) && Boolean(box.content.trim()) && Number(box.metadata?.integratedCount ?? 0) > 0;

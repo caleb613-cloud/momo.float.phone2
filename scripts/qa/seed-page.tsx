@@ -1,59 +1,147 @@
 "use client";
-// 暫時的本機驗收頁：灌測試資料後回首頁。不提交。
+/* eslint-disable */
+// @ts-nocheck 介面驗收的假資料頁：scripts/qa/ui/ui-audit.cjs、click-audit.cjs 會複製到 app/qa-preview 再開，跑完刪掉，不進正式站。
+// ?set=empty 什麼都沒有；?set=many 很長的名字、很多筆、很大的數字；不給就是一般的量。只有假名字、假金鑰。
 import { useEffect, useState } from "react";
 import { hydrateKvDb, kvSet } from "@/lib/kv-db";
 import { createCharacter, loadCharacters, saveCharacters } from "@/lib/character-storage";
 import { loadApiConfigs, saveApiConfigs, loadBindingConfig, saveBindingConfig } from "@/lib/settings-storage";
 import { loadChatSessions, saveChatSessions, pushChatMessage } from "@/lib/chat-storage";
+import * as cc from "@/lib/cocreate-storage";
+import * as xhs from "@/lib/xiaohongshu-storage";
+import * as st from "@/lib/story-storage";
+import * as vn from "@/lib/vn-storage";
+import * as mp from "@/lib/map-storage";
+import { generateMap } from "@/lib/map-engine";
+import * as tools from "@/lib/tool-storage";
+import * as gm from "@/lib/game-storage";
+import { GAME_BUILTIN_TEMPLATES } from "@/lib/game-builtins";
+import * as mix from "@/lib/mixology/storage";
+import * as mb from "@/lib/mixology/builtin";
+import { addLineBot } from "@/lib/line-storage";
+import { addWeixinBot } from "@/lib/weixin-storage";
+import { createChatScreenEffectRule, saveChatScreenEffectRules } from "@/lib/chat-screen-effects";
+import { saveInstalledCustomAppsAsync } from "@/lib/custom-app-storage";
+import * as rb from "@/lib/reality-bridge/storage";
 import { saveCharRoutine } from "@/lib/char-routine";
 import { saveCalendarWeekPlan } from "@/lib/calendar-storage";
 import { formatIsoDate, getWeekStartIso } from "@/lib/calendar-utils";
 
-const pad = (n: number) => String(Math.max(0, Math.min(23, n))).padStart(2, "0") + ":00";
-
+const T = "他把杯子放回桌上，停了一下，才把剩下的話打完。窗外的雨下得很慢，像有人在遠處翻一本舊書。";
 export default function QaPreview() {
   const [msg, setMsg] = useState("seeding");
-  useEffect(() => {
-    void (async () => {
-      await hydrateKvDb();
-      const now = new Date();
-      const h = now.getHours();
-      const mk = (name: string) => createCharacter({ name, persona: `${name}，二十八歲，工程師，說話簡短。`, personality: "冷靜" } as never);
-      const a = mk("夏以晝");
-      const b = mk("沈星回");
-      saveCharacters([...loadCharacters(), a, b]);
-      saveApiConfigs([...loadApiConfigs(), { id: "qa_api", name: "QA", provider: "openai", apiKey: "x", baseUrl: "http://127.0.0.1:9/v1", defaultModel: "x", enableImageRecognition: false, enableImageGeneration: false } as never]);
-      const bc = loadBindingConfig();
-      saveBindingConfig({ ...bc, globalDefaults: { ...bc.globalDefaults, apiConfigId: "qa_api" } });
-      const iso = now.toISOString();
-      saveChatSessions([...loadChatSessions(),
-        { id: "qa_a", contactId: a.id, unreadCount: 0, updatedAt: iso, isPinned: false },
-        { id: "qa_b", contactId: b.id, unreadCount: 0, updatedAt: iso, isPinned: false },
-      ] as never);
-      pushChatMessage({ sessionId: "qa_a", role: "assistant", content: "早點睡。" } as never);
-      pushChatMessage({ sessionId: "qa_a", role: "user", content: "你睡了嗎" } as never);
-      pushChatMessage({ sessionId: "qa_b", role: "user", content: "在幹嘛" } as never);
-      pushChatMessage({ sessionId: "qa_b", role: "assistant", content: "剛回到家。" } as never);
-      kvSet("float_reply_hold_v1", JSON.stringify({ qa_a: { kind: "sleep", untilMs: Date.now() + 3 * 3600_000, sinceMs: Date.now() - 60_000 } }));
-      saveCharRoutine(a.id, { sleepStart: "01:00", sleepEnd: "08:00", busy: [], regularity: "normal" });
-      saveCharRoutine(b.id, { sleepStart: "01:00", sleepEnd: "08:00", busy: [], regularity: "normal" });
-      const date = formatIsoDate(now);
-      const item = (id: string, s: number, e: number, title: string, location: string, emoji: string, availability: string, detail: string) =>
-        ({ id, date, weekday: "", startTime: pad(s), endTime: e >= 24 ? "23:59" : pad(e), location, title, emoji, colorKey: "blue", source: "generated", availability, detail, createdAt: iso, updatedAt: iso });
-      saveCalendarWeekPlan({ id: "qa_plan", ownerType: "character", ownerId: b.id, weekStart: getWeekStartIso(now), updatedAt: iso, items: [
-        item("i1", h - 3, h - 2, "在公司寫程式", "星港科技 12 樓", "💻", "busy", "趕下週上線的功能，跟同事對規格"),
-        item("i2", h - 2, h - 1, "騎車回家", "星港科技→河堤公寓", "🛵", "dnd", "騎機車，大約 25 分鐘"),
-        item("i3", h - 1, h + 1, "在家煮晚餐、看書", "河堤公寓", "🍳", "free", "煮了味噌湯，邊吃邊看推理小說"),
-        item("i4", h + 1, h + 2, "線上會議", "河堤公寓", "🎧", "dnd", "跟國外團隊開會，不能分心"),
-      ] } as never);
-      kvSet("float_future_letters_v1", JSON.stringify([
-        { id: "l1", characterId: a.id, writtenAt: iso, deliverOn: date, title: "給三個月後的妳", body: "這封信寫在一個很安靜的晚上。\n希望到時候的妳，還是會因為小事笑出來。", delivered: true, deliveredAt: iso, from: "character" },
-        { id: "l2", characterId: a.id, writtenAt: iso, deliverOn: "2027-01-05", title: "", body: "最近好嗎？", delivered: false, from: "user" },
-        { id: "l3", characterId: a.id, writtenAt: iso, deliverOn: date, title: "", body: "想你。", delivered: true, deliveredAt: iso, from: "user", reply: "收到了。我也是。", replyAt: iso },
-      ]));
-      setMsg("done");
-      setTimeout(() => { location.href = "/"; }, 800);
-    })();
-  }, []);
-  return <div style={{ padding: 40 }}>{msg}</div>;
+  useEffect(() => { void (async () => {
+    const set = new URLSearchParams(location.search).get("set") ?? "", many = set === "many";
+    const errs: string[] = [];
+    const step = async (name: string, f: () => unknown) => { try { await f(); } catch (e: any) { errs.push(`${name}: ${e?.stack?.slice(0, 200) ?? e}`); } };
+    await hydrateKvDb();
+    const iso = new Date().toISOString(), today = iso.slice(0, 10), now = Date.now();
+    const mk = (name: string) => createCharacter({ name, persona: `${name}，說話簡短。`, personality: "冷靜" } as never);
+    if (set === "empty") { setMsg("done "); return; }
+    /** 大量：同一筆複製成 n 筆 */
+    const lots = <V,>(list: V[], n = 40): V[] => many ? Array.from({ length: n }, (_, i) => ({ ...list[i % list.length], id: `${(list[i % list.length] as any).id}_${i}` })) : list;
+    const BIG = many ? 98765432 : 88;
+    const a = mk("阿晴"), b = mk("很長名字的角色小姐"), c = mk("Alexander");
+    const more = many ? [mk("晴"), mk("一個沒有空格而且長到一定會被切掉的名字到底有多長"), mk("SupercalifragilisticexpialidociousVeryLong"), ...Array.from({ length: 24 }, (_, i) => mk(`路人${i + 1}`))] : [];
+    saveCharacters([...loadCharacters(), a, b, c, ...more]);
+    saveApiConfigs([...loadApiConfigs(), { id: "qa_api", name: "QA", provider: "openai", apiKey: "x", baseUrl: "http://127.0.0.1:9/v1", defaultModel: "x" } as never]);
+    const bc = loadBindingConfig();
+    saveBindingConfig({ ...bc, globalDefaults: { ...bc.globalDefaults, apiConfigId: "qa_api" } });
+    saveChatSessions([...loadChatSessions(), { id: "qa_a", contactId: a.id, unreadCount: 0, updatedAt: iso, isPinned: false }, { id: "qa_b", contactId: b.id, unreadCount: 2, updatedAt: iso, isPinned: false }] as never);
+    pushChatMessage({ sessionId: "qa_a", role: "assistant", content: "早點睡。" } as never);
+    pushChatMessage({ sessionId: "qa_a", role: "user", content: "你睡了嗎" } as never);
+    await step("cocreate", () => {
+      const s = cc.createCoCreateSession("雨季的信", a.id);
+      const ch = (i: number) => ({ id: `ch${i}`, num: String(i), title: `第${i}章的名字`, titleEn: "Chapter", words: 1200 * i, content: T.repeat(8), summary: T, createdAt: iso, updatedAt: iso, ...(i === 1 ? { archivedAt: iso } : {}) });
+      cc.saveCoCreateSession({ ...s, chapters: [ch(1), ch(2), ch(3)], activeChapterId: "ch3",
+        cast: [1, 2, 3].map(i => ({ id: `c${i}`, name: `人物${i}`, nameEn: "Cast", role: "主角", color: "#8899aa", major: "建築", label: "主角", desc: T, secret: T, tags: ["安靜", "固執"] })),
+        messages: [1, 2, 3, 4].map(i => ({ id: `m${i}`, role: i % 2 ? "user" : "assistant", mode: "write", content: T, chapterId: "ch3", createdAt: iso })),
+        relationshipDossier: T, writerNotebook: T,
+        pendingMutations: [{ id: "p1", toolName: "replace_chapter", chapterId: "ch3", chapterNum: "3", chapterTitle: "第3章", summary: "改寫這一章的結尾", beforePreview: T, afterPreview: T, operation: { type: "set_chapter", chapterId: "ch3", nextContent: T }, createdAt: iso }],
+        revisions: [{ id: "r1", chapterId: "ch3", toolName: "replace_chapter", beforeContent: T, afterContent: T, summary: "改寫開頭", createdAt: iso }],
+        backendLogs: [{ id: "l1", kind: "reply", status: "success", title: "回覆", mode: "write", model: "x", input: T, output: T, createdAt: iso }] } as never);
+    });
+    await step("xhs", () => {
+      const s = xhs.createDefaultXiaohongshuState();
+      const note = (i: number, over = {}) => ({ id: `n${i}`, type: "post", feedScope: "discover", source: "npc", authorId: `u${i}`, authorName: `路人${i}`, title: `下雨天的散步 ${i}`, body: T, coverIcon: "☔️", tone: ["ivory", "mist", "blush", "graphite"][i % 4], tags: ["日常", "散步"], likeCount: many ? BIG * i : 1234 * i, saveCount: BIG, commentCount: 3, liked: i % 2 === 0, saved: false, recentLikeNames: ["小白"], recentSaveNames: [],
+        comments: [1, 2, 3].map(k => ({ id: `n${i}c${k}`, noteId: `n${i}`, authorType: "npc", authorId: `x${k}`, authorName: `留言${k}`, text: T.slice(0, 20 * k), ...(k === 2 ? { replyTo: "留言1", replyToCommentId: `n${i}c1` } : {}), likeCount: 3, dislikeCount: 0, liked: false, disliked: false, createdAt: iso })), createdAt: iso, updatedAt: iso, ...over });
+      xhs.saveXiaohongshuState({ ...s, notes: lots([note(1), note(2), note(3, { type: "video", videoDescription: T }), note(4, { type: "video", videoDescription: T }), note(5, { feedScope: "nearby" }), note(6, { source: "user", authorId: "user", authorName: "我" })]) as never,
+        notifications: ["like", "save", "comment", "follow", "dm"].map((type, i) => ({ id: `nt${i}`, type, noteId: "n6", actorName: `路人${i}`, text: "說得真好", direction: "incoming", threadId: type === "dm" ? "t1" : undefined, threadName: "路人4", unread: i % 2 === 0, createdAt: iso })) as never,
+        socialGraph: { following: [{ type: "npc", id: "u1", name: "路人1", followedAt: iso }], followers: [{ type: "character", id: a.id, name: "阿晴", followedAt: iso }] } });
+    });
+    await step("story", () => {
+      const s = st.createOrGetStorySession(a.id);
+      for (let i = 0; i < 4; i++) st.pushStoryMessage({ sessionId: s.id, role: i % 2 ? "assistant" : "user", rawContent: T.repeat(3) } as never);
+      st.createStoryGroup([a.id, b.id], "週末的飯局");
+    });
+    await step("vn", () => {
+      const s = vn.createOrGetVnSession(a.id);
+      vn.pushVnMessage({ sessionId: s.id, role: "user", rawContent: "開始", chapterIndex: s.activeChapterIndex } as never);
+      vn.pushVnMessage({ sessionId: s.id, role: "assistant", chapterIndex: s.activeChapterIndex, rawContent: `<content>\n<scene name="房間">\n旁白：雨下了一整天。\n阿晴："你怎麼來了？"\n</scene>\n<options>\nA. 進去坐坐\nB. 轉身離開\nC. 把傘遞給他\n</options>\n</content>` } as never);
+    });
+    await step("map", async () => {
+      const node = (name: string, k: number) => ({ name, ...(k === 0 ? { npc: { name: "老板娘", personality: "爽朗", role: "merchant" }, quest: { id: "q1", title: "遺失的燈", brief: T } } : {}) });
+      const regions = ["霧港", "石城", "白原", "長峽"].map((n, i) => ({ id: `r${i}`, l1_name_cn: n, l1_name_en: ["Mist", "Stone", "White", "Canyon"][i], geography: ["plains", "mountainous", "plains", "canyon"][i], river_count: 1, adjacent_to: [`r${(i + 1) % 4}`], l2_nodes: [`${n}市集`, `${n}碼頭`], l3_nodes: [`${n}古塔`, `${n}舊井`] }));
+      const mapInput = { map_settings: { header: "FLOAT", title: "霧海之境" }, regions, seed: 7 } as any;
+      const geo = await (await fetch("/countries.geo.json")).json();
+      const skeleton = { world: { name: "霧海之境", lore: T }, mapInput, richRegions: regions.map(r => ({ ...r, l2_nodes: r.l2_nodes.map(node), l3_nodes: r.l3_nodes.map(node) })), mainQuest: { id: "m", title: "找回燈塔的火", type: "main", synopsis: T, triggerRegion: "r0", stages: [{ locationHint: "霧港市集", brief: T }, { locationHint: "石城古塔", brief: T }] }, sideQuests: [{ id: "q1", title: "遺失的燈", type: "side", synopsis: T, triggerRegion: "r0", stages: [{ locationHint: "霧港碼頭", brief: T }] }], npcs: [{ id: "npc1", name: "老板娘", personality: "爽朗", locationRegion: "r0", locationNode: "霧港市集", role: "merchant", relatedQuestIds: ["q1"] }], encounterPool: [], partyStats: {} } as any;
+      mp.saveMapWorld({ id: "w1", skeleton, renderedMap: generateMap(mapInput, geo), createdAt: iso, updatedAt: iso });
+      mp.saveMapWorld({ id: "w2", skeleton: { ...skeleton, world: { name: "失敗的世界", lore: "" } }, renderedMap: generateMap(mapInput, geo), createdAt: iso, updatedAt: iso, status: "failed", statusMessage: "模型沒有回完" } as never);
+      let sv = mp.createInitialSave("w1", "r0"); sv = mp.addAgentToSave(sv, a.id, "冷靜");
+      mp.saveGame({ ...sv, streamLog: [{ id: "s1", type: "narration", text: T }, { id: "s2", type: "character", speaker: "阿晴", text: "走吧。" }, { id: "s3", type: "npc", speaker: "老板娘", text: "今天的魚很新鮮。" }], journal: [{ id: "j1", timestamp: "第一天", realTime: iso, locationName: "霧港", text: T, type: "main" }] } as never);
+    });
+    await step("letters", () => kvSet("float_future_letters_v1", JSON.stringify(lots([
+      { id: "l1", characterId: a.id, writtenAt: iso, deliverOn: today, title: "給三個月後的你", body: T.repeat(3), delivered: true, deliveredAt: iso, from: "character" },
+      { id: "l2", characterId: a.id, writtenAt: iso, deliverOn: "2027-06-05", title: "", body: "最近好嗎？", delivered: false, from: "user" },
+      { id: "l4", characterId: b.id, writtenAt: iso, deliverOn: "2027-08-05", title: "夏天", body: T, delivered: false, from: "character" },
+      { id: "l3", characterId: a.id, writtenAt: iso, deliverOn: today, title: "", body: "想你。", delivered: true, deliveredAt: iso, from: "user", reply: "收到了。我也是。", replyAt: iso }]))));
+    await step("strategy", () => {
+      const base = { characterId: a.id, totalRounds: 8, affection: 42, createdAt: iso, updatedAt: iso, fromZero: true };
+      kvSet("float_strategy_games_v1", JSON.stringify(lots([
+        { ...base, id: "g1", mode: "novel", status: "playing", rounds: [{ scene: T, options: ["走過去", "裝作沒看見", "先開口"], choice: "走過去", delta: 5, affectionAfter: 37, belief: T, hisSide: T }, { scene: T, options: ["把傘給他", "問他要去哪", "什麼都不說"], affectionAfter: 42 }] },
+        { ...base, id: "g2", mode: "quiz", status: "playing", rounds: [{ question: "下雨天他會？", quizOptions: [{ text: "在家", delta: 3 }, { text: "散步", delta: 5 }, { text: "睡覺", delta: 0 }], guess: 1, picked: 1, reason: T, affectionAfter: 42 }] },
+        { ...base, id: "g3", mode: "world", world: "校園", status: "ended", rounds: [{ scene: T, options: ["好", "不好", "再說"], choice: "好", delta: 9, affectionAfter: 90 }], affection: 90, ending: { title: "一起回家", text: T, comment: "算你厲害。" } }])));
+    });
+    await step("dreams", async () => { const m = await import("@/lib/dream-theatre"); kvSet((m as any).DREAMS_KEY, JSON.stringify(lots([1, 2].map(i => ({ id: `d${i}`, characterId: i === 1 ? a.id : b.id, createdAt: now - i * 864e5, fragments: [{ type: "poem", lines: ["海在樓梯上", "一格一格地退"] }, { type: "subtitle", speaker: "他", lines: ["你也在等車嗎？"] }, { type: "blank", lines: [] }, { type: "memory", lines: ["那年冬天的圍巾"] }], wake: { label: "凌晨", line: "他醒來時手還握著。" }, wakeStory: T }))))); });
+    await step("tools", () => {
+      const p = tools.createRestToolPackage("天氣工具"); tools.saveRestToolPackages([...tools.loadRestToolPackages(), p]);
+      tools.saveRestTools([...tools.loadRestTools(), tools.createRestTool("查天氣", p.id), tools.createRestTool("單獨的查詢工具")]);
+      const q = tools.createCompositeToolPackage("早晨組合"); tools.saveCompositeToolPackages([...tools.loadCompositeToolPackages(), q]);
+      tools.saveCompositeTools([...tools.loadCompositeTools(), tools.createCompositeTool("起床流程", q.id), tools.createCompositeTool("單獨的組合")]);
+      tools.saveMcpServers([...tools.loadMcpServers(), tools.createMcpServer("筆記伺服器", "https://example.com/mcp")]);
+    });
+    await step("bots", () => { addLineBot({ characterId: a.id, channelAccessToken: "x", enabled: true }); addLineBot({ characterId: b.id, channelAccessToken: "y", enabled: false }); addWeixinBot({ characterId: a.id, botToken: "x", enabled: true }); addWeixinBot({ characterId: b.id, botToken: "y", enabled: false }); });
+    await step("fx", () => saveChatScreenEffectRules((many ? Array.from({ length: 30 }, (_, i) => i + 1) : [1, 2]).map(i => ({ ...createChatScreenEffectRule(), keyword: i === 1 ? "生日快樂、恭喜" : "晚安", emojis: "🎂🎉", enabled: i === 1 }))));
+    await step("game", () => { for (const t of GAME_BUILTIN_TEMPLATES) gm.installGameTemplate(t);
+      const d = gm.createDefaultGameDraft(); gm.saveGameDrafts([{ id: "gd1", title: "草稿遊戲", draft: { ...d, title: "草稿遊戲" } as never, createdAt: iso, updatedAt: iso }]); });
+    await step("mix", () => {
+      const meta = (kind: string, name: string) => ({ id: `mix_${kind}`, kind, name, hook: "一句話介紹", author: "我", tags: ["安靜"], createdAt: now, updatedAt: now });
+      const card = { ...meta("character", "雨夜的酒保"), charName: "酒保", baseInfo: T, personality: T, openings: [T, T] };
+      mix.saveMixMaterial(card as never);
+      mix.saveMixMaterial({ ...meta("persona", "常客"), userName: "客人", content: T } as never);
+      mix.saveMixMaterial({ ...meta("flavor", "慢節奏"), content: T } as never);
+      mix.saveMixMaterial({ ...meta("filter", "去掉括號"), rules: [{ find: "a", replace: "b", mode: "display" }] } as never);
+      mix.saveMixMaterial({ ...meta("ticket", "心情小票"), contract: T, renderHtml: "<p>hi</p>", vars: [{ name: "好感", initial: "10" }] } as never);
+      const recipe = { id: "mixr", name: "第一杯", slots: { character: [{ materialId: "mix_character" }], persona: [{ materialId: "mix_persona" }], flavor: [{ materialId: "mix_flavor" }] }, createdAt: now, updatedAt: now };
+      mix.saveMixRecipe(recipe as never);
+      mix.saveMixSession({ id: "mixs", recipe, charName: "酒保", userName: "客人", openingIndex: 0, turns: [{ id: "t1", role: "assistant", text: T, createdAt: now }, { id: "t2", role: "user", text: "再來一杯。", createdAt: now }, { id: "t3", role: "assistant", text: T, createdAt: now }], createdAt: now, updatedAt: now } as never);
+    });
+    await step("custom", () => saveInstalledCustomAppsAsync(["番茄鐘", "一個名字很長很長的小工具"].map((name, i) => ({ id: `app.qa.${i}`, name, version: "1.0.0", author: "我", description: T, entryHtml: "<h1>hi</h1>", permissions: ["app.data.read", "ai.chat"], manifest: { id: `app.qa.${i}`, name, version: "1.0.0", entry: "index.html", permissions: ["app.data.read", "ai.chat"] }, assets: {}, installedAt: iso, updatedAt: iso })) as never));
+    await step("bridge", () => {
+      rb.saveBridgeRules([{ id: "r1", name: "到家時跟他說", matchType: "location", enabled: true, process: { mode: "template", template: "{payload}" }, actions: { chat: { characterId: a.id, role: "user", requestReply: true }, notify: true }, createdAt: iso }, { id: "r2", name: "運動紀錄", matchType: "*", enabled: false, process: { mode: "raw" }, actions: { memory: { characterId: b.id, type: "long_term" } }, createdAt: iso }] as never);
+      rb.appendBridgeFeed({ id: "f1", type: "location", payload: "到家了", processed: "到家了", rules: ["到家時跟他說"], actions: ["聊天"], receivedAt: iso });
+      rb.appendBridgeFeed({ id: "f2", type: "health", payload: "步數 8000", rules: [], actions: [], error: "沒有送出去", receivedAt: iso });
+      try { rb.saveBridgeDataItems([{ id: "bd1", key: "steps", name: "步數", description: "今天走了幾步", enabled: true, createdAt: iso, updatedAt: iso }] as never); rb.saveBridgeShortcutActions([{ id: "s1", name: "開燈", shortcutName: "開燈", description: T, enabled: true, deliveryMode: "web_push", parameterSchema: "{}", resultMode: "none", timeoutSeconds: 60, createdAt: iso, updatedAt: iso }] as never); } catch {}
+    });
+    await step("threads", () => kvSet("float_threads_auth_v1", JSON.stringify({ token: "x", username: "qa_user", userId: "1", savedAt: now })));
+    await step("schedule", () => {
+      const h = new Date().getHours(), pad = (n: number) => `${String(Math.max(0, Math.min(23, n))).padStart(2, "0")}:00`, date = formatIsoDate(new Date());
+      for (const who of [a, b]) saveCharRoutine(who.id, { sleepStart: "01:00", sleepEnd: "08:00", busy: [], regularity: "normal" } as never);
+      const item = (id: string, s: number, e: number, title: string, location: string, emoji: string, availability: string) => ({ id, date, weekday: "", startTime: pad(s), endTime: e >= 24 ? "23:59" : pad(e), location, title, emoji, colorKey: "blue", source: "generated", availability, detail: T, createdAt: iso, updatedAt: iso });
+      saveCalendarWeekPlan({ id: "qa_plan", ownerType: "character", ownerId: b.id, weekStart: getWeekStartIso(new Date()), updatedAt: iso, items: [item("i1", h - 3, h - 2, "在公司寫程式", "十二樓", "💻", "busy"), item("i2", h - 1, h + 1, "在家煮晚餐", "公寓", "🍳", "free"), item("i3", h + 1, h + 2, "線上會議", "公寓", "🎧", "dnd")] } as never);
+    });
+    (window as any).__seedErrs = errs;
+    setMsg("done " + errs.join("\n"));
+  })(); }, []);
+  return <pre id="seed" style={{ padding: 40, whiteSpace: "pre-wrap" }}>{msg}</pre>;
 }

@@ -43,7 +43,7 @@ export function GlobalReplyCount() {
                 onChange={replyCount => saveChatAppSettings({ ...loadChatAppSettings(), replyCount })}
                 icon={<ListOrdered size={20} className="text-[var(--c-icon)]" />}
             />
-            <p className="menu-desc typing-speed-note">他一次回覆傳幾則，群聊是每個人各自算。只管線上聊天；他偶爾還是會多傳或少傳，內容都會留著。</p>
+            <p className="menu-desc typing-speed-note">他一次回覆傳幾則，群聊是每個人各自算。只管線上聊天，聊天資訊裡單獨改過的照它自己的；他偶爾還是會多傳或少傳，內容都會留著。</p>
         </div>
     );
 }

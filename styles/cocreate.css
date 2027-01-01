@@ -45,7 +45,7 @@
   --cc-head-top: 31.5px;
   --cc-head-bottom: 16.5px;
   --cc-header-shift: 4px;
-  --cc-icon-gap: -6px;
+  --cc-icon-gap: 0px;
   --cc-title-stroke: .14px;
   --cc-hand-stroke: .12px;
   --cc-hand-shift: 0px;
@@ -81,7 +81,7 @@
   overflow: hidden;
   color: var(--cc-ink);
   font-family: var(--cc-serif);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
   -webkit-text-stroke: var(--cc-stroke) currentColor;
 }
@@ -121,7 +121,7 @@
   --cc-gap-paper: 13.5px;
   --cc-head-top: 26px;
   --cc-head-bottom: 13px;
-  --cc-icon-gap: -10px;
+  --cc-icon-gap: 0px;
   --cc-title-stroke: .32px;
   --cc-hand-stroke: .1px;
   --cc-hand-shift: -2.8px;
@@ -239,8 +239,8 @@
 
 .phone-shell .cocreate-app.cocreate-app .cocreate-header .page-title.page-title {
   color: var(--cc-ink);
-  font: var(--float-weight, 400) calc(16.6px * var(--cc-k) * var(--app-text-scale, 1))/1.35 var(--cc-serif);
-  letter-spacing: .06em;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--cc-serif);
+  letter-spacing: .06em; text-indent: .06em;
   transform: translateX(var(--cc-title-shift));
   -webkit-text-stroke: var(--cc-title-stroke) currentColor;
 }
@@ -316,7 +316,7 @@
 
 .cocreate-people small {
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.4;
 }
 
@@ -359,7 +359,7 @@
   background: linear-gradient(145deg, #eef2ec, #c3d3ca);
   color: #2c5244;
   font-family: var(--cc-serif);
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-style: normal;
   font-weight: 400;
 }
@@ -464,7 +464,7 @@
   border-radius: 10px;
   background: var(--cc-panel);
   color: var(--cc-danger);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -670,7 +670,7 @@
 .cocreate-block-meta small {
   flex: 0 0 auto;
   color: var(--cc-faint);
-  font: var(--float-weight, 400) var(--art-small)/1 var(--cc-small);
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1 var(--cc-small);
   margin-left: 2px;
 }
 
@@ -697,7 +697,7 @@
 .cocreate-block-meta button::after {
   content: "";
   position: absolute;
-  inset: -8px -4px -8px -14px;
+  inset: -8px -9px;
 }
 
 /* 字比兩條線的正中間低一點，跟設計圖一樣 */
@@ -885,7 +885,7 @@
 /* 過程、動作：小一號，仍佔整數格 */
 .cocreate-step {
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: var(--cc-row);
   font-family: var(--cc-small);
 }
@@ -1037,7 +1037,7 @@
   align-items: center;
   height: var(--cc-row);
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -1070,7 +1070,7 @@
   display: block;
   color: var(--cc-ai);
   font-family: var(--cc-serif);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: var(--cc-row);
 }
@@ -1106,6 +1106,7 @@
 
 .cocreate-blank p {
   margin: 0;
+  text-wrap: balance;
   padding: 0 10px;
   color: var(--cc-muted);
   font-size: calc(14px * var(--cc-k) * var(--app-text-scale, 1));
@@ -1151,7 +1152,7 @@
 }
 
 .cocreate-mode-toggle button {
-  min-width: calc(37.4px * var(--cc-k));
+  min-width: max(calc(37.4px * var(--cc-k)), calc(45px - 11px * var(--cc-k)));
   padding: 0 calc(6px * var(--cc-k));
   font-size: calc(12.2px * var(--cc-k) * var(--app-text-scale, 1));
 }
@@ -1167,7 +1168,7 @@
 .cocreate-mode-toggle button::before {
   content: "";
   position: absolute;
-  inset: 0 -5px;
+  inset: 0 -5.5px;
 }
 
 .cocreate-pill {
@@ -1339,7 +1340,7 @@
   flex-wrap: wrap;
   gap: 1px 10px;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -1408,14 +1409,14 @@
 .cocreate-empty {
   margin: 14px 0 0;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
 }
 
 .cocreate-empty {
   margin: 0;
   padding: 12px 0;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* ── 檔案、章節 ── */
@@ -1442,7 +1443,7 @@
 
 .cocreate-section-title small {
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-mini-action,
@@ -1454,7 +1455,7 @@
   padding: 0 4px;
   border: 0;
   background: transparent;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-app .cocreate-mini-action {
@@ -1504,7 +1505,7 @@
 }
 
 .cocreate-partner-card strong {
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -1514,7 +1515,7 @@
 
 .cocreate-partner-card small {
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-cast-card {
@@ -1551,12 +1552,12 @@
 
 .cocreate-cast-head span {
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-cast-meta {
   margin: 4px 0 0;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
 }
 
@@ -1594,7 +1595,7 @@
   gap: 8px;
   margin-top: 8px;
   color: var(--cc-ai);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -1630,7 +1631,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--cc-ink);
-  font: var(--float-weight, 400) calc(16px * var(--app-text-scale, 1))/1.75 var(--cc-serif);
+  font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.75 var(--cc-serif);
 }
 
 .cocreate-stats {
@@ -1660,7 +1661,7 @@
   min-width: 22px;
   color: var(--cc-faint);
   font-family: var(--cc-serif);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 
 .cocreate-chapter-main > span:last-child {
@@ -1692,7 +1693,7 @@
   min-width: 0;
   margin: 0;
   padding: 10px 0;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -1700,7 +1701,7 @@
 .cocreate-revision-list small {
   display: block;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-export-button {
@@ -1781,7 +1782,7 @@
 .cocreate-summary-label {
   display: block;
   color: var(--cc-ai);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -1831,7 +1832,7 @@
   border-radius: 12px;
   background: var(--cc-panel);
   box-shadow: 0 3px 14px rgb(20 40 30 / 8%);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
   overflow-wrap: anywhere;
   pointer-events: none;
@@ -1845,7 +1846,7 @@
   top: 44%;
   padding: 16px 24px;
   font-family: var(--cc-serif);
-  font-size: calc(16px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   animation: cocreate-prominent-in 240ms cubic-bezier(.22, 1, .36, 1), cocreate-prominent-out 320ms ease-in 2.28s forwards;
 }
 
@@ -1888,7 +1889,7 @@
   overflow: hidden;
   color: var(--cc-muted);
   font-family: var(--cc-serif);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1905,7 +1906,7 @@
   border-bottom: 1px solid var(--cc-rule);
   background: transparent;
   color: var(--cc-ink);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   text-align: left;
 }
 
@@ -1926,7 +1927,7 @@
 .cocreate-sheet small {
   display: block;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-sheet > .cocreate-sheet-danger,
@@ -1967,7 +1968,7 @@
   margin: 0;
   color: var(--cc-ink);
   font-family: var(--cc-serif);
-  font-size: calc(18px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-title) * var(--app-text-scale, 1));
   font-weight: 400;
   letter-spacing: .04em;
   line-height: 1.45;
@@ -1976,7 +1977,7 @@
 .cocreate-archive-dialog p {
   margin: 10px 0 0;
   color: var(--cc-muted);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -2001,7 +2002,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--cc-muted);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-archive-dialog :is(.cocreate-archive-actions, .cocreate-pending-actions) button:last-child {
@@ -2028,7 +2029,7 @@
 .cocreate-text-field > span,
 .cocreate-cast-form label > span {
   color: var(--cc-muted);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-text-field input,
@@ -2132,7 +2133,7 @@
 .cocreate-setting-toggle strong,
 .cocreate-tool-toggle strong {
   display: block;
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -2141,7 +2142,7 @@
 .cocreate-setting-hint {
   display: block;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -2156,7 +2157,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -2197,7 +2198,7 @@
 }
 
 .cocreate-setting-field > span {
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 
 .cocreate-setting-field > div {
@@ -2234,7 +2235,7 @@
   border: 1px solid var(--cc-edge);
   border-radius: 999px;
   background: transparent;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-app :is(.cocreate-setting-inline-button, .cocreate-tool-bulk-actions button)::after {
@@ -2260,13 +2261,13 @@
 
 .cocreate-tool-settings-head strong {
   font-family: var(--cc-serif);
-  font-size: calc(16px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
 .cocreate-tool-settings-head em {
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-style: normal;
 }
 
@@ -2290,7 +2291,7 @@
   justify-content: space-between;
   gap: 10px;
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
 }
 
@@ -2302,7 +2303,7 @@
 .cocreate-pending-target {
   margin-top: 4px;
   font-family: var(--cc-serif);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
 }
 
@@ -2323,7 +2324,7 @@
 
 .cocreate-pending-diff span {
   color: var(--cc-muted);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .cocreate-archive-dialog .cocreate-pending-diff p {
@@ -2346,7 +2347,7 @@
 
 .cocreate-archive-dialog .cocreate-backend-head p {
   margin-top: 4px;
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-backend-head > button {
@@ -2371,7 +2372,7 @@
 
 .cocreate-backend-clear-tools strong {
   display: block;
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -2379,14 +2380,14 @@
   display: block;
   margin-top: 2px;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.55;
 }
 
 .cocreate-backend-empty {
   padding: 26px 0 12px;
   color: var(--cc-faint);
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
   text-align: center;
 }
@@ -2395,7 +2396,7 @@
   display: block;
   margin-top: 2px;
   color: var(--cc-ink);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 400;
 }
 
@@ -2410,7 +2411,7 @@
   gap: 2px 10px;
   margin-top: 5px;
   color: var(--cc-faint);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
 }
 
@@ -2420,7 +2421,7 @@
 }
 
 .cocreate-backend-item :is(details summary, .cocreate-backend-copy-block) {
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-backend-item summary {
@@ -2441,7 +2442,7 @@
   border: 0;
   background: transparent;
   color: var(--cc-ai);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .cocreate-backend-item pre {
@@ -2452,7 +2453,7 @@
   background: transparent;
   box-shadow: inset 2px 0 var(--cc-rule);
   color: var(--cc-ink);
-  font: var(--art-small)/1.6 ui-monospace, "SFMono-Regular", monospace;
+  font: calc(var(--type-note) * var(--app-text-scale, 1))/1.6 ui-monospace, "SFMono-Regular", monospace;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

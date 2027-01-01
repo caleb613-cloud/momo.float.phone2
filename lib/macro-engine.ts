@@ -198,7 +198,7 @@ export class MacroEngine {
         if (body === "groupTools") return this.groupTools || "\x00TRIM\x00";
         if (body === "groupRoster") return this.groupRoster || "\x00TRIM\x00";
         if (body === "customAppRichMediaDirectives" || body === "customAppChatCapabilities") return this.customAppRichMediaDirectives || "\x00TRIM\x00";
-        if (body === "chatBilingualInstruction") return this.chatBilingualInstruction || "\x00TRIM\x00";
+        if (body === "chatBilingualInstruction") return this.chatBilingualInstruction || "\x00LINE\x00";
         // 狀態區宏：空值直返空串而非 TRIM——TRIM 會吞掉相鄰換行把上下行粘死，off 擋留空行更安全
         if (body === "statusRegionSection") return this.statusRegionSection;
         if (body === "statusRegionExampleLine") return this.statusRegionExampleLine;
@@ -359,6 +359,8 @@ export function postProcessTrim(text: string): string {
     // Remove trim sentinels along with any surrounding newlines
     return text
         .replace(/\n*\x00TRIM\x00\n*/g, "")
+        // 自己佔一行、這次沒內容：拿掉那行，前後兩行不能黏在一起
+        .replace(/\n*\x00LINE\x00\n*/g, (m, offset: number, all: string) => (offset === 0 || offset + m.length >= all.length || !m.includes("\n") ? "" : "\n"))
         // 空的間隔巨集：前後都有內容時收成一個空行，在開頭或結尾就整個拿掉
         .replace(/\n*\x00GAP\x00\n*/g, (m, offset: number, all: string) => (offset === 0 || offset + m.length >= all.length ? "" : "\n\n"));
 }

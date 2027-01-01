@@ -1,5 +1,6 @@
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
+import { withoutWaiting } from "./house-prose";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
 import type { Character } from "./character-types";
@@ -8,10 +9,12 @@ import { assertCharacterHere } from "./gone";
 import { llmCutReason } from "./llm-cut";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { banSpeakingForUser } from "./not-for-user";
 import { loadBindingConfig, loadApiConfigs, loadPresets, loadWorldBooks, loadRegexes, resolveBinding, resolveUserIdentity } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { appStyleRule, savedAppStyle } from "./app-styles";
@@ -19,8 +22,11 @@ import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry 
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
 import { loadDiaryEntries } from "./diary-entry-storage";
 import { beginDiaryGeneration, endDiaryGeneration, isDiaryGenerating } from "./diary-generating-tracker";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { zonedWallClock } from "./calendar-storage";
+import { buildRecentDaysSchedule } from "./group-schedule";
+import { scheduleTimeZoneOf } from "./char-routine";
+import { describeScheduleNow } from "./schedule-now";
+import { isAiSelfCharacter } from "./real-world/prompt";
 import { buildGoalsPromptLine } from "./char-goals";
 import { buildLifePromptLine } from "./char-life";
 import { buildMoodPromptLine } from "./mood-tracker";
@@ -36,11 +42,19 @@ type ResolvedDiaryEntryGeneration = {
   userName: string;
 };
 
+/** 現在幾點、他正在做什麼：早上寫日記時，下午才要做的事不能寫成做完了 */
+function diaryNowBlock(characterId: string, now: Date): string {
+  const wall = zonedWallClock(now, scheduleTimeZoneOf(characterId)), two = (n: number) => String(n).padStart(2, "0");
+  const doing = isAiSelfCharacter(characterId) ? "無" : describeScheduleNow(characterId, now);
+  return ["### 此刻", `- 現在是 ${two(wall.getHours())}:${two(wall.getMinutes())}，你正在寫日記。`, ...(doing === "無" ? [] : [`- 你此刻的日程：${doing}`]), "- 今天還沒到的時段只能寫成打算，禁止寫成已經做完。"].join("\n");
+}
+
 async function resolveDiaryEntryGeneration(
   characterId: string,
   entries: DiaryEntry[],
   /** 真的要生成才算「被想起」；預覽提示詞不算 */
   countRecall = false,
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<ResolvedDiaryEntryGeneration> {
   const stored = new Set(loadDiaryEntries().map(entry => entry.id));
   await nextPaint(); // 先讓「生成中」畫出來
@@ -76,7 +90,7 @@ async function resolveDiaryEntryGeneration(
   const prepared = prepareShortTermContext(character.id, "diary", { history: [] });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+    recall(character.id, prepared.wbActivationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => []),
   ]);
   if (countRecall) recordAppRecall(character.id, memories);
@@ -87,6 +101,7 @@ async function resolveDiaryEntryGeneration(
   // 等的時候改過的，帶改好的那份
   const past = entries.map(entry => still.get(entry.id) ?? entry).filter(entry => entry.characterId === character.id && (still.has(entry.id) || !stored.has(entry.id)) && !(Date.parse(entry.createdAt) > soon));
 
+  const now = new Date();
   const messages = assemblePromptPayload({
     character,
     history: [],
@@ -102,18 +117,23 @@ async function resolveDiaryEntryGeneration(
     recentBlocks: recent.recentBlocks,
     unifiedRecentItems: recent.unifiedRecentItems,
     diaryEntryContext: formatDiaryEntryContext(past),
-    // 本週日程：日記寫「今天做了什麼」時對得上他真的排了的事（以前沒帶，日記會自己編一天）
-    scheduleSummary: buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id)),
+    // 昨天和今天的日程：日記寫「今天做了什麼」時對得上他真的排了的事；整週都帶會把還沒到的寫成做完
+    scheduleSummary: buildRecentDaysSchedule(character.id, now),
     // 現實世界段由組裝器放（本體模式的身分說明也在裡面：日記是 AI 本人寫的，不編實體生活）
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(character.id) || apiConfig.defaultModel,
   });
   // 自己的目標、自己在做的事與心情基調（私聊、朋友圈都有）：日記寫「最近狀態」時有依據；畫面上那句「此刻」還有效也帶
-  const drive = [buildGoalsPromptLine(character.id), buildLifePromptLine(character.id, "diary"), buildMoodPromptLine(character.id), buildLiveNowPromptLine(character.id, new Date(), userName, "diary")].filter(Boolean).join("\n");
+  const drive = [buildGoalsPromptLine(character.id), buildLifePromptLine(character.id, "diary"), buildMoodPromptLine(character.id), buildLiveNowPromptLine(character.id, now, userName, "diary")].filter(Boolean).join("\n");
   if (drive) messages.push({ role: "system", content: `### 自己的近況\n${drive}` });
+  messages.push({ role: "system", content: diaryNowBlock(character.id, now) });
   messages.push({ role: "system", content: appStyleRule("diary", savedAppStyle("diary", character.id)) });
   const ownLength = lengthLimitRule("diary", "這一篇日記的文字合計");
   if (ownLength) messages.push({ role: "system", content: ownLength });
+  banSpeakingForUser(messages, { char: character.name, user: userName });
+  // 日記寫完就是寫完，沒有人在等著接話
+  for (const message of messages) if (message.role === "system" && typeof message.content === "string") message.content = withoutWaiting(message.content);
+  messages.push({ role: "user", content: "請寫一篇今天的日記。", _debugMeta: { marker: "diary_trigger" } });
   return { character, apiConfig, preset, regexes, messages, userName };
 }
 
@@ -150,7 +170,7 @@ export async function previewDiaryEntryPromptPayload(
   characterId: string,
   entries: DiaryEntry[],
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
-  const resolved = await resolveDiaryEntryGeneration(characterId, entries);
+  const resolved = await resolveDiaryEntryGeneration(characterId, entries, false, recallForPreview);
   return {
     messages: previewMessagesForApi(resolved.apiConfig, resolved.preset, resolved.messages),
     characterName: `日記:${resolved.character.name}`,

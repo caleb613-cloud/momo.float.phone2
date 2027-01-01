@@ -6,14 +6,16 @@ import {
     DEFAULT_CORE_MEMORY_PROMPT,
     DEFAULT_MEMORY_CONFIG,
     DEFAULT_SUMMARIZATION_PROMPT,
+    FICTION_SOURCES,
     LEGACY_DEFAULT_CORE_MEMORY_PROMPT,
+    PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT,
     LEGACY_DEFAULT_SUMMARIZATION_PROMPT,
     LEGACY_SPLIT_SUMMARIZATION_PROMPT,
     LEGACY_FIRST_PERSON_SUMMARIZATION_PROMPT,
     LEGACY_ROOM_SUMMARIZATION_PROMPT,
     LEGACY_SHORT_SUMMARIZATION_PROMPT,
 } from "./memory-types";
-import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
+import { kvGet, kvRemove, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { openIndexedDbAtLeast } from "./idb-open";
 import { reportStorageFailure } from "./storage-health";
 import { migrateContextRange } from "./context-range";
@@ -515,6 +517,8 @@ export async function getMemoryCountByType(
  */
 export function migrateMemoryConfig(stored: Partial<MemoryConfig>): MemoryConfig {
     const merged: MemoryConfig = { ...DEFAULT_MEMORY_CONFIG, ...stored };
+    if (stored.coreMemoryPrompt?.trim() === PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT.trim()) merged.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
+    if (stored.coreMemoryPrompt?.trim() === LEGACY_DEFAULT_CORE_MEMORY_PROMPT.trim()) merged.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
     if ((stored.configVersion ?? 1) >= 2) return merged;
     if (stored.longTermTokenBudget === undefined || stored.longTermTokenBudget === OLD_DEFAULT_LONG_TERM_BUDGET) {
         merged.longTermTokenBudget = DEFAULT_MEMORY_CONFIG.longTermTokenBudget;
@@ -529,11 +533,23 @@ export function migrateMemoryConfig(stored: Partial<MemoryConfig>): MemoryConfig
     return merged;
 }
 
+/** 這支手機是全新開始用的：還沒存過記憶設定時，編出來的故事先關著。只有 memory-sources-start 會寫。 */
+export const MEMORY_SOURCES_START_KEY = "float_memory_sources_start_v1";
+registerKvMigration(MEMORY_SOURCES_START_KEY);
+export const hasSavedMemoryConfig = (): boolean => Boolean(kvGet(CONFIG_KEY));
+export const isFreshMemoryStart = (): boolean => kvGet(MEMORY_SOURCES_START_KEY) === "fresh";
+export function setFreshMemoryStart(fresh: boolean): void {
+    if (fresh) kvSet(MEMORY_SOURCES_START_KEY, "fresh");
+    else if (kvGet(MEMORY_SOURCES_START_KEY) !== null) kvRemove(MEMORY_SOURCES_START_KEY);
+}
+
 export function loadMemoryConfig(): MemoryConfig {
     if (typeof window === "undefined") return { ...DEFAULT_MEMORY_CONFIG };
     try {
         const raw = kvGet(CONFIG_KEY);
-        if (!raw) return { ...DEFAULT_MEMORY_CONFIG };
+        if (!raw) return isFreshMemoryStart()
+            ? { ...DEFAULT_MEMORY_CONFIG, shortTermAllowedSources: { ...DEFAULT_MEMORY_CONFIG.shortTermAllowedSources, ...Object.fromEntries(FICTION_SOURCES.map(source => [source, false])) } }
+            : { ...DEFAULT_MEMORY_CONFIG };
         const stored = JSON.parse(raw) as Partial<MemoryConfig>;
         // 上下文範圍改版：預算還是舊預設才換新的，改過的不動；做過就記旗標存回去（只寫一次）
         const contextPatch = migrateContextRange(stored), recallPatch = migrateRecallLimit(stored), tailPatch = migrateRawTail(stored);

@@ -107,9 +107,15 @@ export function describeMoment(date: Date, timeZone: string): string {
 
 const TIME_WORDS = "「今晚」「明天」這類話可以寫，一律從你寫信的那一天算起。問候和時間要跟寫信的時段一致：禁止把白天寫的信寫成晚上，禁止道晚安或說半夜才收到，除非寫信當下真的是晚上。";
 
-/** 寫信當下是哪一天、什麼時段（角色請他寫的信） */
-export function writingMomentRule(now: Date, writerZone: string, userName: string): string {
-  return `你寫這封信的當下，你那邊是 ${describeMoment(now, writerZone)}。信會在寄達日的早上或中午送到${userName}手上。${TIME_WORDS}`;
+/** 寫給未來的信：對方要到寄達日才讀到。她請他寫的、他自己主動寫的共用；pick：怎麼選日子、日子選好了沒 */
+export function readLaterRule(userName: string, pick = "先決定寄達日再寫正文，"): string {
+  return `照寫信當下的日子和心情寫，同時記得${userName}要到寄達日才會讀到，中間可能隔了幾天、幾週或幾個月。寫信這幾天的事，${userName}讀到時已經是以前的事；可以寫，但要讓${userName}看得懂那是你寫信那時候的事。禁止當成${userName}馬上就會讀到：禁止問${userName}此刻、今天的狀況，好像等著馬上回答。可以想到${userName}收到信的那天，但那天會發生什麼你還不知道，禁止寫成已經發生。${pick}正文要跟這個日期對得上。`;
+}
+
+/** 寫信當下是哪一天、什麼時段，對方哪天讀到（寫給未來的信）。deliverOn：接著寫時，已經選好的寄達日 */
+export function writingMomentRule(now: Date, writerZone: string, userName: string, deliverOn?: string): string {
+  const left = deliverOn ? Math.round((Date.parse(deliverOn) - Date.parse(zonedDay(now, writerZone))) / 86_400_000) : 0;
+  return `你寫這封信的當下，你那邊是 ${describeMoment(now, writerZone)}。信會在寄達日的早上或中午送到${userName}手上。${TIME_WORDS}${readLaterRule(userName, deliverOn ? `寄達日已經選好是 ${deliverOn}，離寫信那天 ${left} 天，` : undefined)}`;
 }
 
 /** 收到、寫信、送到各是什麼時候（慢信的回信） */

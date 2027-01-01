@@ -6,6 +6,7 @@ import { generateEmbedding, resolveEmbeddingModel } from "./memory-embedding";
 import { loadReviseRecords, planReviseUndo, removeReviseRecord, type ReviseRecord } from "./memory-revise";
 import { updateCoreRetracted } from "./changed-messages";
 import { versionedAutoCores } from "./core-memory-versions";
+import { unmarkCores } from "./core-retract-marks";
 import { loadCognitionState, loadProfile, saveCognitionBlock, saveProfile, type ProfileFieldId } from "./memory-cognition";
 import type { CognitionBlockId } from "./memory-types";
 
@@ -55,6 +56,7 @@ export async function undoRevision(characterId: string, recordId: string): Promi
         if (record.from) {
             if (!(await restoreScrubbed(characterId, record))) return { success: false };
             keep();
+            await unmarkCores(characterId, record.id);
             await removeReviseRecord(characterId, record.id);
             return { success: true };
         }
@@ -69,6 +71,7 @@ export async function undoRevision(characterId: string, recordId: string): Promi
         }
         if (!(await saveMemoryEntry(next))) return { success: false };
         keep();
+        await unmarkCores(characterId, record.id);
         await removeReviseRecord(characterId, record.id);
         return { success: true };
     } finally {

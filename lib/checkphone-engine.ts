@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { loadCharacters } from "./character-storage";
 import { nextPaint } from "./next-paint";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
@@ -61,6 +62,7 @@ import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { getAllPosts, loadMomentComments } from "./moments-storage";
 import type { MomentPost } from "./moments-types";
 import {
@@ -68,9 +70,8 @@ import {
   getVisibleMomentCommentsForCharacter,
   getVisibleMomentLikesForCharacter,
 } from "./character-world-storage";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { buildLifePromptLine } from "./char-life";
-import { characterWeekStart } from "./char-routine";
 import {
   loadApiConfigs,
   loadBindingConfig,
@@ -124,14 +125,15 @@ function resolveCheckPhoneConfigs(characterId: string): {
   worldBooks: WorldBookConfig[];
   regexes: RegexConfig[];
 } {
-  const binding = resolveBinding(loadBindingConfig(), characterId, "checkphone");
+  const bindings = loadBindingConfig();
+  const binding = resolveBinding(bindings, characterId, "checkphone");
   const apiConfigs = loadApiConfigs();
   const presets = loadPresets();
   const allWorldBooks = loadWorldBooks();
   const allRegexes = loadRegexes();
 
   // 選好的 API 找不到就不送：改送清單第一組，內容會到她沒選的供應商那裡
-  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : apiConfigs[0]) ?? null;
+  const apiConfig = (binding.apiConfigId ? apiConfigs.find((item) => item.id === binding.apiConfigId) : chatApiConfigs(apiConfigs, bindings)[0]) ?? null;
   const preset = presets.find((item) => item.id === binding.presetId) ?? presets[0] ?? null;
   const worldBooks = (binding.worldBookIds ?? [])
     .map((id) => allWorldBooks.find((item) => item.id === id))
@@ -148,6 +150,7 @@ async function buildCheckPhoneManifestMessages(
   preset: PresetConfig | null,
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
+  /** 提示詞檢視用不連線的那份 */ remember = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -159,7 +162,7 @@ async function buildCheckPhoneManifestMessages(
   const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
+    remember(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次
@@ -176,7 +179,7 @@ async function buildCheckPhoneManifestMessages(
     userIdentity,
     appId: "checkphone",
     appTags: getCheckPhonePromptTags("manifest"),
-    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
+    scheduleSummary: [buildRecentDaysSchedule(characterId), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -479,11 +482,11 @@ export async function previewCheckPhonePromptPayload(
       ? formatSnapshotSummary(snapshot.payload, targetAppId as CheckPhoneAppId)
       : "";
   const messages = targetAppId === "manifest"
-    ? await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes)
+    ? await buildCheckPhoneManifestMessages(characterId, preset, worldBooks, regexes, recallForPreview)
     : await buildCheckPhoneAppMessages(characterId, targetAppId, preset, worldBooks, regexes, {
         snapshotSummary,
         lastRefreshAt: snapshot?.updatedAt ?? "",
-      });
+      }, recallForPreview);
   return {
     messages: previewMessagesForApi(apiConfig, preset, messages),
     characterName: `查手機:${character?.name ?? characterId}`,
@@ -1643,6 +1646,7 @@ async function buildCheckPhoneAppMessages(
   worldBooks: WorldBookConfig[],
   regexes: RegexConfig[],
   options?: { snapshotSummary?: string | (() => string); lastRefreshAt?: string; batchAppIds?: CheckPhoneAppId[]; firstTimeAppIds?: CheckPhoneAppId[] },
+  /** 提示詞檢視用不連線的那份 */ remember = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -1655,7 +1659,7 @@ async function buildCheckPhoneAppMessages(
   const recall = prepareShortTermContext(characterId, "checkphone", { ...recentOptions, activationOnly: true });
 
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
+    remember(characterId, recall.wbActivationContext, memConfig, { events: recall.recallEvents }).catch(() => null),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
   // 想記憶要等：等的時候收回、隱藏的不能照送，近況重讀一次
@@ -1677,7 +1681,7 @@ async function buildCheckPhoneAppMessages(
     userIdentity,
     appId: "checkphone",
     appTags,
-    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
+    scheduleSummary: [buildRecentDaysSchedule(characterId), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -4048,7 +4052,7 @@ function parseDouyinBlockPayload(text: string): DouyinBlockParseResult {
     bio: profileFields["簡介"] || "",
     likesTotal: parseDouyinNumericField(profileFields["獲贊"]),
     mutualFollowCount: parseDouyinNumericField(profileFields["互關"]),
-    followingCount: parseDouyinNumericField(profileFields["關注"]),
+    followingCount: parseDouyinNumericField(profileFields["追蹤"] || profileFields["追蹤中"] || profileFields["關注"]),
     followerCount: parseDouyinNumericField(profileFields["粉絲"]),
   };
 
@@ -4156,7 +4160,7 @@ function parseDouyinSectionPosts(
     const end = next?.index ?? sectionBody.length;
     const block = sectionBody.slice(start, end).trim();
     const fields = parseDouyinTaggedFields(block);
-    const authorName = fields["博主"] || fields["作者"] || "";
+    const authorName = fields["創作者"] || fields["博主"] || fields["作者"] || "";
     const title = fields["帖子標題"] || "";
     const caption = fields["帖子正文"] || "";
     const videoDescription = fields["影片描述"] || "";
@@ -5891,7 +5895,7 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
   //   #補充動態
   //   [朋友圈] 蔣飛 大半夜被抓壯丁寫報告……
   //   [照片:不使用參考圖:一張電腦螢幕截圖……]
-  //   ♡ 點贊：程思思，張鵬，周廷南
+  //   ♡ 按讚：程思思，張鵬，周廷南
   //   💬 程思思："哈哈哈哈哈哈該！"
   //     ↳ 蔣飛回覆夏以晝："夏哥我錯了！！"
   //   #補充聯絡人
@@ -6047,7 +6051,7 @@ function parseChatDialogBlocks(source: string, characterName?: string): {
           }
           continue;
         }
-        const likes = line.match(/^[♡❤♥👍]?\s*點[贊讚][：:]\s*(.+)$/u);
+        const likes = line.match(/^[♡❤♥👍]?\s*[點按][贊讚][：:]\s*(.+)$/u);
         if (likes) {
           const names = likes[1].split(/[，、,]/).map((item) => item.trim()).filter(Boolean);
           if (names.length > 0) current.likeCountLabel = `${names.length} 贊`;

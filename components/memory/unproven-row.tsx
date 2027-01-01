@@ -42,7 +42,7 @@ export function UnprovenRow({ characterId, onNotice, onChanged, refreshKey }: { 
                     <span className="menu-desc">{`有 ${items.length} 條寫到你的事，卻找不到你說過的話`}</span>
                 </div>
                 <div className="menu-right memory-digest-actions">
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12 mem-touch-btn" onClick={() => setOpen(true)}>查看</button>
+                    <button className="ui-btn ui-btn-small ui-btn-outline mem-touch-btn" onClick={() => setOpen(true)}>查看</button>
                 </div>
             </div>
             {open ? (
@@ -51,7 +51,7 @@ export function UnprovenRow({ characterId, onNotice, onChanged, refreshKey }: { 
                         <div className="modal-header" data-ui="modal-header">
                             <button className="modal-header-btn modal-header-btn-muted" aria-label="關閉" onClick={() => setOpen(false)}><X size={18} /></button>
                             <h3 className="modal-title">沒存進去的</h3>
-                            <span style={{ width: 44 }} />
+                            <span style={{ width: 28 }} />
                         </div>
                         <div className="modal-body modal-body-tight" data-ui="modal-body">
                             <p className="mem-sum-sheet-note">{items.length ? "如果真的是這樣，可以加回去。只留最近 30 條。" : "都加回去了"}</p>

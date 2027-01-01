@@ -28,6 +28,7 @@ import { UserPlus } from "lucide-react";
 import { NameInitial } from "./name-initial";
 import { SearchLineIcon } from "./chat-art-icons";
 import { AddFriendCandidates } from "./add-friend-candidates";
+import { AddFriendCost } from "./add-friend-cost";
 import {
     DEFAULT_MASCOT_AVATAR,
     getMascotSettingsSnapshot,
@@ -469,7 +470,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 {char?.avatar ? (
                                     <img src={char.avatar} alt="" />
                                 ) : (
-                                    <div className="freq-avatar-fallback" style={{ fontSize: "calc(28px*var(--app-text-scale,1))" }}>
+                                    <div className="freq-avatar-fallback" style={{ fontSize: "calc(var(--type-number)*var(--app-text-scale,1))" }}>
                                         {(char?.name || "?")[0]}
                                     </div>
                                 )}
@@ -616,6 +617,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 </div>
                             </div>
                             <div className="flex flex-col gap-3">
+                                <AddFriendCost characterId={addResult.id} />
                                 <button
                                     onClick={() => {
                                         const { session: newSession, readded, alreadyFriend } = addFriend(addResult.id, { greeting: greetingFor(greetings, addResult.id, identity?.name), fallbackUserName: identity?.name });

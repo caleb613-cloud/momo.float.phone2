@@ -41,12 +41,12 @@ test("zonedWallClock：取那個時區的牆上時間", () => {
 });
 
 test("現在進行中的日程：角色設了時區就照他那邊的鐘點", () => {
-    const now = new Date();
+    const now = new Date("2026-12-31T10:02:00Z"); // 固定時間：照現在的時間跑，那邊剛好 23:59 那一分鐘會紅
     const tz = "Pacific/Kiritimati"; // UTC+14，和裝置時區幾乎一定不同
     const there = zonedWallClock(now, tz);
     const hh = (h: number) => `${String((h + 24) % 24).padStart(2, "0")}:00`;
     const start = hh(there.getHours());
-    const end = there.getHours() === 23 ? "23:59" : hh(there.getHours() + 1);
+    const end = hh(there.getHours() + 1);
     saveCalendarWeekPlan({
         id: "p1", ownerType: "character", ownerId: "tz-char", weekStart: getWeekStartIso(there), updatedAt: "",
         items: [{ id: "i1", date: formatIsoDate(there), weekday: "", startTime: start, endTime: end, location: "", title: "在那邊上課", colorKey: undefined as never, source: "manual", createdAt: "", updatedAt: "" }],

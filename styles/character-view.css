@@ -3,16 +3,17 @@
 .character-view-row { display: flex; align-items: center; gap: 10px; min-height: 54px; }
 /* 拖起來的那一列墊一塊跟卡片一樣的底，影子才不會是一塊方形 */
 .character-view-row[style*="position: relative"] { border-radius: 14px; background: var(--hg-paper, var(--settings-paper)); }
+.sort-sheet-list > .character-view-row[style*="position: relative"] { background: rgb(from var(--c-panel) r g b / 1); }
 .character-view-row + .character-view-row { border-top: .5px solid var(--ui-hairline); }
 .character-view-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--float-weight, 400); }
 /* 手指放在點上是拖，不是捲頁 */
 .character-view-grip { flex: none; display: grid; place-items: center; width: 32px; height: 48px; margin-left: -8px; color: var(--c-text); cursor: grab; touch-action: none; }
 .character-view-moves { flex: none; display: flex; }
-.character-view-moves > button { display: grid; place-items: center; width: 38px; height: 44px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
+.character-view-moves > button { display: grid; place-items: center; width: var(--tap); height: 44px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
 .character-view-moves > button:disabled { opacity: .28; cursor: default; }
 .character-view-app + .character-view-app { border-top: .5px solid var(--ui-hairline); }
 .character-view-app > .auto-api-open { width: 100%; min-height: 54px; gap: 10px; padding: 8px 0; }
 .character-view-people { padding: 0 0 12px 14px; }
 .character-view-action { align-self: flex-start; margin: 10px 0 12px; }
 /* 角色全隱藏時接的那一句（日曆的人選列下面） */
-.calendar-all-hidden { margin: 0; padding: 2px 18px 10px; color: var(--c-text); font-size: calc(13px * var(--app-text-scale, 1)); }
+.calendar-all-hidden { margin: 0; padding: 2px 18px 10px; color: var(--c-text); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }

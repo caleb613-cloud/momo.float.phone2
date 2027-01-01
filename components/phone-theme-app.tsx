@@ -854,7 +854,7 @@ export function PhoneThemeApp({
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"顯示系統狀態列"}</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text)" }}>{"顯示系統狀態列"}</span>
               <label className="block w-10 h-[22px] cursor-pointer relative shrink-0 after:absolute after:-inset-x-1 after:-inset-y-[11px] after:content-['']" onClick={(e) => e.stopPropagation()}>
                 <input
                   type="checkbox"
@@ -873,12 +873,12 @@ export function PhoneThemeApp({
                 <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{ left: systemBarShown ? 20 : 2, transition: "0.2s", boxShadow: "0 2px 4px rgba(0,0,0,0.15)" }} />
               </label>
             </div>
-            <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
+            <p style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
               {"顯示手機系統自己的狀態列（時間/電量/通知），退出沉浸式全螢幕，Android 不再反覆彈全螢幕提示。開啟後本頁的虛擬狀態列不再顯示；已裝到桌面的需刪除後重新「新增到主螢幕」才完全生效。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"頂部偏移"}</span>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{statusBarTop}px</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text)" }}>{"頂部偏移"}</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{statusBarTop}px</span>
             </div>
             <input
               type="range"
@@ -894,11 +894,11 @@ export function PhoneThemeApp({
               className="ui-slider"
               data-ui="slider"
             />
-            <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
+            <p style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
               {"調節狀態列文字和圖示的垂直位置，配合不同裝置。可設為負值上移（頂部空間偏大的瀏覽器如 Edge 適用）。點「重置」恢復預設值。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"隱藏靈動島"}</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text)" }}>{"隱藏靈動島"}</span>
               <label
                 className="block w-10 h-[22px] cursor-pointer relative shrink-0 after:absolute after:-inset-x-1 after:-inset-y-[11px] after:content-['']"
                 onClick={(e) => e.stopPropagation()}
@@ -919,8 +919,8 @@ export function PhoneThemeApp({
               </label>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"狀態列佔位上移"}</span>
-              <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{draft.statusBarDropPx ?? 0}px</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text)" }}>{"狀態列佔位上移"}</span>
+              <span style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-text-title)", fontWeight: "var(--float-weight, 400)" }}>{draft.statusBarDropPx ?? 0}px</span>
             </div>
             <input
               type="range"
@@ -935,7 +935,7 @@ export function PhoneThemeApp({
               className="ui-slider"
               data-ui="slider"
             />
-            <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
+            <p style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
               {"Android 部分瀏覽器不能全螢幕（底部被真實狀態列頂出螢幕）時調大：把整塊畫面上移、裁掉頂部狀態列佔位，讓底部欄回到螢幕內。調到剛好鋪滿即可（約等於真實狀態列高度）。iOS 能正常全螢幕，保持 0。"}
             </p>
           </div>
@@ -1186,7 +1186,7 @@ function PalettePresetPage({
       <div className="flex items-center gap-2 mt-4">
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+          className="ui-btn ui-btn-outline flex-1"
           onClick={() => { if (customCount) setConfirmReset(true); else handleReset(); }}
         >
           <RotateCcw size={15} strokeWidth={1.8} />
@@ -1194,7 +1194,7 @@ function PalettePresetPage({
         </button>
         <button
           type="button"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+          className="ui-btn ui-btn-primary flex-1"
           onClick={handleApplyAll}
         >
           <PaintBucket size={15} strokeWidth={1.8} />
@@ -1374,7 +1374,7 @@ function TextScalePage({
           <div className="mb-2 flex justify-end">
             <button
               type="button"
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-black/10 bg-white/70 px-3 ts-11 text-[var(--c-text)] shadow-sm transition-all hover:bg-white active:scale-95 focus:outline-none"
+              className="ui-btn ui-btn-outline ui-btn-small"
               onClick={() => setConfirmFontClear(true)}
               title="清除上傳字型"
             >
@@ -1800,7 +1800,7 @@ function IconSkinPage({
       {(Object.keys(activeSkins).length > 0 || draft.dockSkinAssetId) && (
         <button
           type="button"
-          className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+          className="ui-btn ui-btn-outline w-full"
           onClick={() => setConfirmResetAll(true)}
         >
           <RotateCcw size={15} strokeWidth={1.8} />
@@ -2121,7 +2121,7 @@ function WidgetManagerPage({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center justify-center pt-2 pb-4 border-b border-black/5">
           <button
-             className={`px-6 py-2.5 rounded-[20px] text-sm shadow-sm transition-all focus:outline-none ${(showStudio && !editingTemplate) ? 'bg-gray-200 text-gray-700 hover:bg-gray-300' : 'bg-black text-white hover:bg-gray-800 hover:shadow-md active:scale-95'}`}
+             className={`ui-btn ${(showStudio && !editingTemplate) ? 'ui-btn-outline' : 'ui-btn-primary'}`}
              onClick={() => {
                if (showStudio && !editingTemplate) {
                  setShowStudio(false);
@@ -2133,7 +2133,7 @@ function WidgetManagerPage({
           >
             {(showStudio && !editingTemplate) ? "收起面板" : <><Plus size={16} strokeWidth={1.6} className="inline-block align-[-3px] mr-1" aria-hidden="true" />建立新元件</>}
           </button>
-          <p className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)] mt-3">建立和管理個性化桌面元件</p>
+          <p className="text-[length:calc(var(--type-note)*var(--app-text-scale,1))] text-[var(--c-text)] mt-3">建立和管理個性化桌面元件</p>
         </div>
         
         {/* 新建面板（頂部）。編輯已有元件改為在該元件下方就地展開。 */}
@@ -2157,7 +2157,7 @@ function WidgetManagerPage({
       <div className="wm-catalog" style={{ marginTop: 8 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <h3 className="wm-catalog-title" style={{ margin: 0 }}>{"元件倉庫"}</h3>
-          <span className="text-[calc(11px*var(--app-text-scale,1))] text-[var(--c-text)]">長按桌面上的圖示或元件，再點「新增」</span>
+          <span className="text-[length:calc(var(--type-note)*var(--app-text-scale,1))] text-[var(--c-text)]">長按桌面上的圖示或元件，再點「新增」</span>
         </div>
         <div className="wm-catalog-list">
           {mergedCatalog.map((entry) => {

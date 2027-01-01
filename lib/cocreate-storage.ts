@@ -339,7 +339,7 @@ function loadLegacySession(fallbackPartnerId = ""): CoCreateSession | null {
   }
 }
 
-export function loadCoCreateLibrary(fallbackPartnerId = ""): CoCreateLibrary {
+export function loadCoCreateLibrary(fallbackPartnerId = "", /** 提示詞檢視：還沒用過就不替她建一份空的 */ readOnly = false): CoCreateLibrary {
   if (typeof window === "undefined") {
     return { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
   }
@@ -361,7 +361,7 @@ export function loadCoCreateLibrary(fallbackPartnerId = ""): CoCreateLibrary {
   const library = legacy
     ? { activeSessionId: legacy.id, sessions: [legacy], settings: normalizeSettings(legacy.settings) }
     : { activeSessionId: "", sessions: [], settings: createDefaultCoCreateSettings() };
-  saveCoCreateLibrary(library);
+  if (!readOnly) saveCoCreateLibrary(library);
   return library;
 }
 
@@ -376,8 +376,8 @@ export function saveCoCreateLibrary(library: CoCreateLibrary): CoCreateLibrary {
   return next;
 }
 
-export function loadCoCreateSession(fallbackPartnerId = ""): CoCreateSession {
-  const library = loadCoCreateLibrary(fallbackPartnerId);
+export function loadCoCreateSession(fallbackPartnerId = "", readOnly = false): CoCreateSession {
+  const library = loadCoCreateLibrary(fallbackPartnerId, readOnly);
   return library.sessions.find((session) => session.id === library.activeSessionId)
     || library.sessions[0]
     || createDefaultCoCreateSession(fallbackPartnerId, "未命名共創", library.settings);

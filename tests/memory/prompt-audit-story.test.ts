@@ -87,7 +87,8 @@ test("劇情：多人劇情的名單不再整份重貼主角色的角色卡", as
     const text = all(msgs);
     assert.equal(count(text, XIA_PERSONA), 1, "13,000 字角色卡只在開頭一次");
     const roster = textOf(msgs.find(m => textOf(m).startsWith("# 多人見面劇情"))!);
-    assert.ok(roster.includes("夏以晝：角色卡見上方") && roster.includes("【角色】沈星回"), "其他角色照樣帶自己的設定");
+    assert.ok(roster.includes("夏以晝：角色卡見上方") && roster.includes("沈星回："), "名單兩位都在");
+    assert.ok(count(text, "# 沈星回的角色卡") === 1 && count(text, "【角色】沈星回") === 1, "其他角色的整張卡放前面，只一次");
 });
 
 test("劇情：只有最新一輪的狀態列留在紀錄裡，較早的（過時的地點）拿掉；摘要與正文不動", async () => {
@@ -105,13 +106,14 @@ test("劇情：稱呼只講一次（在最後的寫法提醒），不和設定�
     assert.ok(text.includes("正文禁止少於 800 字，最多 1500 字"));
     assert.equal(count(text, "篇幅："), 1, "字數只講一次");
     assert.ok(text.length - text.indexOf("- 篇幅：") < 700, "放在最後，後面只剩口氣規則");
-    assert.match(text, /先照規定的字數寫足這一段，寫到.+說完或停下就收/);
+    assert.equal(count(text, "先把這一段寫足"), 1, "寫足再停只在字數那條講一次");
+    assert.match(text, /到了真的需要使用者回應的時刻，寫到那裡停下來等/, "寫到要她決定就停，內建文風講了");
     assert.match(text, /長短先看小美這一輪有沒有交代|長短先看.+這一輪有沒有交代/);
 });
 
-test("劇情：「小說・動作」只是內心寫得少，*心聲* 照列；文風寫明不用 *心聲* 才不列", async () => {
+test("劇情：「小說・動作」不寫念頭、不列 *心聲*；小說・內心照列", async () => {
     const action = all(await story({ settings: { ...NOVEL_INNER, activeProseStyleSchemeId: "style-novel-action" } }));
-    assert.ok(action.includes("側重看得見的") && action.includes("*心聲*：包裹角色") && !action.includes("不用 *心聲*"));
+    assert.ok(action.includes("禁止寫出他的念頭和心裡的獨白") && !action.includes("*心聲*"));
     const inner = all(await story({ settings: NOVEL_INNER }));
     assert.ok(inner.includes("*心聲*：包裹角色"));
     assert.ok(!storyVoiceFormatPrompt(false).includes("*心聲*"));
@@ -228,4 +230,23 @@ test("夢境劇場：抽到「最近的回憶」才帶私聊、想起的記憶�
     assert.match(memory, /近期要記得/);
     assert.match(memory, /【相關記憶】/);
     assert.match(memory, /【最近的私聊】[\s\S]*考試好緊張/);
+});
+
+test("多人劇情：其他在場角色也帶整張角色卡，只算在他自己身上；照劇本或獨立的不帶世界觀補充，關係以劇本為先", async () => {
+    const { loadCharacters, saveCharacters } = await import("../../lib/character-storage");
+    const mate = { ...loadCharacters()[0], id: "mate_1", name: "阿岳", persona: "阿岳說話很慢。\n你叫{{user}}小船長。禁止大聲說話。", personality: "", briefPersona: "船廠的人" };
+    saveCharacters([...loadCharacters(), mate]);
+    const plain = all(await story({ settings: NOVEL_INNER }));
+    const both = await story({ settings: NOVEL_INNER, participantIds: [XIA, "mate_1"] });
+    const text = all(both);
+    assert.equal(count(text, "阿岳說話很慢。"), 1);
+    assert.ok(text.includes(`你叫${USER_NAME}小船長。禁止大聲說話。`) && text.includes("# 阿岳的角色卡") && text.includes("阿岳：船廠的人"));
+    assert.equal(count(text, XIA_PERSONA), 1);
+    assert.ok(all(both.slice(0, both.findIndex(m => m.role !== "system"))).includes("# 阿岳的角色卡"), "放在前文之前");
+    assert.ok(!plain.includes("阿岳"));
+    const alone = all(await story({ settings: NOVEL_INNER, storyMemory: { independent: true } as never }));
+    assert.ok(plain.includes("是你可以呼叫的記憶與近期事件") && !alone.includes("是你可以呼叫的記憶與近期事件"));
+    assert.ok(plain.includes("照這個關係互動。"));
+    const script = all(await story({ settings: NOVEL_INNER, script: { bookId: (await import("../../lib/story-scripts")).STORY_SCRIPT_BOOKS[0].id, answers: {}, dice: [], pace: "normal" } as never }));
+    assert.ok(!script.includes("照這個關係互動。") && script.includes("劇本寫了兩人關係的照劇本"));
 });

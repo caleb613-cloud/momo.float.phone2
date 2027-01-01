@@ -18,7 +18,7 @@ export async function replyToDeclinedCall(sessionId: string): Promise<void> {
     }
     kvSet("chat-generating:" + sessionId, JSON.stringify({ startedAt: Date.now() }));
     try {
-        const text = flattenCompletionResult(await generateChatCompletion(session, loadChatMessages(sessionId), { appTags: ["chat", "text"] }));
+        const text = flattenCompletionResult(await generateChatCompletion(session, loadChatMessages(sessionId), { appTags: ["chat", "text"], noCalls: true }));
         if (!findChatSessionById(sessionId)) return; // 等的時候聊天刪掉了，回覆不寫進去
         const { parts, stateValues } = parseAIResponse(text, [], { splitLines: true });
         for (const p of parts) {
@@ -30,7 +30,7 @@ export async function replyToDeclinedCall(sessionId: string): Promise<void> {
     } catch (error) {
         console.warn("[declined-call] reply failed:", error);
         // 跟在聊天室裡沒回成一樣留一行；等的時候聊天已經刪掉就不留
-        if (findChatSessionById(sessionId)) pushReplyFailure(sessionId, `⚠️ ${formatFailureLine(error)}`);
+        if (findChatSessionById(sessionId)) pushReplyFailure(sessionId, `⚠️ ${formatFailureLine(error)}`, undefined, error);
     } finally {
         kvRemove("chat-generating:" + sessionId);
         window.dispatchEvent(new CustomEvent("chat-bg-complete", { detail: { sessionId } }));

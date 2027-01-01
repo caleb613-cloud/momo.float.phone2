@@ -18,7 +18,7 @@ export function BindingUsageLine({ places }: { places: readonly BindingPlace[] }
         <>
             <button
                 type="button"
-                className="menu-desc ts-12 mx-2 !mt-0 min-h-[44px] bg-transparent border-none p-0 text-left cursor-pointer"
+                className="menu-desc ts-12 mx-2 w-[calc(100%-16px)] !mt-0 min-h-[44px] bg-transparent border-none p-0 text-left cursor-pointer"
                 onClick={() => { const place = onlyPlace(places); if (place) open(place); else setChoosing(true); }}
             >
                 {bindingUsageText(places.map(place => place.label))}

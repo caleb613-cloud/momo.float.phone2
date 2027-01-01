@@ -31,6 +31,7 @@ import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 import { Select, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { CloudUpload } from "lucide-react";
+import { Alert } from "@/components/ui/feedback";
 import {
   DEFAULT_CLOUD_BACKUP_CONFIG,
   isCloudBackupConfigured,
@@ -674,15 +675,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       <div className="data-section settings-section">
         <DataSectionTitle>匯出與匯入</DataSectionTitle>
         {restorePendingNotice && (
-          <div className="data-danger-alert" role="alert">
-            <span className="data-danger-icon" aria-hidden="true">
-              <AlertTriangle size={17} strokeWidth={2.1} />
-            </span>
-            <div className="data-danger-copy">
-              <span>上次還原沒有跑完</span>
-              <p>已經寫進來的部分都在，其他還沒寫。請再匯入（或雲端恢復）一次同一份備份，不會重複。</p>
-            </div>
-          </div>
+          <Alert variant="danger" role="alert" title="上次還原沒有跑完">已經寫進來的部分都在，其他還沒寫。請再匯入（或雲端恢復）一次同一份備份，不會重複。</Alert>
         )}
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
@@ -700,10 +693,10 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <span className="menu-desc">已選擇 {selectedExportModules.length} / {DATA_MODULES.length} 個模組</span>
             </div>
             <div className="menu-right data-inline-actions">
-              <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" disabled={selectedExportModules.length === ALL_MODULE_IDS.length} onClick={() => setSelectedExportModules(ALL_MODULE_IDS)}>
+              <button type="button" className="ui-btn ui-btn-small ui-btn-outline" disabled={selectedExportModules.length === ALL_MODULE_IDS.length} onClick={() => setSelectedExportModules(ALL_MODULE_IDS)}>
                 全選
               </button>
-              <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setSelectedExportModules(getLightModuleIds())}>
+              <button type="button" className="ui-btn ui-btn-small ui-btn-outline" onClick={() => setSelectedExportModules(getLightModuleIds())}>
                 輕量
               </button>
             </div>
@@ -778,7 +771,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <span className="menu-label flex-1">{isCloudBackupConfigured(cloudConfig) ? "已部署" : "未部署"}</span>
               <button
                 type="button"
-                className="ui-btn ui-btn-outline shrink-0 py-1 px-3 ts-12"
+                className="ui-btn ui-btn-small ui-btn-outline shrink-0"
                 onClick={() => window.dispatchEvent(new CustomEvent("settings-navigate", { detail: { page: "cloud" } }))}
               >
                 {isCloudBackupConfigured(cloudConfig) ? "重新部署" : "去部署"}
@@ -822,9 +815,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               </div>
             )}
             {cloudState.lastResult === "error" && cloudState.lastError && (
-              <div className="data-cloud-result is-err" role="status">
-                最近一次雲備份失敗：{cloudState.lastError}
-              </div>
+              <Alert variant="danger" role="status">最近一次雲備份失敗：{cloudState.lastError}</Alert>
             )}
 
             {showRestore && (
@@ -842,12 +833,12 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                 ) : restoreLoading ? (
                   <div className="data-cloud-status"><Loader2 size={14} className="animate-spin" /> 讀取雲端備份…</div>
                 ) : restoreError ? (
-                  <div className="data-cloud-result is-err" role="alert">
+                  <Alert variant="danger" role="alert">
                     讀不到雲端備份，備份還在不在現在看不出來。{restoreError}
                     <div style={{ marginTop: 8 }}>
-                      <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void loadRestoreList()}>再試一次</button>
+                      <button type="button" className="ui-btn ui-btn-small ui-btn-outline" onClick={() => void loadRestoreList()}>再試一次</button>
                     </div>
-                  </div>
+                  </Alert>
                 ) : restoreList.length === 0 ? (
                   <div className="data-cloud-status">雲端還沒有備份。</div>
                 ) : (
@@ -864,7 +855,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                         </div>
                         <button
                           type="button"
-                          className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                          className="ui-btn ui-btn-small ui-btn-outline"
                           onClick={() => setRestorePending({ item })}
                           disabled={Boolean(busy) || Boolean(item.error)}
                         >
@@ -974,7 +965,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <div className="menu-right data-inline-actions">
               <button
                 type="button"
-                className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                className="ui-btn ui-btn-small ui-btn-outline"
                 onClick={() => void rescanStorageSpace()}
                 disabled={spaceScanning || Boolean(busy)}
               >
@@ -993,7 +984,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <div className="menu-right data-inline-actions">
                 <button
                   type="button"
-                  className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                  className="ui-btn ui-btn-small ui-btn-outline"
                   onClick={() => {
                     setSpaceClearRange(30);
                     setSpaceClearPending(stat);
@@ -1154,8 +1145,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               </p>
               <div className="data-inline-actions" style={{ marginBottom: 10 }}>
                 <span className="menu-desc" style={{ marginRight: "auto" }}>選擇要匯入的模組（{selectedImportModules.length} / {pendingImportItems.length}）</span>
-                <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" disabled={selectedImportModules.length === pendingImportItems.length} onClick={() => setSelectedImportModules(pendingImportItems.map((item) => item.id))}>全選</button>
-                <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setSelectedImportModules([])}>清空</button>
+                <button type="button" className="ui-btn ui-btn-small ui-btn-outline" disabled={selectedImportModules.length === pendingImportItems.length} onClick={() => setSelectedImportModules(pendingImportItems.map((item) => item.id))}>全選</button>
+                <button type="button" className="ui-btn ui-btn-small ui-btn-outline" onClick={() => setSelectedImportModules([])}>清空</button>
               </div>
               <div className="data-chip-panel">
                 <ModuleChipSelector
@@ -1181,15 +1172,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
 
       <div className="data-section data-cleanup-section settings-section">
         <DataSectionTitle>分類清理</DataSectionTitle>
-        <div className="data-danger-alert" role="note" aria-label="危險操作提示">
-          <span className="data-danger-icon" aria-hidden="true">
-            <AlertTriangle size={17} strokeWidth={2.1} />
-          </span>
-          <div className="data-danger-copy">
-            <span>危險操作</span>
-            <p>清理會刪除所選模組的本機資料。執行前請先匯出備份，誤刪後只能用備份檔案恢復。</p>
-          </div>
-        </div>
+        <Alert variant="danger" role="note" title="危險操作">清理會刪除所選模組的本機資料。執行前請先匯出備份，誤刪後只能用備份檔案恢復。</Alert>
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
             <DataSettingsIcon icon={Trash2} color="#E5484D" />
@@ -1198,7 +1181,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <span className="menu-desc">已選擇 {selectedClearModules.length} / {DATA_MODULES.length} 個模組。清理不會自動備份，請先匯出</span>
             </div>
             <div className="menu-right data-inline-actions">
-              <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setSelectedClearModules([])}>
+              <button type="button" className="ui-btn ui-btn-small ui-btn-outline" onClick={() => setSelectedClearModules([])}>
                 取消勾選
               </button>
             </div>

@@ -3,7 +3,10 @@
 
 export type ChatDeleteKind = "one" | "below" | "retry" | "call" | "offline-one" | "offline-below" | "offline-retry";
 
-export type ChatDeletePrompt = { title: string; message: string; confirmLabel: string };
+export type ChatDeletePrompt = { title: string; message: string; confirmLabel: string; /** 不會少掉別的東西：不用警告的樣子 */ safe?: boolean };
+
+/** 只重寫最後那次回覆、她要說哪裡不對時的視窗 */
+export const describeLastRetry = (): ChatDeletePrompt => ({ title: "重新產生這次回覆？", message: "沒有產生成功就放回原本的。", confirmLabel: "重新產生", safe: true });
 
 /** total：實際會刪的筆數；hidden：其中畫面上看不到的紀錄（工具紀錄等） */
 export function describeChatDelete(kind: ChatDeleteKind, total: number, hidden = 0): ChatDeletePrompt {

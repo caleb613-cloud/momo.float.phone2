@@ -1,8 +1,9 @@
 // lib/rested-topics.ts — 她說過不要再提的事，和他最近一直重複講的事：這次先不提。
 // 只做字串比對，不打 API。她說過的記在本機（隨備份走），新的一天、換成通話或主動訊息都還有效，直到她自己再提起。
+import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
-import { PLAIN_TALK_RULE } from "./plain-talk";
+import { plainTalkFor, PLAIN_TALK_RULE } from "./plain-talk";
 import { repeatedShortWords } from "./short-repeats";
 import { SHORT_TALK_RULE } from "./writing-habits";
 
@@ -12,7 +13,7 @@ registerKvMigration(RESTED_TOPICS_KEY);
 export const RESTED_TOPICS_CHANGED_EVENT = "rested-topics-changed";
 
 export type RestedTopic = { word: string; said: string; at: string };
-type Line = Pick<ChatMessage, "role" | "content" | "createdAt" | "isRetracted" | "retractedUnseen" | "mediaType" | "responseBatchId" | "senderCharacterId">;
+type Line = Pick<ChatMessage, "role" | "content" | "createdAt" | "isRetracted" | "retractedUnseen" | "mediaType" | "responseBatchId" | "senderCharacterId"> & { mediaData?: { label?: string } };
 
 const KEEP = 12;
 function readAll(): Record<string, RestedTopic[]> {
@@ -113,7 +114,7 @@ function restedAfter(saved: readonly RestedTopic[], history: readonly Line[]): R
     const word = askedToStop(text, said);
     if (word) {
       const old = topics.get(word);
-      if (!old || later(line.createdAt, old.at)) topics.set(word, { word, said: text.replace(/\s+/g, " ").trim().slice(0, 40), at: line.createdAt });
+      if (!old || later(line.createdAt, old.at)) topics.set(word, { word, said: clipText(text.replace(/\s+/g, " ").trim(), 40), at: line.createdAt });
     }
     for (const [key, item] of topics) if (key !== word && later(line.createdAt, item.at) && reopensTopic(text, key)) topics.delete(key);
   }
@@ -144,7 +145,7 @@ function wordEdges(text: string): Set<number> | null {
 export const isPlainChar = (char: string): boolean => PLAIN.has(char);
 
 /** 每一輪他說的話裡，在至少 min 輪都出現、又不是常用詞的詞（長的優先） */
-export function repeatedWords(turns: string[][], min = 3, skip: string[] = []): string[] {
+export function repeatedWords(turns: string[][], min = 3, skip: string[] = [], only: (word: string) => boolean = () => true): string[] {
   const seen = new Map<string, { turns: Set<number>; alone: number; total: number }>();
   turns.forEach((lines, turn) => {
     for (const line of lines) for (const segment of line.match(/[\u4e00-\u9fff]+/g) ?? []) {
@@ -164,7 +165,7 @@ export function repeatedWords(turns: string[][], min = 3, skip: string[] = []): 
   });
   const picked: string[] = [];
   const found = [...seen].filter(([word, hit]) => hit.turns.size >= (word.length === 2 ? min + 1 : min) && hit.alone / hit.total < 0.5
-    && !skip.some(item => item && (item.includes(word) || word.includes(item))))
+    && !skip.some(item => item && (item.includes(word) || word.includes(item))) && only(word))
     .sort((a, b) => b[0].length - a[0].length || b[1].turns.size - a[1].turns.size);
   for (const [word] of found) if (!picked.some(item => item.includes(word) || word.includes(item))) picked.push(word);
   return picked.slice(0, 3);
@@ -178,34 +179,161 @@ export function repeatedInnerTopics(history: ReadonlyArray<Pick<ChatMessage, "ro
   return repeatedWords(inner, 3, skip);
 }
 
-const RECENT_TURNS = 8;
-function hisTurns(history: readonly Line[], speaker?: string): { turns: string[][]; talking: string } {
-  const turns: string[][] = [];
-  let batch: string | undefined, open = false;
-  const hers: string[] = [];
-  for (const line of history.slice(-160)) {
-    if (speechOf(line, "user")) { open = false; hers.push(spokenText(line.content)); continue; }
-    if (!speechOf(line, "assistant") || (speaker && line.senderCharacterId !== speaker)) continue;
-    if (!open || (line.responseBatchId && line.responseBatchId !== batch)) turns.push([]);
-    open = true; batch = line.responseBatchId;
-    turns.at(-1)!.push(spokenText(line.content));
-  }
-  return { turns: turns.slice(-RECENT_TURNS), talking: hers.slice(-6).join("\n") };
+// ── 誰在哪一輪說了什麼 ─────────────────────────────
+
+type SaidLine = { role: string; content?: string; mediaType?: string; mediaData?: { label?: string }; senderCharacterId?: string; responseBatchId?: string; isRetracted?: boolean; createdAt?: string };
+/** 一則裡真的說出口的字，語音條看語音的字；照片、卡片回空 */
+export function saidIn(m: SaidLine): string {
+  if (m.isRetracted) return "";
+  const text = m.mediaType === "audio" ? m.mediaData?.label : !m.mediaType || m.mediaType === "text" || m.mediaType === "quote" ? m.content : "";
+  return typeof text === "string" ? spokenText(text).trim() : "";
 }
 
-/** 他最近一直掛在嘴上的詞：不是不能講那件事，是別再用同一個詞。她最近也在說的不算 */
+/** 他最近幾輪說的（舊到新），同一輪的幾則放一起；她最近幾輪說的；At：每一輪是什麼時候；live：最後是她在說話 */
+export function bothSides(history: readonly SaidLine[], speaker?: string): { his: string[][]; hers: string[][]; hisAt: number[]; hersAt: number[]; live: boolean } {
+  const his: string[][] = [], hers: string[][] = [], hisAt: number[] = [], hersAt: number[] = [];
+  let batch: string | undefined, last = "";
+  for (const m of history.slice(-80)) {
+    const text = saidIn(m), at = Date.parse(m.createdAt ?? "");
+    if (m.role === "user") {
+      if (last !== "user") { hers.push([]); hersAt.push(at); }
+      last = "user"; hersAt[hersAt.length - 1] = at;
+      if (text) hers[hers.length - 1].push(text);
+    } else if (m.role === "assistant" && text && (!speaker || m.senderCharacterId === speaker)) {
+      if (last !== "assistant" || (m.responseBatchId && m.responseBatchId !== batch)) { his.push([]); hisAt.push(at); }
+      last = "assistant"; batch = m.responseBatchId;
+      his[his.length - 1].push(text);
+    } else if (m.role === "assistant" && last === "user") last = "other"; // 群聊別人接話：她的下一句是新的一輪
+  }
+  return { his, hers, hisAt, hersAt, live: last === "user" };
+}
+
+// ── 她的狀態：每次換個字講，還是同一件事 ─────────────────────────────
+// 這些說法只拿來認，不是禁用詞。
+
+type HerState = {
+  name: string;
+  talk: RegExp;
+  /** 她在說自己正是這樣 */
+  own: RegExp;
+  /** 她也一直在聊（約吃飯、忙什麼）：是在聊這件事，不是他在重複；光提到不算問起 */
+  shared?: true;
+  /** 不會聊一聊就好 */
+  lasts?: true;
+};
+const HER_STATES: readonly HerState[] = [
+  { name: "剛醒、賴床", talk: /剛醒|睡醒|賴床|起床|下床|床上爬|爬起來|被窩|[再還]賴|賴下去|[還續]躺|躺著/, own: /剛醒|睡醒|剛起(?:床|來)|躺(?:著|在)|賴(?:著|在|床)|不想起|起不來/ },
+  { name: "累、想睡", talk: /(?<!連)累(?!積|計)|睏|想睡|睡(?:一下|吧|覺|一會)|先睡|休息|補眠|撐不住|沒力|哈欠/, own: /(?<!連)累(?!積|計)|睏|想睡|[要去]睡|沒睡|沒力|撐不住|晚安/ },
+  { name: "吃飯", talk: /餓|吃飯|吃.{0,2}東西|吃了沒|吃過|沒吃|吃什麼|吃飽|[早午晚]餐|宵夜|肚子(?!.{0,2}[痛不])|外送|開飯|筷子|上桌/, own: /餓|沒吃|[想要先去來]吃|一起吃|吃.{1,5}(?:好不好|嗎|吧|呢)|吃什麼/, shared: true },
+  { name: "在忙", talk: /(?<!幫)忙(?!人)|加班|開會|趕(?:工|稿|報告|作業)/, own: /(?<!幫)忙(?!人)|加班|開會|趕(?:工|稿|報告|作業)/, shared: true },
+  { name: "不舒服", talk: /不舒服|發燒|退燒|生病|感冒|咳|吃藥|看醫生|[頭肚胃喉嚨腰背牙子].{0,3}[痛暈]|生理期|經期|好(?:一)?點(?:了)?沒/, own: /不舒服|發燒|生病|感冒|咳|[痛暈]|生理期|經期/, lasts: true },
+];
+const STATE_TURNS = 5, STATE_TIMES = 3, STATE_SPAN = 2 * 3_600_000, FRESH = 20 * 60_000, STALE_UNTIL = 3 * 3_600_000;
+const ASKS = /[？?]|嗎|什麼|怎麼|幾點|哪|多久|要不要|好不好|有沒有/;
+const clausesOf = (text: string) => text.match(/[^，,。.！!？?\n；;～~]+[？?]?/g) ?? [];
+/** 她說自己是這樣，說的是他就不算 */
+const saysOwn = (lines: readonly string[], state: HerState) => lines.some(line => clausesOf(line).some(part => state.own.test(part) && !/[你妳他她]/.test(part)));
+/** 她自己又說到、或問起 */
+const opens = (lines: readonly string[], state: HerState) => saysOwn(lines, state) || lines.some(line => clausesOf(line).some(part => state.talk.test(part) && (!state.shared || ASKS.test(part))));
+
+/** 這個說法講的就是那件事：同一件事重複已經提醒過，不再講一次 */
+export const isStateTalk = (word: string, states: ReadonlyArray<{ talk: RegExp }> = HER_STATES): boolean => states.some(state => state.talk.test(word));
+
+/** 他最近 5 輪有 3 輪講到她的同一種狀態；她這一輪自己說到或問起、兩個人本來就在聊的不算 */
+export function repeatedStates(history: readonly SaidLine[], { speaker, now }: { speaker?: string; now?: number } = {}): Array<{ name: string; talk: RegExp; lasts?: true }> {
+  const { his, hers, hisAt, live } = bothSides(history, speaker);
+  const end = now ?? hisAt.at(-1) ?? 0;
+  const turns = his.map((lines, i) => ({ lines, at: hisAt[i] })).slice(-STATE_TURNS).filter(turn => !(end - turn.at > STATE_SPAN));
+  if (turns.length < STATE_TIMES) return [];
+  return HER_STATES.filter(state => turns.filter(turn => state.talk.test(turn.lines.join("\n"))).length >= STATE_TIMES
+    && !(live && opens(hers.at(-1)!, state))
+    && !(state.shared && hers.slice(-STATE_TURNS).filter(lines => opens(lines, state)).length >= 2));
+}
+
+/** 她說過、之後一直在聊、超過 20 分鐘沒再提的狀態：不能當成她現在還這樣。中間離開過就不猜 */
+export function staleStates(history: readonly SaidLine[], now: number): Array<{ name: string; minutes: number }> {
+  const { hers, hersAt } = bothSides(history);
+  const times = history.slice(-80).filter(m => m.role === "user" || m.role === "assistant").map(m => Date.parse(m.createdAt ?? "")).filter(Number.isFinite);
+  return HER_STATES.flatMap(state => {
+    if (state.lasts || !hers.some(lines => saysOwn(lines, state))) return [];
+    const at = hersAt[hers.map(lines => opens(lines, state)).lastIndexOf(true)], age = now - at;
+    if (!(age > FRESH) || age > STALE_UNTIL) return [];
+    const since = [...times.filter(time => time >= at), now];
+    return since.some((time, i) => i > 0 && time - since[i - 1] > FRESH) ? [] : [{ name: state.name, minutes: Math.floor(age / 60_000) }];
+  });
+}
+
+const ago = (minutes: number) => minutes < 60 ? `${minutes} 分鐘` : `${Math.floor(minutes / 60)} 小時${minutes % 60 ? ` ${minutes % 60} 分鐘` : ""}`;
+/** who：群聊寫是誰 */
+export const repeatedStateLines = (states: ReadonlyArray<{ name: string; lasts?: true }>, userName: string, who = "你"): string[] => states.length
+  ? [`${who}最近幾輪一直講到${states.map(state => state.name).join("，也一直講到")}，換個字講也是同一件事：這次先接${userName}剛說的重點，禁止又繞回去；${userName}問起、自己說到，或有新的變化才再提${states.some(state => state.lasts) ? "，過一陣子再關心一次可以" : ""}。`] : [];
+export const staleStateLines = (states: ReadonlyArray<{ name: string; minutes: number }>, userName: string): string[] =>
+  states.map(state => `${userName}說${state.name}是 ${ago(state.minutes)}前的事，之後沒再提：禁止當成${userName}現在還這樣，禁止再照這個催${userName}、笑${userName}。`);
+
+const RECENT_TURNS = 8;
+
+// ── 她說沒去、取消、結束了：那件事不算她還在聊 ─────────────────────────────
+
+const GO = "(?:去|來|參加|約|弄|辦|成|打算|計畫)";
+/** 說沒有這回事、不做了、已經過了；「要不要去」「想不想吃」是在問，不算 */
+const CALLED_OFF = new RegExp(`沒(?:有)?(?:要|想|打算)?(?:再)?${GO}|沒(?:有)?(?:說|講)(?:過)?(?:要|想|過)|(?<![要想去])不(?:太)?(?:想|要|用|會|打算)?(?:再)?(?:${GO}|[吃喝看玩買做]了)|(?<!想)不想(?:了|再|[吃喝看玩買做]|$)|取消|作罷|泡湯|改天|改期|延期|算了|沒了|不了$|結束|散了|[吃喝看玩做弄辦]完了|過去了`);
+/** 她在說怎麼樣：真的去了、在聊細節 */
+const DETAIL = /好[吃喝玩看聽笑嫩香辣燙冷熱累]|難[吃喝看聽]|超|很|這麼|那麼|[太真]的?[好香嫩辣燙累]|開心|去了|好(?:好|可)/;
+const ENDS = /結束|散了|完了|過去了/;
+
+/** 這件事她最後一次說到時怎麼說：在聊、說沒有或結束了、沒說到；at：第幾則 */
+function herStand(hers: ReadonlyArray<{ text: string; at: number }>, word: string): { stand: "talking" | "off" | "none"; at: number } {
+  for (let i = hers.length - 1; i >= 0; i -= 1) {
+    if (!hers[i].text.includes(word)) continue;
+    const parts = clausesOf(hers[i].text), about = (part: string) => part.includes(word);
+    const off = parts.findIndex((part, n) => {
+      // 直接說沒有那件事：「沒有烤肉啦」「不烤肉了」；「沒有烤肉好吃」是在比
+      const none = new RegExp(`(?:沒有?(?:在|要|想)?|不(?:想|要)?|哪有)${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(part) && !DETAIL.test(part);
+      const m = none ? null : CALLED_OFF.exec(part);
+      if ((!none && !m) || /[你妳他她？?]|嗎$/.test(part) || (m && DETAIL.test(part.replace(m[0], "")))) return false;
+      if (about(part)) return !(m && ENDS.test(m[0]) && DETAIL.test(hers[i].text));
+      // 「本來要烤肉，後來取消了」：這半句沒說是哪件事，就是在說前半句那件
+      return !!m && n > 0 && about(parts[n - 1]) && !DETAIL.test(parts[n - 1])
+        && [...part.replace(m[0], "")].filter(char => /[\u4e00-\u9fff]/.test(char) && !PLAIN.has(char)).length < 2;
+    });
+    const again = off >= 0 && parts.slice(off + 1).some(part => about(part) && DETAIL.test(part));
+    return { stand: off >= 0 && !again ? "off" : "talking", at: hers[i].at };
+  }
+  return { stand: "none", at: -1 };
+}
+
+function hisTurns(history: readonly Line[], speaker?: string): { turns: string[][]; talking: (word: string) => boolean; off: (word: string) => boolean } {
+  const turns: string[][] = [];
+  let batch: string | undefined, open = false, lastHis = -1;
+  const hers: Array<{ text: string; at: number }> = [];
+  history.slice(-160).forEach((line, at) => {
+    if (speechOf(line, "user")) { open = false; hers.push({ text: spokenText(line.content), at }); return; }
+    if (!speechOf(line, "assistant") || (speaker && line.senderCharacterId !== speaker)) return;
+    if (!open || (line.responseBatchId && line.responseBatchId !== batch)) turns.push([]);
+    open = true; batch = line.responseBatchId; lastHis = at;
+    turns.at(-1)!.push(saidIn(line));
+  });
+  const recent = hers.slice(-6).map(item => item.text).join("\n");
+  // 剛說沒去、他還沒回：這次可以回一句，回過之後就不再拿出來
+  const off = (word: string) => { const { stand, at } = herStand(hers, word); return stand === "off" && at < lastHis; };
+  return { turns: turns.slice(-RECENT_TURNS), talking: word => recent.includes(word) && !off(word), off };
+}
+
+/** 他最近一直掛在嘴上的詞：不是不能講那件事，是別再用同一個詞。她最近也在說的不算（說沒有、取消、結束了的不是在說） */
 export function tiredWords(history: readonly Line[], skip: string[], speaker?: string): string[] {
   const { turns, talking } = hisTurns(history, speaker);
-  return repeatedShortWords(turns.map(lines => lines.join("\n")), word => COMMON_WORDS.has(word) || talking.includes(word) || skip.some(item => item && (item.includes(word) || word.includes(item))), { window: RECENT_TURNS, limit: 2 });
+  return repeatedShortWords(turns.map(lines => lines.join("\n")), word => COMMON_WORDS.has(word) || talking(word) || skip.some(item => item && (item.includes(word) || word.includes(item))), { window: RECENT_TURNS, limit: 2 });
 }
 export const tiredWordLine = (words: string[], who = "你"): string[] => words.length ? [`${words.map(word => `「${word}」`).join("、")}${who}最近用過好幾次，這次換別的說法。`] : [];
 
 /** 他最近幾輪一直帶到的事；她自己最近也在聊的不算 */
 export function overusedTopics(history: readonly Line[], skip: string[], speaker?: string): string[] {
-  const { turns: recent, talking } = hisTurns(history, speaker);
+  const { turns: recent, talking, off } = hisTurns(history, speaker);
   // 一般的事講到第三輪才算；期待的事第二輪就算
   const eager = repeatedWords(recent.map(lines => lines.filter(line => LOOKING_FORWARD.test(line))), 2, skip);
-  return [...new Set([...eager, ...repeatedWords(recent, 3, skip)])].slice(0, 4).filter(word => !talking.includes(word));
+  // 她說過沒去、取消的：他再提一次就算
+  const gone = repeatedWords(recent, 1, skip, off);
+  return [...new Set([...gone, ...eager, ...repeatedWords(recent, 3, skip)])].slice(0, 4).filter(word => !talking(word));
 }
 
 // ── 放進提示詞的那幾句 ─────────────────────────────
@@ -239,15 +367,20 @@ export function restedTopicsOf(characterId: string, hers: readonly string[] = []
   return (Array.isArray(saved) ? saved : []).filter(item => item?.word && !hers.some(text => bringsUp(text, item.word)));
 }
 
-/** 放進提示詞的整段；沒有就是空字串。給一串角色是同一份請求裡有好幾個人：寫明是誰 */
+/** 好幾個人在場：她叫其中一個人別提的，其他人也禁止拿出來講。同一個詞只寫一次，不寫是誰被叫停 */
+export const sameForAll = (items: readonly RestedTopic[]): RestedTopic[] => items.filter((item, at) => items.findIndex(other => other.word === item.word) === at);
+export const restedForAll = (items: readonly RestedTopic[], userName: string, all = "在場所有人"): string[] =>
+  sameForAll(items).map(item => `${all}都禁止再提「${item.word}」，禁止換個說法、換個相關的詞講同一件事，也禁止拿來開玩笑；直到${userName}自己再提起。`);
+
+/** 放進提示詞的整段；沒有就是空字串。給一串角色是同一份請求裡有好幾個人：全部一起禁止 */
 export function restedBlock(who: string | ReadonlyArray<{ id: string; name: string }>, userName: string, hers: readonly string[] = []): string {
   const lines = typeof who === "string" ? restedTopicLines(restedTopicsOf(who, hers), [], userName)
-    : who.flatMap(item => restedTopicLines(restedTopicsOf(item.id, hers), [], userName, item.name));
+    : who.length > 1 ? restedForAll(who.flatMap(item => restedTopicsOf(item.id, hers)), userName) : who.flatMap(item => restedTopicLines(restedTopicsOf(item.id, hers), [], userName, item.name));
   if (typeof who !== "string" && lines.length) lines.push(GROUP_REST_SILENCE);
   return lines.length ? `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` : "";
 }
 
 /** 自己組提示詞的 App：接在「感情不是買賣」後面，沒有清單就跟原本一樣 */
 /** 角色自己開口、又不走聊天的地方（脆、陪伴、邀約、專注）：多帶一份短的說話規則 */
-export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
+export const shortTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [plainTalkFor(["chat"]), SHORT_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");
 export const plainTalkAndRested = (...args: Parameters<typeof restedBlock>): string => [PLAIN_TALK_RULE, restedBlock(...args)].filter(Boolean).join("\n\n");

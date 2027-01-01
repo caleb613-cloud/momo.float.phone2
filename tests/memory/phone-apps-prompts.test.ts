@@ -85,8 +85,8 @@ test("查手機每個 App 真正送出的內容：錯字、別人的帳號、對
   assert.ok(of("Assets").includes("用負數") && !/\$ ?\d|NT\$/.test(of("Assets")));
   assert.ok(!/4 到 10 條|5條以上/.test(of("Douyin")) && of("Douyin").match(/5 到 8 條/g)!.length === 4);
   assert.ok(of("Steam").includes(`[帳號]<符合${CHAR_NAME}的帳號>`) && of("Steam").includes("不得照抄"));
-  assert.ok(of("Xiaohongshu").includes("6 條 #首頁筆記、6 條 #影片筆記、6 條 #我的筆記、4 到 8 條 #訊息"), "數量不動");
-  assert.equal(of("Xiaohongshu").match(/5 到 10 條/g)!.length, 1);
+  assert.ok(of("Xiaohongshu").includes("4 到 6 條 #首頁筆記、4 到 6 條 #影片筆記、4 到 6 條 #我的筆記、4 到 6 條 #訊息"), "數量收小，免得寫到一半被截斷");
+  assert.equal(of("Xiaohongshu").match(/3 到 6 條留言/g)!.length, 1);
   assert.equal(of("Xiaohongshu").match(/不得寫熟人姓名/g)!.length, 1);
 });
 
@@ -214,7 +214,12 @@ test("專注、背單字：帶現在時間、使用者資料、世界觀；沒�
   }
   await setWorldView("default");
   saveUserIdentities([{ id: "u1", name: USER_NAME, bio: "長".repeat(900) } as never]);
-  for (const text of await ask()) assert.ok(text.length < 950 && !text.includes("長".repeat(900)) && !text.includes("世界觀"));
+  for (const text of await ask()) {
+    // 只數她的簡介留了多少：固定規則長短會變，不拿整段的字數來守
+    const kept = text.split("長").length - 1;
+    assert.ok(kept > 0 && kept <= 400, `簡介留了 ${kept} 字`);
+    assert.ok(!text.includes("世界觀"));
+  }
   saveUserIdentities([{ id: "u1", name: USER_NAME } as never]);
   for (const text of await ask()) assert.ok(!text.includes("的資料：") && !text.includes("undefined"));
   const { generateCompanionText } = await import("../../lib/companion-line");

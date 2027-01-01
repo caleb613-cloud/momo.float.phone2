@@ -52,6 +52,7 @@ import {
 import type { PresetConfig, ApiConfig } from "./settings-types";
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { maybeRunSummarization } from "./memory-summarizer";
 import { assemblePromptPayload, type LLMMessage, type AssemblerInput } from "./llm-prompt-assembler";
@@ -63,8 +64,7 @@ import { extractHiddenBlocks } from "./hidden-blocks";
 import { isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { beginMomentPhotoRun } from "./moment-photo-runs";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { bgSetInterval } from "./bg-timer";
@@ -75,6 +75,7 @@ import { extractScopedReplies } from "./moments-reply-target";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
 import { isAiSelfCharacter } from "./real-world/prompt";
+import { slimBilingualRule } from "./prompt-slim";
 import { DEFAULT_MOMENTS_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 import { describeEmptyImageResult, generateImageFromConfiguredApi } from "./image-generation-service";
 import { isAbortError, throwIfAborted } from "./abort-utils";
@@ -257,6 +258,7 @@ async function resolveAssemblerInput(
     focus: string[] = [],
     /** 真的要生成才算「被想起」；預覽提示詞不算 */
     countRecall = false,
+    /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<AssemblerResult | null> {
     await nextPaint(); // 先讓「生成中」畫出來
     const chars = loadCharacters();
@@ -312,7 +314,7 @@ async function resolveAssemblerInput(
             const [coreResults, results] = await Promise.all([
                 coreResultsPromise,
                 ctx.trim()
-                    ? retrieveMemoriesForPrompt(characterId, ctx, memConfig, { events })
+                    ? recall(characterId, ctx, memConfig, { events })
                     : Promise.resolve([]),
             ]);
                 coreMemories = formatCoreMemories(coreResults);
@@ -333,17 +335,20 @@ async function resolveAssemblerInput(
     };
     const appTags = taskTagMap[task] ?? ["moments"];
     const momentsConfig = loadMomentsConfig();
-    const chatBilingualInstruction = buildMomentsBilingualInstruction(
+    const bilingualRule = buildMomentsBilingualInstruction(
         momentsConfig.bilingualTranslationEnabled === true,
         momentsConfig.bilingualTranslationPrompt,
     );
+    // 路人留言看不出會用什麼語言，照送完整的；角色不會用到外語就送短版
+    const chatBilingualInstruction = isNPC ? bilingualRule
+        : slimBilingualRule(bilingualRule, "moments", { speakers: [character], user: userIdentity, books: worldBooks, history: focus.map(content => ({ content })) });
 
     // 9. Build AssemblerInput — unified short-term context
     const shortTerm = prepareShortTermContext(characterId, "moments");
     const { recentBlocks, wbActivationContext, unifiedRecentItems } = isNPC ? publicMomentsOnly(shortTerm) : shortTerm;
 
     // Calendar schedule (NPC doesn't get character's schedule)
-    const scheduleSummary = isNPC ? undefined : buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId));
+    const scheduleSummary = isNPC ? undefined : buildRecentDaysSchedule(characterId);
 
     const input: AssemblerInput = {
         character,
@@ -394,8 +399,10 @@ async function triggerAIPost(characterId: string): Promise<boolean> {
 
         // Assemble prompt via shared pipeline
         const llmMessages = assemblePromptPayload(input);
+        const ownPosts = ownRecentPostsBlock(characterId, llmMessages);
         const nowMsg = momentsNowMessage(character, llmMessages);
         llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+        if (ownPosts) llmMessages.push({ role: "system", content: ownPosts });
         if (nowMsg) llmMessages.push(nowMsg);
 
         // Append trigger instruction
@@ -1362,7 +1369,8 @@ export function cleanNpcReply(text: string): string {
 
 /** [NPC點贊]、[NPC評論] 區塊的內容；漏寫收尾就到下一個 NPC 區塊或結尾 */
 export function npcBlock(text: string, name: string): string {
-    const match = text.match(new RegExp(`\\[NPC${name}\\]\\s*([\\s\\S]*?)\\s*(?:\\[/NPC|\\[NPC|$)`));
+    // 說明文字寫的是「點讚」，標籤被跟著寫成 [NPC點讚] 也認
+    const match = text.replace(/(\[\/?NPC點)讚\]/g, "$1贊]").match(new RegExp(`\\[NPC${name}\\]\\s*([\\s\\S]*?)\\s*(?:\\[/NPC|\\[NPC|$)`));
     return match ? match[1].trim() : "";
 }
 
@@ -1533,6 +1541,16 @@ export function formatMomentAge(createdAt: string, nowMs = Date.now()): string {
 }
 
 /** 朋友圈共用的規矩要看的東西：這次送出的記憶、她在這裡寫了什麼 */
+const OWN_POSTS = 5;
+/** 他自己最近發過的：短期記憶常被私聊佔滿看不到，另外列出來才不會重複。已經看得到的不再列 */
+export function ownRecentPostsBlock(characterId: string, messages: ReadonlyArray<{ content: unknown }>): string {
+    const mine = loadMomentPosts().filter(post => post.authorType === "character" && post.authorId === characterId && post.content.trim())
+        .sort((a, b) => compareTime(b.createdAt, a.createdAt)).slice(0, OWN_POSTS)
+        .map(post => post.content.replace(/\s+/g, " ").trim())
+        .filter(text => !messages.some(m => typeof m.content === "string" && m.content.replace(/\s+/g, " ").includes(text)));
+    return mine.length ? `### 你最近發過的朋友圈（新到舊，禁止重複）\n${mine.map(text => `- ${text.length > 200 ? `${text.slice(0, 200)}…` : text}`).join("\n")}` : "";
+}
+
 function careInput(character: Character, input: AssemblerInput, hers: string[] = []): MomentsCareInput {
     return { character, userName: getUserName(character.id), memories: `${input.coreMemories ?? ""}\n${input.longTermMemories ?? ""}`, hers };
 }
@@ -1604,7 +1622,7 @@ function buildMomentUiSnapshot(
 
     const parts: string[] = [];
     parts.push(options?.snapshotTitle || "<朋友圈介面快照>");
-    parts.push(`發帖人：${authorName}`);
+    parts.push(`發文的人：${authorName}`);
     parts.push(`正文：${post.content}`);
     // 發文時間：凌晨三點發的「睡不著」和三天前的舊文，回應的方式不一樣
     const age = formatMomentAge(post.createdAt);
@@ -1627,7 +1645,7 @@ function buildMomentUiSnapshot(
         const likeNames = likes.map((like) =>
             resolveMomentAuthorName(like.authorType, like.authorId, userName, chars, like.authorName)
         );
-        parts.push(`點贊：${likeNames.join("，")}`);
+        parts.push(`按讚：${likeNames.join("，")}`);
     }
 
     parts.push("");
@@ -1869,15 +1887,17 @@ export type MomentsPreviewResult = {
  * Uses the same assemblePromptPayload() pipeline as the actual generation.
  */
 export async function previewMomentsPostPrompt(characterId: string): Promise<MomentsPreviewResult | null> {
-    const resolved = await resolveAssemblerInput(characterId, "post");
+    const resolved = await resolveAssemblerInput(characterId, "post", [], false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;
 
     // Assemble via shared pipeline
     const llmMessages = assemblePromptPayload(input);
+    const ownPosts = ownRecentPostsBlock(characterId, llmMessages);
     const nowMsg = momentsNowMessage(character, llmMessages);
     llmMessages.push({ role: "system", content: momentsCareBlock(careInput(character, input)) });
+    if (ownPosts) llmMessages.push({ role: "system", content: ownPosts });
     if (nowMsg) llmMessages.push(nowMsg);
 
     // Append trigger instruction
@@ -1909,7 +1929,7 @@ export async function previewMomentsCommentPrompt(characterId: string, postId: s
     if (!post) return null;
 
     assertCanSeePost(post, characterId);
-    const resolved = await resolveAssemblerInput(characterId, "comment", momentFocusEvents(post, characterId));
+    const resolved = await resolveAssemblerInput(characterId, "comment", momentFocusEvents(post, characterId), false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;
@@ -1966,7 +1986,7 @@ export async function previewMomentsReplyPrompt(characterId: string, postId: str
     // For preview: simulate new comments = all non-character comments (NPC + user)
     const simulatedNewComments = existingComments.filter(c => c.authorType !== "character");
 
-    const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, getVisibleMomentCommentsForCharacter(post, characterId, simulatedNewComments.slice(-5))));
+    const resolved = await resolveAssemblerInput(characterId, "reply", momentFocusEvents(post, characterId, getVisibleMomentCommentsForCharacter(post, characterId, simulatedNewComments.slice(-5))), false, recallForPreview);
     if (!resolved) return null;
 
     const { input, apiConfig, preset, character } = resolved;

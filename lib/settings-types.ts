@@ -40,8 +40,8 @@ export type WorldBookEntry = {
     scenes?: WorldBookScene[];
 };
 
-/** typing 是縮小範圍用的：私聊、主動找你、群聊只在打字聊天時用，見 lib/worldbook-scenes.ts */
-export type WorldBookScene = "private" | "proactive" | "group" | "offline" | "other_apps" | "memory" | "typing";
+/** typing、voice 是縮小範圍用的：只在打字聊天、只在會唸出聲音時用，見 lib/worldbook-scenes.ts */
+export type WorldBookScene = "private" | "proactive" | "group" | "offline" | "other_apps" | "memory" | "typing" | "voice";
 
 export type WorldBookConfig = SettingItemMeta & {
     entries: WorldBookEntry[];

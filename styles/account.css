@@ -50,7 +50,7 @@ main.app-root.account-gate-root {
   border-radius: 0;
   background: transparent;
   color: var(--c-text);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -79,7 +79,7 @@ main.app-root.account-gate-root {
 .account-gate-copy span {
   display: block;
   color: var(--c-text);
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.18em;
 }
@@ -87,7 +87,7 @@ main.app-root.account-gate-root {
 .account-gate-copy h1 {
   margin: 8px 0 0;
   color: var(--c-text-title);
-  font-size: calc(28px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-number) * var(--app-text-scale, 1));
   line-height: 1.15;
   font-weight: var(--float-weight, 400);
   letter-spacing: 0;
@@ -97,7 +97,7 @@ main.app-root.account-gate-root {
 .account-gate-footnote {
   margin: 8px 0 0;
   color: var(--c-text);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.55;
 }
 
@@ -114,7 +114,7 @@ main.app-root.account-gate-root {
 
 .account-gate-form label span {
   color: var(--c-text);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
 }
 
@@ -146,7 +146,7 @@ main.app-root.account-gate-root {
   border-radius: 17px;
   background: var(--c-text-title);
   color: var(--c-panel);
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   margin-top: 2px;
   touch-action: manipulation;
@@ -182,17 +182,17 @@ main.app-root.account-gate-root {
   }
 
   .account-gate-copy span {
-    font-size: calc(10px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   }
 
   .account-gate-copy h1 {
     margin-top: 7px;
-    font-size: calc(25px*var(--app-text-scale,1));
+    font-size: calc(var(--type-number)*var(--app-text-scale,1));
   }
 
   .account-gate-copy p,
   .account-gate-footnote {
-    font-size: calc(12px*var(--app-text-scale,1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   }
 
   .account-gate-form {
@@ -237,7 +237,7 @@ main.app-root.account-gate-root {
   background: color-mix(in srgb, var(--c-danger) 9%, var(--c-panel));
   color: color-mix(in srgb, var(--c-danger) 52%, var(--c-text-title));
   padding: 10px 12px;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.45;
 }
 
@@ -253,7 +253,7 @@ main.app-root.account-gate-root {
 
 .account-gate-verify-link {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--type-note);
   color: var(--c-icon, #97896b);
   text-decoration: none;
   letter-spacing: 0.04em;
@@ -268,7 +268,7 @@ main.app-root.account-gate-root {
   border: 1px solid var(--c-input-border, #ddd2b8);
   background: var(--c-card, #fff);
   color: var(--c-text-title, #3a342a);
-  font-size: 14px;
+  font-size: var(--type-help);
   font-family: inherit;
   cursor: pointer;
 }

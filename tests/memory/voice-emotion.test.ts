@@ -1,4 +1,4 @@
-// 語音語氣：旁白寫明了才帶情緒，看不準就不指定；聲音設定跟電話同一份；語音條照講電話的樣子重寫
+// 語音語氣：旁白寫明了才帶情緒，看不準就不指定；聲音設定跟電話同一份
 import { newChar } from "./helpers/memory-kit";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,8 +11,6 @@ import { groupVoiceQuotes, readStoryVoiceSegments } from "../../lib/story-voice-
 import { resolveVoiceConfig, synthesizeSpeech } from "../../lib/tts-service";
 import { frameVoiceEmotion, quoteVoiceEmotions } from "../../lib/voice-emotion";
 import { parseVnResponse } from "../../lib/vn-parser";
-import { loadChatMessages, loadChatSessions } from "../../lib/chat-storage";
-import { localFn } from "./helpers/local-fn";
 
 (globalThis as any).React = React;
 const said = (text: string) => {
@@ -90,17 +88,4 @@ test("選哪一組：電話、劇情、漫卷、小應用都是同一組；沒�
     const [mine] = [...await listen(speak)], [phone] = [...await listen(() => synthesizeSpeech("好", resolveVoiceConfig(id)!))];
     assert.deepEqual(mine, phone);
     for (const gone of [undefined, "刪掉的"]) { choose(gone); assert.equal(resolveVoiceConfig(id), null); await assert.rejects(speak(), /未找到可用語音設定/); }
-});
-
-test("語音條重寫：一條一次，照講電話的樣子，帶著原本要說的話；沒寫出來就用原本的", async () => {
-    const { sid } = newChar(), calls: any[][] = [];
-    const run = (reply: unknown) => localFn("components/chat/chat-room.tsx", "regenerateVoiceMessageLabel", {
-        session: loadChatSessions().find(item => item.id === sid), loadChatMessages, VOICE_REGEN_TIMEOUT_MS: 1000, isAbortLikeError: () => false,
-        generateChatCompletion: async (...args: any[]) => { calls.push(args); return reply; }, extractVoiceSpokenText: (text: string) => text || null,
-    })("到家了。");
-    assert.equal(await run("我到家了啦，剛脫鞋。"), "我到家了啦，剛脫鞋。"); assert.equal(calls.length, 1);
-    const note = calls[0][1].at(-1).content;
-    assert.deepEqual(calls[0][2].appTags, ["chat", "voice"]);
-    for (const part of ["「到家了。」", "照你講電話的樣子", "長短照你的個性和當下心情", "意思、人和事都不變"]) assert.ok(note.includes(part), part);
-    assert.equal(await run(""), null);
 });

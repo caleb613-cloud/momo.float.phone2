@@ -19,6 +19,13 @@ function resolveDistDir() {
   return path.join(os.tmpdir(), `next-dist-${safeProjectName}`);
 }
 
+// 這個網站是從哪個倉庫、哪個分支、哪一次提交做出來的（設定 › 更新 Float 用）。
+// Vercel、Netlify 建置時會給；沒給就留空，畫面會請使用者自己填倉庫。
+const env = process.env;
+const deployRepo = env.VERCEL_GIT_REPO_OWNER && env.VERCEL_GIT_REPO_SLUG
+  ? (env.VERCEL_GIT_PROVIDER ?? "github") === "github" ? `${env.VERCEL_GIT_REPO_OWNER}/${env.VERCEL_GIT_REPO_SLUG}` : ""
+  : (env.REPOSITORY_URL ?? "").match(/github\.com[/:]([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1] ?? "";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Fix D（deploy #30）：把 Vercel commit SHA 寫進客戶端可讀的 env，
@@ -26,6 +33,9 @@ const nextConfig = {
   // 本地開發沒有 VERCEL_GIT_COMMIT_SHA 時用 "dev"（見 chat-viewport-diagnostics.ts）。
   env: {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
+    NEXT_PUBLIC_FLOAT_REPO: deployRepo,
+    NEXT_PUBLIC_FLOAT_BRANCH: env.VERCEL_GIT_COMMIT_REF ?? env.BRANCH ?? "",
+    NEXT_PUBLIC_FLOAT_COMMIT: env.VERCEL_GIT_COMMIT_SHA ?? env.COMMIT_REF ?? "",
   },
   typedRoutes: true,
   outputFileTracingRoot: projectRoot,

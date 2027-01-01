@@ -3,6 +3,7 @@
 import { Fragment, useState, useEffect, useCallback, useRef, useMemo, memo } from "react";
 import { findCustomStickerByName, resolveCustomStickerUrl } from "@/lib/custom-sticker-storage";
 import { isMediaStoreRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
+import { isSentVideo } from "@/lib/video-clip";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
 import { senderNameNow } from "@/lib/group-sender-name";
 import { claimRedPacket, declineRedPacket, settlePaymentRequest, settleTransfer } from "@/lib/chat-money";
@@ -15,9 +16,11 @@ import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { findStickerByName } from "@/lib/sticker-data";
 import { StickerImage } from "./sticker-image";
 import { splitBilingualText } from "@/lib/bilingual-text";
+import { stripVoiceTone, voiceDelivery } from "@/lib/voice-tone";
 import { isInvisibleOrWhitespaceOnly } from "@/lib/rich-message-parser";
 import ReactMarkdown from "react-markdown";
 import { plainBubbleLines } from "@/lib/plain-bubble-text";
+import { isQuotedReference } from "@/lib/quoted-speech";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 // CommonMark 的 flanking 規則會讓 **「加粗」** 這類緊貼全形標點的寫法解析失敗
@@ -30,6 +33,7 @@ import { isChatImageRegenerating, retryChatGeneratedImage } from "@/lib/generate
 import { hasCharacterReferenceImage } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
 import { RoomSheetPortal } from "./room-sheet";
+import { VideoTile } from "./video-tile";
 import { ScanPayCard } from "@/components/chat/scan-pay-card";
 import { findChatSessionById } from "@/lib/chat-storage";
 import { resolveSessionCurrency } from "@/lib/currency";
@@ -115,6 +119,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "app_card":
             return <AppCardBubble msg={msg} characterId={characterId} characterName={senderName || msg.senderName || charName} />;
         case "image":
+            if (isMediaGone(msg)) return <MediaGoneCard msg={msg} />;
             return <ImageBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "location":
             return <LocationBubble msg={msg} />;
@@ -129,6 +134,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         case "music_share":
             return <MusicShareBubble msg={msg} onPlay={onMusicPlay} />;
         case "media_file":
+            if (msg.mediaData?.videoCover || (msg.mediaData?.fileType === "video" && msg.mediaUrl)) return <VideoBubble msg={msg} />;
             return <MediaFileBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "xiaohongshu_note_share":
             return <XiaohongshuShareBubble msg={msg} />;
@@ -173,6 +179,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.mediaData?.imageGenerationError !== next.msg.mediaData?.imageGenerationError) return false;
         if (prev.msg.mediaData?.meetingInviteStatus !== next.msg.mediaData?.meetingInviteStatus) return false;
         if (prev.msg.mediaUrl !== next.msg.mediaUrl) return false;
+        if (prev.msg.mediaData?.videoCover !== next.msg.mediaData?.videoCover) return false;
     }
     if (prev.charName !== next.charName) return false;
     if (prev.senderName !== next.senderName) return false;
@@ -522,13 +529,16 @@ function stripPaySchemeUrls(text: string): string {
  * - 預設無視覺變化（chat.css 已關掉 q 的瀏覽器預設引號），僅當用戶 CSS 寫了 q {} 才生效
  */
 function wrapQuotedDialogue(text: string): string {
+    // 敘述裡引用的詞不包
+    const wrap = (quote: string, _inner: string, offset: number, source: string) =>
+        isQuotedReference(source, offset, offset + quote.length) ? quote : `<q>${quote}</q>`;
     return mapMarkdownOutsideCode(text, segment =>
         segment.split(/(<[^>]*>)/g).map(part => {
             if (part.startsWith("<")) return part;
             return part
-                .replace(/“([^”\n]+)”/g, "<q>“$1”</q>")
-                .replace(/「([^」\n]+)」/g, "<q>「$1」</q>")
-                .replace(/"([^"\n]+)"/g, "<q>\"$1\"</q>");
+                .replace(/“([^”\n]+)”/g, wrap)
+                .replace(/「([^」\n]+)」/g, wrap)
+                .replace(/"([^"\n]+)"/g, wrap);
         }).join(""),
     );
 }
@@ -2069,6 +2079,84 @@ function ensureExtension(name: string, fileType: string): string {
     return `${name}${DEFAULT_EXT[fileType] || ""}`;
 }
 
+/** 影片：她傳的有封面；角色、工具傳來的沒有，拿影片第一個畫面當封面。封面也讀不到就只剩一行字 */
+function VideoBubble({ msg }: { msg: ChatMessage }) {
+    const d = msg.mediaData;
+    const film = msg.mediaUrl || "";
+    const picture = d?.videoCover || film;
+    const [url, setUrl] = useState(isMediaStoreRef(picture) ? "" : picture);
+    const [lost, setLost] = useState("");
+    useEffect(() => {
+        if (!isMediaStoreRef(picture)) { setUrl(picture); return; }
+        let made = "";
+        let left = false;
+        loadMediaObjectUrl(picture).then(next => {
+            if (left) { if (next) URL.revokeObjectURL(next); return; }
+            if (next) { made = next; setUrl(next); setLost(""); } else setLost("影片讀不到了");
+        }).catch(() => { if (!left) setLost("讀不出來，重開聊天室再試"); });
+        return () => { left = true; if (made) URL.revokeObjectURL(made); };
+    }, [picture]);
+    if (!url) {
+        return (
+            <div className="chat-media-file-card chat-media-file-generic">
+                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{lost || "載入中..."}</span>
+            </div>
+        );
+    }
+    return (
+        <>
+            <VideoTile
+                cover={d?.videoCover ? url : undefined}
+                still={d?.videoCover ? undefined : url}
+                seconds={d?.fileDuration}
+                live={d?.videoLive}
+                coverOnly={d?.videoCoverOnly}
+                cleaned={!film && !d?.videoCoverOnly}
+                saveFilename={videoSaveName(msg)}
+                loadVideo={d?.videoCoverOnly || !film ? undefined : async () => (isMediaStoreRef(film) ? loadMediaObjectUrl(film) : film)}
+            />
+            {d?.videoCover && msg.content.trim() && <div className="chat-video-note">{msg.content}</div>}
+        </>
+    );
+}
+
+/** 畫面上不顯示檔名，只在存到手機時用 */
+function videoSaveName(msg: ChatMessage): string {
+    return ensureExtension(msg.mediaData?.fileName?.trim() || "影片", "video");
+}
+
+/** 長按選單的「儲存」；影片檔不在了回 false */
+export async function saveVideoMessage(msg: ChatMessage): Promise<boolean> {
+    const ref = msg.mediaUrl || "";
+    const url = isMediaStoreRef(ref) ? await loadMediaObjectUrl(ref).catch(() => null) : ref;
+    if (!url) return false;
+    const { downloadUrl } = await import("@/lib/download-utils");
+    try { await downloadUrl(url, videoSaveName(msg)); } finally { if (url !== ref) URL.revokeObjectURL(url); }
+    return true;
+}
+
+/** 檔案清掉或刪掉了、訊息還在 */
+const isMediaGone = (msg: ChatMessage): boolean => !msg.mediaUrl && Boolean(msg.mediaData?.mediaCleanedAt);
+
+function MediaGoneCard({ msg }: { msg: ChatMessage }) {
+    // 她傳影片時寫的話是她說的，檔案刪了也留著
+    const note = isSentVideo(msg) ? msg.content.trim() : "";
+    const isImage = msg.mediaType === "image";
+    const title = isImage ? "" : msg.mediaData?.fileName || msg.content || "";
+    const what = isImage || msg.mediaData?.fileType === "image" ? "照片" : msg.mediaData?.fileType === "video" ? "影片" : "檔案";
+    return (
+        <>
+            <div className="chat-media-file-card chat-media-file-generic">
+                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>
+                    {msg.mediaData?.mediaDeletedAt ? `${what}已刪除` : title ? `${title} · 已清理` : `${isImage ? what : "檔案"}已清理`}
+                </span>
+            </div>
+            {note && <div className="chat-video-note">{note}</div>}
+        </>
+    );
+}
+
+
 function MediaFileBubble({
     msg,
     onUpdate,
@@ -2197,13 +2285,7 @@ function MediaFileBubble({
     }
 
     // 儲存空間清理會置空 mediaUrl 並打上 mediaCleanedAt：佔位說明而不是一張點不動的檔案卡。
-    if (!rawUrl && msg.mediaData?.mediaCleanedAt) {
-        return (
-            <div className="chat-media-file-card chat-media-file-generic">
-                <span className="chat-media-file-title" style={{ opacity: 0.5 }}>{title ? `${title} · 已清理` : "檔案已清理"}</span>
-            </div>
-        );
-    }
+    if (isMediaGone(msg)) return <MediaGoneCard msg={msg} />;
 
     if (!url && isMediaStoreRef(rawUrl)) {
         return (
@@ -2309,18 +2391,6 @@ function MediaFileBubble({
                         onClose={() => setImageFailureNotice("")}
                     />
                 )}
-            </div>
-        );
-    }
-
-    if (fileType === "video" && url) {
-        return (
-            <div className="chat-media-file-wrap">
-                <div className="chat-media-file-card chat-media-file-video">
-                    {title && <div className="chat-media-file-title">{title}</div>}
-                    <video src={url} controls preload="metadata" onClick={(e) => e.stopPropagation()} />
-                </div>
-                <MediaSaveButton url={url} filename={ensureExtension(title, "video")} />
             </div>
         );
     }
@@ -2440,7 +2510,7 @@ const _voiceSynthInFlight = new Map<string, Promise<string>>();
 /** 每則最後一次要合成的是哪句：合成到一半改了字，舊的那句不能存回去蓋掉新的 */
 const _voiceLatestText = new Map<string, string>();
 
-function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string): Promise<string> {
+function synthesizeVoiceForMessage(msgId: string, characterId: string, speechText: string, tone?: string): Promise<string> {
     const key = `${msgId}\n${speechText}`;
     _voiceLatestText.set(msgId, speechText);
     const existing = _voiceSynthInFlight.get(key);
@@ -2449,8 +2519,9 @@ function synthesizeVoiceForMessage(msgId: string, characterId: string, speechTex
         const { resolveVoiceConfig, synthesizeSpeech } = await import("@/lib/tts-service");
         const vc = resolveVoiceConfig(characterId);
         if (!vc) throw new Error("還沒設定語音 API");
-        // 跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
-        const blob = await synthesizeSpeech(speechText, vc);
+        // 他沒標怎麼唸就跟電話一樣不指定情緒：MiniMax 會照文字自己選（見 lib/voice-emotion.ts）
+        const say = voiceDelivery(speechText, tone && (splitBilingualText(tone)?.original || tone), vc);
+        const blob = await synthesizeSpeech(say.text, vc, { emotion: say.emotion, speed: say.speed });
         if (!blob) throw new Error("合成失敗");
         const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -2480,7 +2551,8 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const speechText = bilingual?.original || text;
     const synthesizedFromText = msg.mediaData?.synthesizedFromText;
     // 只有文字改過才重做；以前合成時用的情緒（synthesizedEmotion）不比，舊的照放，不多扣額度
-    const needsResynthesis = msg.role !== "user" && synthesizedFromText !== speechText;
+    // 舊語音的字裡夾著 (sighs) 這種標記、現在拿掉了，也不算改過
+    const needsResynthesis = msg.role !== "user" && synthesizedFromText !== speechText && stripVoiceTone(synthesizedFromText ?? "") !== speechText;
     const duration = msg.mediaData?.voiceDuration || Math.max(2, Math.ceil(speechText.length / 4));
 
     const playSrc = (src: string) => {
@@ -2521,7 +2593,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         }
         setSynthesizing(true);
         setSynthFailed(false);
-        synthesizeVoiceForMessage(msg.id, characterId, speechText)
+        synthesizeVoiceForMessage(msg.id, characterId, speechText, msg.mediaData?.voiceTone)
             .then((dataUrl) => {
                 if (onUpdate && _voiceLatestText.get(msg.id) === speechText) onUpdate({ ...msg, mediaUrl: dataUrl, mediaData: { ...msg.mediaData, synthesizedFromText: speechText } });
                 if (!mountedRef.current) return;
@@ -2546,17 +2618,15 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     });
 
     return (
-        <div className="voice-msg-bubble" onClick={handlePlay}
-            style={{ minWidth: `${Math.min(60 + duration * 8, 220)}px` }}
-        >
+        <div className="voice-msg-bubble" onClick={handlePlay}>
             <div className="voice-msg-icon-shell">
                 <div className="voice-msg-icon">
                 {synthesizing ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" className="animate-spin" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" /></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" className="animate-spin" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" /></svg>
                 ) : playing ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
                 ) : (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
                 )}
                 </div>
             </div>

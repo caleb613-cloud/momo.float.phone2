@@ -1,5 +1,6 @@
 import { lengthLimitRule } from "./length-limits";
-import { toneAfter } from "./tone-rule";
+import { toneAfter, withPlainTaiwan } from "./tone-rule";
+import { buildRewriteNote, rejectedReply } from "./rewrite-note";
 import { loadCharacters } from "./character-storage";
 import { usedPhrasesNote } from "./story-continuity";
 import { nextPaint } from "./next-paint";
@@ -7,6 +8,7 @@ import { previewMessagesForApi, sendLLMRequest, sendLLMStreamRequest, sendLLMToo
 import type { ChatMessage } from "./chat-storage";
 import { assemblePromptPayload } from "./llm-prompt-assembler";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
@@ -22,8 +24,7 @@ import {
 } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import {
   executeCoCreateToolCalls,
   finalizeCoCreateToolArtifacts,
@@ -58,7 +59,7 @@ const MAX_COCREATE_TOOL_ROUNDS = 3;
 const WRITE_OUTPUT_LIMIT = 30000;
 const DISCUSS_OUTPUT_LIMIT = 30000;
 const STREAM_ACTION_SAFE_TAIL = 24;
-const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計劃穩定。它是你的創作臺賬。當出現會影響後續創作的重要資訊時，你可以主動維護它。";
+const WRITER_NOTEBOOK_NOTE = "你有一個由你自行維護的作品筆記本。它會在每輪共創時重新注入給你，用於保持故事大綱、伏筆、人物連續性、核心設定和後續計畫穩定。它是你的創作紀錄。當出現會影響後續創作的重要資訊時，你可以主動維護它。";
 
 type CoCreateRuntime = {
   character: NonNullable<ReturnType<typeof loadCharacters>[number]>;
@@ -390,9 +391,9 @@ function buildHistory(session: CoCreateSession): ChatMessage[] {
 
 function nativeActionPromptHint(variant: "write" | "read"): string {
   if (variant === "read") {
-    return "你可以通過系統提供的原生動作讀取章節、角色、人物關係和作品筆記。討論模式只能讀取，不能寫入、編輯或刪除；需要檢視資料時直接呼叫動作，不要輸出方括號動作指令。";
+    return "你可以用系統提供的原生動作讀取章節、角色、人物關係和作品筆記。討論模式只能讀取，不能寫入、編輯或刪除；需要檢視資料時直接呼叫動作，不要輸出方括號動作指令。";
   }
-  return "你可以通過系統提供的原生動作讀取或維護章節、角色、人物關係和作品筆記。需要讀取或寫入時直接呼叫動作；不要輸出方括號動作指令。";
+  return "你可以用系統提供的原生動作讀取或維護章節、角色、人物關係和作品筆記。需要讀取或寫入時直接呼叫動作；不要輸出方括號動作指令。";
 }
 
 function formatNativeActionResult(result: CoCreateToolResult): string {
@@ -564,7 +565,7 @@ export async function generateCoCreateReply(
   session: CoCreateSession,
   mode: CoCreateMode,
   callbacks?: CoCreateGenerationCallbacks,
-  options?: { signal?: AbortSignal; /** 重寫：這次要換掉的那幾段（原本的字） */ replaced?: readonly CoCreateMessage[] },
+  options?: { signal?: AbortSignal; /** 重寫：這次要換掉的那幾段（原本的字） */ replaced?: readonly CoCreateMessage[]; /** 重試時她寫的「哪裡不對」：只用這一次 */ reason?: string },
 ): Promise<CoCreateGenerationResult> {
   await nextPaint(); // 先讓「生成中」畫出來
   const runtime = resolveRuntime(session.partnerCharacterId);
@@ -625,7 +626,7 @@ export async function generateCoCreateReply(
     appTags,
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
-    scheduleSummary: buildCalendarScheduleMarker("character", runtime.character.id, characterWeekStart(runtime.character.id)),
+    scheduleSummary: buildRecentDaysSchedule(runtime.character.id),
     worldBookActivationContext: cocreateActivationContext,
     recentBlocks,
     unifiedRecentItems,
@@ -643,6 +644,13 @@ export async function generateCoCreateReply(
   if (usedNote) llmMessages.push({ role: "system", content: usedNote });
   const ownLength = mode === "write" ? lengthLimitRule("cocreate", "這一輪寫的故事正文", runtime.userName) : "";
   if (ownLength) llmMessages.push({ role: "system", content: ownLength });
+  const rewriteNote = options?.reason && buildRewriteNote({
+    reason: options.reason,
+    rejected: rejectedReply((options.replaced ?? []).filter((message) => !message.promptHidden)),
+    user: runtime.userName,
+    kind: mode === "write" ? "cocreate" : "chat",
+  });
+  if (rewriteNote) llmMessages.push({ role: "system", content: rewriteNote });
 
   const toolNotices: string[] = [];
   const toolDebugs: string[] = [];
@@ -931,7 +939,7 @@ export async function previewCoCreatePromptPayload(
     history.map((message) => message.content).join("\n"),
   ].filter(Boolean).join("\n");
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(runtime.character.id, cocreateActivationContext, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
+    recallForPreview(runtime.character.id, cocreateActivationContext, memConfig, history.length ? { events: history.slice(-6).map(message => message.content) } : undefined).catch(() => null),
     retrieveCoreMemoriesForPrompt(runtime.character.id, memConfig).catch(() => null),
   ]);
   const llmMessages = assemblePromptPayload({
@@ -948,7 +956,7 @@ export async function previewCoCreatePromptPayload(
     appTags,
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
-    scheduleSummary: buildCalendarScheduleMarker("character", runtime.character.id, characterWeekStart(runtime.character.id)),
+    scheduleSummary: buildRecentDaysSchedule(runtime.character.id),
     worldBookActivationContext: cocreateActivationContext,
     recentBlocks,
     unifiedRecentItems,
@@ -1135,7 +1143,7 @@ export async function generateCoCreateSessionMemory(
     "- 提取這段對話浮現出的關鍵想法、判斷、風格傾向、伏筆決定、待辦、情緒基調。",
     "- 不要複述每一句；要做沉澱。",
     "- 100-300 字，一律用台灣繁體中文。",
-    "- 直接輸出純文本，不要 XML / JSON / 標題 / 解釋。",
+    "- 直接輸出純文字，不要 XML / JSON / 標題 / 解釋。",
   ].join("\n");
 
   const userPrompt = [
@@ -1149,7 +1157,7 @@ export async function generateCoCreateSessionMemory(
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
+      { role: "user", content: withPlainTaiwan(userPrompt) },
     ],
     { temperature: 0.3, max_tokens: 800 },
   );

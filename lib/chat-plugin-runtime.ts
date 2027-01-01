@@ -9,6 +9,7 @@
 //  - 連續兩次啟動未完成（外掛把頁面搞崩）自動進入安全模式，跳過全部外掛
 //  - URL 加 ?plugin-safe-mode=1 手動進入安全模式（逃生艙）
 
+import { chatApiConfigs } from "./chat-api-configs";
 import { kvGet, kvSet, kvRemove, hydrateKvDb } from "./kv-db";
 import { hydrateChatStorage, loadChatMessages, loadChatSessions, loadChatContacts, pushChatMessage, updateChatMessage, type ChatMessage } from "./chat-storage";
 import { isMediaStoreRef, loadMediaBlob } from "./media-cache-storage";
@@ -372,8 +373,9 @@ class ChatPluginRuntime {
                 // 插件的模型呼叫有次數上限（每個插件同時 1 個、10 分鐘 20 次），輸出長度也有上限。
                 chat: ({ prompt, system, temperature, maxTokens }) => runWithCallLimit(pluginAiLimiter, PLUGIN_AI_LIMIT, pluginId, async () => {
                     const configs = loadApiConfigs();
-                    const defaultId = loadBindingConfig().globalDefaults.apiConfigId;
-                    const config = (defaultId ? configs.find(c => c.id === defaultId) : undefined) ?? configs[0];
+                    const bindings = loadBindingConfig();
+                    const defaultId = bindings.globalDefaults.apiConfigId;
+                    const config = (defaultId ? configs.find(c => c.id === defaultId) : undefined) ?? chatApiConfigs(configs, bindings)[0];
                     if (!config) throw new Error("還沒設定任何模型 API，請先到設定新增。");
                     const messages: { role: string; content: string }[] = [];
                     if (system?.trim()) messages.push({ role: "system", content: system });

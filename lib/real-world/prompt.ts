@@ -7,9 +7,9 @@ import { describeHolidayToday } from "./holidays";
 import { getAiSelfModelState } from "./ai-self-model";
 import { AI_SELF_HANDOFF_LINE, buildAiSelfProfileLine } from "./self-profile";
 import { loadRealWorldSettings, WORLD_VIEWS, type RealWorldCharacter, type RealWorldSettings, type WorldView, type MeetMode } from "./types";
-import { buildRelationshipLine, describeMeetMode, meetNoteTail, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
+import { buildRelationshipLine, describeMeetMode, meetNoteTail, meetsOffline, resolveMeetMode, worldNoteLine, worldNoteText } from "./relationship";
 import { canSendRealMoney, crossWorldMoneyLine, moneyGapText } from "./money";
-import { describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
+import { describeTomorrow, describeWeather, rainChanceAhead, readWeatherCache, type WeatherEntry } from "./weather";
 import { awayFromHome, buildUserLocationLine, homeWeatherCity, locatedWeatherCity, locationShare, locationVisibleTo, userPlaceLabel, type LocationResult } from "./location";
 import { isFuturePromptNow, resolvePromptNow } from "@/lib/prompt-now";
 
@@ -47,6 +47,8 @@ export type RealWorldPromptInput = {
   now?: number;
   /** 想像類 App（劇情、漫卷、共創、攻略本、夢境、查手機）：本體角色不套本體規則，改用一句「一起想像」 */
   imaginative?: boolean;
+  /** 線下：設定了見面方式的，這時候就是見到面 */
+  offline?: boolean;
 };
 
 /** 她明確選了見面方式才有的那句（私聊、群聊同一套）；世界觀本身說得清楚時回空。 */
@@ -62,15 +64,24 @@ function viewLine(view: WorldView, meet: MeetMode): string {
   if (view === "same_far" && meet && meet !== "sometimes") return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差。";
   if (view === "parallel" && meet && meet !== "no") return "世界觀：你在另一個真實世界，平常和對方靠手機相通，你這邊用虛擬地名。";
   if (view === "aware_fiction" && meet && meet !== "no") return "世界觀：你知道自己是遊戲或動漫裡的角色，平常和對方靠手機相通。";
+  // 她自己選了「不能見面」就照她選的；沒選時讓角色卡的寫法優先
+  const card = meet ? "" : "角色卡寫明了怎麼見面的，照角色卡。";
   switch (view) {
     case "same": return "世界觀：你和對方生活在同一個現實世界，可以見面，只是各住各的地方。";
     case "same_far": return "世界觀：你和對方生活在同一個現實世界但相隔兩地，有時差，理論上能見面但通常見不到，手機是主要聯絡方式。";
-    case "parallel": return "世界觀：你在另一個真實世界，和對方只靠手機相通，無法真的見面，你這邊用虛擬地名；若出現見面情節，視為兩人一起想像的場景，不是真的跨世界見面。";
-    case "aware_fiction": return "世界觀：你知道自己是遊戲或動漫裡的角色，和對方只靠手機相通，無法真的見面；若出現見面情節，視為兩人一起想像的場景。";
+    case "parallel": return `世界觀：你在另一個真實世界，和對方只靠手機相通，無法真的見面，你這邊用虛擬地名；若出現見面情節，視為兩人一起想像的場景，不是真的跨世界見面。${card}`;
+    case "aware_fiction": return `世界觀：你知道自己是遊戲或動漫裡的角色，和對方只靠手機相通，無法真的見面；若出現見面情節，視為兩人一起想像的場景。${card}`;
     case "ai_self": return "";
     default: return "";
   }
 }
+
+/** 平行、架空：兩邊的地名一起送時寫明不在同一個世界，不然會當成同一張地圖算距離。她寫了怎麼過來的照她寫的 */
+function apartNote(ch: RealWorldCharacter | undefined, who: string): string {
+  if (ch?.worldView !== "parallel" && ch?.worldView !== "aware_fiction") return "";
+  return `和${who}不在同一個世界，禁止算兩地的距離、路程、車程${ch.meetMode === "special" && ch.meetNote?.trim() ? "；怎麼過去照見面方式" : ch.worldNote?.trim() ? "；怎麼過去照世界觀補充" : ""}`;
+}
+const inBrackets = (...notes: string[]): string => { const text = notes.filter(Boolean).join("；"); return text ? `（${text}）` : ""; };
 
 function localTime(timeZone: string, now: Date): string {
   const tz = normalizeTimeZone(timeZone);
@@ -93,14 +104,14 @@ function weatherTip(w: WeatherEntry): string {
   return "";
 }
 
-function weatherText(label: string, who: string, entry: WeatherEntry | null, timeZone: string | undefined): string {
+export function weatherText(label: string, who: string, entry: WeatherEntry | null, timeZone: string | undefined): string {
   if (!entry || !isCurrent(entry.fetchedAt, Date.now())) return "";
   const w = forToday(entry, timeZone, Date.now());
-  const tip = weatherTip(w);
-  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${tip ? `。提示：${tip}` : ""}`;
+  const tip = weatherTip(w), next = describeTomorrow(w);
+  return `${who}${label ? `（${label}）` : "的天氣"}：${describeWeather(w)}${next ? `；${next}` : ""}${tip ? `。提示：${tip}` : ""}`;
 }
 
-const WEATHER_MENTION_GUIDE = "天氣怎麼提：只在對方要出門、話題聊到天氣，或天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句；其他時候不要主動提天氣。";
+const WEATHER_MENTION_GUIDE = "天氣怎麼提：天氣是給你判斷用的。只在對方要出門、話題聊到天氣，或天氣明顯特別（下雨、驟冷、酷熱）時才自然帶一句，特別的天氣提過一次就好；沒什麼變化時禁止提，也禁止寫成特地打開天氣來看。要提就用平常說話的方式講感覺或該帶什麼，禁止照念城市名加度數、降雨機率；對方問幾度才講數字。";
 
 function weatherCompanionActive(): boolean {
   try {
@@ -185,21 +196,23 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
     const profileLine = buildAiSelfProfileLine(input.characterId);
     if (profileLine) lines.push(profileLine);
   }
+  const met = input.offline === true && meetsOffline(input.characterId, ch);
   const vl = viewLine(view, ch?.meetMode ?? "");
-  if (vl) lines.push(vl);
-  const note = worldNoteLine(input.characterId, input.characterName, userName);
+  if (vl) lines.push(met ? vl.replace("平常和對方靠手機相通", "線上聊天時和對方靠手機相通") : vl);
+  const note = worldNoteLine(input.characterId, input.characterName, userName, met);
   if (note) lines.push(note);
 
   const relLine = buildRelationshipLine(input.characterId, userName);
   if (relLine) lines.push(relLine);
   // 世界觀已說明見面狀況；只有使用者明確選了才補一句
   const meetDesc = chosenMeetDesc(ch);
-  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}${meetNoteTail(ch)}`);
+  if (meetDesc) lines.push(`你們能不能見面：${meetDesc}${met ? "" : meetNoteTail(ch)}`);
   // 隔著世界給不了真的錢（想像類 App 不套）
   if (!input.imaginative && !canSendRealMoney(input.characterId, s)) lines.push(crossWorldMoneyLine(userName, moneyGapText(input.characterId, s)));
 
   // 定位只給看得到的角色；離開平常所在地時虛擬地名先不套用，回來再恢復
-  const canSeeLocation = input.includeLocation === true && locationVisibleTo(s, input.characterId);
+  // 線下是場景自己寫的地方和天氣：手機定位、即時天氣會跟場景打架，不帶
+  const canSeeLocation = input.offline !== true && input.includeLocation === true && locationVisibleTo(s, input.characterId);
   // 只用這一輪取得的位置（chat-engine 每輪重新定位），不讀記憶體裡可能過時的結果
   const turnLocation = canSeeLocation ? input.location ?? null : null;
   const located = canSeeLocation ? locatedWeatherCity(s, turnLocation) : "";
@@ -221,12 +234,12 @@ export function buildRealWorldPromptParts(input: RealWorldPromptInput): { stable
 
   const charLabel = ch ? (ch.virtualName || (view === "parallel" ? "" : ch.city)) : "";
   if (!aiSelf) {
-    if (charLabel) live.push(`你所在地：${charLabel}`);
-    else if (view === "parallel") live.push("你所在地：你的世界（不要說出真實城市）");
+    if (charLabel) live.push(`你所在地：${charLabel}${inBrackets(apartNote(ch, userName))}`);
+    else if (view === "parallel") live.push(`你所在地：你的世界${inBrackets("不要說出真實城市", apartNote(ch, userName))}`);
   }
 
   const beforeWeather = live.length;
-  if (s.weatherEnabled && !future && !weatherCompanionActive()) {
+  if (s.weatherEnabled && input.offline !== true && !future && !weatherCompanionActive()) {
     const uw = userCity ? weatherText(weatherLabel, `${userName}那邊`, readWeatherCache(userCity), s.user.timeZone) : "";
     if (uw) live.push(uw);
     if (!aiSelf && ch?.city && charLabel) {
@@ -294,7 +307,7 @@ export function buildHomesLine(characterId: string, characterName: string, userN
     const s = loadRealWorldSettings(), ch = s.characters[characterId];
     if (ch?.worldView === "ai_self") return "";
     const his = ch ? ch.virtualName || (ch.worldView === "parallel" ? "" : ch.city) : "", hers = userPlaceLabel(s);
-    return [his ? `${characterName}住在${his}` : "", hers ? `${userName}住在${hers}` : ""].filter(Boolean).join("；");
+    return [his ? `${characterName}住在${his}` : "", hers ? `${userName}住在${hers}` : "", his && hers ? apartNote(ch, userName).replace(/^和.+?不在/, "兩地不在") : ""].filter(Boolean).join("；");
   } catch {
     return "";
   }
@@ -310,10 +323,10 @@ function groupViewText(view: WorldView, userName: string, meet: MeetMode): strin
   }
 }
 
-/** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上 */
-export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter): string {
+/** 群聊裡一位成員的世界觀補充：寫明只用在他自己身上（who：寫得一字不差的那幾位一起列） */
+export function memberWorldNote(member: { id: string; name: string }, userName: string, cfg?: RealWorldCharacter, met = false, who = member.name): string {
   const note = worldNoteText(member.id, member.name, userName, cfg);
-  return note ? `世界觀補充（${userName}寫的，只用在${member.name}身上；跟其他規則寫的不同時，包含能不能見面、怎樣算見面，都照這段）：${note}` : "";
+  return note ? `世界觀補充（${userName}寫的，只用在${who}身上；跟其他規則寫的不同時，${met ? "都照這段，只有見面照見面方式；裡面說的平常怎麼聯絡，是線上聊天的時候" : "包含能不能見面、怎樣算見面，都照這段"}）：${note}` : "";
 }
 
 export type GroupRealWorldDeps = {
@@ -337,6 +350,25 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
   const future = isFuturePromptNow(deps.now, realNow);
   const who = userName.trim() || "對方";
   const lines: string[] = [];
+  // 見面方式、世界觀補充：一字不差的幾位合成一行，寫明是誰；差一個字就各寫各的
+  const shared = { meet: new Map<string, string[]>(), note: new Map<string, Array<typeof members[number]>>() };
+  const meetOf = (m: typeof members[number], ch: RealWorldCharacter): string => {
+    const view = ch.worldView ?? "default";
+    if (view === "ai_self") return "";
+    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
+    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
+    const text = unchosenApart ? `${describeMeetMode({ mode: "no", note: "" })}（角色卡寫明了怎麼見面的，照角色卡）` : chosenMeetDesc(ch);
+    return text && `能不能見面 ${text}${deps.offline === true && meetsOffline(m.id, ch) ? "" : meetNoteTail(ch)}`;
+  };
+  // 比的是她寫的內容和「線下見不見得到面」那句，名字不算
+  const noteKey = (m: typeof members[number], ch: RealWorldCharacter) => (ch.worldView ?? "default") === "ai_self" ? "" : memberWorldNote(m, who, ch, deps.offline === true && meetsOffline(m.id, ch), "");
+  for (const m of members) {
+    const ch = s.characters[m.id];
+    if (!ch) continue;
+    const meet = meetOf(m, ch), note = noteKey(m, ch);
+    if (meet) shared.meet.set(meet, [...(shared.meet.get(meet) ?? []), m.name]);
+    if (note) shared.note.set(note, [...(shared.note.get(note) ?? []), m]);
+  }
   for (const m of members) {
     const ch = s.characters[m.id];
     if (!ch) continue;
@@ -344,34 +376,38 @@ export function buildRealWorldGroupBlock(members: Array<{ id: string; name: stri
     if (view === "ai_self") continue;
     const parts: string[] = [];
     const place = ch.virtualName || (view === "parallel" ? "" : ch.city);
-    if (place) parts.push(`所在地 ${place}`);
-    else if (view === "parallel") parts.push("所在地 他的世界（不說真實城市）");
-    if (s.weatherEnabled && !future && !weatherCompanionActive() && ch.city && place) {
+    if (place) parts.push(`所在地 ${place}${inBrackets(apartNote(ch, who))}`);
+    else if (view === "parallel") parts.push(`所在地 他的世界${inBrackets("不說真實城市", apartNote(ch, who))}`);
+    if (s.weatherEnabled && deps.offline !== true && !future && !weatherCompanionActive() && ch.city && place) {
       const w = readWeather(ch.city);
       if (w && isCurrent(w.fetchedAt, realNow)) parts.push(groupWeather(w));
     }
     const viewText = groupViewText(view, who, ch.meetMode);
-    if (viewText) parts.push(`世界觀 ${viewText}`);
-    // 平行、架空沒選：線上聊天當作不能見面（線下照舊見得到）
-    const unchosenApart = !deps.offline && !ch.meetMode && (view === "parallel" || view === "aware_fiction");
-    const meetDesc = unchosenApart ? describeMeetMode({ mode: "no", note: "" }) : chosenMeetDesc(ch);
-    if (meetDesc) parts.push(`能不能見面 ${meetDesc}${meetNoteTail(ch)}`);
+    const met = deps.offline === true && meetsOffline(m.id, ch);
+    if (viewText) parts.push(`世界觀 ${met ? viewText.replace("平常靠手機", "線上聊天時靠手機") : viewText}`);
+    const meet = meetOf(m, ch);
+    if (meet && shared.meet.get(meet)!.length < 2) parts.push(meet);
     if (!canSendRealMoney(m.id, s)) parts.push(`${moneyGapText(m.id, s)}，不能轉帳、發紅包或代付請求給${who}`);
     // 她寫的補充放這位成員的最後：可能有好幾行，前面幾項才不會被隔開
-    const note = memberWorldNote(m, who, ch);
-    if (note) parts.push(note);
+    if ((shared.note.get(noteKey(m, ch))?.length ?? 0) < 2) { const note = memberWorldNote(m, who, ch, met); if (note) parts.push(note); }
     if (parts.length) lines.push(`${m.name}：${parts.join("；")}`);
+  }
+  for (const [text, names] of shared.meet) if (names.length > 1) lines.push(`${names.join("、")}：${text}`);
+  for (const [, same] of shared.note) if (same.length > 1) {
+    const ch = s.characters[same[0].id], met = deps.offline === true && meetsOffline(same[0].id, ch);
+    lines.push(memberWorldNote(same[0], who, ch, met, same.map(m => m.name).join("、")));
   }
   // 使用者自己的所在地與天氣（私聊一直有，群聊以前只列成員）；群聊不帶即時定位，只用設定的城市
   if (lines.length) {
     const userPlace = s.location ? userPlaceLabel(s) : s.user?.virtualName || s.user?.city || "";
     const userParts: string[] = [];
     if (userPlace) userParts.push(`所在地 ${userPlace}`);
-    if (s.weatherEnabled && !future && !weatherCompanionActive() && s.user?.city && userPlace) {
+    if (s.weatherEnabled && deps.offline !== true && !future && !weatherCompanionActive() && s.user?.city && userPlace) {
       const w = readWeather(s.user.city);
       if (w && isCurrent(w.fetchedAt, realNow)) userParts.push(groupWeather(w));
     }
     if (userParts.length) lines.push(`${who}（使用者）：${userParts.join("；")}`);
+    if (lines.some(line => line.includes("天氣 "))) lines.push(WEATHER_MENTION_GUIDE.replaceAll("對方", who));
   }
   return lines.length ? `### 現實世界（成員）\n${lines.map(l => `- ${l}`).join("\n")}` : "";
 }

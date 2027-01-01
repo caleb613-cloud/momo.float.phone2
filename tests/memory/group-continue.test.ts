@@ -4,7 +4,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { previewGroupPromptPayload } from "../../lib/group-chat-engine";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "../../lib/group-continue";
-import { adaptChatOutputRules, buildCareLines, CHAT_RESPOND_RULE, CHAT_STYLE_RULE, PREV_CHAT_RESPOND_RULE, PREV_CHAT_STYLE_RULE } from "../../lib/chat-alive";
+import { adaptChatOutputRules, buildCareLines, PRIVATE_RESPOND_RULE, PREV_CHAT_RESPOND_RULE, PREV_CHAT_STYLE_RULE } from "../../lib/chat-alive";
 import { adaptGroupChatFactoryText, GROUP_QUESTION_RULE, GROUP_TENSION_RULE, PREV_GROUP_QUESTION_RULE, PREV_GROUP_TENSION_RULE } from "../../lib/preset-factory-compat";
 import { createBuiltinPreset } from "../../lib/builtin-preset";
 import { loadApiConfigs, saveApiConfigs } from "../../lib/settings-storage";
@@ -64,7 +64,7 @@ test("上一版出廠原文換新，換兩次結果一樣；她自己改過的�
     assert.equal(adaptGroupChatFactoryText(once), once);
     const mine = PREV_CHAT_RESPOND_RULE.replace("用你自己的看法", "用你獨特的看法");
     const chat = adaptChatOutputRules("chat_output_format", `${PREV_CHAT_STYLE_RULE}\n${PREV_CHAT_RESPOND_RULE}\n${mine}`, false);
-    assert.equal(chat, `${CHAT_STYLE_RULE}\n${CHAT_RESPOND_RULE}\n${mine}`);
+    assert.equal(chat, `${PRIVATE_RESPOND_RULE}\n${mine}`);
 });
 
 test("叮嚀：所有種類同一件事最多一次，真的有事不受限", () => {

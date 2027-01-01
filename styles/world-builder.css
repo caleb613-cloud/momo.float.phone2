@@ -10,7 +10,7 @@
   --wb-safe-top: max(env(safe-area-inset-top, 0px), var(--standalone-safe-area-top, 0px), var(--wb-top-fallback, 0px));
   --wb-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--standalone-safe-area-bottom, 0px));
   color: #e0ddd8;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--app-font-family, system-ui, sans-serif);
   overflow: hidden;
 }
 
@@ -41,14 +41,16 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   cursor: pointer;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 500;
   transition: all 0.25s;
 }
 
-.wb-topbar-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.15);
-  color: rgba(255, 255, 255, 0.9);
+@media (hover: hover) and (pointer: fine) {
+  .wb-topbar-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.9);
+  }
 }
 
 .wb-topbar-btn:disabled {
@@ -73,7 +75,7 @@
   align-items: center;
   justify-content: center;
   color: rgba(255,255,255,0.3);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 .wb-initial-boot {
@@ -125,7 +127,7 @@
   background: rgba(255, 255, 255, 0.07);
   color: rgba(255, 248, 232, 0.76);
   font: inherit;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
 }
@@ -170,7 +172,7 @@
 
 .wb-initial-copy span {
   color: #f5c668;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.08em;
 }
@@ -178,7 +180,7 @@
 .wb-initial-copy h1 {
   margin: 0;
   color: rgba(255, 248, 232, 0.96);
-  font-size: calc(21px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   line-height: 1.3;
   font-weight: 750;
   letter-spacing: 0.06em;
@@ -187,7 +189,7 @@
 .wb-initial-copy p {
   margin: 0;
   color: rgba(255, 248, 232, 0.58);
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -221,7 +223,7 @@
   color: rgba(255, 255, 255, 0.9);
   padding: 0 4px 0 18px;
   border-radius: 22px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   pointer-events: none;
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -262,7 +264,7 @@
   border-radius: 999px;
   background: rgba(18, 17, 16, 0.72);
   color: rgba(255, 248, 232, 0.88);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 650;
   line-height: 1.25;
   pointer-events: none;
@@ -285,7 +287,7 @@
   border-radius: 999px;
   background: rgba(18, 17, 16, 0.68);
   color: rgba(255, 248, 232, 0.9);
-  font-size: 11px;
+  font-size: var(--type-note);
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
@@ -330,7 +332,7 @@
 
 .wb-palette-header h2 {
   margin: 0;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   letter-spacing: 2px;
   color: rgba(255, 255, 255, 0.75);
   white-space: nowrap;
@@ -349,7 +351,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   cursor: pointer;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   transition: all 0.2s;
 }
 
@@ -362,14 +364,14 @@
 .wb-categories {
   display: flex;
   gap: 5px;
-  padding: 6px 14px;
+  padding: 11px 14px;
   overflow-x: auto;
   flex-shrink: 0;
 }
 
 .wb-categories button {
   padding: 6px 14px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   background: rgba(255, 255, 255, 0.04);
   color: rgba(255, 255, 255, 0.4);
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -407,17 +409,19 @@
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 14px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   text-align: center;
   transition: all 0.25s;
   flex-shrink: 0;
 }
 
-.wb-model-item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+@media (hover: hover) and (pointer: fine) {
+  .wb-model-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.15);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
 }
 
 .wb-model-thumb {
@@ -478,7 +482,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .wb-gen-tabs button.active {
@@ -515,15 +519,17 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help)*var(--app-text-scale,1));
   white-space: nowrap;
   font-weight: 500;
   transition: all 0.2s;
 }
 
-.wb-gen-input button:hover,
-.wb-upload-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+@media (hover: hover) and (pointer: fine) {
+  .wb-gen-input button:hover,
+  .wb-upload-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
 }
 
 .wb-gen-input button:disabled,
@@ -537,7 +543,7 @@
 }
 
 .wb-gen-progress {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.4);
 }
 
@@ -565,7 +571,7 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.85);
   font-weight: 600;
 }
@@ -575,7 +581,7 @@
   border: none;
   color: rgba(255, 120, 100, 0.7);
   cursor: pointer;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   padding: 0 2px;
   line-height: 1;
 }
@@ -586,8 +592,10 @@
   justify-content: center;
 }
 
-.wb-float-close:hover {
-  color: rgba(255, 120, 100, 1);
+@media (hover: hover) and (pointer: fine) {
+  .wb-float-close:hover {
+    color: rgba(255, 120, 100, 1);
+  }
 }
 
 .wb-float-section {
@@ -596,7 +604,7 @@
 
 .wb-float-label {
   display: block;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.78);
   margin-bottom: 4px;
   letter-spacing: 1px;
@@ -606,7 +614,7 @@
   flex-shrink: 0;
   min-width: 28px;
   white-space: nowrap;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.78);
 }
 
@@ -617,7 +625,7 @@
 }
 
 .wb-size-tag {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-family: monospace;
   font-weight: 700;
 }
@@ -648,7 +656,7 @@
 
 .wb-rotate-label {
   width: 14px;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   text-align: center;
 }
 
@@ -660,14 +668,16 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   cursor: pointer;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1;
   transition: all 0.2s;
 }
 
-.wb-rotate-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.85);
+@media (hover: hover) and (pointer: fine) {
+  .wb-rotate-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.85);
+  }
 }
 
 .wb-scale-lock {
@@ -675,7 +685,7 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 4px;
   cursor: pointer;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255,255,255,0.85);
   padding: 2px 6px;
   line-height: 1;
@@ -692,7 +702,7 @@
 }
 
 .wb-scale-value {
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.78);
 }
 
@@ -704,13 +714,15 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   margin-bottom: 6px;
   transition: all 0.2s;
 }
 
-.wb-array-toggle:hover {
-  background: rgba(255, 255, 255, 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .wb-array-toggle:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .wb-array-panel {
@@ -745,7 +757,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   cursor: pointer;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .wb-axis-btn.active {
@@ -761,14 +773,16 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: 500;
   margin-top: 2px;
   transition: all 0.2s;
 }
 
-.wb-array-apply:hover {
-  background: rgba(255, 255, 255, 0.18);
+@media (hover: hover) and (pointer: fine) {
+  .wb-array-apply:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
 }
 
 .wb-delete-btn {
@@ -780,13 +794,15 @@
   border: 1px solid rgba(255, 100, 80, 0.15);
   border-radius: 12px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   transition: all 0.2s;
 }
 
-.wb-delete-btn:hover {
-  background: rgba(255, 100, 80, 0.15);
-  color: rgba(255, 120, 100, 1);
+@media (hover: hover) and (pointer: fine) {
+  .wb-delete-btn:hover {
+    background: rgba(255, 100, 80, 0.15);
+    color: rgba(255, 120, 100, 1);
+  }
 }
 
 /* ── 彈窗（毛玻璃） ── */
@@ -820,7 +836,7 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
-  font-size: calc(16px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   font-weight: 600;
   color: rgba(255, 255, 255, 0.85);
 }
@@ -831,7 +847,7 @@
 
 .wb-modal-label {
   display: block;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.4);
   margin-bottom: 5px;
 }
@@ -866,7 +882,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   cursor: pointer;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   transition: all 0.2s;
 }
 
@@ -884,12 +900,14 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   cursor: pointer;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   transition: all 0.2s;
 }
 
-.wb-modal-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+@media (hover: hover) and (pointer: fine) {
+  .wb-modal-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
 }
 
 .wb-modal-btn:disabled {
@@ -903,12 +921,14 @@
   border-color: rgba(100, 180, 255, 0.25);
 }
 
-.wb-modal-primary:hover {
-  background: rgba(100, 180, 255, 0.3);
+@media (hover: hover) and (pointer: fine) {
+  .wb-modal-primary:hover {
+    background: rgba(100, 180, 255, 0.3);
+  }
 }
 
 .wb-modal-progress {
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.5);
   margin: 8px 0;
 }
@@ -918,7 +938,7 @@
   text-align: center;
   padding: 8px;
   color: rgba(140, 200, 255, 0.8);
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   text-decoration: underline;
 }
 
@@ -939,7 +959,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   cursor: pointer;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   transition: all 0.2s;
 }
 
@@ -991,7 +1011,7 @@
   color: rgba(255, 255, 255, 0.8);
   border: none;
   border-radius: 50%;
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1001,7 +1021,7 @@
 
 .wb-modal-hint {
   display: block;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.3);
   margin-top: 6px;
 }
@@ -1009,7 +1029,7 @@
 /* ── 確認視窗 ── */
 .wb-confirm-text {
   margin: 0 0 14px;
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.72);
 }
@@ -1026,7 +1046,7 @@
   justify-content: space-between;
   padding: 10px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.75);
 }
 
@@ -1081,8 +1101,10 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
 }
 
-.wb-theme-btn:hover {
-  border-color: rgba(255, 255, 255, 0.4);
+@media (hover: hover) and (pointer: fine) {
+  .wb-theme-btn:hover {
+    border-color: rgba(255, 255, 255, 0.4);
+  }
 }
 
 /* ── 淺色主題覆蓋 ── */
@@ -1093,9 +1115,11 @@
   backdrop-filter: blur(30px);
 }
 
-.wb-light .wb-topbar-btn:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.12);
-  color: rgba(62, 50, 42, 0.95);
+@media (hover: hover) and (pointer: fine) {
+  .wb-light .wb-topbar-btn:hover:not(:disabled) {
+    background: rgba(0, 0, 0, 0.12);
+    color: rgba(62, 50, 42, 0.95);
+  }
 }
 
 .wb-light .wb-bottom-bar {
@@ -1137,9 +1161,11 @@
   border-color: rgba(0, 0, 0, 0.08);
 }
 
-.wb-light .wb-model-item:hover {
-  background: rgba(255, 255, 255, 0.8);
-  border-color: rgba(0, 0, 0, 0.15);
+@media (hover: hover) and (pointer: fine) {
+  .wb-light .wb-model-item:hover {
+    background: rgba(255, 255, 255, 0.8);
+    border-color: rgba(0, 0, 0, 0.15);
+  }
 }
 
 .wb-light .wb-model-thumb {
@@ -1170,9 +1196,11 @@
   border-color: rgba(0, 0, 0, 0.08);
 }
 
-.wb-light .wb-rotate-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
-  color: rgba(82, 68, 58, 0.9);
+@media (hover: hover) and (pointer: fine) {
+  .wb-light .wb-rotate-btn:hover {
+    background: rgba(0, 0, 0, 0.08);
+    color: rgba(82, 68, 58, 0.9);
+  }
 }
 
 .wb-light .wb-scale-value {
@@ -1258,7 +1286,7 @@
 }
 
 .wb-scene-name {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.8);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1266,7 +1294,7 @@
 }
 
 .wb-scene-meta {
-  font-size: calc(10px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: rgba(255, 255, 255, 0.3);
 }
 
@@ -1283,7 +1311,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   cursor: pointer;
-  font-size: calc(11px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .wb-scene-btn-primary {
@@ -1311,7 +1339,9 @@
     border-color: rgba(0, 0, 0, 0.1);
   }
   & .wb-modal-input::placeholder { color: rgba(82, 68, 58, 0.7); }
-  & .wb-modal-btn:hover { background: rgba(0, 0, 0, 0.08); }
+  @media (hover: hover) and (pointer: fine) {
+    & .wb-modal-btn:hover { background: rgba(0, 0, 0, 0.08); }
+  }
   & :is(.wb-modal-primary, .wb-scene-btn-primary) {
     background: rgba(0, 0, 0, 0.1);
     color: rgba(62, 50, 42, 0.95);
@@ -1330,7 +1360,7 @@
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   color: #f5c668;
-  font-size: 12px;
+  font-size: var(--type-note);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -1374,7 +1404,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
+  font-size: var(--type-number);
   color: #f5c668;
 }
 .wb-avatar-card-photo img {
@@ -1384,13 +1414,13 @@
 }
 
 .wb-avatar-card-name {
-  font-size: 17px;
+  font-size: var(--type-title);
   font-weight: 700;
 }
 
 .wb-avatar-card-brief {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--type-help);
   line-height: 1.6;
   color: rgba(255, 248, 232, 0.65);
   max-height: 40vh;

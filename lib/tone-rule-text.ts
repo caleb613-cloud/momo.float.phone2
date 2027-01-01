@@ -3,9 +3,11 @@ const BASE = "禁止大陸用語、中國北方口語和兒化音。古風、奇
 export const TONE_RULE = [
   BASE,
   "世界書、記憶和之前的對話只用來知道設定和發生過什麼；裡面的大陸用語（例如視頻、屏幕、信息、折騰），角色自己前面說過的也算，說話時一律換成台灣說法，禁止照抄，前文出現過也停用；人名、地名、作品名和其他專有名詞照原樣。",
-  "禁止說：折騰、夠嗆、「挺」加形容詞、咋、啥、利索、靠譜、實打實；人設指定的口音除外。",
+  "禁止說：折騰、夠嗆、「挺」加形容詞、這會兒、一會兒、咋、啥、利索、靠譜、實打實、大概率；人設指定的口音除外。",
   "禁止用粗話、短促命令或大哥口氣裝強勢，也禁止霸總腔：靠家世權勢放狠話、貶低別人、誇口沒人敢動對方，或把事情全部替對方決定來表現在乎；身分高、古風、吃醋、保護對方的場面也一樣。在乎寫在當下怎麼對待對方、怎麼顧到對方的心情、怎麼一起想辦法，用人設平常的口氣。人設真的這樣寫的照人設。",
 ].join("");
+/** 加「這會兒、一會兒」以前的：存著的那份裡有也要認得 */
+const PREV_TONE_RULE = TONE_RULE.replace("這會兒、一會兒、", "");
 /** 聊天（私聊、群聊、線下）放在規則前面的那句；跟規則一起移到最後 */
 export const TAIWAN_LEAD = "說中文時用台灣的繁體中文和台灣慣用語，不用大陸用語（例如不說「嘴欠」）。";
 /** 接在 App 自己寫的使用者訊息後面時，前面加這幾個字，才不會被當成她寫的內容 */
@@ -13,7 +15,7 @@ const WRITE_LEAD = "寫的時候：";
 
 /** 改過內建文風的人，存著的那份裡還有舊的那一行：送出時拿掉，最後面會送完整的 */
 export const withoutToneLines = (text: string): string => text.includes(BASE)
-  ? text.split("\n").filter(line => ![BASE, TONE_RULE].includes(line.replace(/^\s*[-*•]\s*/, "").trim())).join("\n")
+  ? text.split("\n").filter(line => ![BASE, TONE_RULE, PREV_TONE_RULE].includes(line.replace(/^\s*[-*•]\s*/, "").trim())).join("\n")
   : text;
 
 const cut = (text: string): string => [TAIWAN_LEAD + TONE_RULE, TONE_RULE].flatMap(rule => [WRITE_LEAD + rule, rule]).reduce((out, rule) => out.split(rule).join(""), text).trimEnd();
@@ -51,7 +53,7 @@ export function putToneLast<T extends ToneMessage>(messages: T[], rule: string):
 
 /**
  * 真的送出去之前再看一次：組好之後各 App 還會在後面接資料、格式、篇幅，把口氣規則帶到最後。
- * 沒帶這條的（整理記憶、排行程、關掉「台灣用語」）原樣回傳；後面已經接了他的回覆或工具結果的不動。
+ * 沒帶這條的（整理記憶、關掉「台灣用語」）原樣回傳；後面已經接了他的回覆或工具結果的不動。
  */
 export function keepToneLast<T extends ToneMessage>(messages: T[]): T[] {
   const at = messages.map(holds).lastIndexOf(true);

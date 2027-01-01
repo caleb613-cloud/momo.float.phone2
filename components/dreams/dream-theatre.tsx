@@ -13,7 +13,7 @@ import {
     type Dream,
 } from "@/lib/dream-theatre";
 import { DREAM_STORIES_KEY, deleteDreamStory, dreamStoryTitle, isDreamStoryEnded, loadDreamStories, loadDreamStyle, saveDreamStyle, type DreamStory } from "@/lib/dream-story";
-import { OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { DEFAULT_DREAM_STYLE, DREAM_STYLE_LABELS, DREAM_STYLE_NOTES, DREAM_STYLES, type DreamStyle } from "@/lib/style-texts";
 import { DreamWriter } from "./dream-writer";
 import { ErrorText } from "@/components/ui/error-text";
 import { isGenerationRunning, runGenerationOnce, takeGenerationFailure } from "@/lib/generation-runs";
@@ -123,10 +123,10 @@ export function DreamTheatre({ characterId, characterName }: Props) {
     const [writing, setWriting] = useState<DreamStory | "new" | null>(null);
     const openRef = useRef(false);
     openRef.current = Boolean(playing || writing);
-    // 內心／動作：跟寫一場夢共用（記住上次選的）
-    const [style, setStyle] = useState<OfflineStyle>("inner");
+    // 寫法：跟寫一場夢共用（記住上次選的）
+    const [style, setStyle] = useState<DreamStyle>(DEFAULT_DREAM_STYLE);
     useEffect(() => { setStyle(loadDreamStyle()); }, []);
-    function changeStyle(next: OfflineStyle) { setStyle(next); saveDreamStyle(next); }
+    function changeStyle(next: DreamStyle) { setStyle(next); saveDreamStyle(next); }
     const [expanded, setExpanded] = useState<string | null>(null);
     const [pendingDelete, setPendingDelete] = useState<{ kind: "peek" | "story"; id: string; label: string } | null>(null);
 
@@ -179,13 +179,14 @@ export function DreamTheatre({ characterId, characterName }: Props) {
                     {busy && <div className="dream-loading" role="status">正在捕捉殘存的片段</div>}
                     {error && <div className="dream-error" role="alert"><ErrorText text={error} /></div>}
                     <div className="dream-seg dream-style-seg" role="radiogroup" aria-label="寫法">
-                        {(["inner", "action"] as const).map(s => (
+                        {DREAM_STYLES.map(s => (
                             <button key={s} role="radio" aria-checked={style === s} className="dream-seg-btn" data-active={style === s}
                                 onClick={() => changeStyle(s)} disabled={busy}>
-                                {OFFLINE_STYLE_LABELS[s]}
+                                {DREAM_STYLE_LABELS[s]}
                             </button>
                         ))}
                     </div>
+                    <p className="style-note" aria-live="polite">{DREAM_STYLE_NOTES[style]}</p>
                     <button className="dream-btn dream-write dream-generate-btn" onClick={() => setWriting("new")} disabled={busy}>
                         <Feather size={15} strokeWidth={1.4} />寫一場夢
                     </button>

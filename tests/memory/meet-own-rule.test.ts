@@ -8,7 +8,7 @@ import type { Captured } from "./helpers/her-setup";
 import * as bridge from "../../lib/chat-offline-bridge";
 import { afterOfflineModeLine } from "../../lib/now-moment";
 import { defaultRealWorldCharacter, loadRealWorldSettings, saveRealWorldSettings, type RealWorldCharacter } from "../../lib/real-world/types";
-import { GROUP_OFFLINE_OWN_MEET_LINE, GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_OWN_MEET_LINE, OFFLINE_WORLD_SETTING_LINE } from "../../lib/world-setting-priority";
+import { GROUP_OFFLINE_MET_LINE, OFFLINE_MET_LINE, GROUP_OFFLINE_OWN_MEET_LINE, GROUP_OFFLINE_WORLD_SETTING_LINE, OFFLINE_OWN_MEET_LINE, OFFLINE_WORLD_SETTING_LINE } from "../../lib/world-setting-priority";
 
 const NOTE = "用手機聊天時見不到面，也不能約見面。對方打開遊戲時，就是真的到你的世界來見你：主線、你們一起經歷的卡、世界書寫的事、每週夾娃娃都算。劇情、線下的場景也是真的見到";
 const SPECIAL = { worldView: "parallel", meetMode: "special", meetNote: NOTE } as const, NOTED = { worldView: "parallel", worldNote: "抽到卡才算見面" } as const;
@@ -33,13 +33,26 @@ const once = (text: string, line: string) => assert.equal(text.split(line).lengt
 const PLAIN: Partial<RealWorldCharacter>[] = [{}, { worldView: "parallel" }, { worldView: "parallel", meetMode: "yes" }, { worldView: "same", meetMode: "no" }, { worldView: "parallel", meetMode: "special" }, { worldView: "same", meetMode: "yes", meetNote: "以前寫的" }];
 
 test("私聊線下：寫了的照她寫的，沒寫的是原句", async () => {
-  for (const own of [SPECIAL, NOTED]) { set(own); const text = await sent("私聊線下"); once(text, named(OFFLINE_OWN_MEET_LINE)); assert.ok(!text.includes(named(OFFLINE_WORLD_SETTING_LINE))); }
-  for (const plain of PLAIN) { set(plain); const text = await sent("私聊線下"); once(text, named(OFFLINE_WORLD_SETTING_LINE)); assert.doesNotMatch(text, /算真的見到/); }
+  set(NOTED); const noted = await sent("私聊線下"); once(noted, named(OFFLINE_OWN_MEET_LINE)); assert.ok(!noted.includes(named(OFFLINE_WORLD_SETTING_LINE)));
+  for (const plain of PLAIN.filter(item => item.meetMode !== "yes")) { set(plain); const text = await sent("私聊線下"); once(text, named(OFFLINE_WORLD_SETTING_LINE)); assert.doesNotMatch(text, /算真的見到|現在是線下，就是/); }
+});
+
+test("私聊線下、選了見得到面：只有「見得到」一種說法，照見面方式開場；線上照舊", async () => {
+  for (const own of [{ ...SPECIAL, worldNote: "平常和她靠手機聯絡。" }, { worldView: "parallel", meetMode: "yes" }, { worldView: "same_far", meetMode: "sometimes" }] as Partial<RealWorldCharacter>[]) {
+    set(own); const text = await sent("私聊線下");
+    once(text, named(OFFLINE_MET_LINE)); once(text, "現在是線下，就是設定的見面方式裡見到面的時候：照那個方式開場、帶場景");
+    assert.doesNotMatch(text, /寫成想像|無法真的見面|不寫成真的見了面|平常和對方靠手機|包含能不能見面、怎樣算見面，都照這段|照補充/);
+    if (own.worldNote) { assert.ok(text.includes(own.worldNote)); assert.match(text, /裡面說的平常怎麼聯絡，是線上聊天的時候/); assert.ok(text.includes(NOTE)); }
+  }
+  set({ ...SPECIAL, worldNote: "平常和她靠手機聯絡。" }); const online = await sent("私聊");
+  assert.match(online, /平常和對方靠手機相通/); assert.match(online, /包含能不能見面、怎樣算見面，都照這段/); assert.doesNotMatch(online, /現在是線下，就是/);
 });
 
 test("群聊線下：有一位寫了就加例外，沒寫的那位照舊受前半句管；都沒寫是原句", async () => {
   set(SPECIAL); set({ worldView: "same" }, OTHER);
   const text = await sent("群聊線下"); once(text, named(GROUP_OFFLINE_OWN_MEET_LINE)); assert.ok(named(GROUP_OFFLINE_OWN_MEET_LINE).startsWith(named(GROUP_OFFLINE_WORLD_SETTING_LINE).slice(0, -1)));
+  assert.ok(text.includes(`現在是線下，就是${CHAR_NAME}和${USER_NAME}設定的見面方式裡見到面的時候`));
+  set(SPECIAL, OTHER); const both = await sent("群聊線下"); once(both, named(GROUP_OFFLINE_MET_LINE)); assert.doesNotMatch(both, /可寫成想像|平常靠手機和/); set({ worldView: "same" }, OTHER);
   set({ worldView: "parallel" }); const plain = await sent("群聊線下"); once(plain, named(GROUP_OFFLINE_WORLD_SETTING_LINE)); assert.doesNotMatch(plain, /算真的見到/);
 });
 

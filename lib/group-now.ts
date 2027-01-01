@@ -3,7 +3,7 @@
 // 私聊最新訊息旁有「此刻」，群聊以前沒有：成員半夜在睡也照樣秒回、上班中也聊得飛快。
 // 只讀本機設定與已載入的歷史，不增加請求；只給狀態與事實，怎麼反應由各成員照人設決定。
 
-import { getRoutineState, loadCharRoutine, loadScheduleHints, ongoingPlanText, type CharRoutine, type ScheduleHints } from "./char-routine";
+import { getRoutineState, loadCharRoutine, loadScheduleHints, NO_ROUTINE, ongoingPlanText, type CharRoutine, type ScheduleHints } from "./char-routine";
 import { describeGapPlain } from "./chat-alive";
 import { toGroupVisibleItem } from "./schedule-relations";
 import { GOAL_TERM_LABEL, GOAL_TERMS, loadCharGoals } from "./char-goals";
@@ -21,6 +21,8 @@ export type GroupNowMember = {
     timeZone: string;
     routine: CharRoutine | null;
     hints?: ScheduleHints | null;
+    /** 沒設作息，只看今天的日程：日程這時沒排事就不說 */
+    scheduleOnly?: boolean;
     /** 本體（AI 本人）不套作息 */
     aiSelf?: boolean;
 };
@@ -55,7 +57,7 @@ export function lastSpokeAt(history: Array<Pick<ChatMessage, "role" | "createdAt
     return out;
 }
 
-/** 一位成員此刻的狀態；沒設作息回空字串。 */
+/** 一位成員此刻的狀態；沒設作息就看日程，日程也沒排回空字串。 */
 export function describeMemberNow(member: GroupNowMember, now: Date, spokeAt?: number): string {
     if (member.aiSelf || !member.routine) return "";
     const state = getRoutineState(member.routine, now, member.timeZone, null, member.hints ?? null);
@@ -66,15 +68,15 @@ export function describeMemberNow(member: GroupNowMember, now: Date, spokeAt?: n
     if (state.kind === "sleep") {
         // 剛在群裡說過話：還醒著，不會聊到一半睡著
         if (spokeAt && spokeAt <= now.getTime() && now.getTime() - spokeAt <= AWAKE_AFTER_SPEAKING_MS) return "已經過了平常睡覺的時間，但剛還在群裡聊，還醒著";
-        return `照作息在睡覺${until(state.endsAt)}；睡著的人通常不會出聲，被吵醒才可能冒一句`;
+        return `照${member.scheduleOnly ? "日程" : "作息"}在睡覺${until(state.endsAt)}；睡著的人通常不會出聲，被吵醒才可能冒一句`;
     }
     if (state.kind === "busy") return `正在忙（${state.label}${until(state.endsAt)}），${state.dnd ? "沒辦法看手機" : "只能抽空看手機"}`;
     if (state.rest) return `休息中（${state.label}${until(state.endsAt)}）`;
     const doing = ongoingPlanText(member.hints, now, member.timeZone);
-    return doing ? `${doing}，看得到訊息` : "空閒";
+    return doing ? `${doing}，看得到訊息` : member.scheduleOnly ? "" : "空閒";
 }
 
-/** 「### 此刻（群成員）」段；沒有任何可說的（沒人設作息、間隔不到一小時）回空字串。 */
+/** 「### 此刻（群成員）」段；沒有任何可說的（沒人設作息或排日程、間隔不到一小時）回空字串。 */
 export function buildGroupNowBlock(input: {
     now: Date;
     members: GroupNowMember[];
@@ -90,7 +92,7 @@ export function buildGroupNowBlock(input: {
         .filter(item => item.text);
     for (const item of states) lines.push(`${item.name}：${item.text}`);
     if (!lines.length) return "";
-    if (states.length) lines.push("這是各成員照自己的作息大概在做什麼；誰會出現、回得快慢和長短、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
+    if (states.length) lines.push("這是各成員照自己的作息和日程大概在做什麼；誰會出現、回得快慢和長短、語氣受不受影響，照各自人設決定。沒列到的成員照人設自己判斷。");
     lines.push("時間只是背景，不用每次都提。");
     return `### 此刻（群成員）\n${lines.map(l => `- ${l}`).join("\n")}`;
 }
@@ -106,12 +108,14 @@ export function loadGroupNowMembers(
         if (m.aiSelf) return { id: m.id, name: m.name, timeZone: userTimeZone, routine: null, aiSelf: true };
         let routine: CharRoutine | null = null;
         let hints: ScheduleHints | null = null;
+        let scheduleOnly = false;
         try {
             routine = loadCharRoutine(m.id);
             // 這段全群共用：跟使用者約的事只寫「有私人安排」
-            hints = routine ? loadScheduleHints(m.id, now, undefined, item => toGroupVisibleItem(item, m.id, userName)) : null;
+            hints = loadScheduleHints(m.id, now, undefined, item => toGroupVisibleItem(item, m.id, userName));
+            if (!routine && hints) { routine = NO_ROUTINE; scheduleOnly = true; }
         } catch { /* 讀不到就當沒設 */ }
-        return { id: m.id, name: m.name, timeZone: m.timeZone || userTimeZone, routine, hints };
+        return { id: m.id, name: m.name, timeZone: m.timeZone || userTimeZone, routine, hints, ...(scheduleOnly ? { scheduleOnly } : {}) };
     });
 }
 
@@ -139,5 +143,5 @@ export function buildMemberDriveLine(characterId: string, now: number = Date.now
         }
     } catch { /* 讀不到就不說 */ }
     if (!parts.length) return "";
-    return `【目標與心情】${parts.join("；")}。是自己的背景，照人設決定要不要在群裡表現出來，不必提起。`;
+    return `【目標與心情】${parts.join("；")}。聊得順時可以主動提目標的進度和想法，說過的有新進展才再提；心情照人設決定要不要表現出來，禁止報告。`;
 }

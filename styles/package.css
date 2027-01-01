@@ -37,9 +37,9 @@
   --c-text-title: var(--pkg-ink);
   --c-text: var(--pkg-sub);
   /* 字級倍率設在手機外框上，:root 算好的值不會跟著變，在這裡重算 */
-  --art-title: calc(20px * var(--app-text-scale, 1));
-  --art-body: calc(15px * var(--app-text-scale, 1));
-  --art-small: calc(12px * var(--app-text-scale, 1));
+  --art-title: calc(var(--type-large) * var(--app-text-scale, 1));
+  --art-body: calc(var(--type-body) * var(--app-text-scale, 1));
+  --art-small: calc(var(--type-help) * var(--app-text-scale, 1));
   --pkg-head: calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 42px));
   position: absolute;
   inset: 0;
@@ -113,10 +113,10 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-box { background-image: url("/art/package/box-dark.webp"); background-size: 66.512% auto; background-position: 27.315% 28.372%; }
 .pkg-label { position: absolute; inset: 0; width: 100%; height: 100%; fill: #4d4b4b; }
 .pkg-label-bars { transform: matrix(1.131, .23, -.4725, .7025, 687.5, 842.2); }
-.pkg-label-number { font: var(--float-weight, 400) 18.5px/1 var(--float-sans); letter-spacing: 1px; transform: matrix(1.03, .21, -.34, .86, 803, 899); }
+.pkg-label-number { font: var(--float-weight, 400) var(--type-title)/1 var(--float-sans); letter-spacing: 1px; transform: matrix(1.03, .21, -.34, .86, 803, 899); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label { fill: #3a3a3e; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-bars { transform: matrix(1.002, .189, -.4975, .735, 673.9, 829.9); }
-:where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-number { font-weight: var(--float-weight, 400); font-size: 18.5px; letter-spacing: .5px; transform: matrix(1.03, .22, -.34, .84, 773.5, 881.5); }
+:where([data-float-theme="dark"][data-float-dark="app"]) .package-app-shell .pkg-label-number { font-weight: var(--float-weight, 400); font-size: var(--type-title); letter-spacing: .5px; transform: matrix(1.03, .22, -.34, .84, 773.5, 881.5); }
 /* 內頁的房間：光只留在頂端 */
 .package-app-shell .pkg-inner { opacity: 0; }
 .package-app-shell:not([data-view="home"]) .pkg-inner { opacity: 1; }
@@ -126,8 +126,8 @@
 .package-app-shell .page-header-content { grid-template-columns: 88px 1fr 88px; padding-inline: 6px; }
 .package-app-shell .page-header-right { min-width: 0; }
 .phone-shell .package-app-shell.package-app-shell .page-shell > .page-header .page-title.page-title {
-  font: var(--float-weight, 400) calc(15.8px * var(--app-text-scale, 1))/1.35 var(--pkg-serif);
-  letter-spacing: .02em;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--pkg-serif);
+  letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
   color: var(--pkg-ink);
   white-space: nowrap;
 }
@@ -181,7 +181,7 @@
 .package-app-shell button:active:not(:disabled) { opacity: .74; }
 .pkg-body .pkg-small { font-size: var(--art-small); line-height: 1.65; color: var(--pkg-sub); }
 .phone-shell .package-app-shell.package-app-shell .pkg-body :is(h2, h3), .phone-shell .package-app-shell.package-app-shell .pkg-dialog h3, .pkg-body .pkg-row-name { font-family: var(--pkg-serif); font-weight: var(--float-weight, 400); color: var(--pkg-ink); }
-.phone-shell .package-app-shell.package-app-shell .pkg-body h3 { color: var(--pkg-head-ink, var(--pkg-ink)); font-size: calc(15.4px * var(--app-text-scale, 1)); line-height: 1.5; --float-tracking: .045em; }
+.phone-shell .package-app-shell.package-app-shell .pkg-body h3 { color: var(--pkg-head-ink, var(--pkg-ink)); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.5; --float-tracking: .045em; }
 
 /* 主角：名稱、狀態、進度 */
 .pkg-focus { display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -189,7 +189,7 @@
 /* 名稱跟著底圖的紙箱走 */
 [data-view="home"] .pkg-focus { padding-top: max(0px, calc(50cqh + var(--pkg-name-at) * var(--pkg-art-h) - var(--pkg-head) - .7 * 22px * var(--app-text-scale, 1))); }
 .phone-shell .package-app-shell.package-app-shell .pkg-body .pkg-name {
-  font-size: calc(22px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-large) * var(--app-text-scale, 1));
   line-height: 1.4;
   color: var(--pkg-name);
   --float-tracking: .09em;
@@ -197,7 +197,7 @@
   text-indent: .09em;
   text-wrap: balance;
 }
-.pkg-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 8.8px; -webkit-text-stroke: var(--pkg-state-stroke) currentcolor; font-size: calc(13.8px * var(--app-text-scale, 1)); line-height: 1.45; letter-spacing: .052em; }
+.pkg-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 8.8px; -webkit-text-stroke: var(--pkg-state-stroke) currentcolor; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.45; letter-spacing: .052em; }
 .pkg-focus .pkg-state { margin-top: calc(7.8px + .0067 * var(--pkg-ex)); }
 .pkg-state > .pkg-dot { position: relative; top: 1.4px; margin-right: -2.2px; }
 .pkg-state > .pkg-dot + span + [aria-hidden] { transform: scale(.8); }
@@ -212,7 +212,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: calc(100% + 31px);
   margin: calc(31.8px + .067 * var(--pkg-ex)) -15.5px 0;
-  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 17px;
   line-height: calc(17px * var(--app-text-scale, 1));
   letter-spacing: .03em;
@@ -264,13 +264,13 @@
   background: none;
   color: var(--pkg-text);
   font-family: var(--pkg-link-font);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   letter-spacing: .02em;
   text-decoration: none;
   -webkit-text-stroke: var(--pkg-body-stroke) currentcolor;
   cursor: pointer;
 }
-.pkg-body .pkg-link.pkg-more { margin-top: calc(18.2px + .074 * var(--pkg-ex)); gap: 4.3px; -webkit-text-stroke-width: var(--pkg-more-stroke); padding-inline: 18.6px 20px; font-family: var(--pkg-link-font); font-size: calc(12.8px * var(--app-text-scale, 1)); letter-spacing: .05em; color: var(--pkg-ink); }
+.pkg-body .pkg-link.pkg-more { margin-top: calc(18.2px + .074 * var(--pkg-ex)); gap: 4.3px; -webkit-text-stroke-width: var(--pkg-more-stroke); padding-inline: 18.6px 20px; font-family: var(--pkg-link-font); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .05em; color: var(--pkg-ink); }
 .pkg-body .pkg-link.pkg-link-danger { color: var(--pkg-alert); }
 .pkg-btn {
   display: inline-flex;
@@ -284,7 +284,7 @@
   background: var(--pkg-btn);
   cursor: pointer;
 }
-.package-app-shell .pkg-btn { font: var(--float-weight, 400) calc(14px * var(--app-text-scale, 1))/1.5 var(--pkg-serif); color: var(--pkg-ink); letter-spacing: .05em; }
+.package-app-shell .pkg-btn { font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.5 var(--pkg-serif); color: var(--pkg-ink); letter-spacing: .05em; }
 .package-app-shell .pkg-btn-primary { border-color: var(--pkg-rim); background: var(--pkg-fill); }
 .package-app-shell .pkg-btn-danger { color: var(--pkg-alert); }
 .pkg-btn:disabled { opacity: .55; cursor: default; }
@@ -311,9 +311,9 @@
   cursor: pointer;
 }
 .pkg-body .pkg-row-name { min-width: 0; color: var(--pkg-name); letter-spacing: .03em; }
-.pkg-row > .pkg-row-name { font-size: calc(13.2px * var(--app-text-scale, 1)); }
+.pkg-row > .pkg-row-name { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .pkg-row > .pkg-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pkg-body .pkg-row-side { flex: none; display: inline-flex; align-items: center; position: relative; top: -1px; gap: 4.8px; font-family: var(--pkg-link-font); -webkit-text-stroke: var(--pkg-body-stroke) currentcolor; font-size: calc(12px * var(--app-text-scale, 1)); letter-spacing: .02em; }
+.pkg-body .pkg-row-side { flex: none; display: inline-flex; align-items: center; position: relative; top: -1px; gap: 4.8px; font-family: var(--pkg-link-font); -webkit-text-stroke: var(--pkg-body-stroke) currentcolor; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .02em; }
 .pkg-body .lucide-chevron-right { margin-right: -4.2px; }
 
 .pkg-blank .pkg-links { justify-content: center; margin-top: 12px; }
@@ -415,7 +415,7 @@
   border-radius: 0;
   background-color: transparent;
   /* 小於 16px 時 iPhone 會把畫面放大 */
-  font-size: max(16px, var(--art-body));
+  font-size: max(16px, var(--art-body)); /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 }
 .pkg-body .pkg-field :is(input, select):focus { outline: none; border-bottom-color: var(--pkg-ink); }
 .pkg-body .pkg-field select {

@@ -1,11 +1,13 @@
 // 生圖、語音、角色電腦的設定：等結果的時候改過、取消過、換過的，不能被舊結果蓋回去；金鑰不會跑到別家
 import "./helpers/env";
+import * as cloneLock from "../../lib/voice-clone-lock";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import * as store from "../../lib/settings-storage";
 import * as drafts from "../../lib/settings-drafts";
 import * as voiceModels from "../../lib/voice-models";
+import { synthesizeSpeech } from "../../lib/tts-service";
 import * as nai from "../../lib/novelai-image-config";
 import * as computer from "../../lib/agent-computer";
 import { getActiveImageGenerationBindingId } from "../../lib/image-generation-binding";
@@ -70,6 +72,28 @@ test("補充提示：刪掉的比例句不加回來；句子裡自己寫的不�
     size("auto"); assert.equal(page.read().extraPrompt, "雪景");
 });
 
+test("補充提示：舊版自動加的那行打開設定就拿掉，每一組都清；她自己寫的一個字都不少", () => {
+    // 舊版是簡體：用現在的字換回去，檔案裡不放簡體
+    const old = (text: string) => [["畫", "\u753b"], ["構", "\u6784"], ["圖", "\u56fe"], ["豎", "\u7ad6"], ["橫", "\u6a2a"]].reduce((out, [from, to]) => out.split(from).join(to), text);
+    const now = "【畫面比例】豎向 2:3 構圖，vertical portrait composition", was = old(now);
+    const square = old("【畫面比例】正方形 1:1 構圖，square 1:1 composition"), wide = old("【畫面比例】橫向 3:2 構圖，horizontal landscape composition");
+    for (const [before, after] of [
+        [`${was}\n${now}`, now], [was, ""], [`雪景\n${was}`, "雪景"], [`${was}\n雪景，不要字`, "雪景，不要字"], [`雪景\n\n${was}\n  不要字\n${now}`, `雪景\n\n  不要字\n${now}`],
+        [`${was}，暖色調`, "暖色調"], [`${square}\n${wide}\n雪景`, "雪景"],
+        // 她自己寫的：不動
+        [`我想要${was}`, `我想要${was}`], [old("【畫面比例】由畫家決定"), old("【畫面比例】由畫家決定")], [old("【畫面比例】豎向 2:3"), old("【畫面比例】豎向 2:3")], [old("豎向 2:3 構圖"), old("豎向 2:3 構圖")], ["雪景 \n", "雪景 \n"],
+    ]) {
+        const base = { id: "a", name: "甲", requestMode: "direct", apiKey: "fixture", baseUrl: "https://x.invalid/v1", model: "m", size: "1024x1536", quality: "auto", extraPrompt: before };
+        const page = picturePage({ size: "1024x1536", extraPrompt: before, openaiPresets: [base, { ...base, id: "b", name: "乙" }], activeOpenAiPresetId: "a" });
+        assert.deepEqual([page.read().extraPrompt, ...page.read().openaiPresets!.map(preset => preset.extraPrompt)], [after, after, after], before);
+        assert.equal(page.read().openaiPresets![1].name, "乙");
+    }
+    // 換尺寸也認得，不會疊兩行
+    const page = picturePage({ size: "1024x1536", extraPrompt: "雪景" });
+    page.draw().find(node => node.props.onChange && node.props.value === "1024x1536")!.props.onChange(typed("1024x1024"));
+    assert.equal(page.read().extraPrompt.split("\n").length, 2);
+});
+
 test("NovelAI 模型名稱不合規則：不拿別的模型去測，說清楚；合規則的照測", () => {
     const page = picturePage({ provider: "novelai" }), box = () => input(page.draw(), "nai-diffusion-4-curated-preview");
     box().onChange(typed("自訂 １２３")); button(page.draw(), "測試生圖")!.props.onClick();
@@ -104,7 +128,7 @@ function voicePage(list: any[] = [profile]) {
     class Audio { onended?: () => void; onerror?: () => void; playing = false; constructor() { players.push(this); } async play() { this.playing = true; } pause() { this.playing = false; } }
     const page = mountFile("components/settings/voice-settings.tsx", "VoiceSettings", {
         "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts, "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" },
-        "@/lib/voice-models": { ...voiceModels, fetchVoiceModels: () => models.promise }, "@/lib/tts-service": { synthesizeSpeech: (_: string, config: unknown) => { sent.push(config); return speech.promise; } },
+        "@/lib/voice-clone-lock": cloneLock, "@/lib/voice-models": { ...voiceModels, fetchVoiceModels: () => models.promise }, "@/lib/tts-service": { synthesizeSpeech: (_: string, config: unknown) => { sent.push(config); return speech.promise; } },
         "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } },
     }, { Audio, alert: (text: string) => alerts.push(text), URL: { createObjectURL: () => { urls.add("blob:x"); return "blob:x"; }, revokeObjectURL: (url: string) => urls.delete(url) }, fetch: async (url: string) => { posts.push(url); return url.endsWith("files/upload") ? Response.json({ file_id: 1 }) : reply.promise; } });
     const draw = () => page.render(), press = (label: string) => button(draw(), label)!.props.onClick();
@@ -114,7 +138,7 @@ function voicePage(list: any[] = [profile]) {
         key: (value: string) => input(draw(), "輸入金鑰…").onChange(typed(value)), keyNow: () => input(draw(), "輸入金鑰…").value,
         provider: (value: string) => draw().find(node => node.type === "select" || (node.props.onChange && ["OpenAI", "MinimaxCN"].includes(node.props.value)))!.props.onChange(typed(value)),
         preview: () => draw().find(node => node.type === "button" && typeof node.props["data-active"] === "boolean")!.props.onClick(),
-        clone(size = 1) { press("上傳音訊複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.type === "file")!.props.onChange({ target: { files: [new File([new Uint8Array(size)], "t.mp3")] } }); return press("開始複製並寫入 Voice ID"); },
+        clone(size = 1) { press("上傳複製音色"); input(draw(), "例：voice_xxx").onChange(typed("my_test_voice")); draw().find(node => node.props.onPick)!.props.onPick(new File([new Uint8Array(size)], "t.mp3")); return press("開始複製並寫入 Voice ID"); },
     };
 }
 const cloud = () => Response.json({ voices: [{ id: "new", name: "新音色" }] });
@@ -141,6 +165,13 @@ test("複製音色：回應讀不懂不換成預設，空檔不送出；成功�
     const bad = voicePage(); bad.reply.done(new Response("不是 JSON")); await bad.clone(); bad.press("儲存"); assert.equal(bad.read()[0].defaultVoice, profile.defaultVoice);
     const empty = voicePage(); empty.reply.done(Response.json({})); await empty.clone(0); assert.equal(empty.posts.length, 0);
     const good = voicePage(); good.reply.done(Response.json({ base_resp: { status_code: 0 } })); await good.clone(); good.press("儲存"); assert.equal(good.read()[0].defaultVoice, "my_test_voice");
+});
+
+test("複製音色：送出途中連按、離開再回來都只送一次；人不在時複製好的，回來會提醒", async () => {
+    const first = voicePage(), wait = first.clone(); await first.press("正在複製…"); first.leave();
+    const back = voicePage(); assert.throws(() => back.clone()); await back.press("正在複製…"); assert.equal(back.posts.length, 0);
+    first.reply.done(Response.json({ base_resp: { status_code: 0 } })); await wait; assert.equal(first.posts.length, 2, "上傳一次、複製一次");
+    const again = voicePage(); again.press("上傳複製音色"); assert.ok(shows(again.draw(), "已經複製好了"));
 });
 
 test("打開語音頁、存方案：這一頁不認得的舊類型都還在", () => {
@@ -178,4 +209,16 @@ test("角色電腦：測試中關掉的工坊、斷開的連線、正在打的�
     assert.equal(typing.address().value, "https://new.invalid"); assert.equal(shows(typing.draw(), "已連線："), false);
     const usual = computerPage(); usual.test(); await usual.finish(); assert.ok(shows(usual.draw(), "已連線：基礎模式"));
     usual.address().onChange(typed("")); assert.ok(button(usual.draw(), "斷開連線"));
+});
+
+test("語速能選 0.95：看得到兩位小數，存得住、重開還在，送給 MiniMax 的也是 0.95；其他設定不動", async () => {
+    const page = voicePage([{ ...profile, speechSpeed: 1.1, speechPitch: -1 }]), slider = () => page.draw().find(node => node.props.type === "range" && node.props.max === 2)!.props;
+    assert.equal(slider().step, 0.05); assert.equal(slider().value, 1.1); assert.ok(page.draw().some(node => inside(node) === "1.10×"));
+    slider().onChange(typed("0.9500000001")); assert.ok(page.draw().some(node => inside(node) === "0.95×")); page.press("儲存");
+    assert.equal(page.read()[0].speechSpeed, 0.95); assert.equal(page.read()[0].speechPitch, -1);
+    const again = voicePage(page.read()); assert.equal(again.draw().find(node => node.props.type === "range" && node.props.max === 2)!.props.value, 0.95);
+    const real = globalThis.fetch, bodies: any[] = [];
+    globalThis.fetch = (async (_: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return Response.json({ base_resp: { status_code: 0 }, data: { audio: "00" } }); }) as never;
+    try { await synthesizeSpeech("早", page.read()[0]); } finally { globalThis.fetch = real; }
+    assert.equal(bodies[0].voice_setting.speed, 0.95);
 });

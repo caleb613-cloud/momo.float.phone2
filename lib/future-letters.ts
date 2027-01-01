@@ -12,13 +12,17 @@ import { askAboutLetterLine, canAskFrom, hisLetterCameUp, pushLetterNotice, rece
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { halfWidthDigits } from "./number-draft";
-import { houseProse } from "./house-prose";
+import { withBodyNumbers } from "./plain-talk";
+import { houseProse, titledProse, withoutWaiting } from "./house-prose";
+import { notYetRule } from "./writing-habits";
+import { speakForUserBanFor } from "./not-for-user";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import { appRealWorldSection, resolveAiSelfModelName } from "./real-world/prompt";
 import { fillCardNames } from "./user-macro";
 import { exampleDialogueSection } from "./example-dialogue";
 import { NO_API_MESSAGE } from "./provider-error-text";
+import { recallForPreview, type PromptPreview, type RecallMemories } from "./prompt-preview-recall";
 import { isGenerationRunning, runGenerationOnce } from "./generation-runs";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { loadRealWorldSettings } from "./real-world/types";
@@ -63,6 +67,10 @@ export type FutureLetter = {
   replyCut?: true;
   /** 回信還沒在桌面打開 */
   replyOpened?: boolean;
+  /** 他的信寫到一半就停了：收到的字留著，她按「接著寫」才接在後面 */
+  cut?: true;
+  /** 請他寫時她交代的話；只有沒寫完的才留，接著寫要用 */
+  cutNote?: string;
   /** 他自己想寫的（夾在聊天回覆裡），不是她請他寫的 */
   own?: true;
   /** 他的信（或回信）送到了，她還沒提起、他也還沒問過 */
@@ -153,6 +161,8 @@ function parseLocalDate(value: string): Date | null {
 }
 
 /** 解析模型輸出：日期缺漏或無效預設 +30 天，並夾在 3 天～1 年內。 */
+const DATE_LINE = /^[【\[]?\s*寄[達达]日\s*[】\]]?\s*[:：]\s*(.*)$/;
+const TITLE_LINE = /^[【\[]?\s*(?:標題|标题)\s*[】\]]?\s*[:：]\s*(.*)$/;
 export function parseLetterOutput(text: string, now: Date = new Date()): { deliverOn: string; title: string; body: string } | null {
   const lines = text.replace(/\r/g, "").replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim().split("\n");
   let dateIdx = -1;
@@ -161,9 +171,9 @@ export function parseLetterOutput(text: string, now: Date = new Date()): { deliv
   let title = "";
   for (let i = 0; i < Math.min(lines.length, 8); i += 1) {
     const line = lines[i].trim();
-    const dm = /^[【\[]?\s*寄[達达]日\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
+    const dm = DATE_LINE.exec(line);
     if (dm && dateIdx < 0) { dateIdx = i; rawDate = dm[1]; continue; }
-    const tm = /^[【\[]?\s*(?:標題|标题)\s*[】\]]?\s*[:：]\s*(.*)$/.exec(line);
+    const tm = TITLE_LINE.exec(line);
     if (tm && titleIdx < 0) { titleIdx = i; title = tm[1].trim(); }
   }
   const bodyStart = Math.max(dateIdx, titleIdx) + 1;
@@ -196,11 +206,13 @@ async function buildLetterBackground(
   asOf?: number,
   /** 回慢信：先看信、再看近況 */
   slowReply = false,
+  recall?: RecallMemories,
 ): Promise<string> {
   const queryOf = ({ recent, about }: ReturnType<typeof read>, aboutFirst: boolean) => (aboutFirst ? [about, recent] : [recent, about]).join("\n");
-  const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf);
+  const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf, recall);
   const now = read(), lines = [...now.recent.split("\n"), now.about].filter(line => line.trim());
-  const world = buildAppWorldSetting(characterId, "letters", [queryOf(now, slowReply), core, recalled].filter(Boolean).join("\n"), names, { recent: depth => lines.slice(-depth).join("\n") });
+  // 只看近況和信要寫的事；記憶裡的人名會把沒提到的人整份帶進來
+  const world = buildAppWorldSetting(characterId, "letters", queryOf(now, slowReply), names, { recent: depth => lines.slice(-depth).join("\n") });
   const idLines = formatUserIdentityLines(identity, names.user);
   return [
     world ? `世界設定（參考）：\n${world}` : "",
@@ -210,39 +222,49 @@ async function buildLetterBackground(
   ].filter(Boolean).join("\n\n");
 }
 
-/** 他最近寫給使用者的幾封信（標題和開頭），讓新的一封不要重複；沒寫過回空。 */
-function recentOwnLetters(characterId: string): string {
+/** 他最近寫給使用者的幾封信和回信（標題和開頭），讓新的一封不要重複；沒寫過回空。except：正在寫的那封；before：這個時刻以前寫的才算。 */
+function recentOwnLetters(characterId: string, except?: string, before?: string): string {
   return loadFutureLetters()
-    .filter(l => l.characterId === characterId && !isUserLetter(l) && l.body)
-    .sort((a, b) => compareTime(b.writtenAt, a.writtenAt))
+    .filter(l => l.characterId === characterId && l.id !== except)
+    .map(l => isUserLetter(l)
+      ? { at: l.replyAt ?? l.writtenAt, title: "回信", body: l.reply ?? l.replyDraft ?? "" }
+      : { at: l.writtenAt, title: `「${l.title.slice(0, 40)}」`, body: l.body })
+    .filter(l => l.body && (!before || compareTime(l.at, before) < 0))
+    .sort((x, y) => compareTime(y.at, x.at))
     .slice(0, 3)
     .map(l => {
       const body = l.body.replace(/\s+/g, " ").trim();
-      return `- ${formatWrittenDate(l.writtenAt)}「${l.title.slice(0, 40)}」：${body.slice(0, 80)}${body.length > 80 ? "…" : ""}`;
+      return `- ${formatWrittenDate(l.at)}${l.title}：${body.slice(0, 80)}${body.length > 80 ? "…" : ""}`;
     })
     .join("\n");
 }
 
-export type WriteLetterResult = { ok: true; letter: FutureLetter; /** 寫到長度上限就停了，結尾可能沒收完 */ cut?: boolean } | { ok: false; error: string };
+export type WriteLetterResult = { ok: true; letter: FutureLetter } | { ok: false; error: string };
 
-export async function writeFutureLetter(characterId: string, userNote?: string): Promise<WriteLetterResult> {
+/** 內建文風，加上「禁止替她決定或說話」（文風裡已經有就不加） */
+const proseWithBan = (house: string, userName: string) => { const prose = withoutWaiting(house); return [prose, speakForUserBanFor([prose], userName)]; };
+
+/** 組「寫給未來的信」要送的內容：真的送出和提示詞檢視都用這一份。unfinished：寫到一半的那封，從斷掉的地方接下去 */
+async function buildFutureLetterRequest(characterId: string, userNote?: string, recall?: RecallMemories, unfinished?: FutureLetter) {
   const character = loadCharacters().find(c => c.id === characterId);
-  if (!character) return { ok: false, error: "找不到這個角色" };
+  if (!character) return { error: "找不到這個角色" };
 
   const slot = resolveAppBinding(loadBindingConfig(), characterId, "letters");
   const apiConfig = slot.apiConfigId ? loadApiConfigs().find(c => c.id === slot.apiConfigId) : undefined;
-  if (!apiConfig) return { ok: false, error: NO_API_MESSAGE };
+  if (!apiConfig) return { error: NO_API_MESSAGE };
 
   const identity = resolveUserIdentity(characterId, "letters");
   const userName = identity?.name?.trim() || "對方";
   const names = { char: character.name, user: userName };
-  const readRecent = () => recentPrivateChatLines(characterId, names, 20);
-  const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }));
-  if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE };
+  // 接著寫的照原本寫信那一刻：之後才發生的事不帶
+  const at = unfinished ? new Date(unfinished.writtenAt) : new Date();
+  const readRecent = () => recentPrivateChatLines(characterId, names, 20, undefined, unfinished?.writtenAt);
+  const background = await buildLetterBackground(characterId, identity, names, () => ({ recent: readRecent(), about: userNote ?? "" }), unfinished ? at.getTime() : undefined, false, recall);
+  if (isCharacterGone(characterId)) return { error: CHARACTER_GONE_MESSAGE };
   const recent = quietFor(characterId)(readRecent());
 
   // 她那邊的今天；寄達日也從這天算，寫到跨過半夜日子不會自己多一天
-  const today = zonedDay(new Date(), userLetterZone());
+  const today = zonedDay(at, userLetterZone());
   const systemLines: string[] = [];
   systemLines.push(
     `你是「${character.name}」。`,
@@ -252,43 +274,54 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     background ? `\n${background}\n` : "",
     `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語）。`,
     letterLengthRule(userName, 150, 500),
+    letterFocusRule(),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(characterId, userName, [userNote ?? ""]),
-    houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }),
-    writingMomentRule(new Date(), characterLetterZone(characterId), userName),
-    `今天（${userName}那邊）是 ${today}。請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。`,
-    "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
-    "第一行：寄達日：YYYY-MM-DD",
-    "第二行：標題：（一句短標題）",
-    "第三行起：信的正文。",
-    // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）：放最後，空一行自成一段
+    ...proseWithBan(titledProse(withBodyNumbers(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }))), userName),
+    writingMomentRule(at, characterLetterZone(characterId), userName, unfinished?.deliverOn),
+    `今天（${userName}那邊）是 ${today}。${unfinished ? "" : "請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。"}`,
+    // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）：空一行自成一段
     appRealWorldSection({
       characterId,
       characterName: character.name,
       characterTimeZone: character.timeZone,
       userName,
       modelName: resolveAiSelfModelName(characterId) || apiConfig.defaultModel,
+      ...(unfinished ? { now: at.getTime() } : {}),
     }),
+    // 格式離動筆最近
+    "\n輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
+    "第一行：寄達日：YYYY-MM-DD",
+    "第二行：標題：（一句短標題）",
+    "第三行起：信的正文。",
   );
 
   const userParts = [recent ? `最近的對話：\n${recent}` : "（最近沒有對話）"];
-  const written = quietFor(characterId)(recentOwnLetters(characterId));
-  if (written) userParts.push(`你最近寫給${userName}的信（這封不要重複一樣的內容、開頭和標題）：\n${written}`);
+  const written = quietFor(characterId)(recentOwnLetters(characterId, unfinished?.id));
+  if (written) userParts.push(`你最近寫給${userName}的信（這封禁止重複一樣的內容、開頭和標題，開頭的稱呼和第一句的結構也要換）：\n${written}`);
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
 
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: toneAfter(userParts.join("\n\n")) },
-    ],
-    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name },
-  );
+  return { character, apiConfig, today, messages: [
+    { role: "system" as const, content: systemLines.filter(Boolean).join("\n") },
+    { role: "user" as const, content: unfinished ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
+    ...(unfinished ? [
+      { role: "assistant" as const, content: `寄達日：${unfinished.deliverOn}\n標題：${unfinished.title}\n${unfinished.body}` },
+      { role: "user" as const, content: toneAfter(llmResumeInstruction(unfinished.body)) },
+    ] : []),
+  ] };
+}
+
+export async function writeFutureLetter(characterId: string, userNote?: string): Promise<WriteLetterResult> {
+  const request = await buildFutureLetterRequest(characterId, userNote);
+  if (request.error !== undefined) return { ok: false, error: request.error };
+  const { character, apiConfig, today, messages } = request;
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: character.name });
   if (!result.content) return { ok: false, error: result.error || "這次沒寫成，晚點再試" };
   if (isCharacterGone(characterId)) return { ok: false, error: CHARACTER_GONE_MESSAGE }; // 等的時候他被刪了：不留
   const parsed = parseLetterOutput(result.content, parseLocalDate(today) ?? new Date());
   if (!parsed) return { ok: false, error: "這次沒寫成，晚點再試" };
+  const cut = Boolean(llmCutReason(result.finishReason));
 
   const letter: FutureLetter = {
     id: `fl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -298,10 +331,44 @@ export async function writeFutureLetter(characterId: string, userNote?: string):
     title: parsed.title,
     body: parsed.body,
     delivered: false,
+    ...(cut ? { cut: true as const, ...(userNote?.trim() ? { cutNote: userNote.trim() } : {}) } : {}),
   };
   saveFutureLetters([...loadFutureLetters(), letter]);
   noteWritten(letter);
-  return { ok: true, letter, ...(result.wasTruncated ? { cut: true } : {}) };
+  return { ok: true, letter };
+}
+
+export const letterFinishRunKey = (id: string) => `letter-finish:${id}`;
+
+/** 他的信寫到一半，而且現在沒有在接著寫 */
+export function isLetterCut(letter: FutureLetter): boolean {
+  return !isUserLetter(letter) && letter.cut === true && !isGenerationRunning(letterFinishRunKey(letter.id));
+}
+
+/** 她按「接著寫」：接在同一封後面，標題、寄達日不變；一次只送一次，沒寫成就照原樣留著。 */
+export function finishLetter(id: string): Promise<void> {
+  return runGenerationOnce(letterFinishRunKey(id), async () => {
+    const target = loadFutureLetters().find(l => l.id === id);
+    if (!target?.cut || isUserLetter(target)) return;
+    const stillThere = (letters: FutureLetter[]) => isCharacterGone(target.characterId) ? undefined : letters.find(l => sameLetter(l, target));
+    const request = await buildFutureLetterRequest(target.characterId, target.cutNote, undefined, target);
+    if (request.error !== undefined) throw new Error(request.error);
+    if (!stillThere(loadFutureLetters())) return;
+    const result = await simpleLLMCall(request.apiConfig, request.messages, { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1500), label: request.character.name });
+    const lines = (result.content ?? "").replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim().split("\n");
+    // 模型又從頭寫了寄達日、標題：不算正文
+    while (lines.length && (!lines[0].trim() || DATE_LINE.test(lines[0].trim()) || TITLE_LINE.test(lines[0].trim()))) lines.shift();
+    const more = lines.join("\n");
+    if (!more) throw new Error(result.error || "這次沒寫成，再試一次");
+    if (!/[\p{L}\p{N}]/u.test(resumeAddition(target.body, more))) throw new Error("這次沒有接下去，可以再按一次");
+    const all = loadFutureLetters();
+    const letter = stillThere(all);
+    if (!letter) return;
+    letter.body = joinResume(target.body, more);
+    if (!llmCutReason(result.finishReason)) { delete letter.cut; delete letter.cutNote; }
+    saveFutureLetters(all);
+    noteWritten(letter);
+  });
 }
 
 /** 他記得自己寫了什麼、寄出去了；她收到沒他不知道 */
@@ -417,6 +484,10 @@ export function askAboutLetter(characterId: string, userName: string, now = Date
   return ask ? askAboutLetterLine(userName, isUserLetter(ask)) : "";
 }
 
+/** 一封信不塞一堆舊事、不抄記憶原句、不用萬用套話收尾。reply：回信先回應收到的那封 */
+export const letterFocusRule = (reply = false): string =>
+  `${reply ? "先回應信裡的內容，自己另外想說的" : "這封信"}只挑 1～2 件具體的小事，或此刻的念頭往下寫。禁止把最近的事列成清單，禁止照抄記憶裡的原句，也禁止用「照顧好自己」「別總吃外送」「隨時找我」這類萬用套話收尾。`;
+
 /** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
 export function letterLengthRule(userName: string, min: number, max: number): string {
   const own = lengthDemandText("letters");
@@ -424,9 +495,8 @@ export function letterLengthRule(userName: string, min: number, max: number): st
   return `長短先照${userName}交代的，沒交代就照你平常說話的長短：一般 ${min}～${max} 字，話少或${userName}說不用多時可以更短，最多 ${max} 字；禁止為了湊字數補感想或往事。`;
 }
 
-/** 角色回信：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。
- * onSend：要送出前叫一次；回 false（信或角色在找記憶時刪掉了）就不送，回 null */
-async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, written = ""): Promise<{ text: string; cut: boolean } | null> {
+/** 組回信要送的內容：口吻貼角色、本體角色帶身分說明，100～400 字。written：上次寫到一半的，從斷掉的地方接下去。真的送出和提示詞檢視都用這一份 */
+async function buildReplyLetterRequest(letter: FutureLetter, written = "", recall?: RecallMemories) {
   const character = loadCharacters().find(c => c.id === letter.characterId);
   if (!character) throw new Error("找不到這個角色");
   const slot = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
@@ -440,7 +510,7 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
   // 他寫信那時還沒發生的對話不帶（隔幾天才開 App 補送時）
   const readRecent = () => recentPrivateChatLines(letter.characterId, names, 12, 160, writtenAt.toISOString());
   // 想起的記憶照信的內容找（信裡提到的事），再加最近的私聊
-  const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true);
+  const background = await buildLetterBackground(letter.characterId, identity, names, () => ({ recent: readRecent(), about: letter.body }), writtenAt.getTime() < Date.now() ? writtenAt.getTime() : undefined, true, recall);
   const recent = quietFor(letter.characterId)(readRecent());
 
   const systemLines: string[] = [];
@@ -453,9 +523,11 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
     `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你。現在請寫一封回信，用你自己的口吻，繁體中文（台灣用語），回應信裡的內容。`,
     replyMomentRule({ receivedAt, writtenAt, arrival, writerZone: characterLetterZone(letter.characterId), userZone: userLetterZone(), userName }),
     letterLengthRule(userName, 100, 400),
+    letterFocusRule(true),
     APP_NO_INVENTED_HISTORY_RULE,
+    notYetRule(userName),
     plainTalkAndRested(letter.characterId, userName, [letter.body]),
-    houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }),
+    ...proseWithBan(titledProse(withBodyNumbers(houseProse("first", appWorldBooks(letter.characterId, "letters"), { scenes: ["other_apps"] }))), userName),
     "只輸出回信正文，不要標題、不要說明、不要程式碼框。",
     appRealWorldSection({
       characterId: letter.characterId,
@@ -466,21 +538,33 @@ async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, wri
       now: writtenAt.getTime(),
     }),
   );
+  const own = quietFor(letter.characterId)(recentOwnLetters(letter.characterId, letter.id, writtenAt.toISOString()));
   const userParts = [
     recent ? `最近的對話：\n${recent}` : "（最近沒有對話）",
+    ...(own ? [`你最近寫給${userName}的信（這封禁止重複一樣的內容和開頭，開頭的稱呼和第一句的結構也要換）：\n${own}`] : []),
     `收到的信：\n${letter.body}`,
     "請開始回信。",
   ];
+  return { character, apiConfig, messages: [
+    { role: "system" as const, content: systemLines.filter(Boolean).join("\n") },
+    { role: "user" as const, content: written ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
+    ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: toneAfter(llmResumeInstruction(written)) }] : []),
+  ] };
+}
+
+/** 提示詞檢視：請他寫一封，或回她寄的那封慢信。只組不送，不記次數也不存 */
+export async function previewLetterPrompt(characterId: string, input: { note?: string; replyTo?: FutureLetter }): Promise<PromptPreview> {
+  const request = input.replyTo ? await buildReplyLetterRequest(input.replyTo, "", recallForPreview) : await buildFutureLetterRequest(characterId, input.note, recallForPreview);
+  if ("error" in request && request.error !== undefined) throw new Error(request.error);
+  const { messages, character, apiConfig } = request as Awaited<ReturnType<typeof buildReplyLetterRequest>>;
+  return { messages, characterName: character.name, model: apiConfig.defaultModel, presetName: "" };
+}
+
+/** onSend：要送出前叫一次；回 false（信或角色在找記憶時刪掉了）就不送，回 null */
+async function writeReplyLetter(letter: FutureLetter, onSend: () => boolean, written = ""): Promise<{ text: string; cut: boolean } | null> {
+  const { character, apiConfig, messages } = await buildReplyLetterRequest(letter, written);
   if (!onSend()) return null;
-  const result = await simpleLLMCall(
-    apiConfig,
-    [
-      { role: "system", content: systemLines.filter(Boolean).join("\n") },
-      { role: "user", content: written ? userParts.join("\n\n") : toneAfter(userParts.join("\n\n")) },
-      ...(written ? [{ role: "assistant" as const, content: written }, { role: "user" as const, content: toneAfter(llmResumeInstruction(written)) }] : []),
-    ],
-    { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name },
-  );
+  const result = await simpleLLMCall(apiConfig, messages, { temperature: 0.9, max_tokens: lengthTokenCap("letters", 1200), label: character.name });
   const text = result.content?.replace(/^\s*```[a-z]*[ \t]*$/gim, "").trim();
   if (!text) throw new Error(result.error || "這次沒寫成，再試一次");
   noticeLlmCut(result.finishReason, "letters");
@@ -499,6 +583,13 @@ export const letterReplyRunKey = (id: string) => `letter-reply:${id}`;
 export function isLetterReplyStuck(letter: FutureLetter): boolean {
   return isUserLetter(letter) && letter.delivered && !!letter.replyPending && (letter.replyTries ?? 0) > 0
     && !isGenerationRunning(letterReplyRunKey(letter.id));
+}
+
+/** 送到了、等他回，可是他還沒有能用的 API：不會自己回，要寫明原因 */
+export function isLetterWaitingForApi(letter: FutureLetter): boolean {
+  if (!isUserLetter(letter) || !letter.delivered || !letter.replyPending || (letter.replyTries ?? 0) > 0) return false;
+  const { apiConfigId } = resolveAppBinding(loadBindingConfig(), letter.characterId, "letters");
+  return !apiConfigId || !loadApiConfigs().some(c => c.id === apiConfigId);
 }
 
 /**

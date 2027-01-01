@@ -1,5 +1,7 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
 import { clipText } from "./clip-text";
+import { buildRoomsRewriteNote } from "./rewrite-note";
 import { recordAppRecall } from "./memory-usage-log";
 import { loadDwellingLayout, readItemHtmlCache } from "./dwelling-storage";
 import { fillLayoutIds, mergeDwellingItems, realRooms } from "./dwelling-regenerate";
@@ -22,10 +24,10 @@ import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, type PromptTimestampOptions } from "./prompt-time";
 import { buildCharacterTimeContext } from "./character-time";
 
@@ -36,7 +38,7 @@ function resolveDwellingConfigs(characterId: string) {
     const slot = resolveBinding(bindings, characterId, "dwelling");
 
     const apiConfigs = loadApiConfigs();
-    const apiConfig = apiConfigs.find(c => c.id === slot.apiConfigId) ?? apiConfigs[0];
+    const apiConfig = apiConfigs.find(c => c.id === slot.apiConfigId) ?? chatApiConfigs(apiConfigs, bindings)[0];
 
     const presets = loadPresets();
     let preset = slot.presetId ? presets.find(p => p.id === slot.presetId) ?? null : null;
@@ -63,6 +65,7 @@ async function buildDwellingMessages(
     macros?: { dwellingRoom?: string; dwellingFurniture?: string; dwellingItem?: string; dwellingItemPreview?: string },
     /** 真的要生成才算「被想起」；預覽提示詞不算 */
     countRecall = false,
+    /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<LLMMessage[]> {
     if (!loadCharacters().some(c => c.id === characterId)) throw new Error("角色不存在");
 
@@ -74,7 +77,7 @@ async function buildDwellingMessages(
     const { wbActivationContext, recallEvents } = shortTerm();
 
     const [memories, coreMemories] = await Promise.all([
-        retrieveMemoriesForPrompt(characterId, wbActivationContext, memConfig, { events: recallEvents }).catch(() => null),
+        recall(characterId, wbActivationContext, memConfig, { events: recallEvents }).catch(() => null),
         retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
     ]);
     // 查記憶要一會兒：最近的對話用現在的，這中間收回的、關掉的來源不送
@@ -93,7 +96,7 @@ async function buildDwellingMessages(
         userIdentity,
         appId: "dwelling",
         appTags,
-        scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+        scheduleSummary: buildRecentDaysSchedule(characterId),
         coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
         longTermMemories: memories ? formatLongTermMemories(memories) : "",
         worldBookActivationContext: latest.wbActivationContext,
@@ -267,7 +270,8 @@ export type DwellingRefreshMode = "full" | "items";
 export async function generateDwellingLayout(
     characterId: string,
     mode: DwellingRefreshMode = "full",
-    signal?: AbortSignal,
+    /** 重新整理時她寫的「哪裡不對」：只用這一次 */
+    reason = "",
 ): Promise<{ layout: DwellingLayout | null; error?: string }> {
     const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
     if (!apiConfig) return { layout: null, error: "未找到可用的 API 設定" };
@@ -283,6 +287,8 @@ export async function generateDwellingLayout(
 
     try {
         const llmMessages = await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext, undefined, true);
+        const rewriteNote = oldCached ? buildRoomsRewriteNote({ reason, user: resolveUserIdentity(characterId, "dwelling")?.name ?? "使用者", items: mode === "items" }) : "";
+        if (rewriteNote) llmMessages.push({ role: "system", content: rewriteNote });
 
         let cut = false;
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
@@ -394,8 +400,10 @@ export async function previewDwellingPromptPayload(
                 dwellingItem: cached?.layout.rooms[0]?.furniture[0]?.items[0]?.name ?? "物品",
                 dwellingItemPreview: cached?.layout.rooms[0]?.furniture[0]?.items[0]?.preview ?? "物品外觀與細節",
             },
+            false,
+            recallForPreview,
         )
-        : await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext);
+        : await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext, undefined, false, recallForPreview);
 
     return {
         messages: previewMessagesForApi(apiConfig, preset, llmMessages),

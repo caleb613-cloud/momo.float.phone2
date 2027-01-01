@@ -2,6 +2,7 @@
 // 隔離：合併的提示詞裡只放人設、世界設定、作息、最近的公開日程。
 // 私聊、記憶、目標與錢包、跟使用者的約定一律不放進去，所以不可能寫進別人的日程；
 // 已經約好的、手動新增的由程式保留，提示詞裡只寫「這段已有安排」。
+import { toneAfter } from "./tone-rule";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookEntry } from "./settings-types";
 import type { CalendarScheduleItem } from "./calendar-types";
 import type { Character } from "./character-types";
@@ -263,7 +264,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     "這些人當中彼此有關係的，可以有一起做的事：兩個人的日程都要寫，日期、開始結束時間和地點一模一樣，內容各寫各的角度；沒關係的人不要硬湊。禁止把一個人的私事、心事和秘密寫進別人的日程；別人的日程只寫他自己看得到的事。",
     // 沒設名字（只有「使用者」）就不寫；每個人對她的稱呼不同時寫在各自那段
     ...(sharedUserLine ? [sharedUserLine] : []),
-    "這裡沒有他們跟使用者最近的對話：禁止排任何需要使用者一起參與的事（見面、一起打遊戲、通話），禁止寫使用者答應、說過或做過什麼，也禁止加【見面約定】【約好】。他自己單方面的小事可以偶爾有（想到對方、買東西給對方、想傳訊息給對方）。",
+    "這裡沒有他們跟使用者最近的對話：禁止排任何需要使用者一起參與的事（見面、一起打遊戲、通話），禁止寫使用者答應、說過或做過什麼，也禁止加【見面約定】【約好】。他自己單方面的小事照上面的，偶爾可以有。",
     (members.some(fromNow)
       ? "完整的一天排 8～14 條（含吃飯與移動），從起床到睡覺；資料裡寫了「今天從幾點之後開始排」的人，今天只從那個時間排到睡覺，條數照剩下的時間減少，禁止補寫更早的時段；"
       : "每個人每一天排 8～14 條（含吃飯與移動），從起床到睡覺；") + "最後一個人、最後一天也要跟第一個人第一天一樣細。睡覺條目事項就寫「睡覺」。",
@@ -271,7 +272,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     `某個人排到最後一天還有事情沒做完，另起一行寫「代號|未完：簡短描述」，每人最多 3 行；沒有就不寫。`,
     `全部的人都排完後，最後單獨一行寫「${SCHEDULE_DONE_MARK}」。`,
   ].join("\n");
-  return [{ role: "system", content: system }, { role: "user", content: user, _debugMeta: { marker: "calendar_trigger" } }];
+  return [{ role: "system", content: system }, { role: "user", content: toneAfter(user), _debugMeta: { marker: "calendar_trigger" } }];
 }
 
 /** 依代號拆成每個人自己的文字；沒有代號或代號不認得的行一律丟掉，不猜是誰的。 */

@@ -12,10 +12,13 @@ import { toneAfter } from "./tone-rule";
 import { recentPrivateChatLines } from "./app-character-context";
 import { plainTalkAndRested } from "./rested-topics";
 import { quietFor } from "./rested-text";
-import { houseProse } from "./house-prose";
+import { withBodyNumbers } from "./plain-talk";
+import { houseProse, titledProse } from "./house-prose";
+import { tidyStrategyMessages } from "./prompt-once";
 import { appStyle, appStyleRule } from "./app-styles";
 import { lengthDemandText, lengthTokenCap } from "./length-limits";
-import { whoseFactRule } from "./writing-habits";
+import { proseAnchor, whoseFactRule } from "./writing-habits";
+import { OPTION_TIMELINE } from "./story-meet";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
@@ -24,6 +27,7 @@ import { llmCutReason, llmResumeInstruction, type LlmCut } from "./llm-cut";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { loadMemoryConfig } from "./memory-storage";
+import { recallForPreview, type PromptPreview, type RecallMemories } from "./prompt-preview-recall";
 import { buildAppRealWorldBlock, resolveAiSelfModelName } from "./real-world/prompt";
 import { loadApiConfigs, loadBindingConfig, resolveAppBinding, resolveUserIdentity } from "./settings-storage";
 import type { ApiConfig } from "./settings-types";
@@ -456,12 +460,12 @@ function buildZeroBrief(characterId: string, hers: readonly string[] = []): Brie
 }
 
 /** hers：她這次寫的回應；前面選過、寫過的和她設的世界也算 */
-async function briefFor(game: StrategyGame, query: string, said = ""): Promise<Brief> {
+async function briefFor(game: StrategyGame, query: string, said = "", recall?: RecallMemories): Promise<Brief> {
     const hers = [said, game.world ?? "", ...game.rounds.slice(-2).map(round => round.choice ?? "")];
-    return game.fromZero ? buildZeroBrief(game.characterId, hers) : buildBrief(game.characterId, query, hers);
+    return game.fromZero ? buildZeroBrief(game.characterId, hers) : buildBrief(game.characterId, query, hers, recall);
 }
 
-async function buildBrief(characterId: string, query: string, hers: readonly string[] = []): Promise<Brief> {
+async function buildBrief(characterId: string, query: string, hers: readonly string[] = [], recall: RecallMemories = retrieveMemoriesForPrompt): Promise<Brief> {
     const { bio, ...base } = briefBase(characterId);
     const { character, apiConfig, userName } = base;
 
@@ -473,7 +477,7 @@ async function buildBrief(characterId: string, query: string, hers: readonly str
         const config = loadMemoryConfig();
         const [core, longTerm] = await Promise.all([
             retrieveCoreMemoriesForPrompt(character.id, config),
-            retrieveMemoriesForPrompt(character.id, `${query}\n${recent.slice(-600)}`, config),
+            recall(character.id, `${query}\n${recent.slice(-600)}`, config),
         ]);
         coreText = formatCoreMemories(core);
         longTermText = formatLongTermMemories(longTerm);
@@ -510,15 +514,25 @@ const STORY_MAX_TOKENS = 8192;
 
 type Reply = { content: string; cut?: LlmCut };
 
-async function call(brief: Brief, system: string, user: string, maxTokens = STORY_MAX_TOKENS, prose: "scene" | "ending" | "none" = "scene"): Promise<Reply> {
+/** 這一次要問的：背景、規則、要寫什麼。真的送出和提示詞檢視都從這裡組 */
+type Ask = { brief: Brief; system: string; user: string; maxTokens?: number; prose?: "scene" | "ending" | "none" };
+
+function askMessages({ brief, system, user, prose = "scene" }: Ask) {
     // 攻略本不讀世界書，內建文風照送；出題不是長文，不帶
-    const house = prose === "none" ? "" : houseProse("story", [], { canReply: prose === "scene" });
+    const house = prose === "none" ? "" : titledProse(withBodyNumbers(houseProse("story", [], { canReply: prose === "scene" })));
+    const messages = [
+        { role: "system" as const, content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
+        { role: "user" as const, content: toneAfter([user, proseAnchor(house)].filter(Boolean).join("\n\n")) },
+    ];
+    tidyStrategyMessages(messages, { char: brief.character.name, user: brief.userName });
+    return messages;
+}
+
+async function call(ask: Ask): Promise<Reply> {
+    const { brief, maxTokens = STORY_MAX_TOKENS, prose = "scene" } = ask;
     const result = await simpleLLMCall(
         brief.apiConfig,
-        [
-            { role: "system", content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
-            { role: "user", content: toneAfter(user) },
-        ],
+        askMessages(ask),
         { temperature: 0.9, max_tokens: prose === "none" ? maxTokens : lengthTokenCap("strategy", maxTokens), label: `攻略本:${brief.character.name}` },
     );
     if (!result.content) throw new Error(result.error || "這次沒寫成，再試一次");
@@ -556,7 +570,7 @@ export function strategyNarrationRules(brief: Pick<Brief, "character" | "userNam
         `- 光影、聲音、溫度、場景裡的物件和${c}的動作、神情、對白交織著寫；挑一個瞬間放慢寫特寫，其他動作讓人看得懂就好，禁止一步一步交代。`,
         "- 段落分明、標點正確；對白另起一段、用「」。",
         `- 場上${u}以外的配角可以說話、行動。`,
-        "- 輕輕、微微、故意這類詞一段最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。",
+        "- 輕輕、微微、故意這類詞一輪最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。",
         `- ${u}的言行只照${u}實際選的、寫的，不替${u}說話、決定反應或編沒發生過的事。`,
         `- ${whoseFactRule(c, u, "這一局另外定了世界、身分的，以這一局為準")}`,
         "- 繁體中文（台灣用語）。",
@@ -592,7 +606,7 @@ function fromZeroRules(brief: People, game: Pick<StrategyGame, "mode" | "world">
         `- ${c}只知道這一局裡看到、聽到的事，禁止說出${u}沒透露過的背景、習慣或喜好。`,
         `${c}怎麼追：`,
         `- 每一段先有一件兩人之間真的在發生的事：眼前的麻煩、工作、天氣、路人，或上一段留下的事。${c}的在意從他怎麼處理這件事裡露出來，可以很小，也可以他自己沒察覺。禁止只靠說好聽的話。`,
-        `- 先接住${u}上一個回應，再往下寫；那個回應要真的影響他怎麼做。`,
+        `- 先回應${u}上一個舉動，再往下寫；那個舉動要真的影響他怎麼做。`,
         "- 禁止重複他做過的事；換個地點、換個說法但做同一件事也算重複。",
         "- 禁止為了撩人安排巧合或製造事件，禁止旁白點明他在出招、試探或另有打算。",
         "- 禁止每一段都收在一句漂亮話，禁止把相遇那件事的梗一直拿出來講。",
@@ -693,7 +707,7 @@ function openingPrompt(brief: People, game: StrategyGame, recent: string[]): str
         `開始第一段。這局共 ${game.totalRounds} 段，心動值從 0/100 開始。`,
         [
             "【這一局的相遇】",
-            `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成打電話、傳訊息、視訊、投影、只聞其聲或夢裡相見。`,
+            `- ${c}和${u}第一次遇見，兩個人都在現場、面對面。禁止寫成投影、只聞其聲或夢裡相見。`, // 隔著手機、螢幕的，【兩人見得到面】已經禁止
             `- 地點：${place}。時段：${time}。遇上的起因：${cause}。`,
             `- 地點和${c}的身分${game.mode === "world" ? "或世界觀" : ""}對不上時，換成他會去、性質最接近的地方，時段和起因照舊。`,
             isCustomWorld(game) ? "- 世界觀寫了時段時，時段照世界觀，不用上面抽到的；起因需要說話才成立而世界觀不能說話時，改成看得見的動作。" : "",
@@ -719,6 +733,7 @@ function choiceRules({ userName: u }: People, customWorld: boolean): string[] {
         `- 說出來的話要口語，像台灣人平常講話，用「」；可以只說話、只做一件事，或兩個都有。每個約 10～35 字，三個長短可以不同。${customWorld ? "世界觀不能說話時只寫動作，三個動作的意思要分得出來。" : ""}`,
         `- 三個的差別在${u}想怎麼做，看完能猜到接下來會不一樣。其中至少一個是普通、沒有曖昧的反應。`,
         `- 禁止文藝腔、雙關和機智的回嘴，禁止替${u}說出心動或寫${u}的內心，禁止每個都帶輕輕、微微、挑眉、抿唇這類動作，禁止三個其實是同一個意思。`,
+        `- ${OPTION_TIMELINE}`,
         "- 稱呼照上面的規則。三個都要寫，禁止省略或留空。",
     ];
 }
@@ -738,7 +753,7 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
         ...strategyNarrationRules(brief),
         // 自己寫的世界觀可能不能說話、不能寫字，或限定時段；內建的幾種照原本
         customWorld ? "- 這個世界觀先決定兩人能怎麼溝通、現在是什麼時段。世界觀寫了不能說話、不能出聲或不能寫字時，劇情和三個選項都照它，改用動作、表情、手勢，禁止寫出對白，下面的對白句數和「一句話」這時不適用。" : "",
-        `- ${strategyLength(u) || "每段約 500～800 字"}，分成幾個段落；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
+        `- ${strategyLength(u) || "每段約 500～800 字"}；對白約 4–7 句。寫到一個等著對方回應的時刻就停。`,
         game.afterFrom !== undefined ? "" : "- 每一段結束時，兩人的處境或關係要有看得見的變化。上一段的場景寫完就往前走，可以直接到隔天、幾天後或下一次見面，用一句帶過。",
         "- 禁止整段停在同一個瞬間，禁止重講上一段，禁止用大段風景或心理拖時間。",
         ...choiceRules(brief, customWorld),
@@ -753,7 +768,7 @@ export function storyRules(brief: People, game: Pick<StrategyGame, "mode" | "wor
         "B. 第二個",
         "C. 第三個",
         `【以為】一到兩句，${c}現在相信、但不完全對的事；只寫他相信的，禁止寫出真相，沒有就寫「無」`,
-        "【他那邊】照上面的規則寫，沒有就寫「無」",
+        "【他那邊】照上面的規則寫",
     ].filter(Boolean).join("\n");
 }
 
@@ -839,8 +854,10 @@ const sceneSystem = (brief: Brief, game: StrategyGame) => `${storyRules(brief, g
 
 type Written = { delta: number; round: Omit<StrategyRound, "affectionAfter"> };
 
+const sceneAsk = (brief: Brief, game: StrategyGame, user: string): Ask => ({ brief, system: sceneSystem(brief, game), user });
+
 async function writeScene(brief: Brief, game: StrategyGame, user: string): Promise<Written> {
-    const reply = await call(brief, sceneSystem(brief, game), user);
+    const reply = await call(sceneAsk(brief, game, user));
     const out = parseSceneOutput(reply.content, maxGainOf(game));
     if (!out) throw new Error("這次沒寫成，再試一次");
     // 斷在選項後面的欄位裡：正文和選項都寫好了，不算沒寫完
@@ -868,9 +885,11 @@ function appendScene(game: StrategyGame, { delta, round }: Written): StrategyGam
     return { ...game, affection, rounds };
 }
 
-export async function startStrategyGame(input: { characterId: string; mode: StrategyMode; world?: string; totalRounds: number; style?: string }): Promise<StrategyGame> {
+type NewGame = { characterId: string; mode: StrategyMode; world?: string; totalRounds: number; style?: string };
+
+function newGame(input: NewGame): StrategyGame {
     const now = new Date().toISOString();
-    const base: StrategyGame = {
+    return {
         id: `sg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         characterId: input.characterId,
         mode: input.mode,
@@ -883,26 +902,44 @@ export async function startStrategyGame(input: { characterId: string; mode: Stra
         createdAt: now,
         updatedAt: now,
     };
-    if (input.mode === "quiz") return putGame(base);
+}
+
+/** 開新局的第一段：抽相遇、組要問的 */
+function openingAsk(input: NewGame) {
     const recent = recentMeets();
-    const game: StrategyGame = { ...base, fromZero: true, meet: pickMeet(input.mode, recent) };
+    const game: StrategyGame = { ...newGame(input), fromZero: true, meet: pickMeet(input.mode, recent) };
     const brief = buildZeroBrief(input.characterId);
-    const { round } = await writeScene(brief, game, openingPrompt(brief, game, recent));
+    return { game, brief, user: openingPrompt(brief, game, recent) };
+}
+
+export async function startStrategyGame(input: NewGame): Promise<StrategyGame> {
+    if (input.mode === "quiz") return putGame(newGame(input));
+    const { game, brief, user } = openingAsk(input);
+    const { round } = await writeScene(brief, game, user);
     assertCharacterHere(input.characterId); // 等的時候他被刪掉了：不留一局沒有主人的
     return putGame({ ...game, rounds: [{ ...round, affectionAfter: game.affection }] });
 }
 
 /** 你回應目前這段：結算心動，寫下一段；最後一段回應完直接寫結局。 */
 export async function answerStrategyScene(game: StrategyGame, choice: string): Promise<StrategyGame> {
+    const answered = withChoice(game, choice);
+    if (isLastAnswer(answered)) return finishStrategyGame(answered);
+    const brief = await answerBrief(answered);
+    return updateGame(appendScene(answered, await writeScene(brief, answered, nextPrompt(brief, answered))));
+}
+
+function withChoice(game: StrategyGame, choice: string): StrategyGame {
     const text = choice.trim();
     if (!text) throw new Error("先選一個或自己寫");
     const cur = game.rounds[game.rounds.length - 1];
     if (!cur || cur.choice !== undefined) throw new Error("這段已經回應過了");
-    const answered: StrategyGame = { ...game, rounds: [...game.rounds.slice(0, -1), { ...cur, choice: text }] };
-    if (game.afterFrom === undefined && answeredRounds(answered) >= game.totalRounds) return finishStrategyGame(answered);
-
-    const brief = await briefFor(game, `${cur.scene ?? ""}\n${text}`, text);
-    return updateGame(appendScene(answered, await writeScene(brief, answered, nextPrompt(brief, answered))));
+    return { ...game, rounds: [...game.rounds.slice(0, -1), { ...cur, choice: text }] };
+}
+const isLastAnswer = (answered: StrategyGame): boolean => answered.afterFrom === undefined && answeredRounds(answered) >= answered.totalRounds;
+/** 背景裡「她最近說過的」照回應之前的局算（最後一段還沒有回應），這次的回應另外給 */
+function answerBrief(answered: StrategyGame, recall?: RecallMemories): Promise<Brief> {
+    const { choice: text = "", ...cur } = answered.rounds[answered.rounds.length - 1];
+    return briefFor({ ...answered, rounds: [...answered.rounds.slice(0, -1), cur] }, `${cur.scene ?? ""}\n${text}`, text, recall);
 }
 
 /** 結局之後的第一段：不結算心動，結局留著 */
@@ -955,12 +992,12 @@ export async function retryStrategyOptions(game: StrategyGame): Promise<Strategy
     const resume = sceneCutMidway(cur);
     const scene = cur.scene ?? "";
     const brief = await briefFor(game, scene);
-    const reply = await call(brief, sceneSystem(brief, game), [
+    const reply = await call(sceneAsk(brief, game, [
         gameTranscript(brief.userName, game),
         resume
             ? `${llmResumeInstruction(scene)}\n這次只輸出【劇情】（只有接下去的部分）和【選項】，禁止寫其他標籤。`
             : "最後一段的正文已經寫好，只差選項。這次只輸出【選項】和 A、B、C 三個選項，接在那段的最後一刻，禁止重寫或接著寫劇情。選項照上面三個反應的規則寫。",
-    ].join("\n\n"));
+    ].join("\n\n")));
     const more = resume ? parseSceneOutput(reply.content) : null;
     // 正文停在半句、這次卻只給了選項：不當成寫完了，不然那半句就一直斷在那裡
     if (resume && !more) throw new Error("正文還沒接上，再試一次");
@@ -972,11 +1009,11 @@ export async function retryStrategyOptions(game: StrategyGame): Promise<Strategy
 
 // ── 出題 ──
 
-export async function draftStrategyQuiz(characterId: string): Promise<{ question: string; options: string[] }> {
-    const brief = await buildBrief(characterId, "情境題 選擇");
-    const { content: raw, cut } = await call(
+async function quizDraftAsk(characterId: string, recall?: RecallMemories): Promise<Ask> {
+    const brief = await buildBrief(characterId, "情境題 選擇", [], recall);
+    return {
         brief,
-        [
+        system: [
             `幫${brief.userName}出一道情境題，用來考你在某個情況下會怎麼做（跟你們的關係或日常有關，有點小心機更好）。三個選項要都說得通、方向不同。`,
             "輸出格式嚴格如下：",
             "【題目】一到兩句情境",
@@ -984,10 +1021,14 @@ export async function draftStrategyQuiz(characterId: string): Promise<{ question
             "【B】選項二",
             "【C】選項三",
         ].join("\n"),
-        "出一題。",
-        800,
-        "none",
-    );
+        user: "出一題。",
+        maxTokens: 800,
+        prose: "none",
+    };
+}
+
+export async function draftStrategyQuiz(characterId: string): Promise<{ question: string; options: string[] }> {
+    const { content: raw, cut } = await call(await quizDraftAsk(characterId));
     const out = parseQuizDraft(raw);
     // 停在最後一個選項的半路：不拿半句來用
     if (!out || (cut && !endsClean(raw))) throw new Error("這次沒出好，再試一次");
@@ -1002,18 +1043,18 @@ export async function answerStrategyQuiz(game: StrategyGame, input: { question: 
     const options = input.options.map(o => ({ text: o.text.trim(), delta: Math.max(-20, Math.min(20, Math.round(Number(o.delta) || 0))) }));
     if (!question || options.length !== 3 || options.some(o => !o.text)) throw new Error("題目和三個選項都要寫");
     const brief = await buildBrief(game.characterId, `${question}\n${options.map(o => o.text).join("\n")}`, [question, ...options.map(o => o.text)]);
-    const { content: raw } = await call(
+    const { content: raw } = await call({
         brief,
-        [
+        system: [
             `${brief.userName}出了一道題考你。請完全照你的性格和你們的關係選一個，誠實選，不要為了討好。`,
             "輸出格式嚴格如下：",
             "【選擇】A、B 或 C",
             "【理由】一到三句，用你自己的口吻對著對方說",
         ].join("\n"),
-        `【題目】${question}\nA. ${options[0].text}\nB. ${options[1].text}\nC. ${options[2].text}`,
-        600,
-        "none",
-    );
+        user: `【題目】${question}\nA. ${options[0].text}\nB. ${options[1].text}\nC. ${options[2].text}`,
+        maxTokens: 600,
+        prose: "none",
+    });
     const pick = parseQuizPick(raw);
     if (!pick) throw new Error("他這次沒選好，再試一次");
     const affection = clampAffection(game.affection + options[pick.picked].delta);
@@ -1149,26 +1190,27 @@ function endingSceneRules({ character: { name: c }, userName: u }: People, game:
     ];
 }
 
-export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGame> {
-    if (game.status === "ended") return game;
-    if (game.afterFrom !== undefined) return restStrategyGame(game);
-    const brief = await briefFor(game, "結局 心動");
+/** 最後一段回應了、還沒結算心動 */
+const endingPending = (game: StrategyGame): boolean => { const last = game.rounds[game.rounds.length - 1]; return game.mode !== "quiz" && last?.choice !== undefined && last.delta === undefined; };
+
+async function endingAsk(game: StrategyGame, recall?: RecallMemories): Promise<Ask> {
+    const brief = await briefFor(game, "結局 心動", "", recall);
     const u = brief.userName;
-    const last = game.rounds[game.rounds.length - 1];
-    const pendingStory = game.mode !== "quiz" && last?.choice !== undefined && last.delta === undefined;
+    const pendingStory = endingPending(game);
     const story = game.mode === "quiz"
         ? quizStory(u, game.rounds)
         : strategyTranscript(u, game.rounds);
     const maxGain = maxGainOf(game);
-    const { content: raw, cut } = await call(
+    return {
         brief,
-        [
+        system: [
             ...(game.fromZero ? fromZeroEnding(brief, game, pendingStory) : [
                 `「攻略本」這一局結束了，由你來寫結局。心動值高就圓滿一點，低就留點遺憾，但都要溫柔、像${brief.character.name}。`,
                 game.mode === "quiz" ? "" : refusalEnding(brief),
             ]),
             game.mode === "world" ? `故事發生在「${game.world || "都市"}」的遊戲世界，這個世界的規則和限制到結局都照舊，禁止寫出違反的情節。` : "",
-            ...strategyNarrationRules(brief),
+            // 她的言行：結局那條寫得更完整，不送兩次
+            ...strategyNarrationRules(brief).filter(rule => !rule.startsWith(`- ${u}的言行只照`)),
             ...endingSceneRules(brief, game),
             game.mode === "quiz" ? "" : styleRule(game),
             pendingStory ? `先評估${u}最後的回應（-10 到 +${maxGain}）。` : "",
@@ -1178,10 +1220,22 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
             `【正文】${strategyEndingLength(u)}的結局，分成幾個段落`,
             `【評語】一句${brief.character.name}對${u}說的真心話，用他自己的口吻，要接得上上面結局的情況`,
         ].filter(Boolean).join("\n"),
-        `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
-        STORY_MAX_TOKENS,
-        "ending",
-    );
+        user: `目前心動值 ${game.affection}/100。${game.mode === "quiz" ? `${u}猜你會選哪個：${quizTallyText(game)}。跳過的不算猜錯。` : ""}\n\n${story}`,
+        maxTokens: STORY_MAX_TOKENS,
+        prose: "ending",
+    };
+}
+
+export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGame> {
+    if (game.status === "ended") return game;
+    if (game.afterFrom !== undefined) return restStrategyGame(game);
+    const ask = await endingAsk(game);
+    const { brief } = ask;
+    const u = brief.userName;
+    const last = game.rounds[game.rounds.length - 1];
+    const pendingStory = endingPending(game);
+    const maxGain = maxGainOf(game);
+    const { content: raw, cut } = await call(ask);
     const out = parseEndingOutput(raw, maxGain);
     if (!out) throw new Error("結局沒寫成，再試一次");
     // 停在半路的不當成結局：這一局照樣留著，可以再寫一次
@@ -1197,4 +1251,23 @@ export async function finishStrategyGame(game: StrategyGame): Promise<StrategyGa
         rounds[rounds.length - 1] = { ...last, delta, affectionAfter: affection };
     }
     return updateGame({ ...game, affection, rounds, status: "ended", ending: { title: out.title, text: out.text, comment: out.comment } });
+}
+
+// ── 提示詞檢視 ──
+
+export type StrategyPreviewKind = "novel" | "world" | "quiz" | "next";
+/** 只組不送、不存。next：接著最近還在玩的那一局，沒寫回應就當她選第一個 */
+export async function previewStrategyPrompt(characterId: string, kind: StrategyPreviewKind, choice = ""): Promise<PromptPreview> {
+    const show = (ask: Ask, note?: string): PromptPreview => ({ messages: askMessages(ask), characterName: ask.brief.character.name, model: ask.brief.apiConfig.defaultModel, presetName: "", ...(note ? { note } : {}) });
+    if (kind === "quiz") return show(await quizDraftAsk(characterId, recallForPreview));
+    if (kind !== "next") {
+        const { game, brief, user } = openingAsk({ characterId, mode: kind, totalRounds: 8 });
+        return show(sceneAsk(brief, game, user), "每次開局都不一樣，這只是其中一種");
+    }
+    const game = loadStrategyGames().find(item => item.characterId === characterId && item.mode !== "quiz" && item.status === "playing");
+    if (!game) throw new Error("他還沒有玩到一半的小說或遊戲世界");
+    const answered = withChoice(game, choice.trim() || game.rounds.at(-1)?.options?.[0] || "");
+    if (isLastAnswer(answered)) return show(await endingAsk(answered, recallForPreview));
+    const brief = await answerBrief(answered, recallForPreview);
+    return show(sceneAsk(brief, answered, nextPrompt(brief, answered)));
 }

@@ -68,7 +68,7 @@ export function pushUsageLog(entry: UsageLogEntry): void {
 }
 
 // ── 最近一次送出的拆分（人設／記憶／聊天紀錄／世界書各約多少 token）──
-// 在私聊組好提示詞時寫一份，只留最新一筆（KV 鍵 float_prompt_split_v1，快取，不進備份）。
+// 私聊真的送出請求時寫一份（預覽和離線備稿不算），只留最新一筆（KV 鍵 float_prompt_split_v1，快取，不進備份）。
 
 export type PromptSplit = { t: number; c?: string; persona: number; memory: number; history: number; worldBook: number; other: number };
 export const PROMPT_SPLIT_KEY = "float_prompt_split_v1";

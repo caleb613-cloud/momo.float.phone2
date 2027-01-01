@@ -9,88 +9,6 @@ import { MapPin, Mic } from "lucide-react";
 import { currencyIconFontRatio } from "@/lib/currency";
 import { RoomSheet } from "./room-sheet";
 
-// ── Photo Input Modal ─────────────────────────────
-
-interface PhotoInputModalProps {
-    onSend: (description: string, imageDataUrl?: string) => void;
-    onClose: () => void;
-}
-
-export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
-    const [desc, setDesc] = useState("");
-    const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    /** 最後選的那張；先選的讀得慢，讀完也不能蓋過來 */
-    const pickRef = useRef<FileReader | null>(null);
-
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        pickRef.current = reader;
-        reader.onload = () => {
-            if (pickRef.current !== reader) return;
-            setImageDataUrl(reader.result as string);
-        };
-        reader.readAsDataURL(file);
-    };
-
-    const canSend = !!imageDataUrl;
-
-    return (
-        <RoomSheet>
-        <div className="modal-overlay" onClick={onClose}>
-            <div
-                onClick={e => e.stopPropagation()}
-                className="modal-dialog"
-            >
-                <div className="ts-16 text-center text-[var(--c-text)]">傳送照片</div>
-                <div
-                    className="w-full rounded-xl flex items-center justify-center ui-placeholder-gradient overflow-hidden cursor-pointer relative"
-                    style={{ minHeight: imageDataUrl ? "auto" : "120px" }}
-                    onClick={() => fileInputRef.current?.click()}
-                >
-                    {imageDataUrl ? (
-                        <img
-                            src={imageDataUrl}
-                            alt="預覽圖"
-                            className="w-full h-auto rounded-xl"
-                            style={{ maxHeight: "240px", objectFit: "contain" }}
-                        />
-                    ) : (
-                        <div className="flex flex-col items-center gap-2 py-6">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--c-icon)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="12" y1="5" x2="12" y2="19" />
-                                <line x1="5" y1="12" x2="19" y2="12" />
-                            </svg>
-                            <span className="ts-12 text-[var(--c-icon)]">點選上傳圖片</span>
-                        </div>
-                    )}
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleFileChange}
-                    />
-                </div>
-                <div className="flex gap-3 w-full">
-                    <button
-                        onClick={onClose}
-                        className="ui-btn ui-btn-ghost ui-btn-bordered-ghost flex-1"
-                    >取消</button>
-                    <button
-                        onClick={() => { if (canSend) onSend(desc.trim(), imageDataUrl!); }}
-                        disabled={!canSend}
-                        className="ui-btn ui-btn-success flex-1"
-                    >傳送</button>
-                </div>
-            </div>
-        </div>
-        </RoomSheet>
-    );
-}
-
 // ── Red Packet Modal ─────────────────────────────
 
 interface RedPacketModalProps {
@@ -271,7 +189,7 @@ export function TextPhotoModal({ onSend, onClose }: TextPhotoModalProps) {
         <RoomSheet>
         <div className="modal-overlay" onClick={onClose}>
             <div onClick={e => e.stopPropagation()} className="modal-dialog">
-                <div className="ts-16 text-center text-[var(--c-text)]">文字圖片</div>
+                <div className="ts-16 text-center text-[var(--c-text)]">描述照片</div>
                 <div className="w-full h-[100px] rounded-xl flex overflow-y-auto ui-placeholder-gradient">
                     <span className="ts-13 text-[var(--c-text)] opacity-60 px-4 m-auto min-w-0 break-words text-center leading-relaxed">
                         {text.trim() || "輸入文字，生成圖片"}
@@ -319,9 +237,9 @@ export function SystemInstructionModal({ onSend, onClose }: SystemInstructionMod
         <RoomSheet>
         <div className="modal-overlay" onClick={onClose}>
             <div onClick={e => e.stopPropagation()} className="modal-dialog">
-                <div className="ts-16 text-center text-[var(--c-text)]">系統指令注入</div>
+                <div className="ts-16 text-center text-[var(--c-text)]">旁白</div>
                 <label className="w-full flex flex-col gap-2">
-                    <span className="menu-label">指令內容</span>
+                    <span className="menu-label">旁白內容</span>
                     <textarea
                         value={text}
                         onChange={e => setText(e.target.value)}
@@ -331,7 +249,7 @@ export function SystemInstructionModal({ onSend, onClose }: SystemInstructionMod
                                 submit();
                             }
                         }}
-                        aria-label="系統指令內容"
+                        aria-label="旁白內容"
                         className="ui-input w-full min-h-[160px]"
                         rows={6}
                         style={{ resize: "vertical" }}

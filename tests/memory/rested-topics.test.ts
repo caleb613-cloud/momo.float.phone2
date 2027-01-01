@@ -81,7 +81,7 @@ test("重複的詞：只看最近幾輪，一輪裡講很多次不算；兩個�
   assert.deepEqual(overusedTopics(chat("艦橋的燈亮著", "我在艦橋的燈下", "艦橋的燈關了"), ["他是艦長，守著艦橋的燈"]), [], "人設本來就有的不算");
 });
 
-test("群聊、群聊線下：各成員都帶，不寫出她私下怎麼說的", async () => {
+test("群聊、群聊線下：全群都帶，不寫出她私下怎麼說的", async () => {
   const { id, sid } = newChar();
   const gid = `${sid}_g`;
   saveChatSessions([...loadChatSessions(), { id: gid, contactId: `group:${gid}`, isGroup: true, groupName: "群", participantIds: [id], unreadCount: 0, isPinned: false, updatedAt: "" } as never]);
@@ -90,7 +90,7 @@ test("群聊、群聊線下：各成員都帶，不寫出她私下怎麼說的",
   say(gid, "user", "大家早");
   for (const offline of [false, true]) {
     const text = JSON.stringify(await previewGroupPromptRequestSnapshot(loadChatSessions().find(s => s.id === gid) as never, loadChatMessages(gid) as never, { appTags: offline ? ["group_chat", "offline"] : ["group_chat"] } as never));
-    assert.match(text, /阿澈：禁止再提「揭蓋頭」/, String(offline));
+    assert.match(text, /群裡所有成員都禁止再提「揭蓋頭」/, String(offline));
     assert.doesNotMatch(text, /說過「不要再提/);
   }
 });

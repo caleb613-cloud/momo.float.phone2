@@ -8,7 +8,7 @@ const cssRoot = path.resolve(
   process.cwd(),
   dirArgIndex >= 0 && process.argv[dirArgIndex + 1]
     ? process.argv[dirArgIndex + 1]
-    : ".next/static/css"
+    : `${process.env.NEXT_DIST_DIR || ".next"}/static/css`
 );
 
 async function listCssFiles(dir) {

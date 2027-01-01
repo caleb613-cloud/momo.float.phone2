@@ -19,9 +19,9 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { parseLooseDate } from "@/lib/chat-time";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
+import { InstagramCommentSheet, formatCount, formatInstagramRelativeTime, getInstagramInitial } from "@/components/checkphone/checkphone-instagram-parts";
 import { ConfirmDialog } from "@/components/ui";
 import type { Character } from "@/lib/character-types";
 import type {
@@ -36,48 +36,10 @@ type CheckPhoneInstagramPageProps = {
   onBack: () => void;
 };
 
-function formatInstagramRelativeTime(iso: string): string {
-  const value = parseLooseDate(iso);
-  if (Number.isNaN(value.getTime())) return iso;
-  const now = new Date();
-  const diffMs = Math.max(0, now.getTime() - value.getTime());
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return "剛剛";
-  if (minutes < 60) return `${minutes} 分鐘`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小時`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} 天`;
-  const weeks = Math.floor(days / 7);
-  if (weeks < 8) return `${weeks} 週`;
-  return value.toLocaleDateString("zh-TW", {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function formatCount(value: number): string {
-  if (value >= 1000000) return `${(value / 1000000).toFixed(value >= 10000000 ? 0 : 1).replace(/\.0$/, "")}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\.0$/, "")}K`;
-  return String(Math.max(0, Math.round(value)));
-}
-
 function normalizeInstagramHandle(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "@instagram";
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
-}
-
-const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter() : null;
-
-/** 第一個完整的字；表情不切成半個 */
-function firstChar(text: string): string {
-  return (segmenter ? segmenter.segment(text)[Symbol.iterator]().next().value?.segment : Array.from(text)[0]) ?? "";
-}
-
-function getInstagramInitial(name: string): string {
-  const cleaned = name.trim().replace(/^@+/, "");
-  return firstChar(cleaned).toUpperCase() || "I";
 }
 
 export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagramPageProps) {
@@ -363,46 +325,12 @@ export function CheckPhoneInstagramPage({ character, onBack }: CheckPhoneInstagr
       </div>
 
       {commentSheetPost && (
-        <div className="cp-instagram-sheet-backdrop" onClick={() => setCommentSheetPostId(null)}>
-          <section className="cp-instagram-comments-sheet" onClick={(event) => event.stopPropagation()} aria-label="留言">
-            <div className="cp-instagram-sheet-handle" />
-            <div className="cp-instagram-sheet-head">
-              <span />
-              <strong>留言</strong>
-              <Send size={19} strokeWidth={2.2} />
-            </div>
-            <div className="cp-instagram-comment-search">搜尋 · {commentSheetPost.imageDescription || commentSheetPost.location || "留言"}</div>
-            <div className="cp-instagram-comment-list">
-              {commentSheetPost.comments.map((comment) => (
-                <div key={comment.id} className="cp-instagram-comment">
-                  <div className="cp-instagram-comment-avatar">{getInstagramInitial(comment.authorName)}</div>
-                  <div className="cp-instagram-comment-main">
-                    <div className="cp-instagram-comment-heading">
-                      <strong>{comment.authorName}</strong>
-                      <span className="cp-instagram-comment-time">{formatInstagramRelativeTime(comment.createdAt)}</span>
-                    </div>
-                    <p>
-                      <CheckPhoneBilingualText text={comment.text} tone="instagram" variant="inline" />
-                    </p>
-                    <div className="cp-instagram-comment-meta">
-                      <span>回覆</span>
-                      <span>分享</span>
-                    </div>
-                  </div>
-                  <Heart size={17} strokeWidth={2.1} />
-                </div>
-              ))}
-            </div>
-            <div className="cp-instagram-reaction-row" aria-hidden="true">
-              <span>❤️</span><span>🙌</span><span>🔥</span><span>👏</span><span>🥹</span><span>😍</span><span>😂</span>
-            </div>
-            <div className="cp-instagram-comment-input">
-              <div className="cp-instagram-comment-input-avatar">{getInstagramInitial(payload?.profile.name || "")}</div>
-              <span>留言給{commentSheetPost ? payload?.profile.name : "Instagram"}</span>
-              <b>GIF</b>
-            </div>
-          </section>
-        </div>
+        <InstagramCommentSheet
+          topic={commentSheetPost.imageDescription || commentSheetPost.location || "留言"}
+          ownerName={payload?.profile.name || ""}
+          comments={commentSheetPost.comments}
+          onClose={() => setCommentSheetPostId(null)}
+        />
       )}
 
       {selectedHighlight && (

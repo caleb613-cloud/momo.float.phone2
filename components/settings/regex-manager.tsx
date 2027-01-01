@@ -1,7 +1,9 @@
 "use client";
 
+import { HeaderAction } from "@/components/ui/header-action";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check } from "lucide-react";
+import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check, ListOrdered } from "lucide-react";
+import { Alert } from "@/components/ui/feedback";
 import {
     loadRegexes,
     saveRegexes,
@@ -23,6 +25,7 @@ import { scrollToSwipeItem, useListScroll } from "./use-list-scroll";
 import { parseTrimStrings } from "@/lib/line-list";
 import { regexPlaces } from "@/lib/binding-usage";
 import { BottomSheet, ConfirmDialog, TextExpandModal } from "@/components/ui/modal";
+import { SortSheet, applySortOrder } from "@/components/ui/sort-sheet";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 
@@ -286,6 +289,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         };
     }, [isLoaded, isActive, activeGroupId, groups]);
 
+    const [sorting, setSorting] = useState(false);
     const persist = useCallback((newGroups: RegexConfig[]) => {
         setGroups(newGroups);
         saveRegexes(newGroups);
@@ -319,27 +323,14 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             return;
         }
         setSubpageRightAction("regex",
-            <div className="flex items-center gap-2">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="settings-pill"
-                >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>匯入正則</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={addGroup}
-                    className="settings-pill is-primary"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新增正則</span>
-                </button>
-            </div>
+            <HeaderAction label="新增或匯入" items={[
+                { label: "新增正則", icon: Plus, onSelect: addGroup },
+                { label: "匯入正則", icon: Upload, onSelect: () => fileInputRef.current?.click() },
+                ...(groups.length > 1 ? [{ label: "調整順序", icon: ListOrdered, onSelect: () => setSorting(true) }] : []),
+            ]} />
         );
         return () => setSubpageRightAction("regex", null);
-    }, [addGroup, setSubpageRightAction, viewMode]);
+    }, [addGroup, groups.length, setSubpageRightAction, viewMode]);
 
     const updateGroup = (id: string, updates: Partial<RegexConfig>) => {
         persist(latestGroups().map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
@@ -570,10 +561,6 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             <input type="file" accept=".json" className="hidden" ref={ruleFileInputRef} onChange={handleRuleImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 italic leading-none text-[var(--c-text-title)]">正則規則</h2>
-                    </div>
-
                     {groups.length === 0 ? (
                         <div className="ui-empty mt-2">
                             <div className="ui-icon-circle">
@@ -610,7 +597,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     <div className="min-w-0 flex flex-col gap-1.5">
                                         <div className="min-w-0 flex items-center gap-[6px]">
                                             <Database size={16} className="shrink-0" />
-                                            <span className="truncate text-[calc(14.4px*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{group.name}</span>
+                                            <span className="truncate text-[length:calc(var(--type-body)*var(--app-text-scale,1))] leading-tight text-[var(--c-text-title)]">{group.name}</span>
                                         </div>
                                         <span className="menu-desc truncate">{group.description || `${group.rules?.length || 0} 個規則`}</span>
                                     </div>
@@ -679,7 +666,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             <h2 className="settings-menu-section-title">規則（{activeGroup.rules?.length || 0}）</h2>
 
                             <button
-                                className="ui-btn ui-btn-outline w-full ts-13"
+                                className="ui-btn ui-btn-outline w-full"
                                 onClick={() => setGroupTestOpen(!groupTestOpen)}
                             >
                                 <Play size={14} fill="currentColor" /> {groupTestOpen ? "收起整組測試" : "整組測試"}
@@ -722,7 +709,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                     className="flex items-center gap-2 ts-12 w-full bg-transparent border-none text-left cursor-pointer p-0"
                                                                     style={{ padding: "4px 0", borderBottom: "1px solid var(--c-panel-border)" }}
                                                                 >
-                                                                    <span className="ui-tag" data-variant={step.skipped ? "muted" : step.changed ? "success" : "muted"} style={{ minWidth: 24, textAlign: "center", fontSize: "calc(11px*var(--app-text-scale,1))" }}>
+                                                                    <span className="ui-tag" data-variant={step.skipped ? "muted" : step.changed ? "success" : "muted"} style={{ minWidth: 24, textAlign: "center", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>
                                                                         {step.skipped ? "跳" : step.changed ? "改" : "—"}
                                                                     </span>
                                                                     <span className="menu-label ts-12 truncate flex-1">{step.name}</span>
@@ -733,7 +720,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                         <div className="flex items-center justify-end">
                                                                             <CopyCodeButton text={step.output} />
                                                                         </div>
-                                                                        <div className="ui-code-block" style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(12px*var(--app-text-scale,1))" }}>
+                                                                        <div className="ui-code-block" style={{ maxHeight: 200, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))" }}>
                                                                             {step.output || <span className="menu-desc !mt-0">(空)</span>}
                                                                         </div>
                                                                     </div>
@@ -747,13 +734,13 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                         <label className="menu-desc !mt-0">最終輸出</label>
                                                         <CopyCodeButton text={groupOutput} />
                                                     </div>
-                                                    <div className="ui-code-block" style={{ maxHeight: 300, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(13px*var(--app-text-scale,1))" }}>
+                                                    <div className="ui-code-block" style={{ maxHeight: 300, overflow: "auto", whiteSpace: "pre-wrap", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))" }}>
                                                         {groupOutput || <span className="menu-desc !mt-0">(空)</span>}
                                                     </div>
                                                 </div>
                                                 {/<[a-z][\s\S]*?>/i.test(groupOutput) && (
                                                     <button
-                                                        className="ui-btn ui-btn-outline self-end ts-13"
+                                                        className="ui-btn ui-btn-outline self-end"
                                                         onClick={() => setPreviewHtml(groupOutput)}
                                                     >
                                                         <Maximize2 size={14} /> 渲染預覽
@@ -1055,7 +1042,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                         </div>
 
                                                         <button
-                                                            className="ui-btn ui-btn-outline w-full mt-1 ts-13"
+                                                            className="ui-btn ui-btn-outline w-full mt-1"
                                                             onClick={() => {
                                                                 const opening = testingRuleId !== rule.id;
                                                                 setTestingRuleId(opening ? rule.id : null);
@@ -1079,10 +1066,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                         />
                                                                     </div>
                                                                     {error ? (
-                                                                        <div className="flex items-start gap-2 p-2.5 rounded-lg" style={{ background: "color-mix(in srgb, var(--c-danger) 12%, transparent)", border: "1px solid var(--c-danger)" }}>
-                                                                            <AlertCircle size={16} className="shrink-0 mt-0.5" style={{ color: "var(--c-danger)" }} />
-                                                                            <span className="ts-12" style={{ color: "var(--c-danger)" }}>{error}</span>
-                                                                        </div>
+                                                                        <Alert variant="danger">{error}</Alert>
                                                                     ) : (
                                                                         <div className="flex flex-col gap-1">
                                                                             <div className="flex items-center gap-2 flex-wrap">
@@ -1098,7 +1082,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                                                     )}
                                                                     {!error && matchCount > 0 && /<[a-z][\s\S]*?>/i.test(output) && (
                                                                         <button
-                                                                            className="ui-btn ui-btn-outline self-end ts-13"
+                                                                            className="ui-btn ui-btn-outline self-end"
                                                                             onClick={() => setPreviewHtml(output)}
                                                                         >
                                                                             <Maximize2 size={14} /> 渲染預覽
@@ -1133,6 +1117,8 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                     )}
                 </>
             )}
+
+            {sorting && <SortSheet title="調整正則順序" items={groups.map(item => ({ id: item.id, name: item.name || "未命名" }))} onSort={ids => persist(applySortOrder(latestGroups(), ids))} onClose={() => setSorting(false)} />}
 
             {confirmDeleteTarget && (
                 <ConfirmDialog

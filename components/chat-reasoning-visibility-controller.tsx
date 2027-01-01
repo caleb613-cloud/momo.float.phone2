@@ -127,10 +127,10 @@ function ensureSettingsControl(menu: HTMLElement, wrapper: HTMLElement, sessionI
   labels.className = "menu-label-group";
   const label = document.createElement("span");
   label.className = "menu-label";
-  label.textContent = "隱藏思維鏈";
+  label.textContent = "隱藏思考過程";
   const desc = document.createElement("span");
   desc.className = "menu-desc";
-  desc.textContent = "開啟後完全隱藏思維鏈入口";
+  desc.textContent = "打開後，聊天裡看不到他回覆前的思考內容";
   labels.append(label, desc);
 
   const right = document.createElement("div");

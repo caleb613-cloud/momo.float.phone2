@@ -14,6 +14,9 @@ export type RecallStat = {
     last: number;
     /** 手機日期往回調時記過的那一天（YYYY-MM-DD），調回來不再多算 */
     back?: string;
+    /** 其中真的聊到的有幾天、最近一次是什麼時候（毫秒）。以前只要放進提示詞就算一天，分不出來的沒有這兩個 */
+    talk?: number;
+    lastTalk?: number;
 };
 
 type RecallStore = Record<string, Record<string, RecallStat>>;
@@ -48,23 +51,31 @@ export function loadRecallStats(characterId: string): Record<string, RecallStat>
 }
 
 /** 記下這次回覆用到的長期記憶。今天已經記過的不重複寫；失敗不影響聊天。回傳這次有沒有新記下。 */
-export function recordRecall(characterId: string, memoryIds: string[], at = Date.now()): boolean {
+export function recordRecall(characterId: string, memoryIds: string[], at = Date.now(), talked = false): boolean {
     if (typeof window === "undefined" || !characterId || memoryIds.length === 0) return false;
     try {
         const store = readStore();
         const today = dayKey(at);
         const stats = { ...(store[characterId] ?? {}) };
         let changed = false, touched = false;
-        for (const id of memoryIds) {
+        const talk = (id: string, before: RecallStat | undefined) => {
+            if (!talked || (before?.lastTalk && dayKey(before.lastTalk) === today)) return;
+            stats[id] = { ...stats[id], talk: (before?.talk ?? 0) + 1, lastTalk: at };
+            touched = true;
+        };
+        for (const id of new Set(memoryIds)) {
             const prev = stats[id];
             if (prev?.back === today) continue;
             if (prev?.lastDay === today) {
                 // 日期調回來了：同一天，只把最後時間補回來
                 if (prev.back && dayKey(prev.last) !== today) { stats[id] = { ...prev, last: at }; touched = true; }
+                talk(id, prev);
                 continue;
             }
+            const { back: _back, ...kept } = prev ?? {} as RecallStat;
             stats[id] = prev && today < prev.lastDay ? { ...prev, days: prev.days + 1, last: at, back: today }
-                : { days: (prev?.days ?? 0) + 1, lastDay: today, last: at };
+                : { ...kept, days: (prev?.days ?? 0) + 1, lastDay: today, last: at };
+            talk(id, prev);
             changed = true;
         }
         if (!changed && !touched) return false;

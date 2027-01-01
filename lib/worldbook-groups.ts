@@ -13,6 +13,8 @@ export type WorldBookGroup = {
     /** 整組開關；false＝組內所有書都不注入。 */
     enabled: boolean;
     createdAt: number;
+    /** 清單上收起來；只管畫面 */
+    collapsed?: boolean;
 };
 
 export const WORLD_BOOK_GROUPS_KEY = "ai_phone_worldbook_groups_v1";
@@ -32,6 +34,7 @@ export function sanitizeWorldBookGroups(raw: unknown): WorldBookGroup[] {
             name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 40) : "未命名分組",
             enabled: item.enabled !== false,
             createdAt: typeof item.createdAt === "number" ? item.createdAt : 0,
+            ...(item.collapsed === true ? { collapsed: true } : {}),
         });
     }
     return out;
@@ -58,6 +61,11 @@ export function saveWorldBookGroups(groups: WorldBookGroup[]): void {
         window.dispatchEvent(new CustomEvent(WORLD_BOOK_GROUPS_CHANGED_EVENT));
     }
 }
+
+const UNGROUPED_CLOSED_KEY = "ai_phone_worldbook_ungrouped_closed_v1";
+/** 「未分組」那一塊有沒有收起來 */
+export const isUngroupedClosed = (): boolean => kvGet(UNGROUPED_CLOSED_KEY) === "1";
+export const setUngroupedClosed = (closed: boolean): void => kvSet(UNGROUPED_CLOSED_KEY, closed ? "1" : "0");
 
 export function createWorldBookGroup(name: string): WorldBookGroup {
     return {
