@@ -4620,7 +4620,7 @@ button.quick-action-select-shell > span {
    ══════════════════════════════════════════ */
 
 /* 「＋ 新增」這類按鈕：＋ 的圖示框左邊自帶留白，整組看起來會偏右 1px 多，往回收（只有字和 ＋ 一起的按鈕，純圖示的不是這幾種） */
-:is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn) > svg.lucide-plus:first-child { margin-inline-start: -2px; }
+:is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn, .vb-pill) > svg.lucide-plus:first-child { margin-inline-start: -2px; }
 
 /* ── Link Button ── */
 .ui-link-btn {

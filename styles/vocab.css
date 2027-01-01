@@ -244,8 +244,7 @@
 .vb-app .vb-pill::after { content: ""; position: absolute; inset: -4px -2px; }
 .vb-app .vb-pill .lucide { stroke-width: 1.3; }
 .vb-app .vb-review .vb-pill { gap: 8.5px; font-size: calc(var(--vb-size-pill) * var(--app-text-scale, 1)); -webkit-text-stroke: var(--vb-heavy) currentColor; }
-.vb-app .vb-review .vb-pill.is-main { padding-inline: 15px 10px; }
-.vb-app .vb-review .vb-pill:not(.is-main) { padding-inline: 13px 10px; }
+.vb-app .vb-review .vb-pill { padding-inline: 11.5px; }
 .phone-shell .vb-app.vb-app .vb-progress h2 { -webkit-text-stroke: var(--vb-heavy-head, calc(var(--vb-heavy) * 1.3)) currentColor; }
 .vb-app :is(.vb-tabs button) { -webkit-text-stroke: calc(var(--vb-heavy) * .8) currentColor; }
 .vb-app :is(.page-title, .vb-count) { -webkit-text-stroke: calc(var(--vb-heavy) * .6) currentColor; }
