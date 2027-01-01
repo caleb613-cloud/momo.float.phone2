@@ -70,9 +70,8 @@ import {
   getVisibleMomentCommentsForCharacter,
   getVisibleMomentLikesForCharacter,
 } from "./character-world-storage";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { buildLifePromptLine } from "./char-life";
-import { characterWeekStart } from "./char-routine";
 import {
   loadApiConfigs,
   loadBindingConfig,
@@ -180,7 +179,7 @@ async function buildCheckPhoneManifestMessages(
     userIdentity,
     appId: "checkphone",
     appTags: getCheckPhonePromptTags("manifest"),
-    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
+    scheduleSummary: [buildRecentDaysSchedule(characterId), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -1682,7 +1681,7 @@ async function buildCheckPhoneAppMessages(
     userIdentity,
     appId: "checkphone",
     appTags,
-    scheduleSummary: [buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
+    scheduleSummary: [buildRecentDaysSchedule(characterId), buildLifePromptLine(characterId, "checkphone")].filter(Boolean).join("\n"),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,

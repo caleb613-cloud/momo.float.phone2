@@ -222,15 +222,19 @@ async function buildLetterBackground(
   ].filter(Boolean).join("\n\n");
 }
 
-/** 他最近寫給使用者的幾封信（標題和開頭），讓新的一封不要重複；沒寫過回空。 */
-function recentOwnLetters(characterId: string, except?: string): string {
+/** 他最近寫給使用者的幾封信和回信（標題和開頭），讓新的一封不要重複；沒寫過回空。except：正在寫的那封；before：這個時刻以前寫的才算。 */
+function recentOwnLetters(characterId: string, except?: string, before?: string): string {
   return loadFutureLetters()
-    .filter(l => l.characterId === characterId && !isUserLetter(l) && l.body && l.id !== except)
-    .sort((a, b) => compareTime(b.writtenAt, a.writtenAt))
+    .filter(l => l.characterId === characterId && l.id !== except)
+    .map(l => isUserLetter(l)
+      ? { at: l.replyAt ?? l.writtenAt, title: "回信", body: l.reply ?? l.replyDraft ?? "" }
+      : { at: l.writtenAt, title: `「${l.title.slice(0, 40)}」`, body: l.body })
+    .filter(l => l.body && (!before || compareTime(l.at, before) < 0))
+    .sort((x, y) => compareTime(y.at, x.at))
     .slice(0, 3)
     .map(l => {
       const body = l.body.replace(/\s+/g, " ").trim();
-      return `- ${formatWrittenDate(l.writtenAt)}「${l.title.slice(0, 40)}」：${body.slice(0, 80)}${body.length > 80 ? "…" : ""}`;
+      return `- ${formatWrittenDate(l.at)}${l.title}：${body.slice(0, 80)}${body.length > 80 ? "…" : ""}`;
     })
     .join("\n");
 }
@@ -528,8 +532,10 @@ async function buildReplyLetterRequest(letter: FutureLetter, written = "", recal
       now: writtenAt.getTime(),
     }),
   );
+  const own = quietFor(letter.characterId)(recentOwnLetters(letter.characterId, letter.id, writtenAt.toISOString()));
   const userParts = [
     recent ? `最近的對話：\n${recent}` : "（最近沒有對話）",
+    ...(own ? [`你最近寫給${userName}的信（這封禁止重複一樣的內容和開頭）：\n${own}`] : []),
     `收到的信：\n${letter.body}`,
     "請開始回信。",
   ];

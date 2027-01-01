@@ -429,21 +429,6 @@ export function buildCalendarScheduleMarker(
   ].join("\n");
 }
 
-/** 寫日記用：只帶昨天和今天；這週之後的日子只留約好的。取消、改期、下週以後約好的照舊 */
-export function buildDiarySchedule(characterId: string, now: Date, timeZone: string): string {
-  const wall = zonedWallClock(now, timeZone), day = (offset: number) => new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + offset);
-  const today = formatIsoDate(day(0)), yesterday = formatIsoDate(day(-1)), week = getWeekStartIso(day(0)), before = getWeekStartIso(day(-1));
-  const lines = formatCalendarScheduleForPrompt("character", characterId, week).split("\n").flatMap(line => {
-    const date = /^(\d{4}-\d{2}-\d{2}) /.exec(line)?.[1];
-    if (!date || date === today || date === yesterday) return [line];
-    if (date < today) return [];
-    const at = line.indexOf("：") + 1, agreed = line.slice(at).split("；").filter(part => part.includes(`【${CALENDAR_MEETUP_LABEL}】`));
-    return agreed.length ? [`${line.slice(0, at)}${agreed.join("；")}`] : [];
-  });
-  const last = before === week ? [] : formatCalendarScheduleForPrompt("character", characterId, before).split("\n").filter(line => line.startsWith(`${yesterday} `));
-  return ["你昨天和今天的日程：", ...last, ...lines].join("\n");
-}
-
 export function normalizeGeneratedScheduleItems(
   rawItems: Array<{
     date: string;

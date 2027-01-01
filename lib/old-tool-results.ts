@@ -6,7 +6,8 @@ const KEEP_TURNS = 3;
 const SHORT = 160;
 const NOT_HERS = new Set(["tool_result", "tool_notice", "memory_write_request"]);
 
-function brief(content: string, name?: string): string {
+/** 縮成一行 */
+export function briefToolResult(content: string, name?: string): string {
   if (content.length <= SHORT) return content;
   const parts = [...content.matchAll(/<action_result name="([^"]*)"[^>]*>([\s\S]*?)<\/action_result>/g)].map(m => ({ name: m[1], body: m[2] }));
   return (parts.length ? parts : [{ name: name ?? "", body: content }]).map(part => {
@@ -26,8 +27,21 @@ export function foldOldToolResults(history: readonly ChatMessage[]): ChatMessage
     if (hers && !inHers) turns += 1;
     if (hers || msg.role === "assistant") inHers = hers;
     if (msg.mediaType !== "tool_result" || turns < KEEP_TURNS) continue;
-    msg.content = brief(msg.content, msg.nativeToolResult?.name);
-    if (msg.nativeToolResult) msg.nativeToolResult = { ...msg.nativeToolResult, content: brief(msg.nativeToolResult.content, msg.nativeToolResult.name) };
+    msg.content = briefToolResult(msg.content, msg.nativeToolResult?.name);
+    if (msg.nativeToolResult) msg.nativeToolResult = { ...msg.nativeToolResult, content: briefToolResult(msg.nativeToolResult.content, msg.nativeToolResult.name) };
+  }
+  return out;
+}
+
+/** 時間軸上的私聊（其他 App、線下附帶的）：同一個算法，toolShort 是縮好的那一行 */
+export function foldOldToolEntries<T extends { content: string; authorType?: string; toolShort?: string }>(entries: readonly T[]): T[] {
+  const out = [...entries];
+  let turns = 0, inHers = false;
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const { authorType, toolShort } = out[i];
+    if (authorType === "user" && !inHers) turns += 1;
+    if (authorType) inHers = authorType === "user";
+    if (toolShort && turns >= KEEP_TURNS) out[i] = { ...out[i], content: toolShort };
   }
   return out;
 }

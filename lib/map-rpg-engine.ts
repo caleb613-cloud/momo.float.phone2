@@ -2,8 +2,9 @@
 // RPG Map Mode — LLM integration for world generation + event expansion
 
 import { firstChatApi } from "./chat-api-configs";
-import { toneAfter } from "./tone-rule";
+import { toneAfter, withPlainTaiwan } from "./tone-rule";
 import { tidyCompanionMessages, tidyDungeonMaster, tidyWorldGen } from "./prompt-once-apps";
+import { restedBlock } from "./rested-topics";
 import { PLAIN_TALK_RULE, withBodyNumbers } from "./plain-talk";
 import { houseProse, titledProse } from "./house-prose";
 import { appStyle, appStyleRule } from "./app-styles";
@@ -30,8 +31,7 @@ import { recallForPreview } from "./prompt-preview-recall";
 import { formatLongTermMemories, formatCoreMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { estimateTokens } from "./token-counter";
 import { loadAdventureInteractionConfig, loadDMTokenConfig } from "./map-storage";
 import { DEFAULT_ADVENTURE_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
@@ -359,7 +359,7 @@ export async function generateWorldSkeleton(
 
   const result = await simpleLLMCall(apiConfig, [
     { role: "system", content: prompt },
-    { role: "user", content: userMsg },
+    { role: "user", content: withPlainTaiwan(userMsg) },
   ]);
 
   // Failures carry the raw LLM output so the UI can show it (like the check-phone error card).
@@ -726,6 +726,16 @@ function meetingLimitRe(playerName?: string): RegExp {
     `${device}${gap}{0,8}?(?:聯絡|聯繫|交流|相處|認識|往來|對話|戀愛|相戀|交往|陪伴)`,
   ].join("|"));
 }
+/** 隊友被她叫停的事，旁白和選項也不提；同名又沒帶編號的認不出是誰，就不帶 */
+function partyRested(ctx: DMContext): string {
+  const all = loadCharacters();
+  const party = ctx.companionNames.flatMap((name, i) => {
+    const id = ctx.companionIds?.[i], same = id ? all.filter(c => c.id === id) : all.filter(c => c.name === name);
+    return same.length === 1 ? [{ id: same[0].id, name }] : [];
+  });
+  return party.length ? restedBlock(party, dmPlayerName(ctx), (ctx.declarations ?? []).filter(d => d.speaker === ctx.playerName).map(d => d.speech)) : "";
+}
+
 function companionBriefs(ctx: DMContext): string {
   if (!ctx.companionNames.length) return "";
   const characters = loadCharacters();
@@ -873,7 +883,7 @@ export async function dmScene(ctx: DMContext, apiConfig: ApiConfig): Promise<DMS
   const { system: scenePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("scene", DEFAULT_DM_SCENE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = anchorLast([
-    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(scenePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, partyRested(ctx), titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ]);
   dmLog("DM場景·傳送", formatDebugMessages(messages, apiConfig));
@@ -1205,7 +1215,7 @@ async function buildCompanionDeclarePromptPayload(
   ]);
   const longTermMemories = memResults ? formatLongTermMemories(memResults) : "";
   const coreMemories = coreResults ? formatCoreMemories(coreResults) : "";
-  const scheduleSummary = buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId));
+  const scheduleSummary = buildRecentDaysSchedule(characterId);
   assertCharacterHere(characterId);
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(
     characterId, "adventure", { history, userName: userIdentity?.name }
@@ -1307,7 +1317,7 @@ async function dmResolve(ctx: DMContext, apiConfig: ApiConfig): Promise<DMSceneR
   const { system: resolvePrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("resolve", DEFAULT_DM_RESOLVE_PROMPT), buildDMUserMsg(ctx));
   const playerName = dmPlayerName(ctx);
   const messages = anchorLast([
-    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(resolvePrompt, playerName)}\n\n${[PLAIN_TALK_RULE, partyRested(ctx), titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ]);
   dmLog("DM裁決·傳送", formatDebugMessages(messages, apiConfig));
@@ -1635,7 +1645,7 @@ export async function generateEnding(ctx: DMContext, apiConfig: ApiConfig): Prom
   const { system: endingPrompt, user: userMsg } = tidyDungeonMaster(getActivePrompt("ending", DEFAULT_DM_ENDING_PROMPT), buildDMUserMsg(ctx, true));
   const playerName = dmPlayerName(ctx);
   const messages = anchorLast([
-    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
+    { role: "system", content: `${renderUserNameMacro(endingPrompt, playerName)}\n\n${[PLAIN_TALK_RULE, partyRested(ctx), titledProse(withBodyNumbers(houseProse("base"))), appStyleRule("adventure", appStyle("adventure", ctx.style))].filter(Boolean).join("\n\n")}` },
     { role: "user", content: renderUserNameMacro(userMsg, playerName) },
   ]);
 
@@ -1707,7 +1717,7 @@ async function writeAdventureSummary(
 
   const result = await simpleLLMCall(apiConfig, [
     { role: "system", content: prompt },
-    { role: "user", content: `世界：${worldName}\n玩家天數：第${save.gameDay}天\n\n日誌：\n${journalText}` },
+    { role: "user", content: withPlainTaiwan(`世界：${worldName}\n玩家天數：第${save.gameDay}天\n\n日誌：\n${journalText}`) },
   ], { temperature: 0.5 });
 
   // 寫到一半世界被刪掉：不能再把總結寫回來

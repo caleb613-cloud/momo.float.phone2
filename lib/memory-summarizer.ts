@@ -2,6 +2,7 @@
 // Auto-summarization engine: summarizes short-term events into long-term memories.
 // Trigger: every N events (configurable). Short-term events are NOT deleted after summarization.
 
+import { withPlainTaiwan } from "./tone-rule";
 import { clipTail } from "./clip-text";
 import { compareTime } from "./time-order";
 import { NO_MATERIAL_MESSAGE } from "./memory-types";
@@ -319,7 +320,7 @@ async function summarizeChunk(
     // label 用於在「底層呼叫大模型日誌」中標識這是記憶總結呼叫
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: summaryPrompt }],
+        [{ role: "user", content: withPlainTaiwan(summaryPrompt) }],
         { temperature: 0.3, label: `記憶總結·${characterName}` },
     );
 

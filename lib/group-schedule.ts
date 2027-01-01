@@ -1,6 +1,6 @@
-// lib/group-schedule.ts — 群聊成員、私聊線下、劇情用的短版日程：此刻、今天剩下的、明天的重點；約好的事不管哪天都留。
-// 私聊線上和其他 App 照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
-import { asideLines, loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
+// lib/group-schedule.ts — 短版日程，約好的事不管哪天都留。群聊每位成員、私聊線下、劇情：此刻、今天剩下的、明天的重點；日記、朋友圈、查手機這些 App：昨天和今天。
+// 私聊線上照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
+import { asideLines, formatCalendarScheduleForPrompt, loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
 import type { CalendarScheduleItem } from "./calendar-types";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, sortScheduleItems, timeToMinutes } from "./calendar-utils";
 import { scheduleTimeZoneOf } from "./char-routine";
@@ -16,6 +16,31 @@ const TOMORROW_KEY_ITEMS = 3;
 const isSleep = (item: CalendarScheduleItem): boolean => /^(?:睡|就寢|補眠)/.test(item.title.trim());
 const isMove = (item: CalendarScheduleItem): boolean => item.location.includes("→");
 const isMeal = (item: CalendarScheduleItem): boolean => /早餐|午餐|晚餐|早午餐|宵夜|吃飯/.test(item.title);
+
+/** 約好的：跟使用者的、手動加的、標了約好的，還有寫明跟別的角色一起的 */
+function agreedPlans(characterId: string, context: UserPlanContext): (item: CalendarScheduleItem) => boolean {
+  const others = loadCharacters().filter(character => character.id !== characterId).map(character => character.name?.trim() ?? "").filter(Boolean);
+  return item => Boolean(item.agreed) || item.kind === "meetup" || isUserPromise(item, context)
+    || others.some(name => isTogetherItem(`${item.title} ${item.location} ${item.detail ?? ""}`, name));
+}
+
+/** 日記、朋友圈、查手機這些 App 用：只帶昨天和今天；這週之後的日子只留約好的。取消、改期、下週以後約好的照舊 */
+export function buildRecentDaysSchedule(characterId: string, now: Date = new Date()): string {
+  const wall = zonedWallClock(now, scheduleTimeZoneOf(characterId)), day = (offset: number) => new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + offset);
+  const today = formatIsoDate(day(0)), yesterday = formatIsoDate(day(-1)), week = getWeekStartIso(day(0)), before = getWeekStartIso(day(-1));
+  const context = planContextFor(characterId), agreed = agreedPlans(characterId, context);
+  const items = sortScheduleItems(loadCalendarWeekPlan("character", characterId, week)?.items ?? []);
+  const lines = formatCalendarScheduleForPrompt("character", characterId, week).split("\n").flatMap(line => {
+    const date = /^(\d{4}-\d{2}-\d{2}) /.exec(line)?.[1];
+    if (!date || date === today || date === yesterday) return [line];
+    if (date < today) return [];
+    const kept = items.filter(item => item.date === date && agreed(item));
+    return kept.length ? [`${line.slice(0, line.indexOf("：") + 1)}${kept.map(item => lineOf(item, context)).join("；")}`] : [];
+  });
+  const last = before === week ? [] : formatCalendarScheduleForPrompt("character", characterId, before).split("\n").filter(line => line.startsWith(`${yesterday} `));
+  const clock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
+  return [`你昨天和今天的日程（現在是 ${clock}，今天這之後的時段還沒到）：`, ...last, ...lines].join("\n");
+}
 
 export const SCENE_NOW = "照場景裡正在發生的事";
 /** 線下、劇情是面對面的場景：場景演起來了（started）就照場景；第一段才看日曆，這時在睡覺的不算數（人就在場上），其他的也讓給場景自己寫的時段和地方 */
@@ -37,12 +62,9 @@ export function buildGroupMemberSchedule(characterId: string, now: Date = new Da
   const tomorrow = formatIsoDate(next);
   const weekStart = getWeekStartIso(wall);
   const context = planContextFor(characterId);
-  const others = loadCharacters().filter(character => character.id !== characterId).map(character => character.name?.trim() ?? "").filter(Boolean);
   const week = sortScheduleItems(loadCalendarWeekPlan("character", characterId, weekStart)?.items ?? []);
   const nextWeek = getWeekStartIso(next) === weekStart ? week : sortScheduleItems(loadCalendarWeekPlan("character", characterId, getWeekStartIso(next))?.items ?? []);
-  // 約好的：跟使用者的、手動加的、標了約好的，還有寫明跟別的角色一起的
-  const agreed = (item: CalendarScheduleItem) => Boolean(item.agreed) || item.kind === "meetup" || isUserPromise(item, context)
-    || others.some(name => isTogetherItem(`${item.title} ${item.location} ${item.detail ?? ""}`, name));
+  const agreed = agreedPlans(characterId, context);
 
   const remaining = week.filter(item => item.date === today && timeToMinutes(item.startTime) > minute);
   const ahead = nextWeek.filter(item => item.date === tomorrow);

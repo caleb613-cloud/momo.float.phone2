@@ -1,3 +1,4 @@
+import { withPlainTaiwan } from "./tone-rule";
 import { lengthLimitRule } from "./length-limits";
 import { buildRewriteNote } from "./rewrite-note";
 import { loadCharacters } from "./character-storage";
@@ -6,8 +7,7 @@ import { nextPaint } from "./next-paint";
 import { unwrapModelFence } from "./model-wrap";
 import type { Character } from "./character-types";
 import type { ChatMessage } from "./chat-storage";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { ChatEngineError, previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
@@ -191,7 +191,7 @@ async function buildScenePromptMessages(stored: BlackMarketSceneSession, templat
     userIdentity,
     appId: BLACK_MARKET_PROMPT_APP_ID,
     appTags: BLACK_MARKET_PROMPT_TAGS,
-    scheduleSummary: buildCalendarScheduleMarker("character", session.characterId, characterWeekStart(session.characterId)),
+    scheduleSummary: buildRecentDaysSchedule(session.characterId),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -322,7 +322,7 @@ export async function summarizeAndRecordBlackMarketScene(sessionId: string): Pro
     "請只輸出短期記憶正文。",
   ].join("\n");
 
-  const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], {
+  const result = await simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], {
     temperature: 0.3,
   });
   const summary = unwrapModelFence(result.content || "").trim();

@@ -27,8 +27,7 @@ import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memo
 import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, type PromptTimestampOptions } from "./prompt-time";
 import { buildCharacterTimeContext } from "./character-time";
 
@@ -97,7 +96,7 @@ async function buildDwellingMessages(
         userIdentity,
         appId: "dwelling",
         appTags,
-        scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+        scheduleSummary: buildRecentDaysSchedule(characterId),
         coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
         longTermMemories: memories ? formatLongTermMemories(memories) : "",
         worldBookActivationContext: latest.wbActivationContext,

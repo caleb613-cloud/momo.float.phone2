@@ -2,6 +2,7 @@
 // 收入支出跟著行程走：做完的行程用輔助 API 估一次花了／賺了多少（批次、有節流）；
 // 聊天裡他收下妳的紅包、轉帳就進帳，妳收下他的、他替妳代付就扣錢。
 // 只記他的錢，跟妳自己的錢包（wallet-storage）分開。跟備份走（聊天設定與待處理狀態）。
+import { withPlainTaiwan } from "./tone-rule";
 import { isAutoApiPaused } from "./auto-api-pause";
 import { MONEY_MAX, roundMoney } from "./number-draft";
 import { clipText } from "./clip-text";
@@ -167,7 +168,7 @@ export async function settleCharWalletSchedule(characterId: string, now: Date = 
     ].filter(Boolean).join("\n");
     const result = await simpleLLMCall(apiConfig, [
       { role: "system", content: system },
-      { role: "user", content: list.join("\n") },
+      { role: "user", content: withPlainTaiwan(list.join("\n")) },
     ], { temperature: 0.4, max_tokens: 400, label: `${character.name}・錢包` });
     // 斷線、出錯不是「他沒給金額」：不算次數，等下次再問
     if (result.error || result.content == null) throw new Error(result.error || "沒有內容");

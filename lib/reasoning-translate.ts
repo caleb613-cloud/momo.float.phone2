@@ -3,6 +3,7 @@
  * 把思考過程文本翻譯成台灣繁體中文。帶記憶體級快取，避免重複請求計費。
  */
 import { resolveAuxiliaryApiConfig } from "./settings-storage";
+import { withPlainTaiwan } from "./tone-rule";
 import { simpleLLMCall } from "./api-helpers";
 import { NO_API_MESSAGE } from "./provider-error-text";
 
@@ -11,7 +12,7 @@ const TRANSLATE_INSTRUCTION = [
     "",
     "鐵律（最重要，違反即失敗）：",
     "- 這是「翻譯」，不是「改寫」「續寫」或「表演」。原文表達什麼意思，就譯成什麼意思，逐句對應。",
-    "- 待翻譯內容往往是 AI 的分析性思考過程（例如「使用者發了張圖，我應該自然地回應……」）。必須照實翻譯這段分析本身，嚴禁把它演繹成角色的對白或內心戲，嚴禁新增原文沒有的情緒、動作、神態、語氣詞或臺詞（如「輕笑」「歪頭」「寶寶」之類原文沒寫的東西一律不許加）。",
+    "- 待翻譯內容往往是 AI 的分析性思考過程（例如「使用者發了張圖，我應該自然地回應……」）。必須照實翻譯這段分析本身，嚴禁把它演繹成角色的對白或內心戲，嚴禁新增原文沒有的情緒、動作、神態、語氣詞或台詞（如「輕笑」「歪頭」「寶寶」之類原文沒寫的東西一律不許加）。",
     "- 只輸出譯文本身，不要複述以上要求，不刪減、不擴寫、不腦補、不解釋、不評論。",
     "",
     "表達要求：",
@@ -22,7 +23,7 @@ const TRANSLATE_INSTRUCTION = [
 
 /** 把指令和原文合併成一條 user 訊息：有些模型對 system 服從度低，內聯更可靠 */
 function buildTranslateUserMessage(text: string): string {
-    return `${TRANSLATE_INSTRUCTION}\n\n【待翻譯內容】\n"""\n${text}\n"""`;
+    return `${withPlainTaiwan(TRANSLATE_INSTRUCTION)}\n\n【待翻譯內容】\n"""\n${text}\n"""`;
 }
 
 /** 原文用句尾標點收，譯文卻沒有：多半停在半句 */
