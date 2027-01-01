@@ -64,8 +64,7 @@ import { extractHiddenBlocks } from "./hidden-blocks";
 import { isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { beginMomentPhotoRun } from "./moment-photo-runs";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { getCustomStickerNames, getCustomStickerExample } from "./custom-sticker-storage";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { bgSetInterval } from "./bg-timer";
@@ -349,7 +348,7 @@ async function resolveAssemblerInput(
     const { recentBlocks, wbActivationContext, unifiedRecentItems } = isNPC ? publicMomentsOnly(shortTerm) : shortTerm;
 
     // Calendar schedule (NPC doesn't get character's schedule)
-    const scheduleSummary = isNPC ? undefined : buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId));
+    const scheduleSummary = isNPC ? undefined : buildRecentDaysSchedule(characterId);
 
     const input: AssemblerInput = {
         character,
@@ -1623,7 +1622,7 @@ function buildMomentUiSnapshot(
 
     const parts: string[] = [];
     parts.push(options?.snapshotTitle || "<朋友圈介面快照>");
-    parts.push(`發帖人：${authorName}`);
+    parts.push(`發文的人：${authorName}`);
     parts.push(`正文：${post.content}`);
     // 發文時間：凌晨三點發的「睡不著」和三天前的舊文，回應的方式不一樣
     const age = formatMomentAge(post.createdAt);

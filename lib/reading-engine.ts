@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { foldOldToolResults } from "./old-tool-results";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
 import { marksForPrompt } from "./reading-marks";
@@ -97,7 +98,7 @@ async function resolveReadingInput(
     const longTermMemories = await recall(characterId, recallQuery, memConfig);
 
     // 查記憶要一會兒：角色、綁定、世界書、對話都用現在的，剛解除或收回的不送
-    const history = options.sessionId ? loadChatMessages(options.sessionId) : undefined;
+    const history = options.sessionId ? foldOldToolResults(loadChatMessages(options.sessionId)) : undefined;
     const identities = loadUserIdentities();
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) return null;

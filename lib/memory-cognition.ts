@@ -3,6 +3,7 @@
 // 每次整理全量重寫並淘汰舊條目。使用者自己加的（手動）原樣保留；使用者改正過的（改過）有新的記憶才更新，也不會變回錯的那句。
 // 每塊存成記憶資料庫裡一筆 type: "cognition" 的記錄，跟著記憶一起備份與還原。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { agoNote, isStale, judge, sourceOf, type GateSource, type Verdict } from "./memory-gate";
@@ -850,7 +851,7 @@ export async function rewriteCognition(
 
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: prompt }],
+        [{ role: "user", content: withPlainTaiwan(prompt) }],
         { temperature: 0.2, label: `常駐認知·${characterName}` },
     );
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };

@@ -1,5 +1,5 @@
 import { lengthLimitRule } from "./length-limits";
-import { toneAfter } from "./tone-rule";
+import { toneAfter, withPlainTaiwan } from "./tone-rule";
 import { loadCharacters } from "./character-storage";
 import { usedPhrasesNote } from "./story-continuity";
 import { nextPaint } from "./next-paint";
@@ -23,8 +23,7 @@ import {
 } from "./settings-storage";
 import { simpleLLMCall } from "./api-helpers";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import {
   executeCoCreateToolCalls,
   finalizeCoCreateToolArtifacts,
@@ -391,9 +390,9 @@ function buildHistory(session: CoCreateSession): ChatMessage[] {
 
 function nativeActionPromptHint(variant: "write" | "read"): string {
   if (variant === "read") {
-    return "你可以通過系統提供的原生動作讀取章節、角色、人物關係和作品筆記。討論模式只能讀取，不能寫入、編輯或刪除；需要檢視資料時直接呼叫動作，不要輸出方括號動作指令。";
+    return "你可以用系統提供的原生動作讀取章節、角色、人物關係和作品筆記。討論模式只能讀取，不能寫入、編輯或刪除；需要檢視資料時直接呼叫動作，不要輸出方括號動作指令。";
   }
-  return "你可以通過系統提供的原生動作讀取或維護章節、角色、人物關係和作品筆記。需要讀取或寫入時直接呼叫動作；不要輸出方括號動作指令。";
+  return "你可以用系統提供的原生動作讀取或維護章節、角色、人物關係和作品筆記。需要讀取或寫入時直接呼叫動作；不要輸出方括號動作指令。";
 }
 
 function formatNativeActionResult(result: CoCreateToolResult): string {
@@ -626,7 +625,7 @@ export async function generateCoCreateReply(
     appTags,
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
-    scheduleSummary: buildCalendarScheduleMarker("character", runtime.character.id, characterWeekStart(runtime.character.id)),
+    scheduleSummary: buildRecentDaysSchedule(runtime.character.id),
     worldBookActivationContext: cocreateActivationContext,
     recentBlocks,
     unifiedRecentItems,
@@ -949,7 +948,7 @@ export async function previewCoCreatePromptPayload(
     appTags,
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
-    scheduleSummary: buildCalendarScheduleMarker("character", runtime.character.id, characterWeekStart(runtime.character.id)),
+    scheduleSummary: buildRecentDaysSchedule(runtime.character.id),
     worldBookActivationContext: cocreateActivationContext,
     recentBlocks,
     unifiedRecentItems,
@@ -1136,7 +1135,7 @@ export async function generateCoCreateSessionMemory(
     "- 提取這段對話浮現出的關鍵想法、判斷、風格傾向、伏筆決定、待辦、情緒基調。",
     "- 不要複述每一句；要做沉澱。",
     "- 100-300 字，一律用台灣繁體中文。",
-    "- 直接輸出純文本，不要 XML / JSON / 標題 / 解釋。",
+    "- 直接輸出純文字，不要 XML / JSON / 標題 / 解釋。",
   ].join("\n");
 
   const userPrompt = [
@@ -1150,7 +1149,7 @@ export async function generateCoCreateSessionMemory(
     apiConfig,
     [
       { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
+      { role: "user", content: withPlainTaiwan(userPrompt) },
     ],
     { temperature: 0.3, max_tokens: 800 },
   );

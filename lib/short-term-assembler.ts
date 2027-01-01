@@ -8,6 +8,7 @@ import { clipText } from "./clip-text";
 import { fitMoments, photoNote, type MomentShort } from "./moments-short-term";
 import { isSentVideo, sentVideoMemoryText } from "./video-clip";
 import { compareTime } from "./time-order";
+import { briefToolResult, foldOldToolEntries } from "./old-tool-results";
 import { extraSpeaker } from "./group-extras";
 import { lateMessageIds } from "./late-messages";
 import { getSystemInstructionPromptContent, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
@@ -89,6 +90,8 @@ export type NativeTimelineEntry = {
     momentShort?: MomentShort;
     /** 慢信、頭像這類私聊事件：標籤和內容分開，整理過的只送開頭 */
     privateEvent?: { head: string; text: string };
+    /** 查網頁這類的結果縮成一行的樣子：過了幾輪送出時用這個，整理記憶讀的還是原文 */
+    toolShort?: string;
     customAppId?: string;
     customAppName?: string;
     customAppLabel?: string;
@@ -578,6 +581,7 @@ export function loadNativeTimeline(
                 authorType: role === "user" ? "user" : role === "assistant" ? "character" : undefined,
                 ...(role === "user" ? { byUser: true as const } : {}),
                 ...reading,
+                ...(msg.mediaType === "tool_result" ? { toolShort: `${msgLabel} ${sender}: ${briefToolResult(content, msg.nativeToolResult?.name)}` } : {}),
                 timestamp: msg.createdAt,
                 content: role === "system" ? `${msgLabel} ${content}` : `${msgLabel} ${sender}: ${content}`,
             });
@@ -1497,6 +1501,8 @@ export function prepareShortTermContext(
     timeline = filterTimelineByAllowedSources(timeline, memConfig.shortTermAllowedSources);
     if (options?.excludeEvents?.size) timeline = timeline.filter(e => !options.excludeEvents!.has(e.id));
 
+    timeline = foldOldToolEntries(timeline);
+
     // Activation context: full timeline for keyword matching (not truncated)
     const wbActivationContext = timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content).join("\n");
     rememberActivationItems(wbActivationContext, timeline.slice(-RECENT_TIMELINE_TAIL).map(e => e.content));
@@ -1509,9 +1515,9 @@ export function prepareShortTermContext(
     const skipDirectChatEntries = appId === "chat" && !options?.includeDirectChatEntries;
 
     const lateIds = lateMessageIds(characterId);
-    // 線下、日記、朋友圈附帶的線上私聊：最近 20 則，更早的整理進記憶了才不帶。她選「自訂最近幾則」的照她的
+    // 線下和其他 App（日記、朋友圈、查手機、小紅書、劇情……）附帶的線上私聊：最近 20 則，更早的整理進記憶了才不帶。她選「自訂最近幾則」的照她的
     const mark = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
-    const attachesChat = mark !== null && ((appId === "chat" && options?.includeDirectChatEntries === true && !options.readingRoom) || appId === "diary" || appId === "moments" || appId === "calendar");
+    const attachesChat = mark !== null && (appId === "chat" ? options?.includeDirectChatEntries === true : appId !== "group_chat" && !appId.startsWith("custom_app:"));
     const isAttachedChat = (e: NativeTimelineEntry) => e.sourceApp === "chat" && e.sourceDetail === "direct" && !e.id.startsWith("listen_together_");
     const attached = attachesChat
         ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL).map(e => [e.id, e]))

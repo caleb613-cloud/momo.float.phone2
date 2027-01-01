@@ -134,7 +134,11 @@ export function tidyDungeonMaster(system: string, user: string): { system: strin
 }
 
 /** 建世界：人物描寫寫兩次，前面那次還用了輸出裡沒有的欄位名 */
-export const tidyWorldGen = (prompt: string): string => swapAll(prompt, [
+const WORLD_GEN_WORDING: ReadonlyArray<readonly [string, string]> = [
+  ["\"標籤塊\"純文本格式", "「標籤塊」純文字格式"], ["- 主線型別傾向：", "- 主線類型傾向："],
+  ["都要嘮叨一番「林子裡的規矩」，但說著說著就跑題講起自己當年的冒險故事", "都要念一遍「林子裡的規矩」，但說著說著就扯到自己當年的冒險故事"],
+];
+export const tidyWorldGen = (prompt: string): string => swapAll(WORLD_GEN_WORDING.reduce((now, [from, to]) => now.split(from).join(to), prompt), [
   "- personality欄位要寫一段有畫面感的人物描寫（5-8句），包含外貌特徵、性格、經歷、說話方式、小習慣等，讓人一讀就能記住這個角色",
   "- [NPC性格]、[主城NPC性格] 要寫一段有畫面感的人物描寫（5-8句），包含外貌特徵、性格、經歷、說話方式、小習慣等，讓人一讀就能記住這個角色",
 ], ["- [NPC性格] 寫一段有畫面感的人物描寫（5-8 句）", null]);

@@ -10,6 +10,7 @@
 // 模型失敗、截斷或解析不出來時什麼都不動。每次消化留一份紀錄（最近 30 次），記憶庫看得到。
 // 沒推斷過個性（或超過 30 天）時，順便請模型照人設判斷聯想方式與反芻傾向（存在 memory-links 的 temperament；手動設定優先）。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { contentWithNotes } from "./memory-how-known";
 import { judge, sourceOf } from "./memory-gate";
 import { withSaid } from "./memory-said";
@@ -634,7 +635,7 @@ async function runDigestInner(
             : undefined;
         const result = await simpleLLMCall(
             apiConfig,
-            [{ role: "user", content: buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
+            [{ role: "user", content: withPlainTaiwan(buildDigestPrompt(characterName, material, { ...(persona !== undefined ? { persona } : {}), ...(timeZone ? { timeZone } : {}) }) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES) }],
             { temperature: 0.3, label: `認知消化·${characterName}` },
         );
         if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };

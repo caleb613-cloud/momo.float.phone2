@@ -6,6 +6,7 @@
 // 工具任務，使用者聊天預設裡的角色扮演指令、文風要求、正則後處理都會汙染
 // 標籤格式輸出。API 配置仍沿用角色的聊天繫結（只取 config，不取預設/正則）。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { simpleLLMCall } from "./api-helpers";
 import { noticeLlmCut } from "./llm-cut";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity } from "./settings-storage";
@@ -176,7 +177,7 @@ function buildSystemPrompt(character: Character, worldContext: string, coreMemor
         rules.push(`- 本次只生成一位配角，名字必須是「${options.fixedName}」，不得更改`);
         rules.push(`- 人設必須與上方對話摘錄中透露的關於「${options.fixedName}」的資訊完全自洽（身份、關係、提到過的事實都要吻合）`);
     } else {
-        rules.push("- 一次生成多位時，彼此的身份定位、性格型別要錯開，不要同質化");
+        rules.push("- 一次生成多位時，彼此的身份定位、性格類型要錯開，不要同質化");
     }
     rules.push("- 若使用者訊息中有補充要求，優先滿足");
     sections.push(rules.join("\n"));
@@ -240,7 +241,7 @@ async function runGeneration(
         apiConfig,
         [
             { role: "system", content: [systemPrompt, restedBlock([character], userLabel, [hint])].filter(Boolean).join("\n\n") },
-            { role: "user", content: userPrompt },
+            { role: "user", content: withPlainTaiwan(userPrompt) },
         ],
         // 每位配角約 600~900 token；思考模型還會先燒隱藏思考 token，
         // 上限不足會 finishReason=length 且正文為空——按數量給足餘量

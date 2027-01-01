@@ -19,8 +19,7 @@ import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
 import { recallForPreview } from "./prompt-preview-recall";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import {
   loadApiConfigs,
@@ -1242,7 +1241,7 @@ async function resolveCharacterAssemblerInput(
     recentBlocks: latest.recentBlocks,
     unifiedRecentItems: latest.unifiedRecentItems,
     // 本週日程與現實世界段（關係、能不能見面、時間、天氣）：跟朋友圈發文一樣，發什麼、怎麼回照他真實的生活與你們的關係
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+    scheduleSummary: buildRecentDaysSchedule(characterId),
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(characterId) || apiConfig?.defaultModel,
     hers: context.hers ?? [],

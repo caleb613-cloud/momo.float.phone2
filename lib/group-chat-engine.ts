@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { withPlainTaiwan } from "./tone-rule";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { lastRealMessage, withMediaDeletedNote } from "./chat-line-notes";
 import { compareTime } from "./time-order";
@@ -414,7 +415,7 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
     const after = options?.manual ? undefined : loadGroupTopics(session.id).through;
     const lines = groupTopicLines(loadChatMessages(session.id), session.participantIds || [], userName, after);
     const result = await runGroupTopicBatch(session.id, session.groupName || "群聊", lines,
-        prompt => simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
+        prompt => simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
         {
             ...options,
             check: (summary, batch) => checkTopicSummary(summary, session.id, batch.map(line => line.id), userName!),
@@ -899,12 +900,12 @@ async function buildGroupChatPromptMessages(
     if (promptProfile?.output === "plain_text") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出純文本結果。每個角色的發言以 [角色名]: 開頭，除此之外不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
+            content: "本次自訂 App AI 任務只輸出純文字結果。每個角色的發言以 [角色名]: 開頭，除此之外不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
         });
     } else if (promptProfile?.output === "json") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
+            content: "本次自訂 App AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
         });
     }
     // 群聊線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶；
