@@ -227,7 +227,7 @@ test("實例 C：同一件事跨區塊只留一條，已經存著的也整理；
   await saveCognitionBlock(id, "relationship", [{ text: "我一閒下來就在想她", since: at(5), seen: 1 }]);
   await saveCognitionBlock(id, "self_view", [{ text: "一閒下來就在想她", since: at(5), seen: 1 }, { text: "我誤判小滿生氣時會委屈", since: at(5), seen: 1 }]);
   await saveCognitionBlock(id, "user_likes", [{ text: "誤判小滿生氣，我會委屈", since: at(5), seen: 1 }]);
-  await saveCognitionBlock(id, "user_now", [{ text: "小滿週末加班到很晚", since: at(5), seen: 1 }]);
+  await saveCognitionBlock(id, "user_now", [{ text: "小滿週末加班到很晚", since: at(1), seen: 1 }]);
   await saveCognitionBlock(id, "impression", [{ text: "小滿週末加班到很晚，我很心疼", since: at(5), seen: 1 }]);
   const state = await cog(id, { relationship: ["我一閒下來就在想她"], self_view: ["一閒下來就在想她", "我誤判小滿生氣時會委屈"], user_likes: ["誤判小滿生氣，我會委屈"], user_now: ["小滿週末加班到很晚"], impression: ["小滿週末加班到很晚，我很心疼"] });
   const list = Object.values(state).flat().map(item => item.text);
@@ -267,13 +267,13 @@ test("改過的側寫有新根據就更新，不變回錯的；她加的只有�
   assert.deepEqual(texts((await cog(own.id, { user_likes: [N("小滿不喜歡奶茶", "N1", "N2")] })).user_likes), ["小滿不喜歡奶茶"]);
 });
 
-test("近況附日期：送給模型寫幾天前；一次性的過 7 天不再送，出差這類留著", async () => {
+test("近況附日期：送給模型寫幾天前；超過 3 天沒有後續的不再送", async () => {
   const { id } = named();
-  await put(id, "m1", "小滿換了新手機", { createdAt: at(1), metadata: { eventAt: at(10) } }); await put(id, "m2", "小滿出差中，還沒回來", { createdAt: at(1), metadata: { eventAt: at(9) } }); await put(id, "m3", "小滿搬家了", { createdAt: at(1), metadata: { eventAt: at(2) } });
+  await put(id, "m1", "小滿換了新手機", { createdAt: at(1), metadata: { eventAt: at(10) } }); await put(id, "m2", "小滿出差中，還沒回來", { createdAt: at(1), metadata: { eventAt: at(3) } }); await put(id, "m3", "小滿搬家了", { createdAt: at(1), metadata: { eventAt: at(2) } });
   await cog(id, { user_now: [N("小滿剛換了新手機"), N("小滿正在出差", "N2"), N("小滿搬家了", "N3")], profile: { changes: N("小滿換了新手機後很積極") } });
   const { cognitionEntriesForPrompt } = await import("../../lib/memory-cognition");
   const sent = cognitionEntriesForPrompt(await loadMemoryEntriesByType(id, "cognition")).map(e => e.content).join("\n");
-  assert.ok(!sent.includes("新手機"), sent); assert.match(sent, /正在出差[^；]*9 天前/); assert.match(sent, /搬家了[^；]*2 天前/);
+  assert.ok(!sent.includes("新手機"), sent); assert.match(sent, /正在出差[^；]*3 天前/); assert.match(sent, /搬家了[^；]*2 天前/);
   assert.ok((await loadMemoryEntriesByType(id, "long_term")).some(e => e.content.includes("新手機")), "原事件不刪");
 });
 

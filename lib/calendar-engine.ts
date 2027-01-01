@@ -25,7 +25,7 @@ import { buildLifeScheduleLines, lifeStepRules, saveLifeProgress, snapshotLife, 
 import { buildWalletScheduleLine } from "./char-wallet";
 import { loadCharRoutine, describeRoutine, findLateChatAt, isChatHeated, REGULARITY_LABEL, scheduleTimeZoneOf } from "./char-routine";
 import { buildRelatedScheduleLines } from "./schedule-relations";
-import { CALENDAR_AGREED_LABEL, loadUserPlanContext, isUnagreedUserPlan, dropFalsePromises, USER_PLAN_NOTE, USER_PLAN_TAG } from "./schedule-user-plan";
+import { CALENDAR_AGREED_LABEL, loadUserPlanContext, isUnagreedUserPlan, isUserPromise, dropFalsePromises, USER_PLAN_NOTE, USER_PLAN_TAG } from "./schedule-user-plan";
 import { loadChatMessages, loadChatSessions } from "./chat-storage";
 import { loadScheduleThreads, parseThreadLines, saveScheduleThreads } from "./schedule-threads";
 import { loadMemoryConfig } from "./memory-storage";
@@ -86,7 +86,7 @@ function buildSyntheticUserCharacter(identity: UserIdentity | null): Character {
   };
 }
 
-type CalendarContinuity = { recentLines: string[]; threads: string[]; routine: string; lateFact: string; goals?: string; outline?: string[]; pastToday?: string[]; /** 手動加的 */ fixed?: string[]; /** 今天排到一半：現在幾點 */ nowClock?: string; related?: string[]; userName?: string; canMeet?: boolean };
+type CalendarContinuity = { recentLines: string[]; threads: string[]; routine: string; lateFact: string; goals?: string; outline?: string[]; pastToday?: string[]; /** 手動加的 */ fixed?: string[]; /** 舊的 AI 日程裡跟使用者約好的 */ promised?: string[]; /** 今天排到一半：現在幾點 */ nowClock?: string; related?: string[]; userName?: string; canMeet?: boolean };
 
 /** 每角色哪幾天已經排到細節（快取性質，不進備份）。舊版只記一個日期字串，讀的時候一起認。 */
 const SCHEDULE_REFINED_KEY = "float_schedule_refined_v1";
@@ -194,6 +194,7 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
       ? `請只為${ownerName}生成 ${dayList}這一天的日程安排，其他日期不要生成。`
       : `請為${ownerName}生成這 ${dates.length} 天的日程安排：${dayList}。其他日期不要生成。`,
     "請參考已有日程；手動寫好的安排已經定了，不要重複輸出，其他事繞開它們排。",
+    ...(continuity?.promised?.length ? ["原本的日程裡跟使用者約好的是這幾條；聊天裡沒有取消、沒有改期的，照原本的時間寫出來，禁止漏掉：", ...continuity.promised] : []),
     ...(continuity?.fixed?.length ? ["手動寫好的是這幾條，這些時段禁止改動、禁止再排別的：", ...continuity.fixed] : []),
     scheduleLineFormat(),
     `例（只看格式，內容照他自己的生活）：${dates[0]}|${getWeekdayLabel(dates[0])}|07:10|07:40|住處|🍳|煎蛋配吐司|空閒|順手把昨天的碗洗了`,
@@ -213,7 +214,7 @@ export function buildCalendarTriggerInstruction(ownerName: string, dates: readon
     ...(continuity && continuity.recentLines.length > 0 ? [`${single ? "" : "這幾天之前，"}前幾天的日程（日期 時間 事項 地點）：`, ...continuity.recentLines] : []),
     ...(continuity?.related && continuity.related.length > 0 ? continuity.related : []),
     ...(continuity?.pastToday && continuity.pastToday.length > 0
-      ? ["今天稍早已經過完的部分（照原本的時間和事情寫出來，不要改成別的）：", ...continuity.pastToday]
+      ? ["今天稍早已經過完、和正在做的部分（照原本的時間和事情寫出來，不要改成別的）：", ...continuity.pastToday]
       : []),
     ...(continuity?.nowClock ? [`現在是今天 ${continuity.nowClock}：新的安排只能從此刻之後開始排${continuity.pastToday?.length ? "，已經過去的時段只照上面抄，禁止重排、禁止補寫別的" : "，已經過去的時段不用寫"}；今天的條數照剩下的時間減少。`] : []),
     ...(continuity?.outline && continuity.outline.length > 0
@@ -643,18 +644,18 @@ export async function generateWeeklyCalendarSchedule(
   try {
     if (!releaseTab) return { success: false, error: "另一個分頁正在排他的行程，等它排完就好" };
     let calls = 0;
-    const first = await generateScheduleDates(ownerId, weekStart, dates, { useOutline: !!onlyDate || options.useOutline === true, today });
+    const first = await generateScheduleDates(ownerId, weekStart, dates, { useOutline: options.useOutline === true, today });
     calls += first.calls;
     if (first.items.length === 0 && !first.blocked) return { success: false, error: first.error ?? "他這次沒照格式寫，再排一次就好", calls };
     let items = first.items;
     let missing = first.incomplete;
     if (missing.length > 0 && !onlyDate && !isPageClosing() && !isCharacterGone(ownerId)) {
-      const second = await generateScheduleDates(ownerId, weekStart, missing, { useOutline: true, today });
+      const second = await generateScheduleDates(ownerId, weekStart, missing, { useOutline: options.useOutline === true, today });
       calls += second.calls;
       items = [...items.filter(item => !second.items.some(next => next.date === item.date)), ...second.items];
       missing = second.items.length > 0 ? second.incomplete : missing;
     }
-    if (items.length === 0) return { success: false, error: "排出來的都跟手動加的行程同一個時間，沒有新增；原本的沒動", calls };
+    if (items.length === 0) return { success: false, error: "排出來的都跟手動加的行程撞到，或時間已經過了，沒有新增；原本的沒動", calls };
     return { success: true, items, calls, ...(missing.length > 0 ? { missingDates: missing } : {}) };
   } finally {
     releaseTab?.();
@@ -662,15 +663,34 @@ export async function generateWeeklyCalendarSchedule(
   }
 }
 
+export type ScheduleSince = { today: string; nowMinute: number };
+
+/** 當天中途重排：開始排之前的那段照原本的留，正在做的做到新安排開始為止，新的只收從那一刻往後的。 */
+function joinToday(ownerId: string, weekStart: string, items: CalendarScheduleItem[], { today, nowMinute }: ScheduleSince): { items: CalendarScheduleItem[]; keptIds: Set<string> } {
+  const now = `${String(Math.floor(nowMinute / 60)).padStart(2, "0")}:${String(nowMinute % 60).padStart(2, "0")}`;
+  const old = (loadCalendarWeekPlan("character", ownerId, weekStart)?.items ?? [])
+    .filter(item => item.date === today && item.source !== "manual" && !item.cancelled && item.startTime < now);
+  const running = old.filter(item => item.endTime > now);
+  const goesOn = (item: CalendarScheduleItem) => running.find(other => item.startTime < now && sameActivity(other, item));
+  const fresh = items.filter(item => item.date === today && item.endTime > now)
+    .map(item => ({ ...item, startTime: goesOn(item)?.startTime ?? (item.startTime < now ? now : item.startTime) }));
+  if (fresh.length === 0) return { items: items.filter(item => item.date !== today), keptIds: new Set() };
+  const next = fresh.map(item => item.startTime).filter(time => time >= now).sort()[0];
+  const kept = old.filter(item => !fresh.some(other => goesOn(other) === item))
+    .map(item => (next && item.endTime > next ? { ...item, endTime: next } : item));
+  return { items: [...items.filter(item => item.date !== today), ...kept, ...fresh], keptIds: new Set(kept.map(item => item.id)) };
+}
+
 /** 把模型寫的日程存進這幾天；沒寫到的日子保留原本的條目。 */
-export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean, /** 寫提示詞那時的「事1、目標1」是哪幾件 */ refs?: Pick<LifeSnapshot, "ongoing" | "goals">): { items: CalendarScheduleItem[]; incomplete: string[]; /** 有寫出來，但一筆都放不進去 */ blocked?: true } {
+export function saveScheduleText(ownerId: string, weekStart: string, dates: readonly string[], rawText: string, cut: boolean, /** 寫提示詞那時的「事1、目標1」是哪幾件 */ refs?: Pick<LifeSnapshot, "ongoing" | "goals">, /** 當天中途重排：從幾點開始排的 */ since?: ScheduleSince): { items: CalendarScheduleItem[]; incomplete: string[]; /** 有寫出來，但一筆都放不進去 */ blocked?: true } {
   if (isCharacterGone(ownerId)) return { items: [], incomplete: [...dates] }; // 等的時候他被刪了
   const items = dropFalsePromises(parseScheduleLines(rawText, dates), loadUserPlanContext(ownerId));
   if (items.length === 0) return { items: [], incomplete: [...dates] };
   const incomplete = findIncompleteScheduleDates(rawText, items, dates, cut);
   const done = dates.filter(date => items.some(item => item.date === date));
   const life = { ...snapshotLife(ownerId), ...refs };
-  const added = saveGeneratedDays(ownerId, weekStart, items, done, rawText);
+  const joined = since ? joinToday(ownerId, weekStart, items, since) : { items, keptIds: new Set<string>() };
+  const added = saveGeneratedDays(ownerId, weekStart, joined.items, done, rawText, joined.keptIds);
   saveLifeProgress(ownerId, weekStart, done, stripCodeFences(rawText), life, { keepOld: cut || dates.length === 1, userNames: loadUserPlanContext(ownerId).names });
   // 只寫到一半的那天先留著，但不算排細，之後會再補
   markScheduleDaysRefined(ownerId, done.filter(date => !incomplete.includes(date)));
@@ -740,6 +760,7 @@ async function buildScheduleRequest(ownerId: string, weekStart: string, dates: r
     .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))
     .map(item => `${item.date} ${formatCalendarScheduleItemForPrompt(item, planContext)}`);
   const sortedOld = [...oldItems].sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
+  let since: ScheduleSince | undefined;
   if (opts.useOutline) {
     continuity.outline = sortedOld.slice(0, 14 * dates.length).map(item => `${dates.length > 1 ? `${item.date} ` : ""}${formatCalendarScheduleItemForPrompt(item, planContext)}`);
   } else {
@@ -747,17 +768,21 @@ async function buildScheduleRequest(ownerId: string, weekStart: string, dates: r
     const wall = ownerToday(ownerId);
     const nowMinute = wall.getHours() * 60 + wall.getMinutes();
     // 一早才剛開始的日子照整天排
-    if (dates.includes(opts.today) && nowMinute > 6 * 60) continuity.nowClock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
+    if (dates.includes(opts.today) && nowMinute > 6 * 60) since = { today: opts.today, nowMinute };
+    if (since) continuity.nowClock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
     continuity.pastToday = sortedOld
-      .filter(item => item.date === opts.today && timeToMinutes(item.endTime) <= nowMinute)
+      .filter(item => item.date === opts.today && !item.cancelled && timeToMinutes(since ? item.startTime : item.endTime) <= nowMinute)
       .map(item => formatCalendarScheduleItemForPrompt(item, planContext));
+    continuity.promised = sortedOld
+      .filter(item => !item.cancelled && (item.agreed || item.kind === "meetup") && isUserPromise(item, planContext) && !(item.date === opts.today && timeToMinutes(item.startTime) <= nowMinute))
+      .map(item => `${item.date} ${formatCalendarScheduleItemForPrompt(item, planContext)}`);
   }
 
   const messages: LLMMessage[] = [
     ...resolved.llmMessages,
     { role: "user", content: toneAfter(buildCalendarTriggerInstruction(resolved.ownerName, dates, continuity)), _debugMeta: { marker: "calendar_trigger" } },
   ];
-  return { resolved, messages, ongoing, goals };
+  return { resolved, messages, ongoing, goals, since };
 }
 
 /** 呼叫一次模型排這幾天並存起來；失敗或沒排到的日子保留原本的條目。 */
@@ -769,13 +794,13 @@ async function generateScheduleDates(
 ): Promise<{ items: CalendarScheduleItem[]; incomplete: string[]; calls: number; error?: string; blocked?: true }> {
   let calls = 0;
   try {
-    const { resolved, messages, ongoing, goals } = await buildScheduleRequest(ownerId, weekStart, dates, opts);
+    const { resolved, messages, ongoing, goals, since } = await buildScheduleRequest(ownerId, weekStart, dates, opts);
     calls += 1;
     // 整週要寫很久：寫到一半 App 被關掉，已經寫好的那幾天下次開啟照樣存
-    const journal = beginGenerationJournal("calendar", ownerId, JSON.stringify({ weekStart, dates }));
+    const journal = beginGenerationJournal("calendar", ownerId, JSON.stringify({ weekStart, dates, since }));
     try {
       const { text: rawText, cut } = await requestScheduleText(resolved, messages, dates.length > 1, journal.append);
-      return { ...saveScheduleText(ownerId, weekStart, dates, rawText, cut, { ongoing, goals }), calls };
+      return { ...saveScheduleText(ownerId, weekStart, dates, rawText, cut, { ongoing, goals }, since), calls };
     } finally {
       journal.end();
     }

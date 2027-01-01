@@ -148,7 +148,7 @@ function recoverOffline(entry: GenerationJournalEntry): void {
 /** 日程寫到一半：寫完的那幾天照存；剩下的由她決定要不要再排 */
 function recoverCalendar(entry: GenerationJournalEntry): void {
     if (!entry.text.trim() || !entry.input) return;
-    const plan = JSON.parse(entry.input) as { weekStart: string; dates?: string[]; members?: Parameters<typeof recoverBatchText>[0] };
+    const plan = JSON.parse(entry.input) as { weekStart: string; dates?: string[]; since?: Parameters<typeof saveScheduleText>[6]; members?: Parameters<typeof recoverBatchText>[0] };
     // 最後一行可能只寫到一半；欄位跟上面寫完的一樣齊、最後一欄也有字的才留
     const cut = entry.text.lastIndexOf("\n") + 1, tail = entry.text.slice(cut).trim();
     const fields = (line: string) => line.split("|").length;
@@ -156,7 +156,7 @@ function recoverCalendar(entry: GenerationJournalEntry): void {
     const whole = full >= 6 && /^\W*(?:\d+[.)、]\s*)?\d{4}-\d{2}-\d{2}\s*\|/.test(tail) && fields(tail) >= full && tail.split("|").at(-1)!.trim() !== "";
     const text = whole ? entry.text : entry.text.slice(0, cut);
     if (plan.members) recoverBatchText(plan.members, plan.weekStart, text);
-    else if (plan.dates) saveScheduleText(entry.ownerId, plan.weekStart, plan.dates, text, true);
+    else if (plan.dates) saveScheduleText(entry.ownerId, plan.weekStart, plan.dates, text, true, undefined, plan.since);
 }
 
 export async function recoverInterruptedGenerations(): Promise<number> {

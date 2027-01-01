@@ -6,7 +6,12 @@ import { memoryCategoryLabel } from "./memory-types";
 import { loadCharacters } from "./character-storage";
 import { memoryTimeRange } from "./memory-recall-query";
 import { isDateKey, memoryEventDateKey, memoryEventIso } from "./memory-event-time";
-import { boxMemberIds, boxTitle, isBox } from "./memory-boxes";
+import { boxMemberIds, boxTitle, integratedIdsOf, isBox } from "./memory-boxes";
+import { coverage } from "./memory-cognition";
+import { detailsClash } from "./memory-same-thing";
+import { contentChangedAt, isUserMemory } from "./memory-patch";
+import { mustKeepMemory } from "./group-memory-cap";
+import { compareTime } from "./time-order";
 import { getSystemTimeZone } from "./character-time";
 import { talkedNote } from "./memory-talked";
 import { dayNote } from "./date-anchors";
@@ -145,11 +150,26 @@ export const GROUP_MEMORY_USE_NOTE = [
 
 const normalized = (text: string) => text.replace(/\s+/g, "").trim();
 
+const clausesOf = (text: string) => text.split(/[，,。；;！!？?\n]/).map(part => part.trim()).filter(Boolean);
+/** 盒的經過已經把這條寫進去了：寫的時候讀過它、之後沒改過，而且要記住的那幾句（約定、過敏、不要提的）經過裡都有 */
+function toldByBox(entry: MemoryEntry, box: MemoryEntry): boolean {
+    const at = typeof box.metadata?.integratedAt === "string" ? box.metadata.integratedAt : box.updatedAt ?? "";
+    if (!box.content?.trim() || !(Number(box.metadata?.integratedCount ?? 0) > 0) || !integratedIdsOf(box).includes(entry.id)) return false;
+    if (!at || compareTime(contentChangedAt(entry), at) > 0 || sentNoteOf(entry)?.text || isUserMemory(entry)) return false;
+    const story = normalized(box.content), text = currentContent(entry);
+    const named = (clause: string) => mustKeepMemory({ ...entry, category: undefined, content: clause }, [], 0) || PROMISE.test(clause);
+    // 分類是約定、字裡又看不出是哪一句：整條都要對
+    const must = clausesOf(text).filter(named), check = must.length || entry.category !== "promise" ? must : clausesOf(text);
+    return check.every(clause => story.includes(normalized(clause)) || (coverage(clause, box.content) >= TOLD_COVERAGE && !detailsClash(clause, box.content, { strict: true })));
+}
+const PROMISE = /約|答應|說好|保證|承諾|下次|以後|記得|禁止|不要|不准|不可以|別再/;
+const TOLD_COVERAGE = 0.8;
+
 /**
  * 想起的記憶放進提示詞前整理一次（只影響這次怎麼寫，不改想起了哪些、不改存的東西）：
  * - 同一條（同 id）或內容完全一樣的只寫一次
  * - 事件盒和盒裡的記憶一起被想起時，盒裡的記憶縮排接在盒那一行底下，同一件事只寫成一項；
- *   盒的經過已經一字不差寫到的那條才省掉，其他照留（具體日期、原話可能只在原始那條）
+ *   經過是讀過那條寫成的就省掉；裡面有經過沒寫到的約定、過敏、不要提的，那條照留
  * - 盒沒被想起的成員照一般一行寫
  */
 export function groupRecalledMemories(memories: MemoryEntry[], timeZone = getSystemTimeZone()): Array<{ entry: MemoryEntry; details: MemoryEntry[] }> {
@@ -187,8 +207,9 @@ export function groupRecalledMemories(memories: MemoryEntry[], timeZone = getSys
             continue;
         }
         const content = normalized(entry.content ?? "");
-        // 盒的經過已經包含這一整句，沒有多的資訊
+        // 盒的經過已經包含這一整句，沒有多的資訊；寫經過時已經讀過它的，也不再印一次
         if (content && normalized(box.content ?? "").includes(content)) continue;
+        if (toldByBox(entry, box)) continue;
         const group = groupOfBox.get(box.id);
         if (group) group.details.push(entry);
         else pending.set(box.id, [...(pending.get(box.id) ?? []), entry]);

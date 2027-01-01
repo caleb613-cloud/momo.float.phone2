@@ -1,4 +1,5 @@
 import { pastMarkOf } from "./her-corrections";
+import { isClosed } from "./memory-closure";
 import { withPlainTaiwan } from "./tone-rule";
 import { keepSafety } from "./core-safety";
 import { marksForNewCore } from "./core-retract-marks";
@@ -141,7 +142,7 @@ async function runCoreMemoryPipelineInner(
     const storedEntries = await loadMemoryEntries(characterId, { strict: true });
     const allEntries = withoutRetracted(storedEntries, changedMessages(characterId));
     // 事件盒是盒裡記憶的整合，不重複算
-    const allLongTermEntries = allEntries.filter(entry => entry.type === "long_term" && !isBox(entry));
+    const allLongTermEntries = allEntries.filter(entry => entry.type === "long_term" && !isBox(entry) && !isClosed(entry));
     const coreEntries = allEntries.filter(entry => entry.type === "core");
 
     if (allLongTermEntries.length === 0) {

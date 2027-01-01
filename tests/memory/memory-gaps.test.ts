@@ -96,16 +96,16 @@ test("11 最近的變化：送出時寫明哪一天；她改過的、沒記日�
   assert.equal((await loadProfile(old.id)).profile.changes, `${text}，很積極`);
 });
 
-test("11 沒記日期的近況：來源還在就補上日期；寫進來超過 7 天的一次性的事不再當近況，出差這類留著", async () => {
+test("11 沒記日期的近況：來源還在就補上日期；超過 3 天沒有後續的不再當近況，近幾天的留著", async () => {
   const { id } = named();
-  await put(id, "m1", "小滿在學游泳", { createdAt: ago(20), metadata: { eventAt: ago(20) } });
-  await saveCognitionBlock(id, "user_now", [{ text: "小滿換了新手機", since: ago(30) }, { text: "小滿在台南出差", since: ago(30) }, { text: "小滿在學游泳", since: ago(20), from: ["m1"] }]);
+  await put(id, "m1", "小滿在學游泳", { createdAt: ago(1), metadata: { eventAt: ago(2) } });
+  await saveCognitionBlock(id, "user_now", [{ text: "小滿換了新手機", since: ago(30) }, { text: "小滿在台南出差", since: ago(2) }, { text: "小滿在學游泳", since: ago(1), from: ["m1"] }]);
   const before = await sent(id);
   assert.ok(!before.includes("新手機") && before.includes("出差"), before);
   await cog(id, { user_now: ["小滿換了新手機", "小滿在台南出差", "小滿在學游泳"] });
   const now = (await loadCognitionState(id)).user_now;
   assert.deepEqual(now.map(item => item.text), ["小滿在台南出差", "小滿在學游泳"]);
-  assert.equal(now[1].at, zonedDateKey(ago(20), "Asia/Taipei")); assert.equal(now[0].at, undefined);
+  assert.equal(now[1].at, zonedDateKey(ago(2), "Asia/Taipei")); assert.equal(now[0].at, undefined);
 });
 
 test("17 沒有向量：同一批寫兩次的也只留一條", async () => {

@@ -115,10 +115,12 @@ test("查手機：每一頁重整只收到一半時保留原本的；原本是�
     assert.equal(sent.length, names.length * 2, "沒有多送請求");
 });
 
-test("日曆：只排今天寫到一半，帶回沒排完的日期，不多送請求", async () => {
+test("日曆：只排今天寫到一半，帶回沒排完的日期，不多送請求", async (t) => {
     await setup();
     const { generateTodayCalendarSchedule } = await import("../../lib/calendar-engine");
-    const now = new Date();
+    // 固定在清晨：過了的時段不收，白天跑會跟著時鐘變
+    const now = new Date(); now.setHours(5, 30, 0, 0);
+    t.mock.timers.enable({ apis: ["Date"], now });
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const { getWeekdayLabel } = await import("../../lib/calendar-utils");
     reply = { content: `${date}|${getWeekdayLabel(date)}|08:00|08:30|家裡|🍞|吃早餐|有空|吐司\n${date}|${getWeekdayLabel(date)}|09:0`, finish: "length" };

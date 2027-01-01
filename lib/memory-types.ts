@@ -366,7 +366,7 @@ export const PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT = DEFAULT_CORE_MEMORY_PROMPT.re
  * Placeholders: {{char}}, {{blocks}}, {{events}}
  */
 export const COGNITION_BLOCKS = [
-    { id: "user_now", label: "使用者近況", limit: 6 },
+    { id: "user_now", label: "使用者近況", limit: 3 },
     { id: "user_likes", label: "喜好與雷點", limit: 8 },
     { id: "promises", label: "還沒兌現的約定", limit: 6 },
     { id: "relationship", label: "關係現況", limit: 4 },
