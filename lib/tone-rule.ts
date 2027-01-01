@@ -18,7 +18,7 @@ export const writtenChinese = (): string => (isTaiwanPhrasingEnabled() ? "繁體
 export const withToneLast = <T extends ToneMessage>(messages: T[]): T[] => (isTaiwanPhrasingEnabled() ? putToneLast(messages, TONE_RULE) : messages);
 export const withChatTone = <T extends ToneMessage>(messages: T[]): T[] => (isTaiwanPhrasingEnabled() ? putToneLast(messages, chatTone()) : messages);
 /** 整理、建檔這類不是角色在說話的請求：只管寫出來的用詞，原話和名字照原樣；關掉「台灣用語」時是空字串 */
-const PLAIN_TAIWAN = "寫出來的文字一律用台灣繁體中文和台灣慣用語，禁止大陸用語、中國北方口語和兒化音，禁止寫「折騰」「挺」加形容詞、「這會兒」「覆盤」；引用的原話、人名、地名、作品名和其他專有名詞照原樣，欄位名和代號照格式寫。";
+const PLAIN_TAIWAN = "寫出來的文字一律用台灣繁體中文和台灣慣用語，禁止大陸用語、中國北方口語和兒化音，禁止寫「折騰」「挺」加形容詞、「這會兒」「一會兒」「覆盤」；引用的原話、人名、地名、作品名和其他專有名詞照原樣，欄位名和代號照格式寫。";
 export const withPlainTaiwan = (text: string): string => (isTaiwanPhrasingEnabled() ? `${text}\n\n${PLAIN_TAIWAN}` : text);
 /** 最後一則使用者訊息的文字（App 寫的），規則接在後面 */
 export const toneAfter = (userText: string): string => afterUserText(userText, toneRule());

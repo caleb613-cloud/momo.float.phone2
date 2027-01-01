@@ -25,7 +25,7 @@ const STYLE_DIARY = "像他寫給自己看的日記，細節從他會注意的�
 /** 信：同樣只換正面的引導 */
 const STYLE_LETTER = "像他寫給收信那個人的信，細節從他會注意的小事取，長短和口氣照他平常的習慣";
 
-/** 禁用套話照種類拆成小組：詞一個都不刪、不加 */
+/** 禁用套話照種類拆成小組：詞一個都不刪 */
 const STOCK_GROUPS: readonly string[] = [
   "- 佔有、霸總：囚籠、牢籠、掠奪、上位者、拆吃入腹、不由分說、肆無忌憚、毫無保留、毫無防備、不給對方任何猶豫或退避的餘地、嚴絲合縫、危險地瞇起眼、最危險的地帶、溫柔的偽裝、照鏡子看見他留下的印記；拿「女人」代稱使用者。",
   "- 身體反應：指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、指尖微微顫抖、令人頭皮發麻、四肢百骸、呼吸交纏、酥麻、蹭了蹭、整個人都軟了、硬生生嚥了回去、布滿淚痕的臉。改寫這個人此刻才有的反應。",
@@ -38,7 +38,11 @@ const STOCK_GROUPS: readonly string[] = [
   "- 貼標籤：敘述禁止用初戀臉，或地域、群體的標籤代替描寫，角色自己說的話不算。寫這個人實際的樣子。",
   "- 旁白和對白都禁止一直強調自己或彼此是成年人，禁止拿「成年人」「成年男人」當標籤、當理由反覆講。直接說當下真正的理由。",
   "- 解剖詞：前臂肌腱、咬肌、骨骼橫截面、神經纖維；「神經」禁止當套話用，角色設定有寫的照寫。寫外表看得到的樣子。",
+  "- 膽子、還敢：膽子大了、膽子肥了、膽子不小、膽子見長，或拿「還敢……」「看你還有沒有那個膽子」居高臨下逗人、半威脅。直接說他自己的反應。",
+  "- 火的套話：點火、惹火、撩起火、玩火、滅火，拿來講情慾、逗弄都算，換成同類的說法也算；真的起火、滅火照寫。寫他實際的反應。",
 ];
+/** 2027-01-01 補的兩組：膽子、火 */
+const ADDED_STOCK = STOCK_GROUPS.slice(-2);
 /** 拆成小組之前的那一整行：有它也算看過加了那幾行的版本 */
 const STOCK_BEFORE_GROUPS = "- 嘴角勾起一抹弧度、眼底閃過一絲、眸色一暗、低沉沙啞的嗓音、指節泛白、喉結滾動、呼吸一滯、心跳漏了一拍、電流竄過、骨節分明的手、灼熱的視線、薄唇輕啟、空氣凝固、時間靜止、全世界只剩下、理智的弦斷了、心臟被一隻無形的手攥緊、溫柔得能滴出水、指尖微微顫抖、囚籠、牢籠、獨有的冷冽氣息、掠奪、令人頭皮發麻、像一張密不透風的網、四肢百骸、一字一頓、危險地瞇起眼、聲音帶著蠱惑、最危險的地帶、肆無忌憚、毫無保留、要命（包括要命處）、不偏不倚、沒有半分要……的意思、毫無防備、吞拆入腹、上位者、嚴絲合縫、不給對方任何猶豫或退避的餘地、像被砂紙打磨過的聲音、照鏡子看見他留下的印記、呼吸交纏、溫柔的偽裝、低啞到了極點、眼睛失焦、精準到令人髮指、布滿淚痕的臉、不輕不重、凌厲的線條、硬生生嚥了回去、纖細的腰肢、酥麻、不由分說、蹭了蹭、整個人都軟了、那一刻、終於明白、這才意識到；拿「女人」代稱使用者。";
 const COMMON_LINES = {
@@ -353,6 +357,7 @@ const addedBatches = (): ReadonlyArray<{ section: ProseSection; lines: readonly 
   return [
     { section: "common", lines: ADDED_COMMON, head: "【禁用 AI 腔】", seen: [...ADDED_COMMON, COMMON_LINES.flip, STOCK_BEFORE_GROUPS, ...now] },
     { section: "common", lines: [...ADDED_PATTERNS, ...ADDED_TELLING], head: "【禁用 AI 腔】", seen: now },
+    { section: "common", lines: ADDED_STOCK, head: "【禁用套話】", seen: ADDED_STOCK },
     { section: "fiction", lines: ADDED_BREAKS, head: "【節奏】", seen: [...ADDED_BREAKS, FICTION_LINES.single, FICTION_LINES.pose, FICTION_LINES.others_mind] },
   ];
 };
@@ -361,7 +366,7 @@ function withAddedLines(section: ProseSection, saved: string, sent: string): str
   const has = new Set(saved.split(/\r?\n/).map(line => line.trim()));
   const old = new Set((LINE_UPGRADES[section] ?? []).flatMap(([from]) => from.split("\n"))), factory = PROSE_DEFAULTS[section].split("\n");
   if (![...has].some(line => line.startsWith("- ") && (old.has(line) || factory.includes(line)))) return sent;
-  return addedBatches().filter(batch => batch.section === section && !batch.seen.some(line => has.has(line))).reduce((text, { lines: added, head: title }) => {
+  return addedBatches().filter(batch => batch.section === section && !batch.seen.some(line => has.has(line)) && !(batch.lines === ADDED_STOCK && sent.includes(ADDED_STOCK[0]))).reduce((text, { lines: added, head: title }) => {
     const lines = text.split("\n"), head = lines.findIndex(line => line.startsWith(title));
     if (head < 0) return [...lines, title === "【禁用 AI 腔】" ? COMMON_HEAD : title, ...added].join("\n");
     const next = lines.findIndex((line, i) => i > head && line.startsWith("【"));
