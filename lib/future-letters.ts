@@ -274,6 +274,7 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
     background ? `\n${background}\n` : "",
     `現在你要寫一封信，寄給未來的${userName}（也是寫給你們之後的關係）。用你自己的口吻，繁體中文（台灣用語）。`,
     letterLengthRule(userName, 150, 500),
+    letterFocusRule(),
     APP_NO_INVENTED_HISTORY_RULE,
     plainTalkAndRested(characterId, userName, [userNote ?? ""]),
     ...proseWithBan(titledProse(withBodyNumbers(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }))), userName),
@@ -297,7 +298,7 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
 
   const userParts = [recent ? `最近的對話：\n${recent}` : "（最近沒有對話）"];
   const written = quietFor(characterId)(recentOwnLetters(characterId, unfinished?.id));
-  if (written) userParts.push(`你最近寫給${userName}的信（這封禁止重複一樣的內容、開頭和標題）：\n${written}`);
+  if (written) userParts.push(`你最近寫給${userName}的信（這封禁止重複一樣的內容、開頭和標題，開頭的稱呼和第一句的結構也要換）：\n${written}`);
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
 
@@ -483,6 +484,10 @@ export function askAboutLetter(characterId: string, userName: string, now = Date
   return ask ? askAboutLetterLine(userName, isUserLetter(ask)) : "";
 }
 
+/** 一封信不塞一堆舊事、不抄記憶原句、不用萬用套話收尾。reply：回信先回應收到的那封 */
+export const letterFocusRule = (reply = false): string =>
+  `${reply ? "先回應信裡的內容，自己另外想說的" : "這封信"}只挑 1～2 件具體的小事，或此刻的念頭往下寫。禁止把最近的事列成清單，禁止照抄記憶裡的原句，也禁止用「照顧好自己」「別總吃外送」「隨時找我」這類萬用套話收尾。`;
+
 /** 信的長短：使用者交代的優先，再來是角色平常說話的長短；範圍只是一般情況的參考，上限不變 */
 export function letterLengthRule(userName: string, min: number, max: number): string {
   const own = lengthDemandText("letters");
@@ -518,6 +523,7 @@ async function buildReplyLetterRequest(letter: FutureLetter, written = "", recal
     `${userName}在 ${formatWrittenDate(letter.writtenAt)} 寄了一封慢信給你。現在請寫一封回信，用你自己的口吻，繁體中文（台灣用語），回應信裡的內容。`,
     replyMomentRule({ receivedAt, writtenAt, arrival, writerZone: characterLetterZone(letter.characterId), userZone: userLetterZone(), userName }),
     letterLengthRule(userName, 100, 400),
+    letterFocusRule(true),
     APP_NO_INVENTED_HISTORY_RULE,
     notYetRule(userName),
     plainTalkAndRested(letter.characterId, userName, [letter.body]),
@@ -535,7 +541,7 @@ async function buildReplyLetterRequest(letter: FutureLetter, written = "", recal
   const own = quietFor(letter.characterId)(recentOwnLetters(letter.characterId, letter.id, writtenAt.toISOString()));
   const userParts = [
     recent ? `最近的對話：\n${recent}` : "（最近沒有對話）",
-    ...(own ? [`你最近寫給${userName}的信（這封禁止重複一樣的內容和開頭）：\n${own}`] : []),
+    ...(own ? [`你最近寫給${userName}的信（這封禁止重複一樣的內容和開頭，開頭的稱呼和第一句的結構也要換）：\n${own}`] : []),
     `收到的信：\n${letter.body}`,
     "請開始回信。",
   ];

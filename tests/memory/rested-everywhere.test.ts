@@ -23,7 +23,8 @@ test("查記憶、觸發世界書用的那幾份照原樣；只有送出去的�
   const ctx = prepareShortTermContext(CHAR, "diary", { history: [] });
   assert.ok(ctx.wbActivationContext.includes(STOP_LINE)); assert.ok(ctx.recallEvents.some(text => text.includes(STOP_LINE)));
   assert.ok(!JSON.stringify([ctx.recentBlocks, ctx.unifiedRecentItems]).includes(STOP_LINE));
-  assert.match(JSON.stringify(ctx.unifiedRecentItems), /把傘掛在門後。燈換好了。/);
+  // 寫日記時，以前的日記改由「日記脈絡」帶，這裡看別的 App
+  assert.match(JSON.stringify(prepareShortTermContext(CHAR, "moments", { history: [] }).unifiedRecentItems), /把傘掛在門後。燈換好了。/);
 });
 
 test("每個入口：帶著清單和不准講「她叫我別提」，各一次；記憶、日記裡那一句不送，同一條的其他事都在；清單不改", async () => {
