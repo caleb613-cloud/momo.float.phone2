@@ -41,7 +41,7 @@ type Props = {
 };
 
 const defaultBtn: React.CSSProperties = {
-  width: 36, height: 36, borderRadius: 8,
+  width: 44, height: 44, borderRadius: 8,
   border: "1px solid var(--c-input-border, #ddd)",
   background: "var(--c-input, #f7f7f7)",
   color: "var(--c-icon, #999)",
@@ -141,7 +141,7 @@ export default function CSSSchemeBar({ target, onLoad, currentCSS, btnStyle, mod
               <span style={{ fontSize: "calc(var(--type-body) * var(--app-text-scale, 1))", fontWeight: "var(--float-weight, 400)", color: v.text }}>
                 {modal === "save" ? "儲存方案" : "載入方案"}
               </span>
-              <button onClick={() => setModal(null)} style={{ background: "none", border: "none", color: v.textDim, cursor: "pointer" }}>
+              <button onClick={() => setModal(null)} aria-label="關閉" style={{ display: "grid", placeItems: "center", width: 44, height: 44, margin: "-13px -13px -13px 0", background: "none", border: "none", color: v.textDim, cursor: "pointer" }}>
                 <X size={18} />
               </button>
             </div>

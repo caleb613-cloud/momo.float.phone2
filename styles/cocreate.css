@@ -697,7 +697,7 @@
 .cocreate-block-meta button::after {
   content: "";
   position: absolute;
-  inset: -8px -4px -8px -14px;
+  inset: -8px -9px;
 }
 
 /* 字比兩條線的正中間低一點，跟設計圖一樣 */
@@ -1151,7 +1151,7 @@
 }
 
 .cocreate-mode-toggle button {
-  min-width: calc(37.4px * var(--cc-k));
+  min-width: max(calc(37.4px * var(--cc-k)), calc(45px - 11px * var(--cc-k)));
   padding: 0 calc(6px * var(--cc-k));
   font-size: calc(12.2px * var(--cc-k) * var(--app-text-scale, 1));
 }
@@ -1167,7 +1167,7 @@
 .cocreate-mode-toggle button::before {
   content: "";
   position: absolute;
-  inset: 0 -5px;
+  inset: 0 -5.5px;
 }
 
 .cocreate-pill {

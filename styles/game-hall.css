@@ -389,6 +389,7 @@
 .gh-detail-actions { display: flex; justify-content: center; gap: 34px; border-top: .8px solid var(--gh-line); }
 .phone-shell .gh-detail-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 76px; height: 50px; padding: 0; border: 0; background: none; font: var(--float-weight, 400) calc(13px * var(--gh-scale))/1 var(--gh-serif); color: var(--gh-soft); cursor: pointer; }
 .phone-shell .gh-detail-actions button.is-active { color: var(--gh-accent); }
+.gh-detail-actions svg.lucide-bookmark { margin-inline: -3px -1px; }
 .gh-detail-actions button:active { opacity: .5; }
 
 /* 全部遊戲 */

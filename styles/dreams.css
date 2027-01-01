@@ -40,7 +40,7 @@
 .dreams-app button:active:not(:disabled) { transform: scale(.96); opacity: .75; }
 .dreams-app button:disabled { opacity: .65; cursor: default; }
 .dreams-chars { display: flex; flex: none; overflow-x: auto; padding: 0 5%; scrollbar-width: none; }
-.dreams-char { flex: none; padding: 0 14px; font-size: var(--small); }
+.dreams-char { flex: none; min-width: var(--tap); padding: 0 14px; font-size: var(--small); }
 .dreams-char:first-child { margin-left: auto; }
 .dreams-char:last-child { margin-right: auto; }
 .dreams-char[aria-selected="true"], .dream-seg-btn[data-active="true"] { text-decoration: underline; text-underline-offset: 7px; }

@@ -2025,6 +2025,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-center-hint {
                     padding: 42px 20px;
                     text-align: center;
+                    text-wrap: balance;
                     color: var(--c-text);
                     font-size: calc(12px * var(--app-text-scale, 1));
                     line-height: 1.8;
@@ -2279,6 +2280,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-profile-stats {
                     display: flex;
                     flex-wrap: wrap;
+                    align-items: center;
+                    min-height: var(--tap);
                     gap: 10px;
                     font-size: calc(11px * var(--app-text-scale, 1));
                     color: var(--c-text);
@@ -2294,7 +2297,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     text-decoration: underline;
                     cursor: pointer;
                 }
-                .rh-profile-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+                .rh-profile-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); position: relative; z-index: 2; }
                 .rh-profile-name-row .rh-key-link { margin-left: auto; flex: none; }
                 .rh-profile-name-row .rh-profile-nickname { min-width: 0; }
                 .rh-profile-name-row .rh-profile-nickname-input { flex: 1; min-width: 0; }

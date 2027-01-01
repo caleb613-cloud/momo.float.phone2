@@ -244,8 +244,8 @@
 
 .app-market-app-icon.grid,
 .app-market-app-icon.list {
-  width: 76px;
-  height: 76px;
+  width: var(--list-icon, 76px);
+  height: var(--list-icon, 76px);
   border-radius: 18px;
 }
 
@@ -428,7 +428,6 @@
 .am-list-action:has(.am-list-manage) > button { flex: 1; }
 @media (max-width: 355px) {
   .am-list-row { --list-icon: 56px; margin-inline: 12px; gap: 8px; }
-  .am-list-row .app-market-app-icon.list { width: 56px; height: 56px; }
 }
 
 .am-create-actions {
@@ -899,7 +898,7 @@
 /* ========================= */
 
 .am-list-status {
-  padding: 4.5px 11px 5.5px;
+  padding: 5px 11px 6px;
   border-radius: 999px;
   color: var(--am-text);
   background: var(--am-tint-strong);
@@ -1343,7 +1342,7 @@
 
 /* 詳情頁操作行帶舉報按鈕：關閉/開啟等寬，舉報按內容收窄靠右 */
 .app-market-sheet-actions.with-report {
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr minmax(var(--tap), auto);
 }
 
 .app-market-report-btn {
@@ -1393,7 +1392,7 @@
   box-shadow: 0 1px 6px rgba(20, 30, 60, 0.1), inset 0 0.5px 0.5px rgba(255, 255, 255, 0.7);
 }
 
-.app-market-sheet-actions .am-report { min-width: var(--tap); }
+.app-market-app .app-market-sheet-actions .am-report { min-width: var(--tap); }
 .custom-app-runner-capsule .cap-btn {
   height: 100%;
   min-width: var(--tap); padding: 0 9px;
@@ -1572,6 +1571,7 @@
 }
 .app-market-app .app-market-body, .app-market-app .app-market-tabbar { background: none; }
 .app-market-app .am-list-row { --list-icon: 68px; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+@media (max-width: 360px) { .app-market-app .am-list-row { --list-icon: 56px; } }
 .app-market-app .am-list-text { gap: 6px; }
 .app-market-app .am-list-text em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .app-market-app .am-list-name-row strong { font-weight: var(--float-weight, 400); }
