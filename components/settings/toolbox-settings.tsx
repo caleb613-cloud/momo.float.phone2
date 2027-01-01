@@ -938,7 +938,7 @@ export function ToolboxSettings() {
                         onClick={addRestPackage}
                         className="settings-pill is-primary shrink-0"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
+                        <Plus size={15} strokeWidth={1.8} />
                         新增套件
                     </button>
                 </div>
@@ -1048,7 +1048,7 @@ export function ToolboxSettings() {
                         onClick={addCompositePackage}
                         className="settings-pill is-primary shrink-0"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
+                        <Plus size={15} strokeWidth={1.8} />
                         新增套件
                     </button>
                 </div>
@@ -1105,7 +1105,7 @@ export function ToolboxSettings() {
                                     </button>
                                     <div className="flex items-center gap-3 shrink-0">
                                         {pkg.builtIn
-                                            ? <button type="button" onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="編輯組合套件"><Pencil size={14} /></button>
+                                            ? <button type="button" onClick={() => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage)} className="ui-link-btn toolbox-tap" data-variant="muted" aria-label="編輯組合套件"><Pencil size={17} strokeWidth={1.6} /></button>
                                             : <RowMenu title={show(pkg.name) || "未命名"} items={[{ label: "編輯", icon: Pencil, run: () => openEdit(pkg, setEditCompositePackageId, setDraftCompositePackage) }, { label: "新增組合工具", icon: Plus, run: () => addCompositeTool(pkg.id) }, { label: "刪除", icon: Trash2, run: () => { setConfirmDeleteId(pkg.id); setConfirmDeleteType("compositePackage"); } }]} />}
                                         <Toggle checked={pkg.enabled} onChange={v => updateCompositePackage(pkg.id, { enabled: v })} />
                                     </div>
@@ -1295,7 +1295,7 @@ export function ToolboxSettings() {
                     onClick={addMcpServer}
                     className="settings-pill is-primary shrink-0"
                 >
-                    <Plus size={14} strokeWidth={1.8} />
+                    <Plus size={15} strokeWidth={1.8} />
                     新增 MCP 工具
                 </button>
             </div>

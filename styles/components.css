@@ -4619,6 +4619,9 @@ button.quick-action-select-shell > span {
    New Unified Component Classes (ui-* canonical)
    ══════════════════════════════════════════ */
 
+/* 「＋ 新增」這類按鈕：＋ 的圖示框左邊自帶留白，整組看起來會偏右 1px 多，往回收（只有字和 ＋ 一起的按鈕，純圖示的不是這幾種） */
+:is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn) > svg.lucide-plus:first-child { margin-inline-start: -2px; }
+
 /* ── Link Button ── */
 .ui-link-btn {
   background: none;
@@ -6915,8 +6918,13 @@ button.quick-action-select-shell > span {
 .wb-select-actions { display: flex; flex: 1 0 100%; gap: 8px; margin-left: -8px; }
 .wb-select-actions .mem-select-btn { flex: 1; }
 /* 世界書分組那一列右邊的小圖示 */
-.wb-group-tool { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
-.wb-group-tool::after { position: absolute; inset: 0 -2px; content: ""; }
+.wb-group-tool { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--c-icon); cursor: pointer; }
+/* 書數、⋯、多選、開關之間看起來一樣寬；按得到的範圍往空的那邊撐到 44px，不疊到隔壁 */
+.wb-group-tool::after { position: absolute; inset: 0 -2px 0 -8px; content: ""; }
+.wb-group-tool + .wb-group-tool::after { inset: 0 -8px 0 -2px; }
+:not(.wb-group-tool) + .wb-group-tool, .wb-group-tool + :not(.wb-group-tool) { margin-left: 8px; }
+/* 沒有開關的那一列（未分組）：圖示右緣跟上面開關的右緣切齊 */
+.wb-group-tool:last-child { margin-right: -6.5px; }
 /* 很窄的手機：名字要看得到，這一組的多選收掉，用標題列那顆 */
 @media (max-width: 359px) { .wb-group-tool[data-pick] { display: none; } }
 .wb-group-chevron { flex: none; transition: rotate .18s; }

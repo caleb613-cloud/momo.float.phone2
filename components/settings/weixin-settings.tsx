@@ -489,7 +489,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                         disabled={!cloudSupabaseReady || Boolean(cloudSyncingId)}
                                         title="同步本機助手執行包"
                                     >
-                                        {cloudSyncingId === bot.id ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />}
+                                        {cloudSyncingId === bot.id ? <Loader2 size={17} strokeWidth={1.6} className="animate-spin" /> : <CloudUpload size={17} strokeWidth={1.6} />}
                                     </button>
                                     <RowMenu title={char?.name ?? bot.nickname ?? "這個 Bot"} items={[{ label: "刪除 Bot", icon: Trash2, run: () => setConfirmDeleteId(bot.id) }]} />
                                     <Toggle checked={bot.enabled} onChange={v => handleToggle(bot.id, v)} />

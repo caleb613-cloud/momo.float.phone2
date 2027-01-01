@@ -15,7 +15,7 @@ export function RowMenu({ title, items }: { title: string; items: RowMenuItem[] 
     const host = () => button.current?.closest<HTMLElement>(".chat-room-wrapper[data-room-art], .phone-shell") ?? document.body;
     return (
         <>
-            <button ref={button} type="button" className="ui-link-btn toolbox-tap" data-variant="muted" aria-label={`${title} 的選單`} onClick={() => setOpen(true)}><MoreHorizontal size={16} /></button>
+            <button ref={button} type="button" className="ui-link-btn toolbox-tap" data-variant="muted" aria-label={`${title} 的選單`} onClick={() => setOpen(true)}><MoreHorizontal size={18} strokeWidth={1.6} /></button>
             {open && createPortal(
                 <div className="contents" onClick={event => event.stopPropagation()}><BottomSheet title={title} onClose={() => setOpen(false)}>
                     <div className="binding-sheet-list">
