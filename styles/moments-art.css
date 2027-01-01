@@ -261,7 +261,7 @@
   .moments-notif-item .moments-notif-name { color: var(--mo-paper); font: var(--float-weight, 400) calc(var(--type-body) * var(--app-text-scale, 1))/1.4 var(--sky-serif); }
   .moments-notif-copy { font-family: var(--sky-sans); font-weight: var(--float-weight, 400); --c-text: var(--mo-text); --c-icon: var(--mo-text); }
   .moments-notif-copy > span { align-items: baseline; }
-  .moments-art .moments-notif .ui-btn { min-height: 44px; border-radius: 999px; }
+  .moments-art .moments-notif .ui-btn { border-radius: 999px; }
   /* 掛在 body 的彈窗拿不到 .phone-shell 的字型變數 */
   body > .moments-modal {
     --float-art-serif: "Float Art Digits", "Float Serif Light TC", "Float Serif TC", serif;

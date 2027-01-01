@@ -1127,7 +1127,7 @@ function InlineMomentsSettings({ onBack }: { onBack: () => void }) {
                             <span className="menu-desc">{posting ? "發文中…" : "選角色，馬上發一則朋友圈"}</span>
                         </div>
                         {showCharPicker && selectedIds.size > 0 && (
-                            <button className="ui-btn ui-btn-success ts-12" style={{ padding: "4px 12px" }}
+                            <button className="ui-btn ui-btn-success" style={{ padding: "4px 12px" }}
                                 onClick={e => { e.stopPropagation(); handleBatchPost(); }}
                             >發文 ({selectedIds.size})</button>
                         )}
@@ -1318,7 +1318,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                     <span className="menu-label flex-1">{personalCloudActive ? "已部署" : "未部署"}</span>
                                     <button
                                         type="button"
-                                        className="ui-btn ui-btn-outline shrink-0 whitespace-nowrap !gap-1.5 !px-3 !pt-[11px] !pb-3 !text-[length:var(--type-note)]"
+                                        className="ui-btn ui-btn-small ui-btn-outline shrink-0 whitespace-nowrap"
                                         onClick={() => {
                                             sessionStorage.setItem("mascot-settings-mode", "cloud");
                                             window.dispatchEvent(new CustomEvent("mascot-navigate", { detail: { app: "settings", mode: "cloud" } }));
@@ -1389,7 +1389,7 @@ export function OfflinePushSettingsPage({ onBack, paper = false }: { onBack: () 
                                 </div>
                                 <div className="menu-right flex items-center gap-2">
                                     {(offlinePushState === "on" || isShellApp) && (
-                                        <button className="ui-btn ui-btn-outline py-1 px-2 ts-11" style={{ whiteSpace: "nowrap" }} onClick={() => void handleOfflinePushTest()} disabled={offlinePushBusy}>測試</button>
+                                        <button className="ui-btn ui-btn-small ui-btn-outline" style={{ whiteSpace: "nowrap" }} onClick={() => void handleOfflinePushTest()} disabled={offlinePushBusy}>測試</button>
                                     )}
                                     <Toggle
                                         checked={offlinePushState === "on" || isShellApp}
@@ -1694,7 +1694,7 @@ export function TimedMessageSettings({ paper = false, embed = false, onChanged }
                                             <span className="menu-label">{charName} · {intervalLabel}沒聊就來</span>
                                             <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>連來 {rule.consecutiveCount}／{IDLE_RECONNECT_MAX_CONSECUTIVE} 次</span>
                                         </div>
-                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteIdleRule(rule))}>刪除</button>
+                                        <button className="ui-btn ui-btn-small ui-btn-outline" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteIdleRule(rule))}>刪除</button>
                                     </div>
                                 );
                             })}
@@ -1706,7 +1706,7 @@ export function TimedMessageSettings({ paper = false, embed = false, onChanged }
                                             <span className="menu-label">{charName} · {formatFireAt(schedule.fireAt)}</span>
                                             <span className="menu-desc" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{schedule.cancelled ? "已取消，不會來找你" : schedule.said ? `說過「${schedule.said.quote}」` : "來找你一次"}</span>
                                         </div>
-                                        <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
+                                        <button className="ui-btn ui-btn-small ui-btn-outline" style={{ whiteSpace: "nowrap", color: "var(--c-danger)" }} onClick={() => setTmDeleting(() => () => handleDeleteTimedMsg(schedule))}>刪除</button>
                                     </div>
                                 );
                             })}

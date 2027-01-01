@@ -157,6 +157,8 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const jobs = plan(); if (!jobs.length) { console.log("這次沒有改到介面，不用量。"); return 0; }
   let base = value("url"), server, placed = false;
+  // 打包工具會自己改這兩個檔，量完放回原樣
+  const kept = ["tsconfig.json", "next-env.d.ts"].filter(f => fs.existsSync(path.join(ROOT, f))).map(f => [path.join(ROOT, f), fs.readFileSync(path.join(ROOT, f))]);
   const run = (command, list, env = {}) => new Promise((done, fail) => spawn(command, list, { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, ...env } }).on("exit", code => code ? fail(new Error(`${command} ${list.join(" ")} 失敗`)) : done()));
   const env = { NEXT_PUBLIC_SELF_HOSTED_MODE: "1", NEXT_DIST_DIR: ".next-ui", TZ: "Asia/Taipei" };
   try {
@@ -178,7 +180,7 @@ async function main() {
       await new Promise(done => spawn(process.execPath, [__filename, "--work", input, "--url", base, "--out", file, ...(flag("roles") ? ["--roles"] : [])], { stdio: "inherit", env: process.env }).on("exit", done));
       const got = JSON.parse(fs.readFileSync(file, "utf8")); for (const job of part) if (!got.some(row => row.app === job.app && row.path === job.path && row.set === job.set)) got.push({ ...job, found: [], error: "沒有跑完" }); fs.rmSync(input); fs.rmSync(file); return got; }))).flat();
     const { text, bad } = report(rows); console.log(flag("full") ? text : text.split("## 要人看")[0]); return bad ? 1 : 0;
-  } finally { server?.kill(); if (placed) fs.rmSync(PREVIEW, { recursive: true, force: true }); }
+  } finally { server?.kill(); if (placed) { fs.rmSync(PREVIEW, { recursive: true, force: true }); for (const [file, text] of kept) fs.writeFileSync(file, text); } }
 }
 module.exports = { appsTouching, judge, measureInk, report, LIMIT };
 if (require.main === module) (value("work") ? work(JSON.parse(fs.readFileSync(value("work"), "utf8")), value("url"), value("out")).then(() => 0) : main()).then(code => process.exit(code), error => { console.error(error); process.exit(2); });

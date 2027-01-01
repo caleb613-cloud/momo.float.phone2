@@ -2050,7 +2050,7 @@ export function MemoryBankPage({
                                 </div>
                                 <div className="menu-right">
                                     <button
-                                        className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                                        className="ui-btn ui-btn-small ui-btn-outline"
                                         onClick={() => setSummarizeRangeOpen(true)}
                                         disabled={summarizing}
                                     >
@@ -2072,7 +2072,7 @@ export function MemoryBankPage({
                                 </div>
                                 <div className="menu-right">
                                     <button
-                                        className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                                        className="ui-btn ui-btn-small ui-btn-outline"
                                         onClick={() => void requestRebuildCore()}
                                         disabled={rebuildingCore}
                                     >
@@ -2090,7 +2090,7 @@ export function MemoryBankPage({
                                 <div className="menu-right memory-digest-actions">
                                     {digestRun ? (
                                         <button
-                                            className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                                            className="ui-btn ui-btn-small ui-btn-outline"
                                             onClick={() => setConfirmUndoDigest(true)}
                                             disabled={digesting}
                                         >
@@ -2099,7 +2099,7 @@ export function MemoryBankPage({
                                         </button>
                                     ) : null}
                                     <button
-                                        className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+                                        className="ui-btn ui-btn-small ui-btn-outline"
                                         onClick={() => void handleManualDigest()}
                                         disabled={digesting}
                                     >
@@ -2567,7 +2567,7 @@ export function MemoryBankPage({
                         {isModified && (
                             <button
                                 onClick={handleSavePrompt}
-                                className="ui-btn ui-btn-primary p-2.5 w-full"
+                                className="ui-btn ui-btn-primary w-full"
                             >
                                 <Zap size={14} className="mr-1.5" /> 儲存提詞設定
                             </button>
@@ -2602,7 +2602,7 @@ export function MemoryBankPage({
                         {isCoreModified && (
                             <button
                                 onClick={handleSaveCorePrompt}
-                                className="ui-btn ui-btn-primary p-2.5 w-full"
+                                className="ui-btn ui-btn-primary w-full"
                             >
                                 <Archive size={14} className="mr-1.5" /> 儲存核心記憶提詞設定
                             </button>

@@ -52,7 +52,7 @@
   .batch-choices li > span:first-child { color: var(--sd-title); }
 
   .modal-footer .ui-btn {
-    min-height: 44px; padding-inline: 8px; border: 1px solid var(--sd-edge); border-radius: 99px; background: transparent; box-shadow: none; color: var(--sd-title);
+    border: 1px solid var(--sd-edge); background: transparent; box-shadow: none; color: var(--sd-title);
     font: var(--float-weight, 400) calc(var(--text-button) * var(--app-text-scale, 1))/1.5 var(--float-art-serif-regular); letter-spacing: .05em;
   }
   .modal-footer .ui-btn:is(.ui-btn-primary, .ui-btn-action, .ui-btn-success) { border-color: var(--sd-fill-edge); background: var(--sd-fill); }

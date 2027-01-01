@@ -189,8 +189,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .offline-push-revamp-actions .ui-btn {
-  min-height: 44px;
-}
+  min-height: var(--btn-large); }
 
 .cloud-deployment-scope-dialog {
   width: min(84%, 340px);
@@ -205,8 +204,7 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .cloud-deployment-scope-actions .ui-btn {
   width: 100%;
-  min-height: 44px;
-}
+  min-height: var(--btn-large); }
 
 /* The import dialog is position:fixed inside the transformed phone shell; on iOS
    WebKit the spinner's repaints can leave a ghost of the button's previous frame
@@ -894,6 +892,7 @@ input[type="checkbox"].float-check.float-check:checked {
 }
 
 .binding-sheet-empty {
+  text-wrap: balance;
   padding: 18px 12px;
   text-align: center;
   color: var(--c-text);
@@ -968,20 +967,30 @@ input[type="checkbox"].float-check.float-check:checked {
    ══════════════════════════════════════════ */
 
 /* ── 按鈕基礎 ── */
-.ui-btn {
+/* 每個按鈕都從這裡來，只有兩種高度（tokens.css 的 --btn-*）：
+     大  自己站一排的主要動作，預設就是
+     小  加 .ui-btn-small；在列裡、彈窗底部的自動是小的。按得到的範圍見下面「按得到的範圍」
+   頁面可以換顏色、邊框、字體，不准改大小 */
+.ui-btn, .settings-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 12px 20px;
+  min-height: var(--btn-large);
+  padding: 4px var(--btn-large-pad);
   border-radius: var(--ui-radius);
   border: none;
+  line-height: var(--text-button-line);
+  letter-spacing: var(--text-button-track);
   font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
   transition: transform 120ms var(--ease-out), opacity 120ms ease;
   -webkit-tap-highlight-color: transparent;
 }
+.settings-pill, .ui-btn-small, :is(.modal-footer, .menu-item, .ui-row-actions) > .ui-btn, .menu-right .ui-btn:not(.ui-btn-icon) { min-height: var(--btn-small); padding: 3px var(--btn-small-pad); }
+.settings-pill.w-full { min-height: var(--btn-large); } /* 自己佔一整列的是主要按鈕 */
+.ui-btn-icon { width: var(--tap); padding: 0; }
 .ui-btn:active { transform: scale(0.97); opacity: 0.88; transition: none; }
 .ui-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; box-shadow: none; }
 
@@ -3446,7 +3455,7 @@ button.quick-action-select-shell > span {
 }
 
 /* 資料管理頁的按鈕（全選、輕量、掃描佔用、清理選中模組…）至少 44px 高 */
-.data-management-menu .ui-btn { min-height: 44px; }
+.data-management-menu .ui-btn { min-height: var(--btn-large); }
 
 .data-management-menu .ui-toggle:disabled {
   opacity: 0.45;
@@ -4277,8 +4286,6 @@ button.quick-action-select-shell > span {
   flex-shrink: 0;
   margin-left: auto;
 }
-/* 列右側的按鈕（請他寫、讀信、1 天／7 天…）點按高度至少 44px */
-.menu-right > .ui-btn { min-height: 44px; }
 
 .menu-group-title {
   margin: 0;
@@ -4476,6 +4483,7 @@ button.quick-action-select-shell > span {
 
 /* ── Empty state ── */
 .ui-empty {
+  text-wrap: balance;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4609,7 +4617,7 @@ button.quick-action-select-shell > span {
 }
 .media-modal-actions .ui-btn {
   flex: 1;
-  padding: 11px 0;
+  padding-inline: 0;
   font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   border-radius: 10px;
@@ -6049,8 +6057,7 @@ button.quick-action-select-shell > span {
 
 .mem-range-slider {
   width: 100%;
-  min-height: 44px;
-}
+  min-height: var(--btn-large); }
 
 .mem-range-ends {
   display: flex;
@@ -6087,12 +6094,6 @@ button.quick-action-select-shell > span {
   height: 100%;
   background: var(--c-icon-active);
   transition: width 0.3s ease;
-}
-
-.mem-import-start,
-.group-topic-run,
-.mem-touch-btn {
-  min-height: 44px;
 }
 
 /* 群聊公共話題盒 */

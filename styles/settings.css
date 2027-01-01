@@ -43,23 +43,13 @@
       color-mix(in srgb, var(--ui-iris) 5%, transparent));
 }
 
-/* ── 膠囊按鈕（右上角的新增、匯入，內頁的匯出、刪除）：外觀 38px，點按範圍 44px ── */
+/* ── 膠囊按鈕（右上角的新增、匯入，內頁的匯出、刪除）：大小跟 .ui-btn-small 同一條，在 components.css ── */
 .settings-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 38px;
-  padding: 0 14px;
   border: 1px solid var(--ui-hairline);
   border-radius: 999px;
   background: var(--c-panel);
   color: var(--c-text-title);
-  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
-  font-weight: var(--float-weight, 400);
   white-space: nowrap;
-  cursor: pointer;
   transition: transform 180ms var(--ease-default);
 }
 

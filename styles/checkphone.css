@@ -798,8 +798,6 @@
 
 .cp-desktop-settings-edit-prompt.ui-btn {
   width: 100%;
-  min-height: 42px;
-  padding: 11px 16px;
   border-radius: 12px;
   font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
