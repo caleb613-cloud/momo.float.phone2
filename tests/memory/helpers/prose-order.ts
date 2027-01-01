@@ -5,7 +5,7 @@ const OLD = ["文風", "禁用套話", "台灣語感", "禁用 AI 腔", "敘事�
 /** 標題放回同一行 */
 export const untitled = (text: string): string => text.replace(/^### (【[^】]+】)\n(?=(- )?)/gmu, (_all, head: string, bullet?: string) => (bullet ? `${head}\n` : head));
 /** 只認得出廠的標題；段落長短、加自稱放回【敘事與收尾】「擺拍」那條後面 */
-export function beforeReorder(text: string): string {
+function oldOrder(text: string): string {
   const from = text.indexOf(HOUSE_PROSE_LEAD);
   if (from < 0) return text;
   const blank = text.indexOf("\n\n", from), to = blank < 0 ? text.length : blank, [lead, ...lines] = untitled(text.slice(from, to)).split("\n");
@@ -20,3 +20,7 @@ export function beforeReorder(text: string): string {
   const rank = (block: string[]) => OLD.findIndex(head => block[0].startsWith(`【${head}】`));
   return text.slice(0, from) + [lead, ...blocks.sort((a, b) => rank(a) - rank(b)).flat()].join("\n") + text.slice(to);
 }
+
+/** 2027-01-01 在【禁用套話】補的兩組：先拿掉再比 */
+const withoutNewStock = (text: string) => text.replace(/^- (?:膽子、還敢|火的套話)：[^\n]*\n/gm, "");
+export const beforeReorder: typeof oldOrder = text => oldOrder(withoutNewStock(text));

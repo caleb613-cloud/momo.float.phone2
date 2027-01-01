@@ -266,6 +266,8 @@ function formatDiaryEntryForTimeline(entry: DiaryEntry, timeAware: boolean, time
 
 /** prepareShortTermContext 用到時間軸尾端的筆數（世界書觸發、想起記憶） */
 const RECENT_TIMELINE_TAIL = 10;
+/** 寫日記時，群聊、朋友圈、查手機往回帶幾天 */
+const DIARY_RECENT_DAYS = 3;
 
 const CANONICAL_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -1526,6 +1528,17 @@ export function prepareShortTermContext(
         ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL, wholeLetters).map(e => [e.id, e]))
         : null;
     if (attached) timeline = timeline.flatMap(e => isAttachedChat(e) ? attached.get(e.id) ?? [] : [e]);
+
+    // 寫日記：以前的日記「日記脈絡」那段會帶，這裡不再放；群聊、朋友圈、查手機只帶最近三天，還沒整理進記憶的群聊照帶
+    if (appId === "diary") {
+        const since = new Date(Date.now() - DIARY_RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const isGroup = (e: NativeTimelineEntry) => e.sourceDetail === "group" || Boolean(e.groupSessionId);
+        timeline = timeline.filter(e => {
+            if (e.sourceApp === "diary") return e.sourceDetail !== "diary_entry";
+            if (e.sourceApp !== "moments" && e.sourceApp !== "checkphone" && !isGroup(e)) return true;
+            return compareTime(e.timestamp, since) >= 0 || (isGroup(e) && (!mark || lateIds.has(e.id) || compareTime(e.timestamp, mark) > 0));
+        });
+    }
 
     // ── Collect non-history entries per block ──
     const raw: { tag: string; order: number; entries: NativeTimelineEntry[] }[] = [];
