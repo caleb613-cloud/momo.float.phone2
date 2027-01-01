@@ -112,7 +112,7 @@
 .char-app .page-header { --c-text-title: var(--cs-ink); }
 .char-app .page-shell > .page-header .page-header-content {
   grid-template-columns: 94px minmax(0, 1fr) 94px;
-  padding: 3.2px 4px 0 8px;
+  padding: 3.2px var(--head-pad) 0;
 }
 .char-app .char-board .page-header-content { grid-template-columns: 138px minmax(0, 1fr) 138px; }
 /* 編輯排版時右邊有三顆按鈕，最左邊那顆疊在標題的空白下面：標題不接點擊，才按得到 */

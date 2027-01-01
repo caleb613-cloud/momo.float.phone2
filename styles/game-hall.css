@@ -48,7 +48,7 @@
   top: auto;
   display: flex;
   justify-content: space-between;
-  padding: 0 7px;
+  padding: 0 var(--head-pad);
   border: 0;
 }
 .phone-shell .game-hub-root .game-hub-header::before { content: none; }

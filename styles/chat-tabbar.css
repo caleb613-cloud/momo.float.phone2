@@ -18,7 +18,7 @@
   position: relative;
   top: -2.6px;
   grid-template-columns: 92px minmax(0, 1fr) 92px;
-  padding-inline: 10px 6px;
+  padding-inline: var(--head-pad);
   column-gap: 0;
 }
 .phone-shell .chat-app :is(.chat-list-page, .moments-art.moments-art) .page-header .page-title.page-title {

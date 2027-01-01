@@ -82,7 +82,6 @@
   height: 44px;
   color: var(--green);
 }
-.shelf :global(.page-header .page-back-btn) { margin-inline-start: -9px; }
 .shelf :global(.page-back-btn svg:not(.ui-back-icon)) { stroke-width: 1.35; color: var(--green); }
 .shelf .page :global(.page-header .page-title) { font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--face); color: var(--ink); letter-spacing: .05em; text-indent: .05em; }
 .shelf button:disabled { opacity: .45; }

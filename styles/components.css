@@ -1365,9 +1365,9 @@ input[type="checkbox"].float-check.float-check:checked {
 
 .page-header-content {
   display: grid;
-  grid-template-columns: 40px 1fr 40px;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
   align-items: center;
-  padding: 1px 14px;
+  padding: 1px var(--head-pad);
   min-height: var(--page-header-content-height, 42px);
 }
 

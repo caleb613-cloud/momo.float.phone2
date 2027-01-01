@@ -46,7 +46,7 @@
 
 /* 版面：標題列、捲動區、底部兩顆 */
 .phone-shell .strategy-app.strategy-app > .page-body { display: flex; flex-direction: column; overflow: hidden; padding-inline: 0; padding-bottom: 0; background: transparent; font-family: var(--strategy-serif); }
-.strategy-app .page-back-btn { width: 44px; height: 44px; margin: -2px 0 -2px -7px; }
+.strategy-app .page-back-btn { width: 44px; height: 44px; margin-block: -2px; }
 /* 選擇器加長：共用樣式（atelier-type.css）的標題字距才蓋得過 */
 .phone-shell .strategy-app.strategy-app.page-shell > .page-header .page-title { letter-spacing: .13em; text-indent: .13em; color: var(--strategy-ink); }
 .strategy-app .page-back-btn { color: var(--strategy-ink); }

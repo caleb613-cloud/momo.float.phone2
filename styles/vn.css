@@ -185,7 +185,7 @@
 .vns-topbar, .vnc-topbar, .vn-topbar-content {
   position: relative; z-index: 10; flex: none;
   display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center;
-  height: var(--page-header-content-height, 42px);
+  height: var(--page-header-content-height, 42px); padding-inline: var(--head-pad);
 }
 .vns-topbar, .vnc-topbar { margin-top: var(--page-header-safe-top, 48px); }
 .vns-back, .vnc-btn, .vn-topbar-btn {

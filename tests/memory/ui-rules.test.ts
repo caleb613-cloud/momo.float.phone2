@@ -92,6 +92,17 @@ test("共用按鈕只有兩種高度、一種字級：頁面改大小要抓到�
   assert.equal(tsx("ui-btn ui-btn-small ui-btn-outline w-full mt-2"), 0);
 });
 
+test("返回鍵都用同一個圖示：頁面自己放箭頭、自己改大小要抓到", () => {
+  const own = (icon: string, label = "返回") => rules.ownBackIcon(`<button type="button" aria-label="${label}" onClick={() => close()}>${icon}</button>`).length;
+  assert.equal(own("<ChevronLeft size={24} />"), 1);
+  assert.equal(own("<BackIcon />"), 0);
+  assert.equal(own("<ChevronLeft size={24} />", "上一頁桌面"), 0);
+  const css = (text: string) => rules.scanText(text).返回鍵.length;
+  assert.equal(css(".x .ui-back-icon { width: 34px; }"), 1);
+  assert.equal(css(".x svg:not(.ui-back-icon) { width: 34px; }"), 0);
+  assert.deepEqual(rules.scanAll().返回鍵, {});
+});
+
 test("刪工具套件前說清楚會一起刪掉幾個子工具", () => {
   assert.match(readFileSync("components/settings/toolbox-settings.tsx", "utf8"), /裡面的 \$\{deletingChildren\} 個子工具會一起刪掉/);
 });

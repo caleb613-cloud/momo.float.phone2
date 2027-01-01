@@ -2377,11 +2377,10 @@
 
 /* 標題列與捲動區：標題列透明，內容從標題列下緣開始，捲動時不會疊到標題 */
 .diary-app .page-shell { position: absolute; inset: 0; display: flex; flex-direction: column; background: none; }
-.diary-app .page-header-content { grid-template-columns: 88px minmax(0, 1fr) 88px; padding-inline: 0; }
+.diary-app .page-header-content { grid-template-columns: 88px minmax(0, 1fr) 88px; padding-inline: var(--head-pad); }
 .diary-app .page-header :is(.page-title, .page-back-btn, .page-header-right) { color: var(--dy-sky-ink) !important; }
 .diary-app .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diary-app .page-shell > .page-body { margin-top: var(--dy-head); padding-top: 0; background: none; color: var(--dy-ink); }
-.diary-app .page-header .page-back-btn { margin-left: -1px; }
 .diary-app .page-header .page-back-btn svg:not(.ui-back-icon) { width: 32px; height: 32px; stroke-width: 1.1; }
 .phone-shell:not([data-app="dwelling"]) .diary-app .page-header .page-title { font-size: calc(var(--text-page) * var(--app-text-scale, 1)); font-family: var(--dy-serif-ink); font-weight: var(--float-weight, 400); }
 .diary-head-actions { display: flex; margin-block: -2px; }

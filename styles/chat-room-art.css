@@ -363,7 +363,7 @@ html:root:root:root:root body:has(.phone-shell:not([data-custom-font], [data-typ
 /* 字級、間距、圖示大小照設計圖；深淺色共用。美化包和使用者自己的聊天 CSS 生效時這裡不套 */
 html:root:root .chat-room-wrapper[data-room-art] {
   & > .page-header {
-    & .page-header-content { translate: 0 3px; padding-inline: 8.4px 8.6px; }
+    & .page-header-content { translate: 0 3px; padding-inline: var(--head-pad); }
     & .page-back-btn svg.lucide-ellipsis { width: 26.4px; height: 26.4px; stroke-width: 1.3; fill: currentColor; }
     & .page-header-right svg.lucide-clock { width: 21.2px; height: 21.2px; stroke-width: 1.7; translate: 5.2px .6px; }
     & .chat-thread-title { gap: 11.5px; translate: -1.4px 0; }

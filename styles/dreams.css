@@ -131,7 +131,7 @@
 .dreams-app .dream-writer { z-index: 80; flex-direction: column; animation: dream-rise .42s ease-out; }
 .dream-writer::before { content: ""; position: absolute; inset: -14%; z-index: -1; background: var(--cloud), var(--sky); background-blend-mode: luminosity; opacity: .3; }
 [data-float-dark]:where([data-float-theme="dark"]) .dream-writer::before { opacity: .13; }
-.dream-header { display: flex; align-items: center; gap: 8px; padding: var(--page-header-safe-top,48px) 12px 4px; flex-shrink: 0; }
+.dream-header { display: flex; align-items: center; gap: 8px; padding: var(--page-header-safe-top,48px) var(--head-pad) 4px; flex-shrink: 0; }
 .dream-back-btn { width: 44px; display: grid; place-items: center; }
 .dream-title { flex: 1; font: 400 17px var(--dream-title); }
 .dream-writer-scroll { flex: 1; overflow-y: auto; padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 18px; }

@@ -1,6 +1,7 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { BackIcon } from "@/components/ui/back-icon";
 import { firstChar } from "@/lib/first-char";
 import { DEFAULT_NETEASE_API_BASE } from "@/lib/music-api-defaults";
 import { CoverImage } from "./cover-image";
@@ -351,9 +352,7 @@ export default function MusicApp({ onClose }: Props) {
                         else if (playlistOpen) { setActivePlaylist(null); }
                         else { onClose(); }
                     }} title="返回" aria-label="返回">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6" />
-                        </svg>
+                        <BackIcon />
                     </button>
                 </div>
                 <div className="music-header-title">
