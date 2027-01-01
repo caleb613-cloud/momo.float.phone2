@@ -143,6 +143,16 @@ export async function entries(): Promise<Entry[]> {
   add("其他", "助手", async () => (await import("../../lib/mascot-engine")).mascotChatWithTools({ page: "settings", mode: "idle", label: "設定", fields: {} } as Any, [{ id: "u", role: "user", text: "字太小了怎麼調", createdAt: NOW }] as Any, []), tool);
   // 放最後：要他剛回過話才會判斷，會多一則私聊
   add("他的生活", "心情判斷", async () => { const m = await import("../../lib/mood-tracker"); m.setMoodTrackEnabled(A, true); chat.pushChatMessage({ sessionId: SID, role: "assistant", content: "那我去買。", createdAt: iso(NOW) } as Any); await m.assessMood(A, SID); }, tool);
+  // 許河沒寫過信，才會附上這一小段
+  add("私聊", "回覆裡可以另外寫信", async () => ({ messages: [{ role: "system", content: (await import("../../lib/his-letters")).hisLetterOffer(C, USER, { his: "", hers: "" }, NOW) }] }), view);
+  // 重寫時寫了哪裡不對的那一次
+  const why = "太長了，不像他會說的話";
+  add("重寫原因", "漫卷", () => vn.generateVnCompletion(A, vnH as Any, { reason: why, rejected: "他站在門口。" }));
+  add("重寫原因", "劇情", () => story.generateStoryCompletion(A, told as Any, { rewrite: { reason: why, rejected: "他把傘收起來。" } } as Any));
+  for (const [name, mode] of [["共創寫作", "write"], ["共創討論", "discuss"]] as const) add("重寫原因", name, () => cc.generateCoCreateReply(session(), mode, undefined, { reason: why, replaced: [ccs.createCoCreateMessage("assistant", mode as Any, "燈亮了。", NAME)] }));
+  add("重寫原因", "黑市", async () => { setReply("<content>他看了你一眼。</content>"); const s = open(); await scene.generateBlackMarketSceneReply(s.id, "我推開門"); const last = market.getBlackMarketSceneSession(s.id)!.messages.at(-1)!; sink.length = 0; await scene.generateBlackMarketSceneReply(s.id, "", { replaceFrom: last.id, reason: why }); });
+  add("重寫原因", "獨家特調", async () => { const id = mix.startMixSession({ id: "r2", name: "試喝", slots: { character: [{ materialId: "mx" }] }, createdAt: 1, updatedAt: 1 } as Any).id; await mix.generateMixReply(id, "有熱的嗎"); sink.length = 0; await mix.rerollMixReply(id, undefined, undefined, why); });
+  add("重寫原因", "棲所", async () => { await (await import("../../lib/dwelling-storage")).saveDwellingLayout(A, { rooms: [{ id: "r", name: "書房", description: "靠窗", furniture: [{ id: "f", name: "書桌", items: [{ id: "i", name: "紙條", description: "舊的" }] }] }] } as Any); return dwell.generateDwellingLayout(A, "items", why); });
   // 要夠長的群才會整理，另開一個，放最後才不會混進別的入口
   add("群聊", "話題分箱", () => {
     const old = { ...room(GID), id: "g_topic", groupName: "買菜群" };

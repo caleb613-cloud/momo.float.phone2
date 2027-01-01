@@ -12,4 +12,5 @@ test("重度資料跑過每個入口", async () => {
   const out: Sent[] = [];
   for (const entry of await entries()) out.push(await runEntry(entry));
   if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(out));
+  setTimeout(() => process.exit(0), 500).unref(); // 有的 App 會留著計時器
 });
