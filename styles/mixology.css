@@ -239,7 +239,7 @@
     position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 33.33%; min-height: 54px; padding: 12px 4px 3px;
     color: var(--mix-off); font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; text-indent: .1em; white-space: nowrap; cursor: pointer;
 }
-.mix-bar-slots span { display: flex; align-items: center; gap: 2px; }
+.mix-bar-slots span { display: flex; align-items: center; gap: 2px; padding-left: 1px; }
 .mix-bar-slots svg { flex: none; }
 .mix-bar-slots small { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .06em; text-indent: .06em; animation: mixFadeIn .4s ease; }
 .mix-bar-slots [data-filled="true"] { color: var(--mix-text); }
@@ -253,14 +253,14 @@
 .mix-bar-parts { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .12em; }
 .mix-bar-drop { min-height: 44px; padding-right: 12px; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-decoration: underline; text-underline-offset: 3px; }
 .mix-mix-btn {
-    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 19.3px 1px; padding-inline-start: 20.7px;
+    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 20px 1px; padding-inline-start: 20px; /* 最後一個是箭頭，字距不在尾巴，不用補 */
     border: .75px solid var(--mix-btn-edge); border-radius: 99px; background: var(--mix-btn); box-shadow: 0 3px 10px color-mix(in srgb, var(--mix-shadow) 60%, transparent);
     color: var(--mix-text); font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1 var(--mix-serif); letter-spacing: .1em; cursor: pointer; transition: transform .15s ease;
 }
 .mix-mix-btn::after { content: ""; position: absolute; inset: -4px; }
 .mix-mix-btn:active { transform: scale(.97); }
 .mix-mix-btn:disabled { color: var(--mix-faint); box-shadow: none; }
-@media (max-width: 350px) { .mix-mix-btn { padding: 0 14px 1px; padding-inline-start: 15.4px; min-width: 0; } }
+@media (max-width: 350px) { .mix-mix-btn { padding: 0 14.7px 1px; min-width: 0; } }
 
 /* ── 我的配方：每款自己的杯子 ── */
 .mix-saved, .mix-recipe-card { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--mix-line); overflow-wrap: anywhere; }
@@ -3203,7 +3203,7 @@
 .mix-poster-flow, .mix-mat-card[data-flow="true"] .mix-mat-cover { background: #4f6685; }
 .mix-poster-veil { padding: 11px 13px 14px; }
 .mix-poster-author {
-    position: absolute; top: 8px; left: 8px; z-index: 2; max-width: calc(100% - 70px); padding: 2px 8px; border-radius: 99px; background: var(--mix-panel);
+    position: absolute; top: 8px; left: 8px; z-index: 2; max-width: calc(100% - 70px); padding: 1px 8px 2px; border-radius: 99px; background: var(--mix-panel);
     color: var(--mix-dim); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mix-poster-author[data-inline="true"] { position: static; display: block; max-width: 100%; margin: 0 0 4px; padding: 0; background: none; }

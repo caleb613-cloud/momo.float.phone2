@@ -263,6 +263,7 @@
   border: 0; background: none; color: var(--adv-fg); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); cursor: pointer;
 }
 .adv-pill::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border: 1px solid var(--adv-line); border-radius: 999px; background: var(--adv-fill); }
+.adv-pill > svg:last-child { margin-inline-end: -3px; }
 .adv-pill[data-tone="danger"] { color: var(--adv-alarm); }
 .adv-pill[data-tone="danger"]::before { border-color: currentcolor; }
 .adv-main {

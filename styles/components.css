@@ -4626,6 +4626,7 @@ button.quick-action-select-shell > span {
 
 /* 「＋ 新增」這類按鈕：＋ 的圖示框左邊自帶留白，整組看起來會偏右 1px 多，往回收（只有字和 ＋ 一起的按鈕，純圖示的不是這幾種） */
 :is(.ui-btn, .settings-pill, .mem-select-btn, .screen-fx-add-btn, .mem-entry-add-btn, .mem-empty-add-btn, .vb-pill, .cocreate-pending-actions button, .qa-drawer-new) > svg:is(.lucide-plus, .lucide-x):first-child { margin-inline-start: -2px; }
+.ui-btn > svg.lucide-play:first-child { margin-inline-start: -1px; }
 
 /* ── Link Button ── */
 .ui-link-btn {
@@ -7240,8 +7241,9 @@ body:has(.phone-wallpaper[data-custom]) { --system-header: linear-gradient(var(-
 .ui-row-menu:not(:last-child) { margin-right: -6px; }
 
 /* 單獨一行的文字連結 */
+.ui-link-btn.self-start { min-width: var(--tap); }
 .text-link { padding: 0; border: 0; background: none; color: var(--c-text); font-size: calc(var(--text-hint) * var(--app-text-scale, 1)); line-height: var(--text-hint-line); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .text-link:disabled { opacity: .4; }
 
 /* 沒有照片、只放一個字的頭像：字型上面的留白比下面多，往上收一點才在圓的正中間 */
-:is(.ui-avatar, .strategy-face, .chat-contact-avatar-fallback):not(:has(img, svg)) { line-height: 1; padding-bottom: .1em; }
+:is(.ui-avatar, .strategy-face, .chat-contact-avatar-fallback, .game-workshop-profile-avatar):not(:has(img, svg)) { line-height: 1; padding-bottom: .1em; }

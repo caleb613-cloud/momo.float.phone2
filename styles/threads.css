@@ -63,7 +63,7 @@
 .threads-app button:disabled { opacity: .55; cursor: default; }
 .threads-app :is(button:enabled, a):active { opacity: .65; background-color: var(--ui-press); transition: none; }
 .threads-app :is(button, a):focus-visible { outline: 2px solid var(--threads-ink); outline-offset: -2px; }
-.threads-icon-btn { width: 44px; color: var(--threads-ink); background: transparent; }
+.threads-icon-btn { flex: none; width: 44px; color: var(--threads-ink); background: transparent; }
 .threads-app .threads-primary-btn {
   padding: 0 18px;
   border: 1px solid var(--threads-line);

@@ -196,7 +196,7 @@ html[data-float-dark]:where([data-float-theme="dark"]) .phone-shell[data-app="th
 .ac-hint { margin-top: 6px; color: var(--ac-muted); font-size: .95em; }
 .ac-type-test p { color: var(--ac-muted); }
 .ac-type-test .ac-signature { color: var(--c-icon-active); }
-.ac-range { min-height: 44px; }
+.ac-range { min-height: 46px; }
 .ac-range label {
   display: grid;
   grid-template-columns: min(6.1em, 37%) minmax(44px, 1fr) min(4em, 28%);
