@@ -5,5 +5,5 @@
 .prose-chevron { transition: transform .2s ease; }
 .prose-chevron[data-open] { transform: rotate(180deg); }
 .prose-body { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 16px; }
-.prose-text { width: 100%; min-height: 320px; resize: vertical; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.75; }
+.prose-text { width: 100%; min-height: 320px; resize: vertical; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.75; } /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 @media (prefers-reduced-motion: reduce) { .prose-chevron { transition: none; } }

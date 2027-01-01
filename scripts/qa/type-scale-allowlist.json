@@ -76,7 +76,7 @@
   "styles/real-world.css": {"13.5px":1},
   "styles/shopping.css": {"13.5px":1,"12.5px":1,"14px":1},
   "styles/story.css": {"--story-text-size":2,"7px":1,"--art-small":27,"14px":3,"12px":1,"16px+14.5px":1},
-  "styles/strategy.css": {"--art-small":7,"--title-size+42px":1,"--title-size+21px":1,"16px":2},
+  "styles/strategy.css": {"--art-small":7,"--title-size+42px":1,"--title-size+21px":1},
   "styles/threads.css": {"14px":1},
   "styles/vn.css": {"46px":1,"16px":3,"--vn-text-size":1,"--vn-text-size+0.8px":1,"--vn-text-size+16px":1,"14px":1},
   "styles/vocab.css": {"--art-small":8,"--vb-size-head":1,"--vb-size-count":1,"22px+56px":1,"--vb-size-turn":1,"--vb-size-pill":1,"16px":1,"--vb-size-tab":1},

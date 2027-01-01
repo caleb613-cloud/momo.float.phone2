@@ -23,6 +23,7 @@ function reply(url) {
   if (path.startsWith("/api/game-hall")) return { ok: true, games: url.searchParams.get("installed") ? [] : list(3, game), game: game(1) };
   if (path.startsWith("/api/app-market")) return { ok: true, apps: list(3, app), app: app(1) };
   if (path.startsWith("/api/mixology")) { const type = url.searchParams.get("type"); return { ok: true, entries: list(3, i => mix(i, type)), entry: mix(1, type), comments: [] }; }
+  if (path === "/api/line") return { ok: true, configured: { secret: true, token: true, supabase: true }, queuePending: 0, ownerLocked: false };
   return { ok: false, error: "驗收環境沒有這個服務" };
 }
 module.exports = { reply };

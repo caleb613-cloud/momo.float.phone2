@@ -55,7 +55,7 @@ export default function QaPreview() {
       const ch = (i: number) => ({ id: `ch${i}`, num: String(i), title: `第${i}章的名字`, titleEn: "Chapter", words: 1200 * i, content: T.repeat(8), summary: T, createdAt: iso, updatedAt: iso, ...(i === 1 ? { archivedAt: iso } : {}) });
       cc.saveCoCreateSession({ ...s, chapters: [ch(1), ch(2), ch(3)], activeChapterId: "ch3",
         cast: [1, 2, 3].map(i => ({ id: `c${i}`, name: `人物${i}`, nameEn: "Cast", role: "主角", color: "#8899aa", major: "建築", label: "主角", desc: T, secret: T, tags: ["安靜", "固執"] })),
-        messages: [1, 2, 3, 4].map(i => cc.createCoCreateMessage ? { id: `m${i}`, role: i % 2 ? "user" : "assistant", mode: "write", content: T, chapterId: "ch3", createdAt: iso } : null),
+        messages: [1, 2, 3, 4].map(i => ({ id: `m${i}`, role: i % 2 ? "user" : "assistant", mode: "write", content: T, chapterId: "ch3", createdAt: iso })),
         relationshipDossier: T, writerNotebook: T,
         pendingMutations: [{ id: "p1", toolName: "replace_chapter", chapterId: "ch3", chapterNum: "3", chapterTitle: "第3章", summary: "改寫這一章的結尾", beforePreview: T, afterPreview: T, operation: { type: "set_chapter", chapterId: "ch3", nextContent: T }, createdAt: iso }],
         revisions: [{ id: "r1", chapterId: "ch3", toolName: "replace_chapter", beforeContent: T, afterContent: T, summary: "改寫開頭", createdAt: iso }],

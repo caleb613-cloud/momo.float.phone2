@@ -415,7 +415,7 @@
   border-radius: 0;
   background-color: transparent;
   /* 小於 16px 時 iPhone 會把畫面放大 */
-  font-size: max(16px, var(--art-body));
+  font-size: max(16px, var(--art-body)); /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 }
 .pkg-body .pkg-field :is(input, select):focus { outline: none; border-bottom-color: var(--pkg-ink); }
 .pkg-body .pkg-field select {

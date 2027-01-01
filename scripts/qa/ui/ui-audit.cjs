@@ -79,7 +79,7 @@ async function work(jobs, base, file) {
     else { const launch = id => page.evaluate(appId => window.dispatchEvent(new CustomEvent("open-app", { detail: { appId } })), id);
       if (app !== job.app || ["game", "xiaohongshu", "mapmode", "mixology"].includes(job.app)) await home(); else { await launch("focus"); await page.waitForTimeout(250); }
       await launch(job.app); await page.waitForTimeout(900); await notices(); app = job.app; }
-    for (const step of job.path.split("/").filter(Boolean)) { let ok = false; for (let i = 0; i < 4 && !(ok = await page.evaluate(text => window.__ui.press(text), step)); i++) await page.waitForTimeout(400); if (!ok) return `找不到「${step}」`; await page.waitForTimeout(600); }
+    for (const raw of job.path.split("/").filter(Boolean)) { const step = raw.replace(/\?$/, ""), optional = raw !== step; let ok = false; /* 尾巴有「?」＝有出現才按（提醒、待確認） */ for (let i = 0; i < (optional ? 1 : 4) && !(ok = await page.evaluate(text => window.__ui.press(text), step)); i++) await page.waitForTimeout(400); if (!ok && !optional) return `找不到「${step}」`; await page.waitForTimeout(600); }
     return "";
   }
   // 不用 page.screenshot：它會先把寬度改回 390

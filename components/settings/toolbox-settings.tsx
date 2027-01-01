@@ -473,6 +473,9 @@ export function ToolboxSettings() {
         setDraftMcp(null);
     }
 
+    // 刪套件會連裡面的子工具一起刪，先說有幾個
+    const deletingChildren = confirmDeleteType === "restPackage" ? restTools.filter(t => t.packageId === confirmDeleteId).length
+        : confirmDeleteType === "compositePackage" ? compositeTools.filter(t => t.packageId === confirmDeleteId).length : 0;
     function handleConfirmDelete() {
         if (!confirmDeleteId) return;
         if (confirmDeleteType === "rest") {
@@ -1919,7 +1922,8 @@ export function ToolboxSettings() {
 
             {/* Delete confirm */}
             {confirmDeleteId && (
-                <ConfirmDialog title="確認刪除？" message="刪除後無法恢復。是否繼續？" icon={AlertCircle}
+                <ConfirmDialog title="確認刪除？" icon={AlertCircle}
+                    message={`${deletingChildren ? `裡面的 ${deletingChildren} 個子工具會一起刪掉。` : ""}刪除後無法恢復。是否繼續？`}
                     variant="danger" confirmLabel="確認刪除" onConfirm={handleConfirmDelete} onCancel={() => setConfirmDeleteId(null)} />
             )}
         </div>
