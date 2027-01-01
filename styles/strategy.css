@@ -48,7 +48,7 @@
 .phone-shell .strategy-app.strategy-app > .page-body { display: flex; flex-direction: column; overflow: hidden; padding-inline: 0; padding-bottom: 0; background: transparent; font-family: var(--strategy-serif); }
 .strategy-app .page-back-btn { width: 44px; height: 44px; margin: -2px 0 -2px -7px; }
 /* 選擇器加長：共用樣式（atelier-type.css）的標題字距才蓋得過 */
-.phone-shell .strategy-app.strategy-app.page-shell > .page-header .page-title { letter-spacing: .13em; color: var(--strategy-ink); }
+.phone-shell .strategy-app.strategy-app.page-shell > .page-header .page-title { letter-spacing: .13em; text-indent: .13em; color: var(--strategy-ink); }
 .strategy-app .page-back-btn { color: var(--strategy-ink); }
 .strategy-app .page-back-btn svg { width: 34px; height: 34px; stroke-width: 1; }
 .strategy-app :is(button, input, textarea, select) { font-weight: var(--float-weight, 400); font-family: inherit; letter-spacing: inherit; }
@@ -67,14 +67,14 @@
 .strategy-foot { position: relative; z-index: 1; flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 6px 25px calc(26px + var(--home-bar, 0px)); }
 .strategy-foot-btn {
   display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin: 0; padding: 0 6px; border: 0; background: none;
-  color: var(--strategy-soft); font-size: calc(14px * var(--app-text-scale, 1)); letter-spacing: .04em; cursor: pointer; border-radius: 8px;
+  color: var(--strategy-soft); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); letter-spacing: .04em; cursor: pointer; border-radius: 8px;
 }
 .strategy-foot-btn[data-end] { gap: 9px; margin-inline-start: auto; }
 .strategy-foot-btn svg { flex: none; color: var(--strategy-icon); }
 .strategy-app .strategy-foot-btn svg.lucide { stroke-width: 1; }
 .strategy-status { position: relative; z-index: 1; flex: none; margin: 0; padding: 6px 31px 0; color: var(--strategy-rose); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; max-height: 30%; overflow-y: auto; }
 
-.strategy-busy { margin: 0; min-height: 44px; display: flex; align-items: center; padding: 0 6px; color: var(--strategy-rose); font-size: calc(14px * var(--app-text-scale, 1)); }
+.strategy-busy { margin: 0; min-height: 44px; display: flex; align-items: center; padding: 0 6px; color: var(--strategy-rose); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 
 /* 右上選單 */
 .strategy-more { width: 44px; height: 44px; margin: -2px -4px -2px 0; display: grid; place-items: center; border: 0; padding: 0; background: none; color: var(--strategy-ink); cursor: pointer; }
@@ -146,7 +146,7 @@
 .strategy-stage:has(.strategy-scene[data-long]) .strategy-name[data-han="4"] span { --title-size: 25px; }
 .strategy-stage:has(.strategy-scene[data-long]) .strategy-who { margin-top: 16px; }
 .strategy-stage:has(.strategy-scene[data-long]) .strategy-lead { padding-block: 22px 24px; }
-.strategy-app .strategy-lead > .strategy-scene[data-long] { font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.8; }
+.strategy-app .strategy-lead > .strategy-scene[data-long] { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.8; }
 .strategy-stage > .strategy-options { margin-bottom: 14px; }
 .strategy-stage > .strategy-options .strategy-option { min-height: 60px; }
 [data-float-dark="app"] .strategy-stage :is(.strategy-who, .strategy-name, .strategy-chapter, .strategy-lead) { text-shadow: 0 1px 5px rgb(37 26 25 / 32%); }
@@ -174,9 +174,9 @@
 .strategy-scene p + p { margin-top: .75em; }
 .strategy-scene { color: color-mix(in srgb, var(--strategy-read) 72%, var(--strategy-soft)); }
 .strategy-dialogue { color: var(--strategy-read); }
-.strategy-comment { margin: 18px 0 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--strategy-rose); font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.strategy-comment { margin: 18px 0 0; padding-inline-start: 14px; border-inline-start: 1px solid var(--strategy-rose); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .strategy-note { margin: 6px 0 0; font-size: var(--art-small); line-height: 1.7; color: var(--strategy-soft); overflow-wrap: anywhere; }
-.strategy-app .strategy-ending-title { margin: 14px 0 0; font-size: calc(18px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; letter-spacing: .06em; }
+.strategy-app .strategy-ending-title { margin: 14px 0 0; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; letter-spacing: .06em; }
 
 /* 編號選項：上下細線 */
 .strategy-options { border-top: 1px solid var(--strategy-line); }
@@ -198,14 +198,14 @@
 .strategy-write { display: flex; flex-direction: column; gap: 14px; margin-top: 24px; }
 .strategy-input {
   width: 100%; box-sizing: border-box; min-height: 46px; padding: 11px 14px; border: 1px solid var(--strategy-line); border-radius: 12px;
-  background: var(--strategy-fill); color: var(--strategy-ink); font-size: max(16px, var(--art-body)); line-height: 1.6;
+  background: var(--strategy-fill); color: var(--strategy-ink); font-size: max(16px, var(--art-body)); line-height: 1.6; /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 }
 .strategy-textarea { resize: none; }
 .strategy-app :is(.strategy-input, .strategy-quiz-input):focus { outline: none; border-color: var(--strategy-blush); }
 .strategy-app :is(.strategy-input, .strategy-quiz-input)::placeholder { color: var(--strategy-hint); opacity: 1; }
 .strategy-quiz-edit { display: flex; align-items: center; min-height: 52px; padding-inline-start: 2px; border-bottom: 1px solid var(--strategy-line); }
-.strategy-quiz-input { flex: 1; min-width: 0; min-height: 50px; padding: 0; border: 0; background: none; color: var(--strategy-ink); font-size: max(16px, var(--art-body)); }
-.strategy-delta-select { flex: none; min-height: 44px; min-width: 62px; padding: 0 4px; border: 0; background: transparent; color: var(--strategy-rose); font-size: max(16px, var(--art-body)); }
+.strategy-quiz-input { flex: 1; min-width: 0; min-height: 50px; padding: 0; border: 0; background: none; color: var(--strategy-ink); font-size: max(16px, var(--art-body)); } /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
+.strategy-delta-select { flex: none; min-height: 44px; min-width: 62px; padding: 0 4px; border: 0; background: transparent; color: var(--strategy-rose); font-size: max(16px, var(--art-body)); } /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 .strategy-delta-select option { color: var(--strategy-ink); background: var(--strategy-paper); }
 .strategy-primary {
   width: 100%; min-height: 48px; padding: 8px 18px; border: 1px solid var(--strategy-edge); border-radius: 24px; background: var(--strategy-fill); color: var(--strategy-rose);
@@ -220,14 +220,14 @@
 .strategy-app .strategy-label { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; color: var(--strategy-rose); font-size: calc(13px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .06em; }
 .strategy-label span { color: var(--strategy-soft); font-size: var(--art-small); letter-spacing: 0; }
 .strategy-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.strategy-chip { min-height: 44px; min-width: 52px; max-width: 100%; padding: 6px 17px; border: 1px solid var(--strategy-line); border-radius: 22px; background: var(--strategy-fill); color: var(--strategy-ink); font-size: calc(14px * var(--app-text-scale, 1)); cursor: pointer; overflow-wrap: anywhere; }
+.strategy-chip { min-height: 44px; min-width: 52px; max-width: 100%; padding: 6px 17px; border: 1px solid var(--strategy-line); border-radius: 22px; background: var(--strategy-fill); color: var(--strategy-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); cursor: pointer; overflow-wrap: anywhere; }
 .strategy-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strategy-chip[aria-checked="true"] { border-color: var(--strategy-blush); background: var(--strategy-press); color: var(--strategy-rose); }
 .strategy-empty { margin: 34vh 25px 0; text-align: center; font-size: var(--art-body); line-height: 1.8; }
 
 .strategy-game-row { display: flex; align-items: center; border-bottom: 1px solid var(--strategy-line); }
 .strategy-game-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
-.strategy-face { flex: none; width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; border: 1px solid var(--strategy-line); background: var(--strategy-fill); color: var(--strategy-rose); font-size: 19px; }
+.strategy-face { flex: none; width: 46px; height: 46px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; border: 1px solid var(--strategy-line); background: var(--strategy-fill); color: var(--strategy-rose); font-size: var(--type-large); }
 .strategy-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
 .strategy-game-info { flex: 1; min-width: 0; display: grid; gap: 5px; }
 .strategy-game-title { font-size: var(--art-body); line-height: 1.5; overflow-wrap: anywhere; }
@@ -241,7 +241,7 @@
 .strategy-review-head { margin: 0; font-size: calc(17px * var(--app-text-scale, 1)); letter-spacing: .05em; }
 .strategy-review-round { padding-top: 16px; border-top: 1px solid var(--strategy-line); }
 .strategy-choice { display: flex; align-items: flex-end; margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: var(--strategy-fill); }
-.strategy-choice p { flex: 1; min-width: 0; margin: 0; font-size: calc(14px * var(--app-text-scale, 1)); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.strategy-choice p { flex: 1; min-width: 0; margin: 0; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .strategy-choice small { display: block; color: var(--strategy-soft); font-size: var(--art-small); }
 .strategy-quiz-list { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--strategy-line); }
 .strategy-quiz-list li { display: flex; align-items: center; min-height: 46px; padding: 6px 2px; border-bottom: 1px solid var(--strategy-line); color: var(--strategy-soft); }
@@ -292,5 +292,5 @@
 }
 .strategy-belief h3 { display: flex; justify-content: space-between; align-items: center; margin: 0; font: inherit; font-size: calc(13px * var(--app-text-scale, 1)); letter-spacing: .1em; color: var(--strategy-rose); }
 .strategy-belief h3 button { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -14px 0 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
-.strategy-belief p { margin: 0; font-size: calc(16px * var(--app-text-scale, 1)); line-height: 1.8; letter-spacing: .05em; color: var(--strategy-read); text-wrap: pretty; overflow-wrap: anywhere; }
+.strategy-belief p { margin: 0; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.8; letter-spacing: .05em; color: var(--strategy-read); text-wrap: pretty; overflow-wrap: anywhere; }
 .strategy-after { margin-top: 22px; }

@@ -61,6 +61,29 @@ test("有開關的那一列：連開關最多三顆，刪除不跟開關擺一�
   assert.equal(row("<Trash2 size={14} />"), 1);
 });
 
+test("共用的「⋯」也算一顆；開關後面還有按鈕要抓到", () => {
+  const rows = (...lines: string[]) => rules.crowdedRows(["<div>", ...lines.map(line => `  ${line}`), "</div>"].join("\n")).length;
+  assert.equal(rows("<RowMenu title={x} />", "<button><Pick /></button>", "<Toggle checked />"), 0);
+  assert.equal(rows("<RowMenu title={x} />", "<button><Pick /></button>", "<button><Sort /></button>", "<Toggle checked />"), 1);
+  assert.equal(rows("<Toggle checked />", "<RowMenu title={x} />"), 1);
+});
+
+test("小按鈕按得到的範圍只寫一份，而且撐到 44", () => {
+  const css = readFileSync("styles/components.css", "utf8"), tap = css.slice(css.indexOf("── 按得到的範圍 ──"));
+  assert.match(readFileSync("styles/tokens.css", "utf8"), /--tap: 44px;/);
+  assert.match(tap, /::after \{ content: ""; position: absolute; inset: min\(0px, calc\(\(100% - var\(--tap\)\) \/ 2\)\); \}/);
+  for (const name of ["ui-toggle", "settings-pill", "modal-header-btn", "ui-link-btn"]) {
+    assert.ok(tap.includes(`.${name}`), name);
+    for (const file of ["styles/components.css", "styles/settings.css", "styles/home-glass.css"]) assert.doesNotMatch(readFileSync(file, "utf8").replace(tap, ""), new RegExp(`^\\s*\\.${name}::after`, "m"), `${file} 又寫了一份 ${name}`);
+  }
+  assert.match(tap, /\.ui-row-menu \{[^}]*width: var\(--tap\); height: var\(--tap\)/);
+  assert.match(readFileSync("components/ui/row-menu.tsx", "utf8"), /className="ui-row-menu"/);
+});
+
+test("刪工具套件前說清楚會一起刪掉幾個子工具", () => {
+  assert.match(readFileSync("components/settings/toolbox-settings.tsx", "utf8"), /裡面的 \$\{deletingChildren\} 個子工具會一起刪掉/);
+});
+
 test("translate／scale 寫在 transform 前面會被打包刪掉：抓到；放後面、只寫一種的放行", () => {
   const gone = (css: string) => rules.scanText(css).被吃掉.length;
   assert.equal(gone(".a::after { left: 50%; translate: -50%; transform: scaleX(0); }"), 1);

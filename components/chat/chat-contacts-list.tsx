@@ -470,7 +470,7 @@ export function ChatContactsList({ onCloseApp, onSelectSession, onSelectMascot, 
                                 {char?.avatar ? (
                                     <img src={char.avatar} alt="" />
                                 ) : (
-                                    <div className="freq-avatar-fallback" style={{ fontSize: "calc(28px*var(--app-text-scale,1))" }}>
+                                    <div className="freq-avatar-fallback" style={{ fontSize: "calc(var(--type-number)*var(--app-text-scale,1))" }}>
                                         {(char?.name || "?")[0]}
                                     </div>
                                 )}

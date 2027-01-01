@@ -297,7 +297,7 @@
 
 .calendar-day-brief h2 strong {
   color: var(--c-calendar-ink);
-  font-size: calc(34px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-cover) * var(--app-text-scale, 1));
   line-height: 1.15;
 }
 
@@ -471,7 +471,7 @@
 }
 
 .calendar-month-title strong {
-  font-size: calc(23px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-number) * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
   font-weight: var(--float-weight, 400);
   letter-spacing: -0.03em;
@@ -619,7 +619,7 @@
   background: var(--ev-bg);
   color: var(--ev-fg);
   box-shadow: 0 0 0 1.5px var(--c-calendar-paper);
-  font-size: 10px;
+  font-size: var(--type-note);
   line-height: 1;
 }
 
@@ -2442,11 +2442,6 @@
 .calendar-emoji-preset,
 .calendar-mini-btn {
   position: relative;
-}
-.calendar-edit-modal .modal-header-btn::after {
-  content: "";
-  position: absolute;
-  inset: -8px;
 }
 .calendar-emoji-preset::after {
   content: "";

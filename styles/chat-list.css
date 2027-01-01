@@ -93,7 +93,7 @@
   box-shadow: none;
 }
 :is(.phone-shell, .chat-info-root) .chat-list-page .page-header :is(.page-title, .page-back-btn) { color: var(--sky-ink); }
-.phone-shell .chat-app .chat-list-page:not(.chat-sky-inner) .page-header .page-title.page-title.page-title { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); letter-spacing: .9px; }
+.phone-shell .chat-app .chat-list-page:not(.chat-sky-inner) .page-header .page-title.page-title.page-title { font-size: calc(var(--text-page) * var(--app-text-scale, 1)); letter-spacing: var(--text-page-track); text-indent: var(--text-page-track); }
 
 .phone-shell .chat-app .chat-list-page[data-searching] .page-header-content.page-header-content { grid-template-columns: 44px minmax(0, 1fr) 92px; }
 .chat-list-search {
@@ -103,7 +103,7 @@
   padding: 0 2px;
   color: var(--sky-ink);
   text-align: start;
-  font: var(--float-weight, 400) max(16px, var(--art-body))/1.4 var(--float-art-sans-light);
+  font: var(--float-weight, 400) max(16px, var(--art-body))/1.4 var(--float-art-sans-light); /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
   letter-spacing: 0;
 }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox .chat-list-search::placeholder { color: color-mix(in srgb, var(--sky-ink) 84%, transparent); }
@@ -184,7 +184,6 @@
   opacity: .88;
 }
 .phone-shell .chat-app .chat-list-page .chat-list-tab.active { border-color: rgb(255 255 255 / 34%); background: rgb(255 255 255 / 6%); opacity: 1; }
-.chat-list-page .chat-list-tab::after { inset: -8px -3px; }
 
 /* ── 清單 ── */
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-inbox-results { padding: 0 14px; }
@@ -470,7 +469,7 @@
   color: var(--sky-paper);
 }
 .phone-shell .chat-contacts-page .chat-search-bar svg { stroke: currentColor; flex: none; }
-.phone-shell .chat-contacts-page .chat-search-input { color: var(--sky-paper) !important; font: var(--float-weight, 400) max(16px, var(--art-body))/1.4 var(--sky-sans); }
+.phone-shell .chat-contacts-page .chat-search-input { color: var(--sky-paper) !important; font: var(--float-weight, 400) max(16px, var(--art-body))/1.4 var(--sky-sans); } /* 字級例外：輸入框 16 以上，iPhone 點進去才不會放大 */
 .phone-shell .chat-contacts-page .chat-inbox .chat-search-input::placeholder { color: color-mix(in srgb, var(--sky-paper) var(--sky-hint, 72%), transparent); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .phone-shell .chat-contacts-page .chat-search-bar { border-color: var(--sky-rim); background: rgb(255 255 255 / 8%); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .chat-contacts-body > .chat-inbox-rows { margin-top: 14px; }
@@ -502,7 +501,7 @@
 :is(.phone-shell, .chat-info-root) .chat-sky-inner :is(.menu-desc, .menu-group-desc) { color: var(--sky-muted); font-family: var(--sky-sans); }
 :is(.phone-shell, .chat-info-root) .chat-sky-inner .menu-label-danger { color: #ffb3a8; }
 /* 小標題、說明都收在卡片裡，跟設定內頁一樣（styles/home-glass.css 的 .settings-section） */
-:is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-title { padding-inline: 18px; color: var(--sky-paper); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--sky-serif); letter-spacing: .08em; }
+:is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-title { padding-inline: 18px; color: var(--sky-paper); font: var(--float-weight, 400) calc(var(--text-section) * var(--app-text-scale, 1))/var(--text-section-line) var(--sky-serif); letter-spacing: var(--text-section-track); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group-field .menu-group-title { padding-inline: 4px; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group > .menu-group-desc { margin: 0; padding: 4px 18px 14px; line-height: 1.5; }
 :is(.phone-shell, .chat-info-root) .chat-list-page .menu-group > .menu-group-title + .menu-group-desc { padding-bottom: 6px; }

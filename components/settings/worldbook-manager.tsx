@@ -1016,7 +1016,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                     {/* Detail View — matches preset-manager layout */}
                     {activeBook && (
                         <div className="flex flex-col gap-4 pb-6">
-                            <div className="flex justify-center gap-2">
+                            <div className="settings-pill-row">
                                 <button
                                     type="button"
                                     onClick={() => handleExport(activeBook)}

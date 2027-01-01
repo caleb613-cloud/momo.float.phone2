@@ -995,7 +995,7 @@
 }
 
 .nw-detail[data-font="shangshangqian"] .nw-letter-paper h3 {
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
 }
 
 .note-wall-app .nw-note .nw-note-inner,
@@ -1140,7 +1140,7 @@
 .nw-detail h2,
 .nw-timer-panel h2 {
   margin: 0;
-  font-size: calc(22px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
   line-height: 1.25;
 }
 
@@ -2304,9 +2304,9 @@
   --dy-glass-danger: #96362f;
   --dy-head: calc(var(--page-header-safe-top, 48px) + var(--page-header-content-height, 42px));
   /* 字級倍率設在手機外框上，:root 算好的值不會跟著變，在這裡重算 */
-  --art-title: calc(20px * var(--app-text-scale, 1));
-  --art-body: calc(15px * var(--app-text-scale, 1));
-  --art-small: calc(12px * var(--app-text-scale, 1));
+  --art-title: calc(var(--type-large) * var(--app-text-scale, 1));
+  --art-body: calc(var(--type-body) * var(--app-text-scale, 1));
+  --art-small: calc(var(--type-help) * var(--app-text-scale, 1));
   /* 共用元件（標題列、確認窗、開關）換成這裡的紙和墨 */
   /* 介面字照設計圖：夜色上的明體、亮底上的明體、小字細黑體。日記和便籤的內容另外用手寫 */
   --dy-serif: var(--float-art-serif);
@@ -2383,7 +2383,7 @@
 .diary-app .page-shell > .page-body { margin-top: var(--dy-head); padding-top: 0; background: none; color: var(--dy-ink); }
 .diary-app .page-header .page-back-btn { margin-left: -1px; }
 .diary-app .page-header .page-back-btn svg { width: 32px; height: 32px; stroke-width: 1.1; }
-.phone-shell:not([data-app="dwelling"]) .diary-app .page-header .page-title { font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-family: var(--dy-serif-ink); font-weight: var(--float-weight, 400); }
+.phone-shell:not([data-app="dwelling"]) .diary-app .page-header .page-title { font-size: calc(var(--text-page) * var(--app-text-scale, 1)); font-family: var(--dy-serif-ink); font-weight: var(--float-weight, 400); }
 .diary-head-actions { display: flex; margin-block: -2px; }
 .diary-head-actions button { width: 44px; height: 44px; display: grid; place-items: center; background: none; color: inherit; cursor: pointer; }
 .diary-font-upload-mark { font: 300 calc(var(--type-body) * var(--app-text-scale, 1))/1 var(--app-font-family); }
@@ -2850,7 +2850,7 @@
   box-shadow: inset 0 1px rgb(255 255 255 / 30%), 1.5px 1px var(--dy-paper-low), 2.2px 1.6px var(--dy-edge), 3px 5px 8px -2px rgb(11 21 48 / 40%);
 }
 .diary-shelf-cover > * { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--dy-paper); }
-.diary-shelf-cover > b { display: grid; place-items: center; background: var(--dy-paper); color: #302d33; font-size: 14px; font-weight: 400; }
+.diary-shelf-cover > b { display: grid; place-items: center; background: var(--dy-paper); color: #302d33; font-size: var(--type-body); font-weight: 400; }
 .diary-shelf-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .diary-shelf-text strong { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
 .diary-shelf-text > span { font-family: var(--dy-sans); color: var(--dy-soft); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; font-variant-numeric: tabular-nums; }
@@ -3104,7 +3104,7 @@
   padding: 26px 22px 18px;
   transform: none;
 }
-.note-wall-app .nw-letter-paper h3 { margin: 0 0 14px; font: 400 calc(18px * var(--app-text-scale, 1))/1.4 var(--nw-font-family) !important; letter-spacing: 0; color: inherit; }
+.note-wall-app .nw-letter-paper h3 { margin: 0 0 14px; font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--nw-font-family) !important; letter-spacing: 0; color: inherit; }
 .note-wall-app .nw-letter-body {
   font-size: calc(var(--type-body) * var(--app-text-scale, 1)) !important;
   line-height: var(--dy-l) !important;

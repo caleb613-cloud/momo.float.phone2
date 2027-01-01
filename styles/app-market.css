@@ -204,11 +204,12 @@
   padding: 4px;
   color: var(--am-text-soft);
   font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  border-bottom: 3px solid transparent;
+  border: solid transparent;
+  border-width: 3px 0;
 }
 .app-market-tab[data-active="true"] {
   font-weight: var(--float-weight, 400);
-  border-color: currentColor;
+  border-bottom-color: currentColor;
   color: var(--am-accent);
   background: linear-gradient(transparent, var(--am-tint));
 }
@@ -243,8 +244,8 @@
 
 .app-market-app-icon.grid,
 .app-market-app-icon.list {
-  width: 76px;
-  height: 76px;
+  width: var(--list-icon, 76px);
+  height: var(--list-icon, 76px);
   border-radius: 18px;
 }
 
@@ -405,7 +406,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 }
 .am-list-action small { margin-left: auto; }
 
@@ -427,7 +428,6 @@
 .am-list-action:has(.am-list-manage) > button { flex: 1; }
 @media (max-width: 355px) {
   .am-list-row { --list-icon: 56px; margin-inline: 12px; gap: 8px; }
-  .am-list-row .app-market-app-icon.list { width: 56px; height: 56px; }
 }
 
 .am-create-actions {
@@ -898,7 +898,7 @@
 /* ========================= */
 
 .am-list-status {
-  padding: 5px 11px;
+  padding: 5px 11px 6px;
   border-radius: 999px;
   color: var(--am-text);
   background: var(--am-tint-strong);
@@ -1006,7 +1006,7 @@
   padding: 3px 9px;
   background: var(--am-chip-bg, color-mix(in srgb, var(--am-accent) 8%, transparent));
   color: var(--am-accent-deep);
-  font-size: calc(10.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   cursor: pointer;
 }
@@ -1041,12 +1041,12 @@
 }
 
 .am-icon-style-options button strong {
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   color: var(--am-ink, #1f2430);
 }
 
 .am-icon-style-options button span {
-  font-size: calc(10.5px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--am-ink-dim, #7a8394);
   line-height: 1.5;
 }
@@ -1342,7 +1342,7 @@
 
 /* 詳情頁操作行帶舉報按鈕：關閉/開啟等寬，舉報按內容收窄靠右 */
 .app-market-sheet-actions.with-report {
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr minmax(var(--tap), auto);
 }
 
 .app-market-report-btn {
@@ -1392,9 +1392,10 @@
   box-shadow: 0 1px 6px rgba(20, 30, 60, 0.1), inset 0 0.5px 0.5px rgba(255, 255, 255, 0.7);
 }
 
+.app-market-app .app-market-sheet-actions .am-report { min-width: var(--tap); }
 .custom-app-runner-capsule .cap-btn {
   height: 100%;
-  padding: 0 9px;
+  min-width: var(--tap); padding: 0 9px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1570,6 +1571,7 @@
 }
 .app-market-app .app-market-body, .app-market-app .app-market-tabbar { background: none; }
 .app-market-app .am-list-row { --list-icon: 68px; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+@media (max-width: 360px) { .app-market-app .am-list-row { --list-icon: 56px; } }
 .app-market-app .am-list-text { gap: 6px; }
 .app-market-app .am-list-text em { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .app-market-app .am-list-name-row strong { font-weight: var(--float-weight, 400); }

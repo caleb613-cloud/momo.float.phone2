@@ -518,7 +518,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
             {/* 換裝置重連：雲端服務還活著，只是本機丟了連線標記——不需要重新部署 */}
             <button
                 type="button"
-                className="self-center text-[length:calc(var(--type-note)*var(--app-text-scale,1))] text-gray-500 underline underline-offset-2 hover:text-gray-700 disabled:opacity-40"
+                className="text-link self-center"
                 onClick={openConnectDialog}
                 disabled={Boolean(busy)}
             >

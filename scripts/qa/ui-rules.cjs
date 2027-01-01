@@ -74,7 +74,10 @@ function crowdedRows(text) {
     const depth = indent(line), side = step => { const got = []; for (let j = i + step; lines[j] !== undefined && (!lines[j].trim() || indent(lines[j]) >= depth); j += step) got.push(lines[j]); return step < 0 ? got.reverse() : got; };
     const near = [...side(-1), ...side(1)];
     if (near.length > 60) return;
-    const buttons = near.join("\n").split(/<button\b/).slice(1).filter(button => !/\bflex-1\b/.test(button.split("</button>")[0]));
+    // 共用的「⋯」（RowMenu）也是一顆；開關後面還有按得到的就是沒放最後
+    const count = list => list.join("\n").split(/<(?:button|RowMenu)\b/).slice(1);
+    if (count(side(1)).length) out.push({ line: i + 1, selector: "開關後面還有按鈕，開關要放最後" });
+    const buttons = count(near).filter(button => !/\bflex-1\b/.test(button.split("</button>")[0]));
     if (buttons.length > 2 || buttons.some(button => /<Trash2\b/.test(button.split("</button>")[0]))) out.push({ line: i + 1, selector: `開關旁邊 ${buttons.length} 顆` });
   });
   return out;

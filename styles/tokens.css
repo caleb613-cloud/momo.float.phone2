@@ -204,6 +204,19 @@
   --type-large: 20px;  /* 大標 */
   --type-number: 26px; /* 數字、封面 */
   --type-cover: 36px;  /* 最大的數字、封面 */
+  /* 文字用途：同一種用途只有一種大小、行高、字距。寫法 calc(var(--text-button) * var(--app-text-scale, 1))。
+     共用元件（.page-title、.modal-title、.menu-label、.menu-desc、.ui-btn…）只准用自己那一種，scripts/qa/ui-rules.cjs 的「用途」會擋。
+     字體分兩種：標題、項目名、按鈕用 --float-heading，說明、內文用 --float-body；有自己風格的 App 換字體、不換大小。粗細一律 var(--float-weight, 400)。 */
+  --text-page: var(--type-title);    --text-page-line: 1.35;    --text-page-track: .04em;    /* 頁面標題 */
+  --text-dialog: var(--type-body);   --text-dialog-line: 1.4;   --text-dialog-track: .04em;  /* 彈窗標題 */
+  --text-section: var(--type-help);  --text-section-line: 1.4;  --text-section-track: .08em; /* 區塊標題 */
+  --text-row: var(--type-body);      --text-row-line: 1.4;      --text-row-track: .03em;     /* 清單主文字 */
+  --text-body: var(--type-body);     --text-body-line: 1.6;     --text-body-track: .01em;    /* 內文 */
+  --text-hint: var(--type-help);     --text-hint-line: 1.5;     --text-hint-track: .01em;    /* 說明 */
+  --text-button: var(--type-help);   --text-button-line: 1.4;   --text-button-track: .03em;  /* 按鈕 */
+  --text-tag: var(--type-note);      --text-tag-line: 1.4;      --text-tag-track: .02em;     /* 標籤 */
+  --text-note: var(--type-note);     --text-note-line: 1.45;    --text-note-track: .01em;    /* 註解 */
+  --text-figure: var(--type-number); --text-figure-line: 1.2;   --text-figure-track: 0;      /* 數字 */
   /* 主屏頂部外邊距：收緊頂部留白（僅容器外邊距，不影響圖示/元件格子定位）。 */
   --home-grid-top-offset: 64px;
   --home-row-gap-y: 3px;
@@ -235,6 +248,8 @@
   --ui-radius-tab-bar: 32px;
   --ui-gap: 10px;
   --ui-padding: 16px;
+  /* 按得到的範圍一律撐到這麼大，不靠把按鈕畫大（styles/components.css 的「按得到的範圍」） */
+  --tap: 44px;
   --ui-blur: 20px;
   --ui-blur-light: calc(var(--ui-blur) * .5);
   --ui-blur-heavy: calc(var(--ui-blur) * .4);

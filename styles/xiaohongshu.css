@@ -1173,7 +1173,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   border: 0;
   border-radius: 10px;
   background: #f5f5f6;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
   line-height: 1;
 }
 
@@ -1461,7 +1461,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-comment-vote-actions {
   margin-left: auto;
-  gap: 12px;
+  gap: 14px;
 }
 
 .xhs-comment-actions button {
@@ -1635,8 +1635,8 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
 
 .xhs-comment-toolbar-icons button {
   display: inline-flex;
-  width: 38px;
-  height: 38px;
+  width: var(--tap);
+  height: var(--tap);
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
@@ -1682,7 +1682,7 @@ html:not([data-float-theme="dark"][data-float-dark]) .xhs-app {
   border: 0;
   border-radius: 10px;
   background: #ffffff;
-  font-size: calc(19px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
   line-height: 1;
 }
 
@@ -2347,7 +2347,7 @@ button.xhs-secondary-btn {
   height: 32px;
   border-radius: 999px;
   font: inherit;
-  font-size: calc(12px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.4px;
   cursor: pointer;
@@ -2548,14 +2548,14 @@ button.xhs-secondary-btn {
   display: block;
   overflow: hidden;
   background: var(--c-input);
-  font-size: calc(22px*var(--app-text-scale,1));
+  font-size: calc(var(--type-large)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
 }
 
 .xhs-profile-edit-hero-name {
   margin-top: 12px;
-  font-size: calc(14.5px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body)*var(--app-text-scale,1));
   font-weight: var(--float-weight, 400);
   color: var(--c-text-title);
   letter-spacing: 0.2px;
@@ -3304,14 +3304,14 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 .xhs-paper-cover {
   aspect-ratio: 3 / 4; width: 100%; display: grid; place-items: center; text-align: center;
   padding: 18% 12%; background-color: #f4ede4; background-size: cover; background-position: center;
-  font: 400 calc(19px * var(--app-text-scale,1))/1.7 var(--float-art-serif-regular);
+  font: 400 calc(var(--type-large) * var(--app-text-scale,1))/1.7 var(--float-art-serif-regular);
   color: #403e35; letter-spacing: .095em; text-indent: .095em; overflow-wrap: anywhere;
 }
 .xhs-paper-cover > span {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
   text-wrap: balance; overflow: hidden;
 }
-.xhs-paper-cover[data-long] { font-size: calc(16px * var(--app-text-scale,1)); }
+.xhs-paper-cover[data-long] { font-size: calc(var(--type-body) * var(--app-text-scale,1)); }
 .xhs-app .cp-xhs-note-card--compact .xhs-paper-cover { aspect-ratio: 4 / 5; }
 .xhs-app .cp-xhs-note-card--regular .xhs-paper-cover { aspect-ratio: 3 / 4; }
 .xhs-app .xhs-paper-cover[data-detail] {
@@ -3370,7 +3370,7 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
   background: transparent;
   box-shadow: none;
   color: var(--c-text-title);
-  font: 400 var(--art-body)/1.4 var(--float-art-serif-regular);
+  font: 400 calc(var(--text-button) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular);
 }
 .phone-shell .xhs-app :is(.xhs-confirm-actions .xhs-confirm-delete-btn,.xhs-profile-edit-footer-save,.xhs-publish-submit-btn,.xhs-placeholder-actions button:first-child,.cp-sync-error-body .ui-btn-primary) {
   color: var(--xhs-heart);
@@ -3464,3 +3464,10 @@ textarea.xhs-profile-edit-pill.xhs-profile-edit-bio {
 }
 .xhs-app .xhs-publish-sheet :is(.xhs-publish-title-input, .xhs-publish-tag-input) { min-height: 44px; }
 .xhs-app .xhs-publish-sheet .xhs-publish-tag-input input { min-width: 0; min-height: 26px; padding: 0; background: transparent; }
+
+/* 回覆、刪除隔開到各有 44 寬可以按 */
+.xhs-comment-text-actions { gap: 23px; }
+.xhs-comment-text-actions > .xhs-comment-time { margin-right: -15px; }
+.xhs-comment-text-actions > button { white-space: nowrap; }
+.xhs-comment-actions { gap: 18px; }
+.xhs-placeholder-actions { row-gap: 14px; }

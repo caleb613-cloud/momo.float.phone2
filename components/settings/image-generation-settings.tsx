@@ -1003,7 +1003,7 @@ export function ImageGenerationSettings() {
                     </>
                 )}
 
-                <div className="flex gap-3">
+                <div className="flex gap-3 [&>.ui-btn]:min-h-11">
                     <button
                         type="button"
                         onClick={() => testGeneration()}
@@ -1171,7 +1171,7 @@ export function ImageGenerationSettings() {
                                         ) : character.avatar ? (
                                             <img src={character.avatar} alt="" className="h-full w-full object-cover" />
                                         ) : (
-                                            <span className="flex h-full w-full items-center justify-center ts-13 text-[var(--c-icon)]">
+                                            <span className="flex h-full w-full items-center justify-center pb-[2px] ts-13 text-[var(--c-icon)]">
                                                 {firstChar(character.name)}
                                             </span>
                                         )}

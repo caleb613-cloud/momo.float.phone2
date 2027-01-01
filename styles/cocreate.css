@@ -45,7 +45,7 @@
   --cc-head-top: 31.5px;
   --cc-head-bottom: 16.5px;
   --cc-header-shift: 4px;
-  --cc-icon-gap: -6px;
+  --cc-icon-gap: 0px;
   --cc-title-stroke: .14px;
   --cc-hand-stroke: .12px;
   --cc-hand-shift: 0px;
@@ -121,7 +121,7 @@
   --cc-gap-paper: 13.5px;
   --cc-head-top: 26px;
   --cc-head-bottom: 13px;
-  --cc-icon-gap: -10px;
+  --cc-icon-gap: 0px;
   --cc-title-stroke: .32px;
   --cc-hand-stroke: .1px;
   --cc-hand-shift: -2.8px;
@@ -239,8 +239,8 @@
 
 .phone-shell .cocreate-app.cocreate-app .cocreate-header .page-title.page-title {
   color: var(--cc-ink);
-  font: var(--float-weight, 400) calc(16.6px * var(--cc-k) * var(--app-text-scale, 1))/1.35 var(--cc-serif);
-  letter-spacing: .06em;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--cc-serif);
+  letter-spacing: .06em; text-indent: .06em;
   transform: translateX(var(--cc-title-shift));
   -webkit-text-stroke: var(--cc-title-stroke) currentColor;
 }
@@ -697,7 +697,7 @@
 .cocreate-block-meta button::after {
   content: "";
   position: absolute;
-  inset: -8px -4px -8px -14px;
+  inset: -8px -9px;
 }
 
 /* 字比兩條線的正中間低一點，跟設計圖一樣 */
@@ -1106,6 +1106,7 @@
 
 .cocreate-blank p {
   margin: 0;
+  text-wrap: balance;
   padding: 0 10px;
   color: var(--cc-muted);
   font-size: calc(14px * var(--cc-k) * var(--app-text-scale, 1));
@@ -1151,7 +1152,7 @@
 }
 
 .cocreate-mode-toggle button {
-  min-width: calc(37.4px * var(--cc-k));
+  min-width: max(calc(37.4px * var(--cc-k)), calc(45px - 11px * var(--cc-k)));
   padding: 0 calc(6px * var(--cc-k));
   font-size: calc(12.2px * var(--cc-k) * var(--app-text-scale, 1));
 }
@@ -1167,7 +1168,7 @@
 .cocreate-mode-toggle button::before {
   content: "";
   position: absolute;
-  inset: 0 -5px;
+  inset: 0 -5.5px;
 }
 
 .cocreate-pill {

@@ -57,21 +57,20 @@
 .rh-fair[data-market] .rh-masthead { margin-bottom: max(0px, calc(44cqh - var(--page-header-safe-top, 46px) - 48px)); }
 .rh-fair .rh-masthead h1 {
   margin: 0; text-align: center; font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.45 var(--float-art-serif-regular);
-  letter-spacing: .08em; text-indent: .08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  letter-spacing: var(--float-tracking, .018em); text-indent: var(--float-tracking, .018em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .rh-masthead > div { display: flex; align-items: center; justify-self: end; gap: 2px; }
 .rh-masthead button {
-  display: grid; place-items: center; height: 42px; min-width: 34px; padding: 0;
+  display: grid; place-items: center; height: var(--tap); min-width: var(--tap); padding: 0;
   background: none; border: 0; cursor: pointer;
 }
-.rh-masthead > button { justify-self: start; margin-inline-start: -11px; width: 42px; }
+.rh-masthead > button { justify-self: start; margin-inline-start: -11px; width: var(--tap); }
 .rh-masthead button.rh-upload {
   position: relative; height: 30px; width: 59px; border-radius: 24px;
   background: transparent; border: 1px solid color-mix(in srgb, currentColor 52%, transparent);
   font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.35 var(--float-art-serif-regular);
   color: var(--c-text-title); letter-spacing: .06em;
 }
-.rh-masthead .rh-upload::after { content: ""; position: absolute; inset: -6px 0; }
 .rh-fair .rh-tabs {
   padding: 0; gap: 0; background: none; position: relative;
   border-bottom: 1px solid var(--rh-line); min-height: 58px;

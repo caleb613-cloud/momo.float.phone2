@@ -389,7 +389,7 @@
 /* ── Markdown 正文 ── */
 .qa-markdown {
   display: flow-root;
-  font-size: 16px;
+  font-size: var(--type-body);
   line-height: 1.72;
 }
 .qa-markdown > :first-child { margin-top: 0; }
@@ -401,8 +401,8 @@
   line-height: 1.35;
   color: var(--qa-text-primary);
 }
-.qa-markdown h1 { font-size: 18px; }
-.qa-markdown h2 { font-size: 16px; }
+.qa-markdown h1 { font-size: var(--type-title); }
+.qa-markdown h2 { font-size: var(--type-title); }
 .qa-markdown h3, .qa-markdown h4 { font-size: 15px; }
 .qa-markdown ul, .qa-markdown ol { margin: 0.5em 0; padding-left: 1.4em; }
 /* 全域重設拿掉了清單符號，這裡加回來 */
@@ -427,7 +427,7 @@
 .qa-markdown table {
   border-collapse: collapse;
   margin: 0.6em 0;
-  font-size: 13.5px;
+  font-size: var(--type-help);
   display: block;
   max-width: 100%;
   overflow-x: auto;
@@ -1293,7 +1293,7 @@
 }
 .qa-segment-btn {
   flex: 1;
-  padding: 7px 0;
+  position: relative; min-height: var(--tap); padding: 0;
   border: none;
   border-radius: 7px;
   background: transparent;
@@ -1309,10 +1309,10 @@
 /* 選中項加灰色下劃線，讓選中態一眼可見 */
 .qa-segment-btn.is-active::after {
   content: "";
-  display: block;
+  position: absolute; left: 50%; bottom: 6px;
   width: 28px;
   height: 3px;
-  margin: 3px auto 0;
+  margin-left: -14px;
   border-radius: 2px;
   background: var(--qa-accent);
 }
@@ -2126,7 +2126,7 @@
 .qa-app-shell:not([data-quiet]) .qa-header { backdrop-filter: blur(22px); }
 .qa-header .qa-header-title {
   font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular);
-  letter-spacing: .095em; color: var(--qa-ink);
+  letter-spacing: .095em; text-indent: .095em; color: var(--qa-ink);
 }
 .qa-header .qa-header-sub { font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--float-art-sans-light); color: var(--qa-ink); }
 .qa-header .qa-header-center { cursor: pointer; padding: 0 8px; min-height: 44px; }
@@ -2148,7 +2148,7 @@
   letter-spacing: .03em;
 }
 .qa-welcome .qa-welcome-title {
-  font: 400 calc(23px * var(--app-text-scale, 1))/1.45 var(--float-art-serif-regular);
+  font: 400 calc(var(--type-number) * var(--app-text-scale, 1))/1.45 var(--float-art-serif-regular);
   letter-spacing: .085em; color: var(--qa-ink);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -2249,3 +2249,6 @@ html:not([data-float-theme="dark"][data-float-dark]) .qa-app-shell :is(.qa-devno
   border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
 }
 [data-float-theme="dark"][data-float-dark="app"] .qa-app-shell .qa-devnotice-btn.qa-delete-session { color: #f1a49d; }
+
+.qa-app-shell .qa-header .qa-icon-btn { width: var(--tap); height: var(--tap); }
+.qa-app-shell .qa-header .qa-header-right { gap: 0; }

@@ -56,17 +56,11 @@
   border-radius: 999px;
   background: var(--c-panel);
   color: var(--c-text-title);
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   white-space: nowrap;
   cursor: pointer;
   transition: transform 180ms var(--ease-default);
-}
-
-.settings-pill::after {
-  content: "";
-  position: absolute;
-  inset: -4px 0;
 }
 
 .settings-pill.is-primary {
@@ -101,13 +95,13 @@
 }
 
 .settings-inner h2.ts-28 {
-  font-size: calc(25px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-number) * var(--app-text-scale, 1));
 }
 
 .settings-inner .settings-menu-section-title {
   margin: 0 4px;
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  letter-spacing: 0.02em;
+  font-size: calc(var(--text-section) * var(--app-text-scale, 1));
+  letter-spacing: var(--text-section-track);
   text-transform: none;
   color: var(--c-text);
 }
@@ -153,8 +147,8 @@
 }
 
 .settings-inner .menu-item .menu-desc {
-  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
-  font-weight: 400;
+  font-size: calc(var(--text-hint) * var(--app-text-scale, 1));
+  font-weight: var(--float-weight, 400);
 }
 
 .settings-inner .binding-card-copy {
@@ -250,11 +244,11 @@
 .phone-shell[data-app="resources"] .mem-entry-clear-btn { background: transparent; color: var(--c-text); }
 .phone-shell[data-app="theme"] .is-frame .ac-image { --c-desktop-icon: var(--c-icon-active); --glyph-sky: var(--c-icon-active); --glyph-apricot: var(--c-icon-active); }
 .phone-shell[data-app="theme"] .is-label { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
-.phone-shell .data-management-menu :is(.data-chip-label,.menu-desc,small,p), .phone-shell[data-app="resources"] .mem-picker-footer span { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+.phone-shell .data-management-menu :is(.data-chip-label,small,p:not(.menu-desc)), .phone-shell[data-app="resources"] .mem-picker-footer span { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .phone-shell[data-app="resources"] :is(.ui-status-tag,.mem-tl-card-count,.mem-tl-card-ex,.mem-picker-tear-line span,.mem-picker-divider span,.mem-picker-hint,.mem-entry-add-btn,.mem-entry-clear-btn),
 .phone-shell[data-app="theme"] .is-empty-hint,
 .phone-shell .data-management-menu .data-pie-center small {
-  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+  font-size: calc(var(--text-tag) * var(--app-text-scale, 1));
   color: var(--c-text);
 }
 .phone-shell[data-app="resources"] .mem-entry-add-btn { color: var(--c-on-active); }
@@ -285,3 +279,7 @@
 .resource-recent span, .resource-recent p { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.65; }
 .resource-recent span { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .resource-recent p { margin: 0; padding: 22px 0; }
+
+/* 並排的三顆膠囊：放得下就照字寬排中間，320 寬收左右留白，不超出畫面 */
+.settings-pill-row { display: flex; justify-content: center; gap: 8px; }
+@media (max-width: 360px) { .settings-pill-row > .settings-pill { flex: 0 1 auto; min-width: 0; padding-inline: 8px; gap: 3px; } .settings-pill-row > .settings-pill > svg { width: 13px; } }
