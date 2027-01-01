@@ -1,6 +1,7 @@
 // lib/memory-import-runner.ts
 // 搬家的實際執行：接上 API、向量、記憶資料庫與連結（整理規則見 memory-import.ts）。
 
+import { withPlainTaiwan } from "./tone-rule";
 import type { ApiConfig } from "./settings-types";
 import type { MemoryEntry } from "./memory-types";
 import { loadMemoryConfig, loadMemoryEntries, saveMemoryBatch, saveMemoryEntry } from "./memory-storage";
@@ -44,7 +45,7 @@ export async function startMemoryImport(
     try {
         return await runMemoryImport(characterId, characterName, text, {
             call: async (prompt, label) => {
-                const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label });
+                const result = await simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], { temperature: 0.3, label });
                 // 等模型的時候角色被刪了：後面的批次也不送
                 assertCharacterHere(characterId);
                 return result;

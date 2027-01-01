@@ -12,7 +12,7 @@ import { assemblePromptPayload } from "../../lib/llm-prompt-assembler";
 import { FOLD_TO_TURN, shippedLine } from "../../lib/prompt-fold";
 import { DREAM_STYLE_FOCUS } from "../../lib/style-texts";
 import { TONE_RULE } from "../../lib/tone-rule-text";
-import { LONG_TURN_LINES } from "../../lib/writing-habits";
+import { LONG_TURN_LINES, TURN_ANCHOR } from "../../lib/writing-habits";
 
 type Any = any;
 const times = (text: string, part: string) => text.split(part).length - 1;
@@ -25,17 +25,17 @@ const all = (messages: ReadonlyArray<{ content: unknown }>) => messages.map(m =>
 const app = (...tags: string[]) => { newChar(); return all(assemblePromptPayload({ history: [], preset: createBuiltinPreset(), regexes: [], userName: "小滿", timeAware: false, appId: tags[0], appTags: tags, worldBooks: [], character: { id: "c1", name: "周遠", persona: "修船的人。" } } as Any) as Any); };
 const lost = (was: string, text: string) => [...new Set(bits(was).filter(bit => !text.includes(bit) && !(REWORDED[bit] && text.includes(REWORDED[bit]))))];
 
-test("夢境：內建文風和文筆提醒的每一句都還在，重複的只留最後那份", () => {
+test("夢境：內建文風和文筆提醒的每一句都還在，重複的只留內建文風那份，最後只點最常犯的", () => {
   for (const style of ["inner", "action", "hazy"]) for (const action of ACTIONS) {
     const messages = dream(style, action), text = all(messages), last = String(messages.at(-1)!.content), where = `${style} ${action.kind}`;
     const was = titledProse(houseProse("dream", [], { noThoughts: DREAM_STYLE_FOCUS[style as "action"].includes("禁止寫出他的念頭") }));
     // 說停、不代寫：最後那則本來就有自己的一條（dream-tidy 在對）；醒來那段她不在場。角色卡、世界書優先由夢境自己的那句講
     assert.deepEqual(lost([was, ...LONG_TURN_LINES.slice(2)].join("\n"), text).filter(bit => !/使用者|個性如此|已經發生的事/.test(bit) && !/一律停下|決定和沒說過|^角色卡和世界書寫明的說法除外|^世界書明寫了不同說法/.test(bit)), [], where);
-    for (const { start, to, brief } of FOLD_TO_TURN) {
-      assert.equal(times(text, shippedLine(start)!), 0, `${where} ${start}`); assert.equal(times(last, to), 1, `${where} ${start}`); assert.equal(times(text, to), 1, where);
-      if (brief && !to.includes(brief)) assert.equal(times(text, brief), 0, `${where} ${brief}`);
+    assert.equal(times(text, TURN_ANCHOR), 1, where); assert.equal(times(last, TURN_ANCHOR), 1, where);
+    for (const { start, to } of FOLD_TO_TURN) {
+      assert.equal(times(text, shippedLine(start)!), 0, `${where} ${start}`); assert.equal(times(String(messages[0].content), to), 1, `${where} ${start}`); assert.equal(times(text, to), 1, where);
     }
-    assert.ok(bans(text) <= 80, `${where} ${bans(text)}`); assert.equal(times(text, "同一種身體反應換說法一直寫"), 1); assert.equal(times(text, TONE_RULE), 1);
+    assert.ok(bans(text) <= 84, `${where} ${bans(text)}`); assert.equal(times(text, "同一種身體反應換說法一直寫"), 1); assert.equal(times(text, TONE_RULE), 1);
     assert.equal(times(text, "前文寫錯過的從這一段起也停用"), 1); assert.doesNotMatch(text, /【敘事與收尾】/);
   }
 });

@@ -17,7 +17,8 @@ import { houseProse, titledProse } from "./house-prose";
 import { tidyStrategyMessages } from "./prompt-once";
 import { appStyle, appStyleRule } from "./app-styles";
 import { lengthDemandText, lengthTokenCap } from "./length-limits";
-import { whoseFactRule } from "./writing-habits";
+import { proseAnchor, whoseFactRule } from "./writing-habits";
+import { OPTION_TIMELINE } from "./story-meet";
 import { simpleLLMCall } from "./api-helpers";
 import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
@@ -521,7 +522,7 @@ function askMessages({ brief, system, user, prose = "scene" }: Ask) {
     const house = prose === "none" ? "" : titledProse(withBodyNumbers(houseProse("story", [], { canReply: prose === "scene" })));
     const messages = [
         { role: "system" as const, content: `${brief.background}\n\n${brief.rules}\n\n${house ? `${house}\n\n` : ""}${system}` },
-        { role: "user" as const, content: toneAfter(user) },
+        { role: "user" as const, content: toneAfter([user, proseAnchor(house)].filter(Boolean).join("\n\n")) },
     ];
     tidyStrategyMessages(messages, { char: brief.character.name, user: brief.userName });
     return messages;
@@ -732,6 +733,7 @@ function choiceRules({ userName: u }: People, customWorld: boolean): string[] {
         `- 說出來的話要口語，像台灣人平常講話，用「」；可以只說話、只做一件事，或兩個都有。每個約 10～35 字，三個長短可以不同。${customWorld ? "世界觀不能說話時只寫動作，三個動作的意思要分得出來。" : ""}`,
         `- 三個的差別在${u}想怎麼做，看完能猜到接下來會不一樣。其中至少一個是普通、沒有曖昧的反應。`,
         `- 禁止文藝腔、雙關和機智的回嘴，禁止替${u}說出心動或寫${u}的內心，禁止每個都帶輕輕、微微、挑眉、抿唇這類動作，禁止三個其實是同一個意思。`,
+        `- ${OPTION_TIMELINE}`,
         "- 稱呼照上面的規則。三個都要寫，禁止省略或留空。",
     ];
 }

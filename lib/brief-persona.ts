@@ -9,6 +9,7 @@
 // 注意：本模組只負責「生成文本」，不直接寫角色儲存——角色編輯器把簡介當作
 // 普通表單欄位隨 SAVE 持久化，避免與編輯器記憶體狀態互相覆寫。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { simpleLLMCall } from "./api-helpers";
 import { resolveSummaryFirstApiConfig } from "./summary-api-first";
 import type { Character } from "./character-types";
@@ -45,7 +46,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
         apiConfig,
         [
             { role: "system", content: systemPrompt },
-            { role: "user", content: `請為「${name}」生成精簡版人設。` },
+            { role: "user", content: withPlainTaiwan(`請為「${name}」生成精簡版人設。`) },
         ],
         // 思考模型（gemini-pro/deepseek-reasoner 等）會先燒隱藏思考 token 再寫正文，
         // 上限給小了會 finishReason=length 且正文為空——給足餘量

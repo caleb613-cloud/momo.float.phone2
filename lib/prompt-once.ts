@@ -10,7 +10,7 @@ import { foldProseIntoTurn } from "./prompt-fold";
 import { pack, type Message, type Names, type Pack } from "./prompt-pack";
 import {
   GROUP_OFFLINE_CONTENT_RULE_NOVEL, GROUP_OFFLINE_PERSON_RULES, HAPPENED_RULE, LEGACY_STORY_TONE_RULE, NOT_FOR_USER_RULE, OFFLINE_CONTENT_RULE_NOVEL,
-  OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
+  OFFLINE_EXAMPLE_CONTENT_NOVEL, OFFLINE_LENGTH_MARKER, OFFLINE_LENGTH_TEXT, OFFLINE_OPTIN_LENGTH, OFFLINE_PERSON_RULES, OFFLINE_WRITING_RULES, offlineProseRules, STORY_TAIL_PLACEMENT_RULE, STORY_WRITING_RULES, STORY_XML_FIELDS_RULE, USER_SPEECH_RULE,
 } from "./chat-offline-bridge";
 import { SAID_ONCE_RULE, CHAT_RESPOND_RULE, CHAT_NO_REPEAT_RULE, CHAT_STYLE_RULE, CHAT_STYLE_RULE_AI_SELF } from "./chat-alive";
 import { PROSE_LINES } from "./house-prose";
@@ -111,7 +111,7 @@ export function tidyOfflineMessages(messages: Message[], names: Names, { group =
     const stop = waits ? "" : "；寫到需要{{user}}回應的地方就停，禁止為了拉長替{{user}}說話、行動或決定";
     p.turn(OFFLINE_TURN, `${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : "；寫到需要{{user}}回應的地方就停"}。`,
       `${OFFLINE_LENGTH_MARKER}：場面有東西寫就盡量往下寫，寫多長都可以，不用提早收尾；不重複前文、不硬湊字數${stop}。`);
-    p.line("（示例只示意寫法，篇幅照上面的要求）</content>", "（示例只示意寫法，篇幅照最後「這一輪的寫法」）</content>");
+    p.line(OFFLINE_EXAMPLE_CONTENT_NOVEL, OFFLINE_EXAMPLE_CONTENT_NOVEL.replace("照上面的要求", "照最後「這一輪的寫法」"));
     p.line("<content>〈這一輪的正文：A、B 的動作、對白和場景，分成幾個段落，篇幅照上面的要求〉</content>", "<content>〈這一輪的正文：A、B 的動作、對白和場景，分成幾個段落，篇幅照最後「這一輪的寫法」〉</content>");
   }
 

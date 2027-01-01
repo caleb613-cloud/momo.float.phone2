@@ -106,6 +106,7 @@ import { loadAllTracks } from "./music-storage";
 import { getActiveAppTags } from "./content-tag-utils";
 import { isNeteaseConfigured, getUserPlaylists, getPlaylistTracks, checkLoginStatus, loadMusicApiConfig } from "./music-service";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
+import { buildGroupMemberSchedule, sceneCurrentSchedule } from "./group-schedule";
 import { describeScheduleNow } from "./schedule-now";
 import { settleCancelledPlans } from "./cancelled-plans";
 import { lookupLine } from "./asked-lookup";
@@ -2605,7 +2606,7 @@ export function renderPrivateChatTailSection(
             return [[
                 meetingInviteConfig.contract.trim() || "你可以根據當前對話語境，自主決定是否邀請使用者線下見面。不要機械邀請，也不要頻繁使用。",
                 "只有當你確實想見面時，才把契約要求的欄位完整輸出，並用 [邀請見面] 與 [/邀請見面] 包住整個欄位區塊。",
-                "欄位內容會被介面按使用者自定義 HTML 渲染成邀請卡片；包裹標籤和欄位不會顯示成普通聊天文字。不要解釋標籤，每輪最多輸出一張邀請卡片。",
+                "欄位內容會被介面照使用者自訂的 HTML 渲染成邀請卡片；包裹標籤和欄位不會顯示成普通聊天文字。不要解釋標籤，每輪最多輸出一張邀請卡片。",
                 "[邀請見面] 是正式可用的標記，不算自創指令。",
                 MEETING_INVITE_GUARD_LINE,
             ].join("\n")];
@@ -3053,8 +3054,9 @@ export async function buildChatPromptMessages(
         // 她說取消了的約定，他自己排的那項先標成已取消，下面讀到的日程才是新的
         settleCancelledPlans(character.id);
     }
-    const scheduleSummary = aiSelf ? "" : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));
-    const currentSchedule = privateChatCurrentSchedule(character.id, now, { aiSelf, hasNowBlock });
+    const scheduleSummary = aiSelf ? "" : isOfflineMode ? buildGroupMemberSchedule(character.id, now, { scene: true }) : buildCalendarScheduleMarker("character", character.id, characterWeekStart(character.id, now));
+    const scheduledNow = privateChatCurrentSchedule(character.id, now, { aiSelf, hasNowBlock });
+    const currentSchedule = isOfflineMode && !aiSelf ? sceneCurrentSchedule(character.id, now, scheduledNow, historyForPrompt.some(msg => msg.role === "assistant" && !msg.isRetracted)) : scheduledNow;
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推薦任何歌曲，系統會線上搜尋並播放。不侷限於使用者本地音樂庫。\n" : "\n";
     const pluginPrompt = await runChatPluginTransform("prompt.system", {
         sessionId: session.id,
@@ -3251,12 +3253,12 @@ export async function buildChatPromptMessages(
     if (promptProfile?.output === "plain_text") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出純文本結果。不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
+            content: "本次自訂 App AI 任務只輸出純文字結果。不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
         });
     } else if (promptProfile?.output === "json") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
+            content: "本次自訂 App AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
         });
     }
     // 線下不接：那段要求「只回一句簡短的話」，跟線下的篇幅與格式打架

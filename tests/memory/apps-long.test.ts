@@ -119,7 +119,10 @@ test("冒險 30 回：旁白用過的描述不再寫；玩家的話、擲骰不�
     const sent = log.sent[1].content;
     if (round > 1) { assert.ok(sent.includes("黃銅鑰匙")); assert.ok(sent.includes(storyEnd(round - 1))); }
     if (round > 5) {
-      const used = sent.slice(sent.indexOf("# 旁白用詞"));
+      // 後面接著「最常犯的再看一次」，那段不算在用詞清單裡
+      const from = sent.indexOf("# 旁白用詞"), end = sent.indexOf("再看一次", from);
+      assert.ok(end > from, "文風短提醒在最後");
+      const used = sent.slice(from, end);
       assert.match(used, /(?:把額頭抵在|一手撐住門框|左手還握著)/);
       assert.doesNotMatch(used, /燈舉高|D100|老周/);
       assert.ok(used.length < 700);

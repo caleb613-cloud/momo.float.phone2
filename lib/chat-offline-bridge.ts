@@ -37,6 +37,9 @@ export const OFFLINE_WRITING_RULES = [
 export const OFFLINE_NOVEL_MARKER = "**小說筆法**";
 /** 篇幅：1000 字是起點不是上限。提示詞裡有這幾個字，才表示篇幅照出廠的（使用者改過就沒有） */
 export const OFFLINE_LENGTH_MARKER = "1000 字左右是起點，不是上限";
+/** 硬下限：只寫「起點」他會寫兩百多字就收。使用者這一輪自己講了長短、或設定裡填了字數，就照那個 */
+export const OFFLINE_MIN_CHARS = 800;
+const OFFLINE_FLOOR = `這一輪正文禁止少於 ${OFFLINE_MIN_CHARS} 字；`;
 export const OFFLINE_LENGTH_TEXT = `${OFFLINE_LENGTH_MARKER}：場面有東西寫就盡量往下寫，寫多長都可以，不用提早收尾；寫到需要{{user}}回應的地方就停，禁止為了拉長替{{user}}說話、行動或決定。`;
 /** 對白數量：線下跟著篇幅走；一段固定約 1000 字的（寫一場夢）用每輪幾句 */
 const DIALOGUE_BY_LENGTH = "每一千字約 4–7 句";
@@ -238,18 +241,13 @@ export function removeOfflineOptin(identifier: string, content: string): string 
 export const OFFLINE_CONCRETE_RULE =
   "- **寫具體的**：用這個場景才有的細節帶情緒——手上正在做的事、碰到的東西、此刻的光和聲音——不用放到哪個場景都通用的形容和比喻。";
 
-/** 輸出示例：舊版一句話示例（本體保留），小說筆法版改成分段示意 */
+/** 輸出示例：舊版一句話示例（本體保留），其他角色換成只示範格式的 */
 export const LEGACY_OFFLINE_EXAMPLE_CONTENT =
   "<content>{{char}}把手機扣在桌面上，抬眼看向{{user}}。窗外的雨聲把房間襯得很安靜，他停頓了片刻，終於把剛才沒有說出口的話慢慢講清楚。</content>";
-export const OFFLINE_EXAMPLE_CONTENT_NOVEL = [
-  "<content>{{char}}把手機扣在桌面上，螢幕的光跟著暗下去，房裡只剩檯燈那一圈暖黃。",
-  "",
-  "窗外的雨打在遮雨棚上，一陣密一陣疏。他的指腹沿著杯緣繞了一圈，茶早就涼了。",
-  "",
-  "「剛才那件事，」他抬眼看向{{user}}，「我想好好講清楚。」",
-  "",
-  "（示例只示意寫法，篇幅照上面的要求）</content>",
-].join("\n");
+export const OFFLINE_EXAMPLE_CONTENT_NOVEL = "<content>〈這一輪的正文：{{char}}的動作、對白和場景，分成幾個段落，篇幅照上面的要求〉</content>";
+/** 小說筆法版的示例只示範格式：真的寫一小段，他會照抄，也會跟著寫得一樣短 */
+const OFFLINE_EXAMPLE_HEAD = "## 輸出示例", OFFLINE_EXAMPLE_HEAD_NOVEL = "## 輸出示例（只示範格式；〈〉裡是說明，禁止照抄）";
+const OFFLINE_EXAMPLE_SUMMARY_NOVEL = "<{{offlineSummaryTag}}>〈這一輪發生了什麼，照上面摘要的寫法〉</{{offlineSummaryTag}}>";
 export const LEGACY_OFFLINE_EXAMPLE_SUMMARY =
   "<{{offlineSummaryTag}}>{{char}}和{{user}}線上下談起剛才的沉默，氣氛緩和了一些。</{{offlineSummaryTag}}>";
 /** 上一版出廠文字：替兩人下了「氣氛緩和」的結論 */
@@ -359,7 +357,7 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
         ? "- 分成幾個段落；對白另起一段、用「」。"
         : input.factoryLength === false
         ? "- 篇幅照上面的規定，分成幾個段落；對白另起一段、用「」。"
-        : `- 篇幅照世界書寫明的；世界書沒寫，${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
+        : `- 篇幅照世界書寫明的；世界書沒寫，${OFFLINE_FLOOR}${OFFLINE_LENGTH_MARKER}：有東西寫就盡量往下寫，分成幾個段落，不用提早收尾${absent ? "" : `；寫到需要${userName}回應的地方就停`}。對白${DIALOGUE_BY_LENGTH}，另起一段、用「」。`,
       style === "action" ? QUIET_LINE.replace("動作、場景和心情", "動作和場景") : QUIET_LINE,
       TURN_SMALL_WORDS_RULE,
     );
@@ -372,6 +370,11 @@ export function buildOfflineTurnReminder(input: OfflineTurnReminderInput): strin
   lines.push(...LONG_TURN_LINES, `- ${whoseFactRule(group ? "一個角色" : charName, group ? `別的角色或${userName}` : userName)}`);
   // 切入點是放慢寫光線、聲音、觸感：輕快不做特寫，不給
   if (novel && style !== "brisk") lines.push(`${FOCUS_LEAD}${offlineFocusHintText(group ? "角色們" : charName, userName, input.rand ?? Math.random, absent || input.noMeeting === true, input.focus)}`);
+  // 群像焦點離動筆太遠，他會照成員名單一人一句輪流報到
+  if (group) lines.push("- 鏡頭：這一輪只選 1～2 位主力角色推動互動，其他人頂多一句插話或一個反應，可以完全不出現。禁止照成員名單的順序輪流發言，禁止每人配一句台詞或一個動作。");
+  // 後面接著一長串禁止，他會怕踩到就越寫越短：篇幅在最後再講一次
+  const least = ownLength ? "規定的最低字數" : ` ${OFFLINE_MIN_CHARS} 字`;
+  if (novel && (ownLength || input.factoryLength !== false)) lines.push(`- 最後看篇幅：${absent ? "" : `${userName}這一輪和世界書都沒有交代長短時，`}正文禁止少於${least}。上面的禁止只管怎麼寫，禁止因此寫短、提早收尾；不夠就讓這一場往前走，寫新的動作、對白和場上的變化，禁止拿同一種情緒或環境來回寫，禁止重複湊字。`);
   return lines.join("\n");
 }
 
@@ -411,7 +414,11 @@ export function adaptOfflineFormatRules(identifier: string, content: string, cha
     } else {
       next = next.replace(OFFLINE_CONTENT_RULE, () => [OFFLINE_CONTENT_RULE_NOVEL, ...novelRules].join("\n"));
     }
-    if (next.includes(LEGACY_OFFLINE_EXAMPLE_CONTENT)) next = next.replace(LEGACY_OFFLINE_EXAMPLE_CONTENT, () => OFFLINE_EXAMPLE_CONTENT_NOVEL);
+  }
+  // 出廠示例原封不動才換；改過格式、按了「加進去」的也換
+  if (!aiSelf && next.includes(LEGACY_OFFLINE_EXAMPLE_CONTENT)) {
+    next = next.replace(`${OFFLINE_EXAMPLE_HEAD}\n${LEGACY_OFFLINE_EXAMPLE_CONTENT}`, () => `${OFFLINE_EXAMPLE_HEAD_NOVEL}\n${LEGACY_OFFLINE_EXAMPLE_CONTENT}`)
+      .replace(LEGACY_OFFLINE_EXAMPLE_CONTENT, () => OFFLINE_EXAMPLE_CONTENT_NOVEL).replace(OFFLINE_EXAMPLE_SUMMARY, () => OFFLINE_EXAMPLE_SUMMARY_NOVEL);
   }
   if (!aiSelf) next = foldUserRules(next);
   // 關係與能不能見面：每次組裝時帶上（沒設定就不加），插在結尾標籤前

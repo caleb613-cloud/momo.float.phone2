@@ -34,8 +34,10 @@ test("群聊日程：此刻、今天剩下的、明天的重點；約好的不�
     const plan = { id: "gone", date: "2026-12-27", startTime: "09:00", endTime: "10:00", location: "碼頭", title: "和小滿釣魚", source: "manual", kind: "meetup", cancelled: { id: "x", at: "" } };
     upsertCalendarScheduleItem("character", h.id, "2026-12-21", plan as never);
     if (buildCalendarScheduleMarker("character", h.id, "2026-12-21").includes("取消")) assert.match(buildGroupMemberSchedule(h.id, new Date(NOW)), /和小滿釣魚[^；\n]*取消/);
-    // 私聊照舊帶整週
-    has(textOf(await h.offline(h.first)), ["2026-12-21 週一：", "2026-12-27 週日："]);
+    // 私聊線下跟群聊一樣短（2027-01-01）：過去那幾天不帶，約好的照留
+    const offline = textOf(await h.offline(h.first));
+    has(offline, ["今天剩下的（2026-12-22 週二）", "陪小滿看燈會", "陪小滿去看牙醫"]);
+    assert.ok(!offline.includes("2026-12-21 週一："));
 });
 
 test("群聊現實世界：一字不差的合成一段、寫明是誰；差一個字就各寫各的", async () => {

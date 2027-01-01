@@ -1,3 +1,5 @@
+import { proseAnchor } from "./writing-habits";
+import { withPlainTaiwan } from "./tone-rule";
 import { banSpeakingForUser } from "./not-for-user";
 import { buildRewriteNote } from "./rewrite-note";
 import { dropStoryDraft } from "./story-tail";
@@ -25,8 +27,7 @@ import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { appStyleRule, savedAppStyle } from "./app-styles";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { createBuiltinPreset } from "./builtin-preset";
 import { unwrapModelFence } from "./model-wrap";
 import { closeVnMarkup, decodeXmlEntities, isVnStoryUnclear, parseVnResponse, stripVnThinking } from "./vn-parser";
@@ -259,7 +260,7 @@ async function buildVnPromptMessages(
     regexes,
     userIdentity,
     appId: "vn",
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+    scheduleSummary: buildRecentDaysSchedule(characterId),
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
@@ -283,6 +284,8 @@ async function buildVnPromptMessages(
   });
   if (used) messages.push({ role: "system", content: `${used}\n輸出格式、可用場景和立繪名照上面的規定，不受這份清單影響。` });
   messages.push({ role: "system", content: appStyleRule("vn", savedAppStyle("vn", characterId)) });
+  const anchor = proseAnchor(messages.map(message => typeof message.content === "string" ? message.content : "").join("\n"));
+  if (anchor) messages.push({ role: "system", content: anchor });
   const ownLength = lengthLimitRule("vn", "這一輪的旁白加臺詞（不含格式標籤）", userName);
   if (ownLength) messages.push({ role: "system", content: ownLength });
   banSpeakingForUser(messages, { char: character.name, user: userName });
@@ -426,7 +429,7 @@ export async function summarizeVnChapter(
     lines.join("\n\n"),
   ].join("\n");
 
-  const result = await simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], {
+  const result = await simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], {
     temperature: 0.3,
     // 思考型模型會先用掉一部分，500 常把總結結尾切掉
     max_tokens: 2000,

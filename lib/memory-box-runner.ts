@@ -2,6 +2,7 @@
 // 事件盒的讀寫：長期總結後把新記憶收進盒、盒滿 4 條（之後每多 4 條、封盒時）整合成一段經過；記憶庫可手動重新整合。
 // 整合失敗時盒照樣存在，只是還沒有經過，盒裡的記憶照常各自被想起。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { MEMORY_WRITING_RULES } from "./plain-talk";
 import { callsFor } from "./memory-calls";
@@ -69,7 +70,7 @@ async function integrateBoxInner(characterId: string, characterName: string, box
     const timeZone = normalizeTimeZone(loadCharacters().find(item => item.id === characterId)?.timeZone) ?? getSystemTimeZone();
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: buildIntegratePrompt(characterName, [...members], previous, timeZone) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES }],
+        [{ role: "user", content: withPlainTaiwan(buildIntegratePrompt(characterName, [...members], previous, timeZone) + memoryPeopleSection(characterName, memoryUserName(characterId), "first") + "\n- 只能用上面已經有的內容，禁止新增關於使用者的事實。" + MEMORY_WRITING_RULES) }],
         { temperature: 0.3, label: `事件盒整合·${characterName}` },
     );
     if (isCharacterGone(characterId)) return { success: false, error: CHARACTER_GONE_MESSAGE };

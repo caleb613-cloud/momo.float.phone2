@@ -2,6 +2,7 @@
 import { newChar } from "./helpers/memory-kit";
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import * as toneRule from "../../lib/tone-rule";
 import * as engine from "../../lib/black-market-scene-engine";
 import * as bm from "../../lib/black-market-storage";
 import * as client from "../../lib/black-market-client";
@@ -122,7 +123,7 @@ const records = () => bm.loadAllBlackMarketTheaterProjectionEntries().length;
 function theater(ai: { reply?: () => unknown; summary?: () => unknown; recall?: Promise<unknown>; macro?: (char: string, user: string) => (t: string) => string; seen?: (t: string) => void } = {}) {
   const count = { reply: 0, summary: 0 };
   const out = mountFile("lib/black-market-scene-engine.ts", "generateBlackMarketSceneReply", {
-    "./black-market-storage": bm, "./black-market-builtins": builtins, "./gone": gone, "./character-storage": characters, "./next-paint": { nextPaint: async () => {} },
+    "./black-market-storage": bm, "./black-market-builtins": builtins, "./gone": gone, "./tone-rule": toneRule, "./character-storage": characters, "./next-paint": { nextPaint: async () => {} },
     "./macro-engine": { MacroEngine: class { constructor(readonly char: string, readonly user: string) {} expand(t: string) { return ai.macro ? ai.macro(this.char, this.user)(t) : t; } }, postProcessTrim: (t: string) => t }, "./model-wrap": { unwrapModelFence: (t: string) => t },
     "./settings-storage": { loadBindingConfig: () => ({}), resolveAppBinding: () => ({ apiConfigId: "a" }), loadApiConfigs: () => [{ id: "a" }], loadPresets: () => [], loadRegexes: () => [], loadWorldBooks: () => [], resolveUserIdentity: () => ({ name: "小滿" }) },
     "./memory-service": { retrieveMemoriesForPrompt: async () => ai.recall ?? null, retrieveCoreMemoriesForPrompt: async () => null }, "./memory-storage": { loadMemoryConfig: () => ({}), incrementEventCounter() {} }, "./memory-summarizer": { maybeRunSummarization: async () => {} },

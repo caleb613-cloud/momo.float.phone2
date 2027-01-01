@@ -44,7 +44,7 @@ test("沒填字數：長短那幾句跟原本一樣，最後那段不提字數",
         // 醒來有自己的長短（300～500 字），1000 字那行不送，免得兩個數字打架
         if (action.kind === "wake" || turns.at(-1)?.role === "wake") assert.doesNotMatch(sent[0].content, /1000 字/, name);
         else assert.match(sent[0].content, /- \*\*篇幅\*\*：每輪以 1000 字左右為準，分成幾個段落，很重要的場面可以稍微超過一些；不重複前文、不硬湊字數。/, name);
-        assert.doesNotMatch(note, /字|長短/, name);
+        assert.doesNotMatch(note.replace("禁止為了湊字數或對白替小滿演", ""), /字|長短/, name);
     }
     assert.match(build([he("他站著。")], { kind: "wake" }).at(-1)!.content, /沒有寫明才是 300～500 字/);
 });
@@ -59,7 +59,7 @@ test("他不去想是不是夢：以為是真的和知道的各一句；醒來�
     assert.match(wild, /開場就有對不上的地方/); assert.match(wild, /隱約覺得哪裡怪、又說不上來的感覺可以寫/);
 });
 
-test("兩個人住哪裡都送得到，世界書靠地名觸發的也帶進來；換一個角色一樣", async () => {
+test("兩個人住哪裡都送得到；靠地名觸發的世界書夢裡不帶，寫到醒來才帶；換一個角色一樣", async () => {
     const entry = (key: string, content: string) => ({ uid: key, key, content, constant: false, position: 1, depth: 4, probability: 100, useProbability: true, role: 0, insertion_order: 100, keysecondary: "", comment: "", use_regex: false, disable: false, preventRecursion: false });
     for (const [name, his, hers] of [["周遠", "天行市", "臨空市"], ["林澄", "北港", "南城"]]) {
         const { id } = newChar({ name, persona: "話少。" });
@@ -70,7 +70,9 @@ test("兩個人住哪裡都送得到，世界書靠地名觸發的也帶進來�
         saveRealWorldSettings({ ...real, user: { ...real.user, city: hers }, characters: { [id]: { ...real.characters[id], worldView: "same", city: his } } } as never);
         const sent = buildDreamStoryMessages(await loadDreamContext(id), { ...newDreamStory(id, "") }, { kind: "start" });
         assert.ok(sent[0].content.includes(`【平常各自住的地方】\n${name}住在${his}；小滿住在${hers}。夢裡另外定了地方就照夢裡的。`));
-        assert.ok(sent[0].content.includes(`${name}的宿舍在${his}`) && sent[0].content.includes(`小滿的家在${hers}`));
+        assert.doesNotMatch(sent[0].content, /的宿舍在|的家在/, "地名不是這場夢的主題");
+        const woke = buildDreamStoryMessages(await loadDreamContext(id, "", { atHome: true }), { ...newDreamStory(id, ""), turns: [he("他站著。")] }, { kind: "wake" });
+        assert.ok(woke[0].content.includes(`${name}的宿舍在${his}`) && woke[0].content.includes(`小滿的家在${hers}`));
         assert.doesNotMatch(sent[0].content, /背景說明/);
         assert.ok(sent.at(-1)!.content.includes(whoseFactRule(name, "小滿", "夢的主題或方向另外定了世界、身分的，以夢為準")));
         saveRealWorldSettings({ ...real, characters: {} }); assert.equal((await loadDreamContext(id)).homes, "", "沒填就不帶");

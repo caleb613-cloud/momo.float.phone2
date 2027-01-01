@@ -1,4 +1,5 @@
 import { pastMarkOf } from "./her-corrections";
+import { withPlainTaiwan } from "./tone-rule";
 import { keepSafety } from "./core-safety";
 import { marksForNewCore } from "./core-retract-marks";
 import { currentContent, contentWithNotes } from "./memory-how-known";
@@ -237,7 +238,7 @@ async function runCoreMemoryPipelineInner(
     const outdated = async () => changedMeanwhile(await loadMemoryEntries(characterId, { strict: true }));
     const result = await simpleLLMCall(
         apiConfig,
-        [{ role: "user", content: prompt }],
+        [{ role: "user", content: withPlainTaiwan(prompt) }],
         { temperature: 0.3, label: `核心記憶·${characterName}` },
     );
 

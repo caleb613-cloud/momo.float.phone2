@@ -13,7 +13,7 @@ const KEY = "float_length_limits_v1";
 
 /** 畫面用：名字、算的是哪一段字、原本的字數（沒填時就是這樣）、不包含什麼 */
 export const LENGTH_APPS: { id: LengthApp; label: string; scope: string; note?: string; min?: string; max?: string }[] = [
-  { id: "offline", label: "聊天線下", scope: "每一輪", note: "不含微信，那邊只有線上訊息。", min: "1000" },
+  { id: "offline", label: "聊天線下", scope: "每一輪", note: "不含微信，那邊只有線上訊息。", min: "800" },
   { id: "strategy", label: "攻略本", scope: "劇情和結局", min: "500", max: "800" },
   { id: "dream", label: "夢境", scope: "寫一場夢：每段夢、夢醒", note: "入夢的醒來長短照醒來那段的規定，不照這裡。", min: "1000", max: "1000" },
   { id: "blackmarket", label: "黑市", scope: "每輪小劇場", min: "600" },

@@ -1,5 +1,6 @@
 // lib/npc-import.ts — 「生成配角」的另外兩個來源：自己的角色卡、已經有的角色。
 // 這裡只管關係網：一次問完大家彼此的關係、把這批人標成配角並連起來。讀卡和存角色照平常的匯入（phone-character-app）。
+import { withPlainTaiwan } from "./tone-rule";
 import { simpleLLMCall } from "./api-helpers";
 import { getCharacterWorldGroup, linkCharactersInWorld, loadCharacterWorldGroups, saveCharacterWorldGroups } from "./character-world-storage";
 import { clipText } from "./clip-text";
@@ -103,7 +104,7 @@ export async function suggestCastRelations(people: readonly CastMember[]): Promi
     assertCharacterHere(mainId);
     const result = await simpleLLMCall(config, [
         { role: "system", content: buildCastPrompt(people, known, getCharacterWorldGroup(mainId)?.description ?? "") },
-        { role: "user", content: `請列出這 ${people.length} 位之間，卡片上有寫到的關係。` },
+        { role: "user", content: withPlainTaiwan(`請列出這 ${people.length} 位之間，卡片上有寫到的關係。`) },
     ], { temperature: 0.2, max_tokens: 8192 });
     assertCharacterHere(mainId);
     if (result.error || !result.content?.trim()) throw new Error(result.error || "模型沒有回內容，可以再試一次，或自己填。");

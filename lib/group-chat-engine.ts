@@ -1,6 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
+import { withPlainTaiwan } from "./tone-rule";
 import { announceTools, toolCrashNotice, toolNotices } from "./tool-notice";
 import { lastRealMessage, withMediaDeletedNote } from "./chat-line-notes";
 import { compareTime } from "./time-order";
@@ -61,7 +62,7 @@ import {
 import { videoFrameLimit } from "./video-clip";
 import type { CustomAppPromptProfile } from "./custom-app-types";
 import { isNeteaseConfigured } from "./music-service";
-import { buildGroupMemberSchedule } from "./group-schedule";
+import { buildGroupMemberSchedule, SCENE_NOW, sceneCurrentSchedule } from "./group-schedule";
 import { capGroupRecall } from "./group-memory-cap";
 import { onlineBeforeGroup } from "./online-before";
 import { describeScheduleNow } from "./schedule-now";
@@ -414,7 +415,7 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
     const after = options?.manual ? undefined : loadGroupTopics(session.id).through;
     const lines = groupTopicLines(loadChatMessages(session.id), session.participantIds || [], userName, after);
     const result = await runGroupTopicBatch(session.id, session.groupName || "群聊", lines,
-        prompt => simpleLLMCall(apiConfig, [{ role: "user", content: prompt }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
+        prompt => simpleLLMCall(apiConfig, [{ role: "user", content: withPlainTaiwan(prompt) }], { temperature: 0.3, label: `群聊話題·${session.groupName || "群聊"}` }),
         {
             ...options,
             check: (summary, batch) => checkTopicSummary(summary, session.id, batch.map(line => line.id), userName!),
@@ -534,9 +535,10 @@ async function buildGroupChatPromptMessages(
         if (!options?.preview) settleCancelledPlans(charId);
         const memberTimeZone = scheduleTimeZoneOf(charId);
         // 群聊一次帶好幾個人：每位只帶此刻、今天剩下的、明天的重點，約好的不管哪天都留
-        const scheduleSummary = [aiSelf ? "" : buildGroupMemberSchedule(charId, now), driveLine].filter(Boolean).join("\n\n");
+        const scheduleSummary = [aiSelf ? "" : buildGroupMemberSchedule(charId, now, { scene: isOfflineMode }), driveLine].filter(Boolean).join("\n\n");
         // 這句進全群共用的段落：跟使用者約的事只寫「有私人安排」，完整的在上面他自己的區塊
-        const currentSchedule = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
+        const scheduled = aiSelf ? "" : describeScheduleNow(charId, now, memberTimeZone, item => toGroupVisibleItem(item, charId, userName), "state");
+        const currentSchedule = isOfflineMode ? sceneCurrentSchedule(charId, now, scheduled, history.some(msg => msg.role === "assistant" && !msg.isRetracted)) : scheduled;
         const charSlot = resolveBinding(bindings, charId, "group_chat");
         const worldBookSlot = options?.worldBookAppId ? resolveBinding(bindings, charId, options.worldBookAppId) : charSlot;
         const worldBookIds = [...new Set([...(worldBookSlot.worldBookIds || []), ...(options?.extraWorldBookIds ?? [])])];
@@ -650,7 +652,7 @@ async function buildGroupChatPromptMessages(
     const [musicLocal, musicCloud] = await Promise.all([buildMusicLocalMacro(), buildMusicCloudMacro()]);
     const activeMemberSchedules = members
         .map(m => ({ name: m.character.name, schedule: m.currentSchedule?.trim() || "" }))
-        .filter(item => item.schedule && item.schedule !== "無");
+        .filter(item => item.schedule && item.schedule !== "無" && item.schedule !== SCENE_NOW);
     // 群聊的「此刻」：每位成員照作息現在在做什麼、距離群裡上一則隔多久（線上群聊、開時間感知才帶；
     // 自定義 App 的純 appTags 生成不帶）。放在最後，緊貼生成。
     let groupNowBlock = "";
@@ -675,7 +677,7 @@ async function buildGroupChatPromptMessages(
         ? activeMemberSchedules.map(item => `${item.name}：${item.schedule}`).join("\n") + (seeNow ? "\n（忙不忙、睡了沒看「此刻（群成員）」）" : "")
         : seeNow
             ? "日曆上這個時段沒有安排（各成員當下狀態看「此刻（群成員）」）"
-            : "無";
+            : isOfflineMode ? SCENE_NOW : "無";
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推薦任何歌曲，系統會線上搜尋並播放。不侷限於使用者本地音樂庫。\n" : "\n";
     const pluginPrompt = await runChatPluginTransform("prompt.system", {
         sessionId: session.id,
@@ -897,12 +899,12 @@ async function buildGroupChatPromptMessages(
     if (promptProfile?.output === "plain_text") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出純文本結果。每個角色的發言以 [角色名]: 開頭，除此之外不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
+            content: "本次自訂 App AI 任務只輸出純文字結果。每個角色的發言以 [角色名]: 開頭，除此之外不要輸出聊天富媒體指令、狀態面板、內心想法、XML 包裹或 Markdown 程式碼塊。",
         });
     } else if (promptProfile?.output === "json") {
         llmMessages.push({
             role: "system",
-            content: "本次自定義 APP AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
+            content: "本次自訂 App AI 任務只輸出嚴格 JSON。不要輸出 Markdown 程式碼塊、解釋文字或聊天富媒體指令。",
         });
     }
     // 群聊線下：貼在最新訊息旁的寫法提醒。人稱、稱呼、只寫發生過的每輪都帶；

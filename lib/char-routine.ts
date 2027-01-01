@@ -1,6 +1,7 @@
 // lib/char-routine.ts — 角色作息：睡覺時段與忙碌時段（上班、上課…），本體不套用。
 // 全部同步、只讀本機快取；提示詞與日程生成共用。時間一律按「角色那邊」的時區算。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { kvGet, kvSet } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import type { Character } from "./character-types";
@@ -585,7 +586,7 @@ export async function generateCharRoutine(character: Character): Promise<CharRou
   ].join("\n");
   const res = await simpleLLMCall(apiConfig, [
     { role: "system", content: system },
-    { role: "user", content: `請為「${character.name}」產生作息 JSON。` },
+    { role: "user", content: withPlainTaiwan(`請為「${character.name}」產生作息 JSON。`) },
   ], { temperature: 0.8, max_tokens: 4096 });
   if (res.error || !res.content) throw new Error(res.error || "模型沒有回應，請再試一次。");
   const text = res.content.replace(/```[a-zA-Z]*/g, "").trim();

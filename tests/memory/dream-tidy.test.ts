@@ -93,13 +93,15 @@ const ONCE: Record<string, RegExp> = {
   不合邏輯的事: /禁止(?:硬加)?不合邏輯的事/g, 別的怪事: /別的怪事/g, 文藝腔: /文藝腔/g, 先對一次: /下筆前核對/g, 同一種口氣: /同一種口氣/g, 場景當背景: /只當背景|點綴|退到次要/g, 她的處境: /小滿的處境/g,
 };
 test("同一件事整份只講一次：每一種多怪、內心動作、每一步，知道是夢和不知道", () => {
-  const must = ["猜是不是夢", "不代寫她", "禁止替她寫", "旁白解說心事", "旁白不解說", "說停就停", "前文寫過也停用", "先對一次"];
+  // 「禁止替她寫」講兩次：寫法那條講完整，收尾再點一次（2027-01-01 開場會替她把對話演完）
+  const must = ["猜是不是夢", "不代寫她", "旁白解說心事", "旁白不解說", "說停就停", "前文寫過也停用", "先對一次"];
   for (const filled of [true, false]) for (const aware of [false, true]) {
     limit(filled);
     for (const dream of DREAMS) {
       const text = all(dream.make({ aware }));
       for (const [what, rx] of Object.entries(ONCE)) {
         const said = text.match(rx) ?? [];
+        if (what === "禁止替她寫") { assert.equal(said.length, 2, dream.name); continue; }
         assert.ok(must.includes(what) ? said.length === 1 : said.length <= 1, `${dream.name}：${what} 出現 ${said.length} 次 ${said.join("／")}`);
       }
     }
@@ -184,7 +186,7 @@ test("關掉、清空、改過內建文風：那邊收不到的整條照送；�
   const bans = LONG_TURN_LINES[2].slice("- 一律禁止：".length, LONG_TURN_LINES[2].indexOf("。角色固定"));
   const own = ["- 禁止代寫使用者的想法、決定和沒說過的話。", "- 使用者明確說停或不要時，一律停下，禁止用「個性如此」當理由。"];
   const sent = all(build());
-  assert.equal(times(sent, bans), 0, "文風有送時換成完整的那幾條，只在最後講一次（slim-dream-vn.test.ts 逐句對）"); assert.ok(FOLD_TO_TURN.every(({ to }) => times(sent, to) === 1 && build().at(-1)!.content.includes(to)));
+  assert.equal(times(sent, bans), 0, "文風有送時換成完整的那幾條，只在內建文風講一次（slim-dream-vn.test.ts 逐句對）"); assert.ok(FOLD_TO_TURN.every(({ to }) => times(sent, to) === 1 && build()[0].content.includes(to)));
   for (const line of own) { assert.ok(houseProse("story").includes(line) && houseProse("dream").includes(line), "別的地方照送"); assert.ok(!sent.includes(line)); }
   const changes: Array<[string, () => void]> = [
     ["關掉", () => saveChatAppSettings({ ...loadChatAppSettings(), houseProse: false })], ["清空", () => { saveProse("common", ""); saveProse("fiction", ""); }],

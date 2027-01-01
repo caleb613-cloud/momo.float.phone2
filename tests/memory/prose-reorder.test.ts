@@ -1,4 +1,5 @@
 // 2027-01-01 內建文風重排：只有順序和標題不同，一條都沒少；她加的標題跟著原本那段；標題只在送出時加；線下、劇情、夢境最後那段有最要守的六條。
+import { TURN_ANCHOR } from "../../lib/writing-habits";
 import { newChar } from "./helpers/memory-kit";
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -59,7 +60,7 @@ test("標題只在送出時加：自己一行、前面「### 」，後面的字�
   assert.equal(messages[0].content, `${book}\n\n${titled}\n\n${book}`);
 });
 
-test("真的送出的整包：有內建文風的標題都加了，每一種只送一次；線下、群聊線下、劇情、夢境最後那段有這六條", async () => {
+test("真的送出的整包：有內建文風的標題都加了，每一種只送一次；線下、群聊線下、劇情、夢境最後那段只點最常犯的，完整的六條在內建文風", async () => {
   const packs = await buildAllPacks(), textOf = (name: string) => packs[name].map(m => String(m.content)).join("\n\n");
   let checked = 0;
   // 劇情、群聊借組裝那一層看的兩份還沒走到送出前最後一步，真的送出的是「劇情・」「群聊・」那幾份
@@ -72,8 +73,9 @@ test("真的送出的整包：有內建文風的標題都加了，每一種只�
     if (!/^(?:群聊・offline|圍觀群・offline|私聊線下|劇情|夢境)/.test(name)) continue;
     checked += 1;
     const last = String(packs[name].filter(m => String(m.content).includes("下筆前核對角色設定")).at(-1)!.content), tail = last.slice(last.indexOf("下筆前核對角色設定"));
-    for (const ban of ["- 先否定再翻轉的句子：不是……，而是……", "- 連著否定：沒有……沒有……", "- 拿倒是、反倒、偏偏、居然硬做轉折", "- 用現成的身體反應起筆或交代情緒", "- 替他解說心事或動機、替情緒下註解的旁白", "- 在段尾補一句點題、昇華、總結或預告"]) assert.equal(times(tail, ban), 1, `${name} ${ban}`);
-    assert.match(tail, /【禁用 AI 腔】下面每一條，敘述和對白都一律禁止/, name);
+    const house = text.slice(from).split("\n\n")[0];
+    for (const ban of ["- 先否定再翻轉的句子：不是……，而是……", "- 連著否定：沒有……沒有……", "- 拿倒是、反倒、偏偏、居然硬做轉折", "- 用現成的身體反應起筆或交代情緒", "- 替他解說心事或動機、替情緒下註解的旁白", "- 在段尾補一句點題、昇華、總結或預告"]) { assert.equal(times(house, ban), 1, `${name} ${ban}`); assert.equal(times(text, ban), 1, `${name} ${ban}`); }
+    assert.equal(times(tail, TURN_ANCHOR), 1, name);
   }
   assert.ok(checked >= 26, String(checked));
 });
