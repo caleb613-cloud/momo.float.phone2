@@ -3,6 +3,7 @@
 // 獨家特調 · 共享 UI 小件：材料卡 / 種類圖示 / 詳情欄位渲染。
 // 酒櫃（本地）與酒單/大廳（官網）兩邊共用，保持一套視覺語言。
 
+import { firstChar } from "@/lib/first-char";
 import { useEffect, useState, type ReactNode } from "react";
 import {
     BookOpen,
@@ -57,7 +58,7 @@ export function AuthorAvatar({ name, avatar, size = 32 }: { name?: string; avata
         // eslint-disable-next-line @next/next/no-img-element
         return <img className="mix-avatar" src={avatar} alt={display} style={{ width: size, height: size }} />;
     }
-    return <span className="mix-avatar-fallback" style={{ width: size, height: size, fontSize: Math.round(size * 0.48) }}>{Array.from(display)[0]}</span>;
+    return <span className="mix-avatar-fallback" style={{ width: size, height: size, fontSize: Math.round(size * 0.48) }}>{firstChar(display)}</span>;
 }
 
 export function formatMixTime(ts: number): string {
@@ -150,7 +151,7 @@ export function MatCard({
                     // 自動封面走文件流：卡片高度=縮樣實際高度，不墊佔位紋（透明縮樣底下不透圖示）
                     <div className="mix-poster-flow" aria-hidden="true">{preview}</div>
                 ) : (
-                    <div className="mix-poster-blank">{kind === "character" ? name.slice(0, 1) : <KindGlyph kind={kind} size={42} />}</div>
+                    <div className="mix-poster-blank">{kind === "character" ? firstChar(name) : <KindGlyph kind={kind} size={42} />}</div>
                 )}
                 {author && !authorInline ? <div className="mix-poster-author">@{author}</div> : null}
                 {badge ? <div className="mix-poster-badge">{badge}</div> : null}
@@ -191,11 +192,14 @@ export function MixConfirm({
     body,
     confirmText = "確定",
     tone,
+    children,
     onConfirm,
     onCancel,
 }: {
     title: string;
     body?: ReactNode;
+    /** 說明下面要填的東西 */
+    children?: ReactNode;
     confirmText?: string;
     tone?: "danger";
     onConfirm: () => void;
@@ -203,9 +207,10 @@ export function MixConfirm({
 }) {
     return (
         <div className="mix-confirm-mask" onClick={onCancel}>
-            <div className="mix-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+            <div className={children ? "mix-confirm rewrite-host" : "mix-confirm"} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
                 <div className="mix-confirm-title">{title}</div>
                 {body ? <div className="mix-confirm-body">{body}</div> : null}
+                {children}
                 <div className="mix-confirm-actions">
                     <button type="button" className="mix-confirm-btn" onClick={onCancel}>取消</button>
                     <button type="button" className="mix-confirm-btn" data-tone={tone ?? "primary"} onClick={onConfirm}>{confirmText}</button>

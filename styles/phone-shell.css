@@ -164,6 +164,7 @@
 
 .phone-status-bar {
   position: absolute;
+  pointer-events: none; /* 只是時間和電量，不擋標題列按鈕的上緣 */
   top: var(--status-bar-top, 12px);
   left: 0;
   right: 0;
@@ -191,7 +192,7 @@
 }
 
 .status-time {
-  font-size: calc(13px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   letter-spacing: 0.02em;
   justify-self: start;
@@ -702,7 +703,7 @@
   border: none;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: calc(15px*var(--app-text-scale,1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 20px;
   text-align: center;
   padding: 0;
@@ -739,7 +740,7 @@
   border: none;
   border-radius: 18px;
   padding: 0 18px;
-  font-size: calc(14px*var(--app-text-scale,1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1;
   font-weight: var(--float-weight, 400);
   backdrop-filter: blur(8px);
@@ -783,7 +784,7 @@
   flex-direction: column;
   animation: modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.widget-picker-title { font: 400 calc(17px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
+.widget-picker-title { font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-sheet { background: color-mix(in srgb, var(--c-panel) 80%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 .widget-picker-tabs { display: flex; gap: 3px; margin: 8px 0 6px; padding: 4px; border-radius: var(--ui-radius-card); background: color-mix(in srgb, var(--c-text-title) 6%, transparent); }
 .widget-picker-tabs button {
@@ -793,7 +794,7 @@
   border-radius: calc(var(--ui-radius-card) - 4px);
   background: none;
   color: color-mix(in srgb, var(--c-text-title) 24%, var(--c-text));
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 .widget-picker-tabs button[aria-pressed="true"] { background: var(--c-panel); color: var(--c-icon-active); font-weight: var(--float-weight, 400); box-shadow: 0 2px 6px rgb(13 23 58 / 10%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .widget-picker-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--c-panel) 78%, #fff); box-shadow: 0 3px 10px rgb(10 16 23 / 30%), inset 0 1px 0 rgb(255 255 255 / 12%); }
@@ -1067,7 +1068,7 @@
   background: linear-gradient(var(--c-panel), var(--c-panel)), var(--c-page-body-bg);
   color: var(--c-text-title);
   padding: 10px 12px;
-  font-size: calc(11.7px*var(--app-text-scale,1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.35;
   text-align: center;
   box-shadow: 0 12px 24px rgba(60, 60, 60, 0.18);
@@ -1552,7 +1553,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.error-settings-link::after { content: ""; position: absolute; inset: -14px -10px; }
 .regen-link { margin-left: 0; }
 .regen-link:disabled { opacity: .5; cursor: default; }
 

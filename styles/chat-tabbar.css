@@ -23,11 +23,10 @@
 }
 .phone-shell .chat-app :is(.chat-list-page, .moments-art.moments-art) .page-header .page-title.page-title {
   position: relative;
-  top: -1.2px;
-  left: -1.4px;
+  /* 上下不另外移：跟返回、右邊圖示同一條中線 */
   -webkit-text-stroke: .22px currentColor;
-  font: var(--float-weight, 400) var(--art-title)/1.35 var(--sky-serif);
-  letter-spacing: 0;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--sky-serif);
+  letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
   text-align: center;
 }
 .chat-app :is(.chat-list-page, .moments-art) .page-header-content > .page-back-btn svg { position: relative; top: 1px; left: -1px; width: 31px; height: 31px; stroke-width: 1; }
@@ -112,7 +111,7 @@
   /* 選中那塊是疊亮的：後面是亮照片時，靠字和圖示周圍一點點暗暈保住對比 */
   .chat-tab-active .chat-tab-label { text-shadow: 0 0 1.5px rgb(20 18 26 / 80%), 0 0 4px rgb(20 18 26 / 60%); }
   .chat-tab-active .chat-tab-icon svg { filter: drop-shadow(0 0 2px rgb(22 20 28 / 45%)); }
-  .chat-tab .chat-tab-label { font-family: var(--float-body); font-weight: var(--float-weight, 400); font-size: calc(10.6px * var(--app-text-scale, 1)) !important; line-height: 16px; letter-spacing: 0; white-space: nowrap; }
+  .chat-tab .chat-tab-label { font-family: var(--float-body); font-weight: var(--float-weight, 400); font-size: calc(var(--type-note) * var(--app-text-scale, 1)) !important; line-height: 16px; letter-spacing: 0; white-space: nowrap; }
   .chat-tab-thumb { display: block; }
 }
 /* 選中的底：和格子一樣寬，只用 transform 滑過去 */
@@ -147,7 +146,7 @@
   background: #f2b184;
   box-shadow: 0 0 0 1.5px rgb(24 26 38 / 42%);
   color: #1c2745 !important;
-  font: var(--float-weight, 400) calc(10.5px * var(--app-text-scale, 1))/calc(16px * var(--app-text-scale, 1)) var(--sky-num, var(--float-body)) !important;
+  font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/calc(16px * var(--app-text-scale, 1)) var(--sky-num, var(--float-body)) !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   text-align: center;

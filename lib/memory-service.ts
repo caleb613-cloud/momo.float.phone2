@@ -1,6 +1,7 @@
 // lib/memory-service.ts
 // High-level memory orchestration: retrieve long-term memories for prompt injection.
 
+import { isClosed } from "./memory-closure";
 import type { MemoryConfig, MemoryEntry } from "./memory-types";
 import { loadMemoryEntries, loadMemoryEntriesByType } from "./memory-storage";
 import { attachTrace, buildTrace } from "./memory-recall-trace";
@@ -14,7 +15,7 @@ import { RERANK_CANDIDATES, isRerankReady, requestRerank, orderAfterRerank, take
 import { expandRecalledBoxes, recallPool } from "./memory-boxes";
 import { attachPastNotes, noteInside } from "./her-corrections";
 import { sentNoteOf, setSentNote } from "./memory-sent-notes";
-import { howKnownNote } from "./memory-how-known";
+import { currentContent, howKnownNote } from "./memory-how-known";
 import { QUIET_RECALL_LIMIT, readQuietTurn, withAnsweredLines } from "./memory-quiet-turn";
 
 const RECALL_EMBEDDING_TIMEOUT_MS = 5000;
@@ -24,8 +25,10 @@ import { putGuaranteedFirst, rankLongTermMemories } from "./memory-scoring";
 import { currentUserBurst, entityGuaranteeCap, extractEntitySignals, lookupEntityCandidates } from "./memory-entity-recall";
 import { analyzeContinuation, continuationFloor, getBoxLightIndex, lookupBoxCandidates } from "./memory-event-continuation";
 import { scheduleLinkBackfill } from "./memory-link-backfill";
-import { selectActiveCoreEntries } from "./core-memory-versions";
-import { cognitionEntriesForPrompt } from "./memory-cognition";
+import { isAutoCoreEntry, selectActiveCoreEntries } from "./core-memory-versions";
+import { cognitionEntriesForPrompt, correctionsOf, withoutOldSayings } from "./memory-cognition";
+import { isUserMemory } from "./memory-patch";
+import { memoryUserName } from "./memory-people";
 import { loadRecallStats } from "./memory-dynamics";
 import { STYLE_MULTIPLIER, loadAssociationStyle, loadLinks, loadRuminationTendency } from "./memory-links";
 import { kvGet } from "./kv-db";
@@ -35,6 +38,7 @@ import { loadCharacters } from "./character-storage";
 import { getSystemTimeZone, normalizeTimeZone } from "./character-time";
 import { dayNote } from "./date-anchors";
 import { zonedDay } from "./letter-post";
+import { markFaded, withoutResting } from "./memory-lifelike";
 
 /** 心情追蹤存的位置（見 mood-tracker；這裡直接讀，避免載入整個心情模組）。 */
 const MOOD_TRACK_KEY = "float_char_mood_v1";
@@ -106,6 +110,8 @@ export async function retrieveMemoriesForPrompt(...args: Parameters<typeof pickM
     const picked = await pickMemories(...args);
     // 她後來改口、取消了的：選哪幾條不變，只在送出時寫明那是以前的說法
     if (picked.length) attachPastNotes(args[0], picked, (await loadEntriesForPrompt(args[0])).filter(entry => entry.type === "long_term"), args[3]?.asOf);
+    // 很久以前的小事只剩大概（只改送出的那一行）；補寫以前的信照原文
+    markFaded(args[0], args[3]?.asOf === undefined ? picked : [], { history: args[3]?.history, events: args[3]?.events, text: args[1] }, Date.now());
     return picked;
 }
 
@@ -115,7 +121,7 @@ async function pickMemories(
     config: MemoryConfig,
     options?: {
         /** 這次對話的訊息（私聊、群聊）：有給就照這次對話逐則查，並抓實體與日期線索 */
-        history?: Array<{ role: string; content: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
+        history?: Array<{ role: string; content: string; createdAt?: string; mediaType?: string; isRetracted?: boolean; mediaData?: ChatMessage["mediaData"] }>;
         /** 沒有對話的 App：最近幾件事（舊到新），每件各自查一次 */
         events?: string[];
         /** 已經算好的查詢向量（同一段文字查好幾個角色時共用，見 embedContextQuery）；null 表示算過但沒有 */
@@ -131,11 +137,13 @@ async function pickMemories(
     // 便利貼上的事跟核心記憶一起常駐，不占這裡的名額
     const now = Date.now();
     // 剛收回、還沒整理到的訊息牽涉到的記憶先不拿出來
-    const stored = (await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term");
+    const stored = (await loadEntriesForPrompt(characterId)).filter(entry => entry.type === "long_term" && !isClosed(entry));
     const usable = withoutRetracted(stored, changedMessages(characterId), true);
-    const loaded = knownBy(usable, options?.asOf);
+    const known = knownBy(usable, options?.asOf);
+    // 他這幾天提過、她沒接的舊事先不拿出來；她自己說起就照常
+    const loaded = options?.asOf === undefined ? withoutResting(characterId, known, { history: options?.history?.map(msg => ({ ...msg, role: speakerRole(msg as Parameters<typeof speakerRole>[0]) })), events: options?.events, text: currentContext }, now) : known;
     // 連結功能上線前的舊記憶：閒下來時一小批一小批補連結（只寫連結，不改記憶）
-    scheduleLinkBackfill(characterId, loaded, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
+    scheduleLinkBackfill(characterId, known, { reload: () => loadMemoryEntriesByType(characterId, "long_term") });
     // 核心那邊擠不下的便利貼，照一般記憶想起
     const shown = shownPins(loaded, options?.asOf ?? now, config.coreMemoryTokenBudget);
     const allLongTerm = loaded.filter(entry => !shown.has(entry.id));
@@ -276,7 +284,7 @@ async function rerankCandidates(
     if (!isRerankReady(rerankConfig)) return null;
     const candidates = rankLongTermMemories(entries, { ...options, limit: RERANK_CANDIDATES, tokenBudget: Number.MAX_SAFE_INTEGER, rng: undefined, report: undefined });
     if (candidates.length < 2) return null;
-    const scores = await requestRerank(rerankConfig, query, candidates.map(entry => entry.content));
+    const scores = await requestRerank(rerankConfig, query, candidates.map(entry => currentContent(entry)));
     if (!scores) return null;
     // 點名必到的排最前面，重排序不會把它擠掉
     const ordered = putGuaranteedFirst(orderAfterRerank(candidates, scores, options.boosts), options.guaranteed, options.guaranteedCap);
@@ -323,13 +331,19 @@ export async function retrieveCoreMemoriesForPrompt(
     promisesOnly = false,
 ): Promise<MemoryEntry[]> {
     const entries = knownBy(withoutRetracted(await loadEntriesForPrompt(characterId), changedMessages(characterId), true), asOf);
-    const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core"));
-    const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"));
+    // 她糾正過、還沒重新整理：講到舊說法的那一條、那一句先不送。存著的不動；她自己寫的、改過的照送
+    const fixes = correctionsOf(entries);
+    const coreEntries = selectActiveCoreEntries(entries.filter(entry => entry.type === "core")).flatMap(entry => {
+        if (!fixes.length || !isAutoCoreEntry(entry) || isUserMemory(entry)) return [entry];
+        const content = withoutOldSayings(entry.content, fixes, memoryUserName(characterId));
+        return content === entry.content ? [entry] : content ? [{ ...entry, content }] : [];
+    });
+    const cognition = cognitionEntriesForPrompt(entries.filter(entry => entry.type === "cognition"), undefined, fixes);
     const now = asOf ?? Date.now();
     attachPastNotes(characterId, entries.filter(entry => entry.type === "long_term" && isPinned(entry, now)), entries, now);
     for (const list of [coreEntries, cognition]) list.forEach((entry, i) => {
         const cog = entry.type === "cognition";
-        const { text, found } = noteInside(characterId, entry.content, cog ? entry.updatedAt : entry.createdAt, entry.metadata?.block === "promises", cog ? /(?<=；)/ : /(?<=[。；\n])/, now);
+        const { text, found } = noteInside(characterId, entry.content, cog ? entry.updatedAt : typeof entry.metadata?.writtenAt === "string" ? entry.metadata.writtenAt : entry.createdAt, entry.metadata?.block === "promises", cog ? /(?<=；)/ : /(?<=[。；\n])/, now);
         if (!found.length) return;
         list[i] = { ...entry, content: text };
         setSentNote(list[i], { text: "", from: found.map(item => item.id) });
@@ -387,17 +401,18 @@ export function pinTextForPrompt(entry: MemoryEntry, now: number): string {
 }
 
 function datedPinText(entry: MemoryEntry, now: number): string {
+    const content = currentContent(entry);
     // 她改過日期的，照改過的那天算「明天」
     const at = new Date(entry.metadata?.dateEditedAt && typeof entry.metadata.eventAt === "string" ? entry.metadata.eventAt : entry.createdAt);
-    if (!Number.isFinite(at.getTime())) return entry.content;
+    if (!Number.isFinite(at.getTime())) return content;
     const zone = normalizeTimeZone(loadCharacters().find(character => character.id === entry.characterId)?.timeZone) || getSystemTimeZone();
-    const days = dayNote(entry.content, at, new Date(now), zone);
+    const days = dayNote(content, at, new Date(now), zone);
     const [noted, today] = [zonedDay(at, zone), zonedDay(new Date(now), zone)];
-    if (days) return noted === today ? `${entry.content}${days}` : `${entry.content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的；${days.slice(1)}`;
-    if (noted === today) return entry.content;
-    if (!/今天|今晚|今早|明天|明早|明晚|後天|昨天|這週|本週|下週|這禮拜|下禮拜|下星期|這星期|週末|這個月|下個月/.test(entry.content)) return entry.content;
-    if (/\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}/.test(entry.content)) return entry.content;
-    return `${entry.content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的）`;
+    if (days) return noted === today ? `${content}${days}` : `${content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的；${days.slice(1)}`;
+    if (noted === today) return content;
+    if (!/今天|今晚|今早|明天|明早|明晚|後天|昨天|這週|本週|下週|這禮拜|下禮拜|下星期|這星期|週末|這個月|下個月/.test(content)) return content;
+    if (/\d{1,2}\/\d{1,2}|\d{1,2}月\d{1,2}/.test(content)) return content;
+    return `${content}（${Number(noted.slice(5, 7))}/${Number(noted.slice(8))} 記的）`;
 }
 
 /** 便利貼那一條（retrieveCoreMemoriesForPrompt 併進來的「近期要記得」）。 */

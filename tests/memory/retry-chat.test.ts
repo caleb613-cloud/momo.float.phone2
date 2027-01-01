@@ -96,7 +96,7 @@ test("私聊失敗那行：只留最新的；後面有人說話就不放鈕；�
     assert.deepEqual(openReplyFailures(sid), [], "以前的不動");
     pushReplyFailure(sid, "⚠️ 回覆失敗：x");
     assert.equal(chat.loadChatMessages(sid).length, 4, "他回過之後的才換，以前的留著");
-    for (const line of ["⚠️ 追發失敗：x", "⚠️ 主動聯絡失敗：x（稍後會自動重試，不再重複提示）", "⚠️ 收到一半斷線了，下面只有前面那段", "⚠️ 動作執行失敗: x"]) assert.equal(isReplyFailureLine(line), false, line);
+    for (const line of ["⚠️ 追發失敗：x", "⚠️ 主動聯絡失敗：x（稍後會自動重試，不再重複提示）", "⚠️ 收到一半斷線了，下面只有前面那段", "⚠️ 動作執行失敗: x", "⚠️ 動作沒有完成：沒有成功"]) assert.equal(isReplyFailureLine(line), false, line);
 });
 
 test("重新生成送出去的跟第一次一樣：失敗那行不會被當成她沒傳新訊息；她真的沒說話就照舊是接著說", async () => {
@@ -116,8 +116,9 @@ test("重新生成送出去的跟第一次一樣：失敗那行不會被當成�
 
 test("聊天室：失敗那行的鈕等於「請對方回覆」，生成中不放", () => {
     const room = readFileSync("components/chat/chat-room.tsx", "utf8").replace(/\r\n/g, "\n");
-    assert.match(room, /const failedLine = isGenerating \|\| revealState \? null : failureToRetry\(projectedMessages\)/);
-    assert.match(room, /canRegenerate && <RegenerateButton onClick=\{\(\) => rowEvents\.regenerateFailed\(msg\.id\)\}/);
+    assert.match(room, /const failedLine = viewingPast \|\| isGenerating \|\| revealState \? null : failureToRetry\(projectedMessages\)/);
+    assert.match(room, /const canRegenerate = !!notice && !isGenerating && !revealState;/);
+    assert.match(room, /onRedo=\{canRegenerate \? \(\) => rowEvents\.regenerateFailed\(msg\.id\) : undefined\}/);
     assert.match(room, /bypassReplyHoldOnce\(session\.id\);\n        void triggerAIResponse\(\);\n    \};/);
     assert.equal(room.match(/clearReplyFailures\(failedBefore\)/g)?.length, 2);
     assert.doesNotMatch(room, /content: `⚠️ \$\{(?:errorPrefix|formatFailureLine)/);

@@ -16,13 +16,13 @@ test("上面放得下就放上面，放不下才放下面，都不蓋到泡泡",
     assert.equal(placeMessageMenu({ top: 120, bottom: 160 }, 138, area).side, "below");
 });
 
-test("九格上五下四，十格上五下五，七、八格維持一排四格；放不下或字放大就退回四格，不超出畫面", () => {
+test("九格上五下四，十格上五下五，七、八格維持一排四格；放不下或字放大時九格一排三格、十格一排四格，不超出畫面", () => {
     assert.equal(messageMenuGrid(9, 402).columns, 5);
     assert.equal(messageMenuGrid(10, 402).columns, 5);
     assert.equal(messageMenuGrid(10, 375).columns, 5);
     for (const count of [7, 8, 11]) assert.deepEqual(messageMenuGrid(count, 402), { columns: 4, cell: 74 });
-    assert.equal(messageMenuGrid(9, 360).columns, 4);
-    assert.equal(messageMenuGrid(9, 402, 1.3).columns, 4);
+    assert.equal(messageMenuGrid(9, 360).columns, 3);
+    assert.equal(messageMenuGrid(9, 402, 1.3).columns, 3);
     assert.equal(messageMenuGrid(2, 402).columns, 2);
     for (const width of [320, 360, 402, 430]) for (const scale of [1, 1.15, 1.3]) for (let count = 1; count <= 12; count += 1) {
         const { columns, cell } = messageMenuGrid(count, width, scale);

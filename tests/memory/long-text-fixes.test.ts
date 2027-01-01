@@ -10,7 +10,7 @@ import { houseProse, houseProseKindForTags, saveProse } from "../../lib/house-pr
 import { dreamStyleReminder } from "../../lib/dream-story";
 import { dreamWakeRules } from "../../lib/dream-wake";
 import { DREAMS_KEY, DREAM_STORIES_KEY, lastDreamWake } from "../../lib/dream-variety";
-import { buildStorySettingsPrompt } from "../../lib/story-engine";
+import { buildStorySettingsPrompt, storyFieldOrder } from "../../lib/story-engine";
 import * as bi from "../../lib/bilingual-prompt-defaults";
 import { kvSet } from "../../lib/kv-db";
 
@@ -155,28 +155,25 @@ test("365 附上最近一次醒來寫的；第一次、別的角色、這場自�
 });
 test("334 醒來那段的最後提醒不提對白；夢裡照舊", () => {
   for (const style of ["inner", "action"] as const) {
-    assert.match(dreamStyleReminder(style, "阿澈", true), /獨處/); assert.doesNotMatch(dreamStyleReminder(style, "阿澈", true), /對白|語氣/);
+    assert.ok(dreamStyleReminder(style, true)); assert.doesNotMatch(dreamStyleReminder(style, true), /對白|對話/);
   }
-  assert.match(dreamStyleReminder("inner", "阿澈"), /每個動作與對白/);
+  assert.equal(dreamStyleReminder("hazy", true), "", "醒了就不再跳"); assert.match(dreamStyleReminder("action"), /對話和場景變化/);
 });
 
 // ── 332、333、335 ──
-test("332 劇情照開著的方案列出欄位順序；沒開、自己寫位置的不加", async () => {
-  assert.match(buildStorySettingsPrompt(undefined), /欄位順序：<content> → <story_status> → <story_theater> → <summary>，每個都要寫。$/);
-  const { loadStorySchemeRepository, saveStorySchemeRepository } = await import("../../lib/story-storage") as never as Record<string, (x?: unknown) => { statusSchemes: Array<{ prompt: string }>; theaterSchemes: Array<{ prompt: string }> }>;
-  const repo = loadStorySchemeRepository();
-  const put = (status: string, theater: string) => saveStorySchemeRepository({ ...repo, statusSchemes: repo.statusSchemes.map(s => ({ ...s, prompt: status })), theaterSchemes: repo.theaterSchemes.map(s => ({ ...s, prompt: theater })) });
-  put("在 </content> 之後、<summary> 之前輸出 <story_status>，寫時間。", "");
-  assert.match(buildStorySettingsPrompt(undefined), /順序：<content> → <story_status> → <summary>/);
-  put("", ""); assert.doesNotMatch(buildStorySettingsPrompt(undefined), /欄位順序/);
-  put("在最前面輸出 <story_status>。", ""); assert.doesNotMatch(buildStorySettingsPrompt(undefined), /欄位順序/);
-  saveStorySchemeRepository(repo);
+test("332 劇情欄位順序：整包只講一次，照這一局開的欄位組；方案自己寫位置的不排它", () => {
+  const status = "在 </content> 之後、<summary> 之前輸出 <story_status>，寫時間。", theater = "在 </content> 之後、<summary> 之前輸出 <story_theater>，寫彩蛋。";
+  assert.match(storyFieldOrder([status, theater], { ending: true, world: true }), /<content> → <story_status> → <story_theater> → <summary> → <his_side>（有不在場的時間才寫） → <story_ending>（寫結局才寫） → <story_file> → <story_world>。/);
+  assert.match(storyFieldOrder([status, ""]), /<content> → <story_status> → <summary> → <his_side>（有不在場的時間才寫） → <story_file>。/);
+  const own = storyFieldOrder(["在最前面輸出 <story_status>。", ""]);
+  assert.doesNotMatch(own, /<story_status>/); assert.match(own, /禁止放進 <content>/);
+  assert.doesNotMatch(buildStorySettingsPrompt(undefined), /欄位順序/);
 });
 test("333 日記寫給自己、信寫給收信的人，禁止照留", () => {
   assert.equal(houseProseKindForTags(["diary", "entries"]), "diary");
   const letter = houseProse("first"), diary = houseProse("diary");
-  assert.match(letter, /像他寫給收信那個人的信/); assert.doesNotMatch(letter, /寫給自己看的日記|像台灣出版的小說或散文/);
-  assert.match(diary, /寫給自己看的日記/); assert.doesNotMatch(diary, /像台灣出版的小說或散文/);
+  assert.match(letter, /像他寫給收信那個人的信/); assert.doesNotMatch(letter, /寫給自己看的日記|像台灣出版的小說/);
+  assert.match(diary, /寫給自己看的日記/); assert.doesNotMatch(diary, /像台灣出版的小說/);
   assert.deepEqual(diary.split("\n").slice(2), letter.split("\n").slice(2), "只換第一行的引導");
   saveProse("first", "【私人書寫】用條列。");
   assert.ok(houseProse("diary").includes("用條列") && houseProse("first").includes("用條列"), "改過的那一段兩邊都用");

@@ -1,6 +1,8 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { firstChar } from "@/lib/first-char";
+import { DEFAULT_NETEASE_API_BASE } from "@/lib/music-api-defaults";
 import { CoverImage } from "./cover-image";
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
@@ -903,7 +905,7 @@ function MineTab({ player, formatTime, onPlayNetease, onPlayAll, activePlaylist,
             <div className="music-mine-hero">
                 <div className="music-mine-hero-body">
                     <div className="music-mine-ava">
-                        {userDetail?.avatarUrl ? <img src={userDetail.avatarUrl} alt="" /> : <span>{Array.from(userDetail?.nickname || "我")[0]}</span>}
+                        {userDetail?.avatarUrl ? <img src={userDetail.avatarUrl} alt="" /> : <span>{firstChar(userDetail?.nickname || "我")}</span>}
                     </div>
                     <div className="music-mine-name">{userDetail?.nickname || "未登入"}</div>
                     {userDetail?.signature && <div className="music-mine-sig">{userDetail.signature}</div>}
@@ -1221,6 +1223,9 @@ function LocalPlayer({ track, index, onPlay, formatTime }: {
     );
 }
 
+/** 放歌時私聊會帶上歌名和歌詞：在音樂這邊先說一聲 */
+const LISTEN_NOTE = "放歌時去私聊，他會知道你在聽哪首";
+
 // ── Song List (local) ──
 function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     tracks: MusicTrack[];
@@ -1235,6 +1240,7 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
     return (
         <div className="music-list music-local">
             <LocalPlayer track={tracks[currentIndex] ?? tracks[0]} index={currentIndex} onPlay={onPlay} formatTime={formatTime} />
+            <p className="music-settings-hint music-local-note">{LISTEN_NOTE}</p>
             <h2 className="music-local-heading">全部曲目 <span>{tracks.length} 首</span></h2>
             {tracks.map((track, idx) => {
                 const isCurrent = player.currentTrack?.id === track.id;
@@ -1250,7 +1256,14 @@ function SongList({ tracks, player, formatTime, onDelete, onPlay }: {
                         </div>
                         <div className="music-song-info">
                             <button type="button" className="music-song-title" onClick={() => onPlay(track)}>{track.title}</button>
-                            <div className="music-song-artist">{track.artist}</div>
+                            <div className="music-song-artist">
+                                {track.liked && (
+                                    <svg className="music-song-liked" role="img" aria-label="已喜歡" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                                    </svg>
+                                )}
+                                {track.artist}
+                            </div>
                         </div>
                         <div className="music-song-duration">{formatTime(track.duration)}</div>
                         <div className="music-song-actions">
@@ -1581,7 +1594,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round"><rect x="2" y="3" width="20" height="18" rx="2" /><path d="M8 12h8M8 16h5" /></svg>
                     </div>
                     <div className="music-empty-text">沒有歌單</div>
-                    <div className="music-empty-text" style={{ fontSize: "calc(11px*var(--app-text-scale,1))", opacity: 0.5 }}>請先在設定中登入網易雲帳號</div>
+                    <div className="music-empty-text" style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", opacity: 0.5 }}>請先在設定中登入網易雲帳號</div>
                 </div>
             ) : (
                 <div className="music-playlist-grid">
@@ -1810,7 +1823,7 @@ function MusicSettingsTab({ onBack, onSaved, onOpenCss }: { onBack: () => void; 
             <div className="music-settings-body">
                 <div className="music-settings-section">
                     <div className="music-settings-label">網易雲 API 網址</div>
-                    <div className="music-settings-hint">預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 地址</div>
+                    <div className="music-settings-hint">{DEFAULT_NETEASE_API_BASE ? "預設使用公共服務，也可以改成自己的 NeteaseCloudMusicApi 網址" : "填自己的 NeteaseCloudMusicApi 網址，才能搜尋和播放線上音樂；不填就只放裝置上的歌"}</div>
                     <input
                         className="music-settings-input"
                         placeholder="https://your-api.vercel.app"
@@ -2062,7 +2075,7 @@ function MusicCssEditor({ onClose, onSave }: { onClose: () => void; onSave: (css
                 <div className="music-settings-hint">輸入 CSS 程式碼，覆蓋音樂頁面任意樣式</div>
                 <textarea
                     className="music-settings-input"
-                    style={{ height: 280, resize: "none", fontFamily: "'SF Mono', 'Menlo', 'Monaco', monospace", fontSize: "calc(13px*var(--app-text-scale,1))", lineHeight: 1.6, padding: "12px 14px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
+                    style={{ height: 280, resize: "none", fontFamily: "'SF Mono', 'Menlo', 'Monaco', monospace", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", lineHeight: 1.6, padding: "12px 14px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}
                     value={css}
                     onChange={e => setCss(e.target.value)}
                     placeholder="/* 在此輸入自訂 CSS... */"

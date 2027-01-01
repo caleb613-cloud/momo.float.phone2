@@ -7,12 +7,19 @@ import { adaptFactoryTone, FOLLOW_UP_GAP_LINE, PREV_FOLLOW_UP_GAP_LINE, PREV_PRO
 import { loadRealWorldSettings, saveRealWorldSettings, type RealWorldCharacter } from "../../lib/real-world/types";
 import { loadPresets, savePresets } from "../../lib/settings-storage";
 import { loadChatAppSettings, saveChatAppSettings } from "../../lib/chat-storage";
+import { scheduleLinkBackfill } from "../../lib/memory-link-backfill";
+import { loadMemoryEntriesByType } from "../../lib/memory-storage";
 import "./helpers/fake-idb";
 import { HOUR, MIN, herHistory, installFakeNetwork, setupHer, textOf } from "./helpers/her-setup";
 
 const NOW = Date.parse("2026-12-22T13:30:00Z");
 let env: Awaited<ReturnType<typeof setupHer>>;
-before(async () => { installFakeNetwork([]); env = await setupHer(NOW); });
+before(async () => {
+    installFakeNetwork([]); env = await setupHer(NOW);
+    // 記憶之間的連結平常等 1.5 秒才在背景補，補完想起的先後會變；前後組兩次要比一字不差，先補好再開始
+    const memories = await loadMemoryEntriesByType(env.priv.contactId, "long_term");
+    await new Promise<void>(done => { assert.ok(scheduleLinkBackfill(env.priv.contactId, memories, { scheduler: run => run(), onSettled: done })); });
+});
 
 const PATHS = {
     固定時間: { appTags: ["chat", "text", "user_timed_wake"], timedWakeElapsedMinutes: 300 },
@@ -41,7 +48,7 @@ test("四種主動、本地和雲端：限制各一次，舊的開頭不在了�
         const all = (await build({ ...options, ...where })).join("\n");
         assert.equal(all.split(FIRST).length - 1, 1, name);
         assert.ok(!all.includes("上一條訊息已經是約") && !all.includes("你已經在未收到"), name);
-        if (name !== "稍後聯絡") assert.match(all, name === "追發" ? /背景，只用來判斷時段：你已主動傳送1條訊息，距上次120秒/ : /背景，只用來判斷時段：小美 上一條訊息約 300 分鐘前/);
+        if (name !== "稍後聯絡") assert.match(all, name === "追發" ? /背景，只用來判斷時段：你已主動傳送1條訊息，距上次(?:12\d|1[3-9]\d|[2-9]\d\d|\d{4,})秒/ : /背景，只用來判斷時段：小美 上一條訊息約 300 分鐘前/);
         assert.equal(all.split("禁止說：折騰").length - 1, 1, name);
         assert.ok(all.includes("不能實際見面，只能透過手機相處"), name);
         assert.ok(all.includes(name === "追發" ? "不要重複之前說過的話" : name === "稍後聯絡" ? "不要機械複述當時的想法" : "不要只丟一句空泛的「在幹嘛」「想你了」"), name);

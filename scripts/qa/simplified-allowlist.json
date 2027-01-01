@@ -2,6 +2,11 @@
   "$comment": "simplified-scan 的允許清單：刻意保留的簡體。每條要寫 reason。file 結尾是 / 代表整個資料夾；kind 可填 string、regex、jsx、line；contains／pattern 限定字串內容。同一字面值或上下 3 行內已有對應繁體寫法的會自動算「簡繁並列」，不用登記。 vocab: true 的條目只用在誤譯詞檢查（--vocab）。",
   "entries": [
     {
+      "file": "lib/plain-talk.ts",
+      "contains": "雇主",
+      "reason": "台灣正式用字就是「雇主」（勞動基準法），照指定的原文寫"
+    },
+    {
       "file": "components/world-builder/scene-store.ts",
       "contains": "/models/",
       "reason": "檔案的實際名稱，改了會讀不到檔"
@@ -190,6 +195,11 @@
       "reason": "舊出廠原文逐字保留，用來比對手機裡存著的舊副本；只比對，不會送出也不會顯示"
     },
     {
+      "file": "lib/prompt-once-more.ts",
+      "contains": "克制",
+      "reason": "同上：跟出廠提示詞比對的那一行"
+    },
+    {
       "file": "lib/checkphone-factory-compat.ts",
       "contains": "克制",
       "reason": "同上：查手機舊模板的「剋制」換成「克制」"
@@ -200,6 +210,11 @@
       "reason": "「調度」「克制」是台灣正體寫法，OpenCC 會誤轉成「排程」「剋制」"
     },
     {
+      "file": "lib/prompt-fold.ts",
+      "contains": "小傢伙",
+      "reason": "「傢伙」是台灣正體寫法，OpenCC 會誤轉成「傢夥」"
+    },
+    {
       "file": "lib/house-prose.ts",
       "contains": "小傢伙",
       "reason": "「傢伙」是台灣正體寫法，OpenCC 會誤轉成「傢夥」"
@@ -208,6 +223,11 @@
       "file": "lib/house-prose.ts",
       "contains": "克制的人",
       "reason": "「克制」是台灣正體寫法，OpenCC 會誤轉成「剋制」"
+    },
+    {
+      "file": "lib/prompt-wording.ts",
+      "contains": "克制",
+      "reason": "同上：要換掉的出廠原文裡就是「克制」"
     }
   ]
 }

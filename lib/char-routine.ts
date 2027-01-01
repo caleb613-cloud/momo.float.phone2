@@ -1,6 +1,7 @@
 // lib/char-routine.ts — 角色作息：睡覺時段與忙碌時段（上班、上課…），本體不套用。
 // 全部同步、只讀本機快取；提示詞與日程生成共用。時間一律按「角色那邊」的時區算。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { kvGet, kvSet } from "./kv-db";
 import type { ChatMessage } from "./chat-storage";
 import type { Character } from "./character-types";
@@ -553,7 +554,7 @@ export function buildRoutineNowLines(
     const { min } = zoned(now, timeZone);
     const ahead = hints?.sleepWindows.some(([start, end]) => min >= start && min < end);
     const doing = woken ? "" : ongoingPlanText(hints, now, timeZone);
-    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : ahead ? "狀態：醒著（日程這時排了睡覺，還沒睡）" : doing ? `狀態：${doing}${how === "observe" ? "" : "，看得到訊息"}` : "狀態：空閒");
+    lines.push(woken ? "狀態：醒著（這段時間本來在睡覺，中途醒了）" : ahead ? (lateAt && !chattingLate ? "狀態：醒著（日程這時還排著睡覺，已經提前醒了）" : "狀態：醒著（日程這時排了睡覺，還沒睡）") : doing ? `狀態：${doing}${how === "observe" ? "" : "，看得到訊息"}` : "狀態：空閒");
   }
   if (chattingLate) {
     lines.push(`事實：已經過了平常睡覺的時間，你們還在聊${heated ? "，而且情緒還沒平復" : ""}，你還醒著。`);
@@ -585,7 +586,7 @@ export async function generateCharRoutine(character: Character): Promise<CharRou
   ].join("\n");
   const res = await simpleLLMCall(apiConfig, [
     { role: "system", content: system },
-    { role: "user", content: `請為「${character.name}」產生作息 JSON。` },
+    { role: "user", content: withPlainTaiwan(`請為「${character.name}」產生作息 JSON。`) },
   ], { temperature: 0.8, max_tokens: 4096 });
   if (res.error || !res.content) throw new Error(res.error || "模型沒有回應，請再試一次。");
   const text = res.content.replace(/```[a-zA-Z]*/g, "").trim();

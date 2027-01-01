@@ -1,4 +1,5 @@
 "use client";
+import { firstChar } from "@/lib/first-char";
 import { explainRequestFailure } from "@/lib/usage-log";
 import { appStyle } from "@/lib/app-styles";
 import { StyleChoice } from "@/components/ui/style-choice";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/map-storage";
 import { ADVENTURE_THEMES } from "./map-text-stream";
 import { loadCharacters } from "@/lib/character-storage";
+import { firstChatApi } from "@/lib/chat-api-configs";
 import { loadApiConfigs, loadBindingConfig, resolveBinding, resolveUserIdentity, resolveAuxiliaryApiConfig } from "@/lib/settings-storage";
 import { type DMContext, expandEvent, companionDeclare, resolveRound, rollD100, ROLL_LABELS, formatGameTime, pickEncounter, shouldTriggerEncounter, setDMDebugCallback, shouldAutoSummarize, hasUnsummarizedJournal, generateAdventureSummary, generateEnding, rebuildEndingContext, companionsHere, GONE_COMPANION, type EndingResult, DEFAULT_DM_ENDING_PROMPT } from "@/lib/map-rpg-engine";
 import { STAT_LABELS, ALL_STATS } from "@/lib/map-types";
@@ -508,7 +510,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       const present = companionsHere(save, charName);
@@ -657,8 +659,9 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
   const handleRetryEnding = useCallback(() => {
     const apiConfigs = loadApiConfigs();
-    const slot = resolveBinding(loadBindingConfig(), save.agents.length === 1 ? save.agents[0].characterId : undefined, "adventure");
-    const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+    const bindings = loadBindingConfig();
+    const slot = resolveBinding(bindings, save.agents.length === 1 ? save.agents[0].characterId : undefined, "adventure");
+    const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
     if (!apiConfig?.apiKey) {
       pushMessages({ id: mkId(), type: "system", text: NO_API_MESSAGE });
       return;
@@ -757,7 +760,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
   const autoSummarize = useCallback(() => {
     const latestSave = saveRef.current;
     if (!shouldAutoSummarize(latestSave)) return;
-    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
     if (summaryApi?.apiKey) generateAdventureSummary(latestSave, skeleton.world.name, summaryApi).catch(() => undefined);
   }, [skeleton]);
 
@@ -798,7 +801,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       // ── Phase 3: Companions declare — detect already-replied from stream ──
@@ -925,7 +928,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const bindings = loadBindingConfig();
       const firstCharId = save.agents[0]?.characterId || characters[0]?.id || "";
       const slot = firstCharId ? resolveBinding(bindings, firstCharId, "adventure") : null;
-      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
 
       if (apiConfig?.apiKey) {
         const companionIds = companionsHere(save, charName).map(a => a.characterId);
@@ -1118,7 +1121,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const apiConfigs = loadApiConfigs();
       const bindings = loadBindingConfig();
       const slot = resolveBinding(bindings, characterId, "adventure");
-      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       logHere();
@@ -1164,7 +1167,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       const dmSlot = save.agents.length === 1
         ? resolveBinding(bindings, save.agents[0].characterId, "adventure")
         : resolveBinding(bindings, undefined, "adventure");
-      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+      const apiConfig = (dmSlot?.apiConfigId ? apiConfigs.find(c => c.id === dmSlot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
       if (!apiConfig?.apiKey) throw new Error(NO_API_MESSAGE);
 
       const playerName = userIdentity?.name || "你";
@@ -1230,7 +1233,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
   // ── Archive adventure ──
   const handleArchive = useCallback(() => {
-    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+    const summaryApi = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
     if (summaryApi?.apiKey && hasUnsummarizedJournal(save)) {
       generateAdventureSummary(save, skeleton.world.name, summaryApi).catch(() => undefined);
     }
@@ -1553,7 +1556,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 if (!ch || a.currentNodeId !== save.currentNodeId) return null;
                 return (
                   <button key={a.characterId} type="button" onClick={() => handleFreeModeChat(a.characterId)} disabled={freeModeReplying}>
-                    <span className="adv-face" style={ch.avatar ? { backgroundImage: `url(${ch.avatar})` } : undefined}>{ch.avatar ? null : ch.name.slice(0, 1)}</span>
+                    <span className="adv-face" style={ch.avatar ? { backgroundImage: `url(${ch.avatar})` } : undefined}>{ch.avatar ? null : firstChar(ch.name)}</span>
                     <small>{ch.name}</small>
                   </button>
                 );
@@ -1607,7 +1610,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
       {pickerOverlay && (
         <div className="adv-scrim">
           <div className="adv-paper adv-roll">
-            <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.2em" }}>
+            <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.2em" }}>
               誰來擲骰子？
             </div>
             <div style={{
@@ -1630,7 +1633,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               ))}
             </div>
             {pickerOverlay.settled && (
-              <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-accent)", letterSpacing: "0.15em" }}>
+              <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-accent)", letterSpacing: "0.15em" }}>
                 就是你了！
               </div>
             )}
@@ -1673,18 +1676,18 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               @keyframes result-pop { 0% { transform: scale(0.8) translateY(15px); opacity: 0; } 50% { transform: scale(1.1) translateY(-5px); } 100% { transform: scale(1) translateY(0); opacity: 1; } }
               @keyframes text-glow { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
               .roll-btn { min-height: 46px; padding: 8px 40px; border-radius: 100px; background: var(--adv-moss); border: 1px solid var(--adv-moss-line); color: var(--adv-roll-fg, var(--c-adv-text)); font-size: calc(15px*var(--app-text-scale,1)); font-weight: 400; letter-spacing: 0.2em; cursor: pointer; font-family: inherit; transition: all 0.2s; position: relative; overflow: hidden; width: 100%; box-sizing: border-box; }
-              .roll-btn:hover { transform: translateY(-2px); opacity: 0.9; }
+              @media (hover: hover) and (pointer: fine) { .roll-btn:hover { transform: translateY(-2px); opacity: 0.9; } }
               .roll-btn:active { transform: translateY(1px); opacity: 0.8; }
             `}</style>
 
             {/* Who is rolling */}
-            <div style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em" }}>
+            <div style={{ fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em" }}>
               {diceOverlay.name}
             </div>
 
             {/* Stat info */}
             <div style={{
-              fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
+              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
               background: "var(--c-adv-input-bg)", padding: "6px 16px", borderRadius: 20,
               border: "1px solid var(--c-adv-input-border)",
             }}>
@@ -1717,7 +1720,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 {diceNumber}
               </div>
             ) : !diceRolling && diceNumber === 0 ? (
-              <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.25em" }}>
+              <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", letterSpacing: "0.25em" }}>
                 D100
               </div>
             ) : null}
@@ -1734,7 +1737,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Character: auto-roll indicator */}
               {!diceOverlay.isPlayer && !diceRolling && diceNumber === 0 && (
                 <div style={{
-                  fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-accent)",
+                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-accent)",
                   letterSpacing: "0.1em", textAlign: "center", padding: "10px 0",
                 }}>
                   {diceOverlay.name} 投擲中...
@@ -1744,7 +1747,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Rolling status */}
               {diceRolling && (
                 <div style={{
-                  fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
+                  fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-dim)", letterSpacing: "0.15em",
                   padding: "10px 0", textAlign: "center",
                   background: "var(--c-adv-input-bg)", borderRadius: 100,
                   border: "1px solid var(--c-adv-input-border)", width: "100%",
@@ -1938,7 +1941,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               {/* Manual summary button (for this world) */}
               <h3>冒險總結</h3>
               <button type="button" className="adv-main" onClick={async () => {
-                const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || loadApiConfigs().find(c => c.apiKey);
+                const apiConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") || firstChatApi(loadApiConfigs(), loadBindingConfig());
                 if (!apiConfig?.apiKey) {
                   pushMessages({ id: mkId(), type: "system", text: NO_API_MESSAGE });
                   return;
@@ -1969,7 +1972,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 const nodeName = allNodes.find(n => n.id === a.currentNodeId)?.name || "未知";
                 return (
                   <article key={a.characterId} className="adv-mate">
-                    <span className="adv-face" style={avatar ? { backgroundImage: `url(${avatar})` } : undefined}>{avatar ? null : name.slice(0, 1)}</span>
+                    <span className="adv-face" style={avatar ? { backgroundImage: `url(${avatar})` } : undefined}>{avatar ? null : firstChar(name)}</span>
                     <div>
                       <h3>{name}</h3>
                       <p>{nodeName} · HP {a.hp}/{a.maxHp} · 好感 {a.affinity}</p>
@@ -2057,8 +2060,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                 fontFamily: "inherit",
               }}
             >
-              <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 700)" as "bold", lineHeight: 1.2 }}>{label}</span>
-              <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: active ? "var(--c-adv-accent)" : "var(--c-adv-text-muted)", lineHeight: 1.2 }}>
+              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 700)" as "bold", lineHeight: 1.2 }}>{label}</span>
+              <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: active ? "var(--c-adv-accent)" : "var(--c-adv-text-muted)", lineHeight: 1.2 }}>
                 {filterCounts[val]} 條
               </span>
             </button>
@@ -2099,8 +2102,8 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
               <div style={{ padding: "var(--adv-debug-pad, 16px 16px 12px)", borderBottom: "1px solid var(--c-adv-input-border)", background: "var(--c-adv-debug-header-bg)", flexShrink: 0 }}>
                 <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "calc(18px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
-                    <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
+                    <div style={{ fontSize: "calc(var(--type-title) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color: "var(--c-adv-text)", lineHeight: 1.2 }}>除錯記錄</div>
+                    <div style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", marginTop: 5, lineHeight: 1.4 }}>
                       {debugLog.length > 0 ? `${debugLog.length} 條互動記錄` : "觸發事件後會顯示 AI 互動記錄"}
                     </div>
                   </div>
@@ -2117,7 +2120,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                         border: "1px solid var(--c-adv-input-border)",
                         background: "var(--c-adv-input-bg)",
                         color: debugLog.length === 0 ? "var(--c-adv-text-muted)" : "var(--c-adv-text)",
-                        fontSize: "calc(13px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                         fontWeight: "var(--adv-debug-weight, 700)" as "bold",
                         cursor: debugLog.length === 0 ? "default" : "pointer",
                         fontFamily: "inherit",
@@ -2152,7 +2155,7 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
 
               <div style={{ flex: 1, overflow: "auto", padding: "14px 14px 18px" }}>
                 {filteredLog.length === 0 ? (
-                  <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(13px*var(--app-text-scale,1))", textAlign: "center", padding: "64px 18px" }}>
+                  <div style={{ color: "var(--c-adv-text-muted)", fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))", textAlign: "center", padding: "64px 18px" }}>
                     {debugLog.length === 0 ? "目前頁面暫無 AI 互動記錄；觸發事件或繼續行動後會顯示。" : "此分類暫無記錄"}
                   </div>
                 ) : filteredLog.map((log, i) => {
@@ -2186,13 +2189,13 @@ export default function MapView({ world, save, onSaveUpdate, onBack, onBusyChang
                       }}
                     >
                       <div style={{ padding: "10px 12px", background: bg, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, borderBottom: "1px solid var(--c-adv-input-border)" }}>
-                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color, lineHeight: 1.25, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", fontWeight: "var(--adv-debug-weight, 800)" as "bold", color, lineHeight: 1.25, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {log.type}
                         </span>
-                        <span style={{ fontSize: "calc(12px*var(--app-text-scale,1))", color: "var(--c-adv-text-muted)", flexShrink: 0 }}>{log.time}</span>
+                        <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--c-adv-text-muted)", flexShrink: 0 }}>{log.time}</span>
                       </div>
                       <pre style={{
-                        fontSize: "calc(12px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                         color: "var(--c-adv-text)",
                         margin: 0,
                         padding: "12px",

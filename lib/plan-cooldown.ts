@@ -17,7 +17,16 @@ export type CoolingPlan = { words: string[]; shown: string[]; text: string };
 
 /** 熬夜聊到半夜還算同一天 */
 const LATE_MS = 5 * 3_600_000;
-const logicalDay = (at: number, timeZone: string) => zonedDay(new Date(at - LATE_MS), timeZone);
+/** 同一則訊息會被問很多次（微信雲端按時段重算幾百次），換算時區很慢：算過的記著 */
+const days = new Map<string, string>();
+const logicalDay = (at: number, timeZone: string) => {
+  const key = `${at}|${timeZone}`, known = days.get(key);
+  if (known !== undefined) return known;
+  if (days.size >= 1000) days.clear();
+  const day = zonedDay(new Date(at - LATE_MS), timeZone);
+  days.set(key, day);
+  return day;
+};
 
 /** 一條約定裡的關鍵詞：把到處都有的字當成分隔，剩下的就是專門講這件事的詞 */
 export function planWords(text: string, skip: string[] = []): string[] {
@@ -46,7 +55,7 @@ export function planWords(text: string, skip: string[] = []): string[] {
 }
 const hits = (text: string, words: string[]) => words.filter(word => text.includes(word));
 /** 說的是不是這件事。loose：便利貼上特地記的，講到一個詞就算；記憶裡的句子長，要三個字以上的詞、或兩個詞才算 */
-const about = (text: string, words: string[], loose: boolean): boolean => {
+export const aboutPlan = (text: string, words: string[], loose: boolean): boolean => {
   const found = hits(text, words);
   return loose ? found.length > 0 : found.some(word => word.length >= 3) || found.length >= 2;
 };
@@ -89,7 +98,7 @@ export function coolingPlans(input: { characterId: string; plans: Plan[]; histor
     const asked = hers.slice(-3).join("\n");
     for (const plan of plans) {
       // 她剛講到才接的不算他主動帶
-      if (!about(text, plan.words, plan.loose) || hits(asked, plan.words).length) continue;
+      if (!aboutPlan(text, plan.words, plan.loose) || hits(asked, plan.words).length) continue;
       // 記憶裡的句子只留真的講到的那幾個詞，其他字不拿來當同一件事
       const words = plan.loose ? plan.words : hits(text, plan.words);
       if (!mentions.some(item => hits(item.words.join("|"), words).length)) mentions.push({ words, day, ...(plan.loose ? { loose: true } : {}) });
@@ -102,7 +111,7 @@ export function coolingPlans(input: { characterId: string; plans: Plan[]; histor
   const talking = hers.slice(-6).join("\n");
   const scene = offline ? recentHis.slice(-4).join("\n") : "";
   return mentions.flatMap(item => {
-    const same = plans.filter(plan => about(item.words.join("|"), plan.words, plan.loose));
+    const same = plans.filter(plan => aboutPlan(item.words.join("|"), plan.words, plan.loose));
     const words = [...new Set([...item.words, ...same.flatMap(plan => plan.loose ? plan.words : [])])];
     if (same.some(plan => plan.due) || hits(talking, words).length || (scene && hits(scene, words).length)) return [];
     const shown = words.filter(word => !words.some(other => other !== word && other.includes(word))).slice(0, 6);

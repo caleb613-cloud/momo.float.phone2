@@ -2,6 +2,7 @@
 
 import { extractHiddenBlocks } from "@/lib/hidden-blocks";
 import { isToolFlowMessage } from "@/lib/tool-flow-message";
+import { BODY_NUMBERS_RULE } from "@/lib/plain-talk";
 import { plainTalkAndRested } from "@/lib/rested-topics";
 import { toneAfter } from "@/lib/tone-rule";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -72,15 +73,16 @@ import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds"
 import { FloatInviteSection } from "@/components/chat/float-invite-section";
 import { AutoScheduleSection } from "@/components/chat/auto-schedule-section";
 import { PeekPhoneSection } from "@/components/chat/peek-phone-section";
+import { ChatAlbumPage } from "@/components/chat/chat-album-page";
 import { ChatTextImportDialog } from "@/components/chat/chat-text-import-dialog";
-import { ChevronRight, Image as ImageIcon, Video, Mic, UserMinus, UserPlus, Users, Pin, Ban, MessageSquare, Search, AlertCircle, Code, Laptop, Trash2, Smile, Sparkles, X, Play, Upload, Download, Save, FolderOpen, Camera, RefreshCw, type LucideIcon } from "lucide-react";
+import { ChevronRight, Image as ImageIcon, Images, Video, Mic, UserMinus, UserPlus, Users, Pin, Ban, MessageSquare, Search, AlertCircle, Code, Laptop, Trash2, Smile, Sparkles, X, Play, Upload, Download, Save, FolderOpen, Camera, RefreshCw, type LucideIcon } from "lucide-react";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { useDiscardGuard } from "./use-discard-guard";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
-import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, type OfflineStyle } from "@/lib/chat-offline-bridge";
+import { normalizeOfflineStyle, OFFLINE_STYLE_LABELS, OFFLINE_STYLE_NOTES, OFFLINE_STYLES, type OfflineStyle } from "@/lib/chat-offline-bridge";
 import { isAiSelfCharacter } from "@/lib/real-world/prompt";
 import { PageShell } from "@/components/ui/page-shell";
 import { AfterPaint } from "@/components/ui/after-paint";
@@ -495,6 +497,7 @@ export function ChatSettingsPanel({
     const cssGuard = useDiscardGuard(customCSS !== savedCSS, () => { setCustomCSS(savedCSS); setEditingCSS(false); });
     const [showScreenEffects, setShowScreenEffects] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
+    const [showAlbum, setShowAlbum] = useState(false);
     // TA 的電腦：翻看角色雲端電腦（連線了角色電腦才顯示入口）
     const [showComputer, setShowComputer] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -826,7 +829,7 @@ export function ChatSettingsPanel({
             const promptMessages: Parameters<typeof sendLLMRequest>[2] = [
                 {
                     role: "system",
-                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${plainTalkAndRested(session.contactId, userLabel)}`,
+                    content: `你是${charLabel}。\n\n【角色人設】\n${character?.persona?.trim() || "未填寫"}\n\n${plainTalkAndRested(session.contactId, userLabel)}\n\n${BODY_NUMBERS_RULE}`,
                 },
                 ...historyMessages,
                 {
@@ -1151,6 +1154,11 @@ export function ChatSettingsPanel({
                         <div className="menu-label-group"><span className="menu-label">查詢聊天記錄</span></div>
                         <div className="menu-right"><ChevronRight size={16} /></div>
                     </button>
+                    <button className="menu-item" onClick={() => setShowAlbum(true)}>
+                        <ChatInfoIcon icon={Images} color={BINDING_ACCENTS.api} />
+                        <div className="menu-label-group"><span className="menu-label">照片和影片</span></div>
+                        <div className="menu-right"><ChevronRight size={16} /></div>
+                    </button>
                     {!session.isGroup && isAgentComputerConfigured() && (
                         <button className="menu-item" onClick={() => setShowComputer(true)}>
                             <ChatInfoIcon icon={Laptop} color={BINDING_ACCENTS.memory} />
@@ -1293,7 +1301,7 @@ export function ChatSettingsPanel({
                             <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.preset} />
                             <div className="menu-label-group">
                                 <span className="menu-label">原生狀態列</span>
-                                <span className="menu-desc">{statusPresetSupported ? "狀態值與內心的預設輸出（關閉後整塊從提示詞移除）" : "目前預設未宣告狀態區宏，僅內建預設支援"}</span>
+                                <span className="menu-desc">{statusPresetSupported ? "狀態值與內心的預設輸出（關閉後整塊從提示詞移除）" : "現在用的預設不支援，換成內建預設才能用"}</span>
                             </div>
                             <div className="menu-right">
                                 {statusUsesGlobal && <span className="menu-desc mr-2">跟隨全域</span>}
@@ -1377,7 +1385,7 @@ export function ChatSettingsPanel({
                         <div className="menu-right gap-2">
                             <button
                                 type="button"
-                                className="ui-btn ui-btn-ghost h-11 w-11 p-0"
+                                className="ui-btn ui-btn-icon ui-btn-ghost"
                                 onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit - 1)}
                                 disabled={visionImagePromptLimit <= 0}
                             >
@@ -1393,14 +1401,14 @@ export function ChatSettingsPanel({
                             />
                             <button
                                 type="button"
-                                className="ui-btn ui-btn-ghost h-11 w-11 p-0"
+                                className="ui-btn ui-btn-icon ui-btn-ghost"
                                 onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit + 1)}
                                 disabled={visionImagePromptLimit >= MAX_VISION_IMAGE_PROMPT_LIMIT}
                             >
                                 +
                             </button>
                             {!visionLimitUsesGlobal && (
-                                <button type="button" className="ui-btn ui-btn-ghost h-8 px-2" onClick={() => {
+                                <button type="button" className="ui-btn ui-btn-small ui-btn-ghost" onClick={() => {
                                     const next = normalizeVisionImagePromptLimit(loadChatAppSettings().globalVisionImagePromptLimit);
                                     setVisionImagePromptLimit(next);
                                     setVisionLimitUsesGlobal(true);
@@ -1582,7 +1590,7 @@ export function ChatSettingsPanel({
                                 <ChatInfoIcon icon={Sparkles} color={BINDING_ACCENTS.preset} />
                                 <div className="menu-label-group">
                                     <span className="menu-label">線下寫法</span>
-                                    <span className="menu-desc">只是描寫的側重：內心多寫想法和感受；動作多寫動作、神情和場景，內心寫得少</span>
+                                    <span className="menu-desc">{OFFLINE_STYLE_NOTES[offlineStyle]}</span>
                                 </div>
                                 <div className="menu-right">
                                     <select
@@ -1595,8 +1603,7 @@ export function ChatSettingsPanel({
                                             updateSession({ offlineStyle: v });
                                         }}
                                     >
-                                        <option value="inner">{OFFLINE_STYLE_LABELS.inner}</option>
-                                        <option value="action">{OFFLINE_STYLE_LABELS.action}</option>
+                                        {OFFLINE_STYLES.map(id => <option key={id} value={id}>{OFFLINE_STYLE_LABELS[id]}</option>)}
                                     </select>
                                 </div>
                             </div>
@@ -1729,7 +1736,7 @@ export function ChatSettingsPanel({
                         <ChatInfoIcon icon={Code} color="var(--c-danger)" />
                         <div className="menu-label-group">
                             <span className="menu-label menu-label-danger">清除工具呼叫記錄</span>
-                            <span className="menu-desc">切換到文字協定 API 前使用</span>
+                            <span className="menu-desc">要換成不能用工具的 API 時，先按這個清掉</span>
                         </div>
                     </button>
                     <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
@@ -2138,6 +2145,15 @@ export function ChatSettingsPanel({
                 />
             )}
 
+            {/* 子頁：照片和影片 */}
+            {showAlbum && (
+                <ChatAlbumPage
+                    sessionId={session.id}
+                    onClose={() => setShowAlbum(false)}
+                    onJump={messageId => { onJumpToMessage?.(messageId); setShowAlbum(false); onClose(); }}
+                />
+            )}
+
             {/* Sub-page: Search History */}
             {showSearch && (
                 <div className="chat-info-sub" style={{ position: "absolute", inset: 0, zIndex: 9999, background: "#ffffff" }}>
@@ -2303,7 +2319,7 @@ export function ChatSettingsPanel({
                                 value={draftContract}
                                 onChange={e => setDraftContract(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 110, fontSize: 12, lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 110, fontSize: "var(--type-note)", lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             <div className="mt-3 flex items-baseline justify-between px-1">
@@ -2314,7 +2330,7 @@ export function ChatSettingsPanel({
                                 value={draftRender}
                                 onChange={e => setDraftRender(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 180, fontSize: 12, lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 180, fontSize: "var(--type-note)", lineHeight: 1.6, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             <div className="mt-3 flex items-center justify-between px-1">
@@ -2328,7 +2344,7 @@ export function ChatSettingsPanel({
                                 value={statusPreviewRaw}
                                 onChange={e => setStatusPreviewRaw(e.target.value)}
                                 className="ui-input mt-1 w-full font-mono"
-                                style={{ minHeight: 56, fontSize: 11, lineHeight: 1.5, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
+                                style={{ minHeight: 56, fontSize: "var(--type-note)", lineHeight: 1.5, border: "none", borderRadius: 12, background: "color-mix(in srgb, var(--c-text) 6%, transparent)" }}
                                 spellCheck={false}
                             />
                             {previewHtml.trim() && (

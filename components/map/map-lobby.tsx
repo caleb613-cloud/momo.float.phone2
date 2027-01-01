@@ -1,4 +1,6 @@
 "use client";
+import { firstChar } from "@/lib/first-char";
+import { firstChatApi } from "@/lib/chat-api-configs";
 import { useState, useMemo, useEffect } from "react";
 import "./map.css";
 import { ArrowRight, Check, ChevronDown, ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -78,7 +80,7 @@ function worldApi(companionIds: string[]) {
   if (own) return own;
   const firstChar = loadCharacters()[0];
   const slot = firstChar ? resolveBinding(bindings, firstChar.id, "chat") : null;
-  return (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || apiConfigs.find(c => c.apiKey) || apiConfigs[0];
+  return (slot?.apiConfigId ? apiConfigs.find(c => c.id === slot.apiConfigId) : null) || firstChatApi(apiConfigs, bindings);
 }
 
 /** 拼地圖要有夠細的陸地輪廓（跟 generateMap 挑的條件一樣） */
@@ -518,7 +520,7 @@ export default function MapLobby({ onClose, onStartGame }: Props) {
                     return (
                       <button key={ch.id} type="button" aria-pressed={active} onClick={() => toggleChar(ch.id)}>
                         <span className="adv-face" style={ch.avatar ? { backgroundImage: `url(${ch.avatar})` } : undefined}>
-                          {ch.avatar ? null : Array.from(ch.name)[0]}
+                          {ch.avatar ? null : firstChar(ch.name)}
                           {active && <Check aria-hidden="true" size={12} strokeWidth={2.4} />}
                         </span>
                         <small>{ch.name}</small>

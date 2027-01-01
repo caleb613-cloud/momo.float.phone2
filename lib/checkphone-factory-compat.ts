@@ -60,6 +60,10 @@ const APP_WORDING: Record<string, { lines: ReadonlyArray<readonly [string, strin
     ],
     words: [[/熱搜/g, "熱門話題"], [/博主/g, "創作者"], [/私信/g, "私訊"], [/互關/g, "互追"], [/品牌號/g, "品牌帳號"], [/媒體號/g, "媒體帳號"], [/刷到/g, "滑到"], [/站內熱點/g, "站內熱門話題"], [/泛娛樂/g, "娛樂"], [/網路黑話/g, "網路用語"], [/個人主頁/g, "個人檔案"], [/互動流/g, "互動"]],
   },
+  douyin: {
+    lines: [],
+    words: [[/博主/g, "創作者"], [/關注/g, "追蹤"], [/可用網路黑話/g, "寫法像台灣人在 IG 發 Reels、留言的樣子，可用網路用語"], [/蹲後續\/抬槓\/跑題/g, "敲碗後續/抬槓/離題"]],
+  },
 };
 function toCurrentAppWording(id: string, line: string): string {
   const app = APP_WORDING[id];

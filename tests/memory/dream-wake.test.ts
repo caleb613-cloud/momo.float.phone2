@@ -63,7 +63,7 @@ test("介面：寫一場夢有「醒來」按鈕，醒了收起輸入列；偷�
 });
 
 test("寫一場夢：世界書關鍵字也比對夢裡正在寫的內容", () => {
-  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /coreText, longTermText, homes, extraScan\]/);
+  assert.match(readFileSync("lib/dream-theatre.ts", "utf8"), /\[name, userName, source\.atHome \? homes : "", extraScan\]/);
   assert.match(readFileSync("lib/dream-story.ts", "utf8"), /loadDreamContext\(story\.characterId, dreamScan, \{ direction: story\.direction, shadow: story\.shadow/);
 });
 
@@ -72,17 +72,15 @@ test("寫一場夢：內心和動作給不同的比重與寫法，最後一則�
   const ctx = { name: "夏以晝", userName: "小美", realWorld: "" };
   for (const action of [{ kind: "start" as const }, { kind: "continue" as const }, { kind: "user" as const, text: "「你在想什麼？」" }]) {
     const inner = buildDreamStoryMessages(ctx, action.kind === "start" ? { ...base, turns: [] } : base, action);
-    const sys = inner[0].content;
-    assert.match(sys, /這場夢側重內心/);
-    assert.match(sys, /心理活動要佔全文一半左右/);
-    assert.doesNotMatch(sys, /這場夢側重看得見的/);
     const last = inner[inner.length - 1];
     assert.equal(last.role, "user");
-    assert.match(last.content, /側重夏以晝的內心/);
+    assert.match(last.content, /\*\*內心\*\*：緊貼他的腦子走/);
+    assert.match(last.content, /內心活動佔全文一半左右/);
+    assert.doesNotMatch(inner.map(m => m.content).join("\n"), /禁止寫出他的念頭/);
 
     const action2 = buildDreamStoryMessages(ctx, { ...(action.kind === "start" ? { ...base, turns: [] } : base), style: "action" }, action);
-    assert.match(action2[0].content, /這場夢側重看得見的/);
-    assert.match(action2[action2.length - 1].content, /內心只用一兩句點到/);
+    assert.match(action2[action2.length - 1].content, /\*\*動作\*\*：只寫看得到、聽得到的東西[^\n]*以動作、神情、對話和場景變化為主/);
+    assert.doesNotMatch(action2.map(m => m.content).join("\n"), /緊貼他的腦子|一半左右/);
   }
 });
 
@@ -108,13 +106,13 @@ test("寫一場夢被切斷：認得長度／安全過濾，接著寫從斷點�
   assert.match(readFileSync("components/dreams/dream-writer.tsx", "utf8"), /run\(\{ kind: "resume" \}\)/);
 });
 
-test("偷看一場夢也有內心／動作，跟寫一場夢共用上次選的", async () => {
+test("偷看一場夢的寫法跟寫一場夢共用上次選的", async () => {
   const { DREAM_PEEK_STYLE_FOCUS } = await import("../../lib/dream-theatre");
-  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /約一半的【字幕】寫你當下的念頭/);
-  assert.match(DREAM_PEEK_STYLE_FOCUS.action.join(""), /內心獨白只佔一兩個片段/);
+  assert.match(DREAM_PEEK_STYLE_FOCUS.inner.join(""), /內心活動佔全文一半左右[\s\S]*念頭寫成【字幕】，用（ ）包住/);
+  assert.match(DREAM_PEEK_STYLE_FOCUS.action.join(""), /禁止寫出他的念頭和心裡的獨白/);
   const theatre = readFileSync("lib/dream-theatre.ts", "utf8");
   assert.match(theatre, /\.\.\.DREAM_PEEK_STYLE_FOCUS\[style\]/);
-  assert.match(theatre, /DREAM_PEEK_WAKE_FOCUS\[style\]/);
+  assert.match(theatre, /DREAM_WAKE_STYLE_FOCUS\[style\]/);
   const ui = readFileSync("components/dreams/dream-theatre.tsx", "utf8");
   assert.match(ui, /generateDream\(characterId, style\)/);
   assert.match(ui, /saveDreamStyle\(next\)/);

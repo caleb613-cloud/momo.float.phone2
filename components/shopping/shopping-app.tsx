@@ -1,5 +1,6 @@
 "use client";
 
+import { firstChar } from "@/lib/first-char";
 import type { CSSProperties } from "react";
 import "@/styles/shopping.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -24,6 +25,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { LineIcon } from "@/components/ui/feedback";
 
 import { CheckPhoneBilingualText, normalizeCheckPhoneText } from "@/components/checkphone/checkphone-bilingual-text";
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
@@ -1928,7 +1930,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
           {paymentError || (selectedPaymentSource && !selectedPaymentSourceCanPay) ? (
             <p className="shop-error">
-              <AlertCircle size={15} strokeWidth={1.3} />
+              <LineIcon icon={AlertCircle} strokeWidth={1.3} />
               <span>{paymentError ?? PAY_SHORT_HELP[selectedPaymentSource?.id === WALLET_BALANCE_ACCOUNT_ID ? "balance" : "card"]}</span>
             </p>
           ) : null}
@@ -1967,7 +1969,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     }}
                   >
                     <span className="shop-choice-icon">
-                      {target.avatar ? <img src={target.avatar} alt="" /> : target.name.slice(0, 1)}
+                      {target.avatar ? <img src={target.avatar} alt="" /> : firstChar(target.name)}
                     </span>
                     <span className="shop-choice-copy">
                       <strong>{target.name}</strong>
@@ -1982,7 +1984,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
 
           {paymentRequestError ? (
             <p className="shop-error">
-              <AlertCircle size={15} strokeWidth={1.3} />
+              <LineIcon icon={AlertCircle} strokeWidth={1.3} />
               <span>{paymentRequestError}</span>
             </p>
           ) : null}

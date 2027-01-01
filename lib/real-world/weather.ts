@@ -34,6 +34,8 @@ export type WeatherEntry = {
   timezone?: string;
   /** 預報來源：cwa＝中央氣象署；wttr＝wttr.in；沒有＝Open-Meteo */
   source?: "cwa" | "wttr";
+  /** 明天（同一次就拿到的，沒有就沒有） */
+  tomorrow?: { minC: number; maxC: number; rainChance: number };
   /** wttr.in 回報的地區是不是台灣；沒回報就沒有 */
   taiwan?: boolean;
 };
@@ -252,6 +254,19 @@ export function cwaCountyFor(...names: Array<string | undefined>): string {
 
 type CwaForecast = { text: string; maxC: number; minC: number; rainChance: number };
 
+/** 明天的高低溫都有才記；降雨沒給就留空 */
+function nextDay(min: unknown, max: unknown, rain: unknown): Pick<WeatherEntry, "tomorrow"> {
+  const minC = given(min), maxC = given(max);
+  return Number.isFinite(minC) && Number.isFinite(maxC) ? { tomorrow: { minC, maxC, rainChance: given(rain) } } : {};
+}
+
+/** 給角色看的明天；抓的那天已經過了就不是明天，不寫 */
+export function describeTomorrow(w: WeatherEntry, now = Date.now()): string {
+  const next = w.tomorrow;
+  if (!next || !isWeatherToday(w, now)) return "";
+  return `明天 ${next.minC}–${next.maxC}°C${Number.isFinite(next.rainChance) ? `，最高降雨機率 ${next.rainChance}%` : ""}`;
+}
+
 /** 解析 F-C0032-001 回傳：取該縣市各要素的第一個時段（最接近現在的 12 小時）。 */
 export function parseCwaForecast(data: unknown, county: string): CwaForecast | null {
   const records = (data as { records?: { location?: unknown[] } } | null)?.records;
@@ -325,6 +340,7 @@ async function fetchOpenMeteo(city: string, store = true): Promise<WeatherEntry>
     maxC: given(data.daily?.temperature_2m_max?.[0]),
     minC: given(data.daily?.temperature_2m_min?.[0]),
     rainChance: ahead ?? given(data.daily?.precipitation_probability_max?.[0]),
+    ...nextDay(data.daily?.temperature_2m_min?.[1], data.daily?.temperature_2m_max?.[1], data.daily?.precipitation_probability_max?.[1]),
     ...(rainHourly.length ? { rainHourly } : {}),
     timezone: typeof data.timezone === "string" ? data.timezone : geo.timezone || undefined,
   };
@@ -355,11 +371,13 @@ export function parseWttr(data: unknown, city: string, now: number): WeatherEntr
   const cur = root?.current_condition?.[0], today = root?.weather?.[0];
   if (!cur || !Number.isFinite(given(cur.temp_C))) return null;
   const area = (root as { nearest_area?: Array<{ country?: Array<{ value?: unknown }> }> }).nearest_area?.[0]?.country?.[0]?.value;
-  const chances = (Array.isArray(today?.hourly) ? today.hourly as Array<Record<string, unknown>> : []).map(hour => given(hour.chanceofrain)).filter(Number.isFinite);
+  const rainOf = (day: Record<string, unknown> | undefined) => { const all = (Array.isArray(day?.hourly) ? day.hourly as Array<Record<string, unknown>> : []).map(hour => given(hour.chanceofrain)).filter(Number.isFinite); return all.length ? Math.max(...all) : Number.NaN; };
+  const next = root?.weather?.[1];
   return {
     city, resolvedName: city, fetchedAt: now,
     tempC: given(cur.temp_C), feelsC: given(cur.FeelsLikeC), humidity: given(cur.humidity), text: wttrCodeText(given(cur.weatherCode)),
-    maxC: given(today?.maxtempC), minC: given(today?.mintempC), rainChance: chances.length ? Math.max(...chances) : Number.NaN,
+    maxC: given(today?.maxtempC), minC: given(today?.mintempC), rainChance: rainOf(today),
+    ...nextDay(next?.mintempC, next?.maxtempC, rainOf(next)),
     source: "wttr",
     ...(typeof area === "string" && area.trim() ? { taiwan: /^taiwan/i.test(area.trim()) } : {}),
   };

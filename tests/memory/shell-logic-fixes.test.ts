@@ -56,7 +56,7 @@ function world(rows: Row[], options: { messages?: Message[]; noAck?: boolean; no
         },
         "./reality-bridge/engine": { applyServerBridgeEntry: async () => ({ sessionId: "A" }) },
         "./chat-memory-settle": { settleSessionMemory() {} },
-        "./timed-wake-storage": { removeTimedWakeSchedule() {}, loadTimedWakeSchedules: () => [] }, "./said-wake-store": { markSaidWakeDone() {} },
+        "./timed-wake-storage": { removeTimedWakeSchedule() {}, loadTimedWakeSchedules: () => [] }, "./said-wake-store": { markSaidWakeDone() {} }, "./timed-wake-failed": { noteTimedWakeDelivered() {} },
     }, {
         window: {},
         console: { warn() {} },

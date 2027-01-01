@@ -39,12 +39,18 @@ const KV_BACKUP_EXCLUDED_KEYS = [
   ...MEMORY_DEVICE_KEYS,
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",
+  // 公告看過了沒：清快取不能清掉，不然看過的人又跳一次；新手機第一次打開會自己記
+  "offline_push_revamp_notice_2026_08_v1",
   // 脆（Threads）權杖屬於裝置憑證，不進備份
   "float_threads_auth_v1",
+  // 更新 Float 的 GitHub 鑰匙，和這台查到哪一版：只留在這支手機
+  "float_update_key_v1",
+  "float_update_state_v1",
   // 壞掉的 API 設定原文，裡面可能有金鑰：只留在這台，不進備份
   "ai_phone_api_configs_unreadable_v1",
   // 向量 API 連續失敗的暫停紀錄：只對這台裝置有意義
   "float_embedding_cooldown_v1",
+  "float_embedding_dimension_v1",
   // 最近二十次回覆，沒帶上的記憶停在哪一步：診斷用，只留在這台
   "float_memory_recall_trace_v1",
   // 記憶庫首頁「設向量 API」提示收起了：這台裝置的偏好
@@ -85,6 +91,8 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_auto_api_paused_v1",
           "float_group_aftertalk_v1",
           "float_said_wake_v1",
+          "float_char_calls_v1",
+          "float_random_visits_v1",
           "float_char_routine_v1",
           "float_char_goals_v1",
           "float_char_wallet_v1",
@@ -99,6 +107,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_ledger_recaps_v1",
           "float_vocab_v1",
           "ai_phone_timed_wake_schedules_v1",
+          "float_timed_wake_sending_v1",
           "ai_phone_removed_contacts_v1",
           "ai_phone_chat_status_region_v1",
           "chat-screen-effect-rules",
@@ -179,6 +188,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "float_length_limits_v1",
           "float_character_view_v1",
           "float_onboarding_dismissed_v1",
+          "float_onboarding_vector_skipped_v1",
           "float_star_hint_done_v1",
           "ai_phone_media_maintenance_config_v1",
           "float_dynamic_image_range_v1",
@@ -200,6 +210,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_reality_bridge_email_ready_v1",
           // 世界書外層分組與整組開關（書本身與整本開關在設定資料庫裡）
           "ai_phone_worldbook_groups_v1",
+          "ai_phone_worldbook_ungrouped_closed_v1",
           // 世界書多選刪除的復原備份
           "float_worldbook_delete_v1",
           "push_quiet_hours_v1",
@@ -304,7 +315,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
       {
         type: "kv",
         label: "記憶設定與計數",
-        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_recall_stats_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
+        keys: ["ai_phone_memory_config_v1", "ai_phone_memory_config_v1_pre_v2", "float_memory_sources_start_v1", "float_memory_recall_stats_v1", "float_memory_talk_v1", "float_memory_digest_backup_v1", "float_memory_links_v1", "float_memory_style_v1", "float_memory_temperament_v1", "float_group_topics_v1", "float_listen_together_v1", "float_dreams_v1", "float_dream_stories_v1", "float_char_mood_v1", "float_memory_usage_log_v1", "float_late_messages_v1", "float_changed_messages_v1", "float_core_retracted_v1", "float_memory_maintenance_v1", "float_memory_stuck_v1", "float_memory_skipped_v1", "float_memory_unproven_v1", "float_hotnews_reads_v1", "float_music_recent_v1"],
         // 整理失敗的次數和下次重試時間：換了手機就不算數
         deviceKeys: MEMORY_DEVICE_KEYS,
         prefixes: [
@@ -318,6 +329,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_notewall_events_",
           "ai_phone_checkphone_events_",
           "ai_phone_mem_cog_behind_",
+          "float_cognition_pending_v1_",
           "ai_phone_interview_magazine_events_",
           "ai_phone_cocreate_events_",
           "float_memory_unbox_v1_",
@@ -498,6 +510,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_story_groups_v1",
           "ai_phone_story_novel_schemes_added_v1",
           "float_story_daily_scheme_added_v1",
+          "float_story_plain_scheme_added_v1",
           // 各 App 每位角色選的寫法（攻略本、漫卷、日記、在場）
           "float_app_styles_v1",
           "story-active-page-map-v1",
@@ -560,6 +573,7 @@ export const UNCLASSIFIED_CACHE_KEYS: Record<string, string> = {
   float_prompt_split_v1: "提示詞長度統計",
   ai_phone_bg_retry_v1: "背景重試佇列",
   float_calendar_auto_attempt_v1: "今天自動排過哪幾週",
+  float_random_visits_used_v1: "兩個分頁同時開時，隨機找你哪幾次來過了（設定本身在 float_random_visits_v1，有備份）",
   float_group_aftertalk_used_v1: "兩個分頁同時開時，哪個群今天傳過了（設定本身在 float_group_aftertalk_v1，有備份）",
   float_letter_claims_v1: "兩個分頁同時開時，哪封信剛送過、誰剛主動寫過信（過幾天就失效）",
   "float_generation_journal_v1:": "生成到一半的底稿，收完就刪",

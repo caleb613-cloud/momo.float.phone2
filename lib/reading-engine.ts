@@ -1,6 +1,7 @@
 // lib/reading-engine.ts — LLM integration for Reading feature.
 // All prompts go through the preset system via assemblePromptPayload. No extra message push.
 
+import { foldOldToolResults } from "./old-tool-results";
 import { NO_API_MESSAGE } from "./provider-error-text";
 import { unwrapModelFence } from "./model-wrap";
 import { marksForPrompt } from "./reading-marks";
@@ -27,6 +28,7 @@ import {
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
@@ -75,6 +77,7 @@ async function resolveReadingInput(
         /** 陪讀聊天的會話；歷史等記憶查好了才讀，這中間收回的就不會送出去 */
         sessionId?: string;
     },
+    /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<{ input: AssemblerInput; apiConfig: ApiConfig | null; preset: PresetConfig | null } | null> {
     const chars = loadCharacters();
     if (!chars.some(c => c.id === characterId)) return null;
@@ -92,10 +95,10 @@ async function resolveReadingInput(
         options.chapterTitle,
         options.bookTitle,
     ].filter(Boolean).join("\n");
-    const longTermMemories = await retrieveMemoriesForPrompt(characterId, recallQuery, memConfig);
+    const longTermMemories = await recall(characterId, recallQuery, memConfig);
 
     // 查記憶要一會兒：角色、綁定、世界書、對話都用現在的，剛解除或收回的不送
-    const history = options.sessionId ? loadChatMessages(options.sessionId) : undefined;
+    const history = options.sessionId ? foldOldToolResults(loadChatMessages(options.sessionId)) : undefined;
     const identities = loadUserIdentities();
     const character = loadCharacters().find(c => c.id === characterId);
     if (!character) return null;
@@ -130,6 +133,7 @@ async function resolveReadingInput(
     // Short-term context
     const { recentBlocks, truncatedHistory, unifiedRecentItems } = prepareShortTermContext(characterId, "chat", {
         history,
+        readingRoom: true,
         userName: userIdentity?.name ?? "使用者",
         // 批註沒有對話紀錄，最近的私聊要從時間軸帶；陪讀聊天的紀錄就是同一個私聊，再帶一次同一句話會送兩遍
         includeDirectChatEntries: !history?.length,
@@ -478,7 +482,7 @@ export async function previewReadingAnnotationPrompt(
         chapterContent: formatBatchChapterContent(targets),
         annotationHistory: formatBatchAnnotationHistory(existingAnnotations, targets),
         her: herBatchMarks(marks, targets),
-    });
+    }, recallForPreview);
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);
@@ -506,7 +510,7 @@ export async function previewReadingDiscussPrompt(
         annotationHistory: formatAnnotationActionContext(context.annotations, characterId),
         her: herDiscussMarks(context),
         sessionId: session.id,
-    });
+    }, recallForPreview);
     if (!resolved?.apiConfig) throw new Error("未找到 API 設定，請在設定中綁定 API");
 
     const llmMessages = assemblePromptPayload(resolved.input);

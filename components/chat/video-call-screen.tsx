@@ -1,5 +1,6 @@
 "use client";
 
+import { firstChar } from "@/lib/first-char";
 import { settleChatMemory } from "@/lib/chat-memory-settle";
 import { isCallEndMarker, isCallStartMarker } from "@/lib/call-marker";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -9,12 +10,14 @@ import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { CALL_NO_SPEECH_NOTICE } from "@/lib/hidden-blocks";
+import { answerCall } from "@/lib/char-calls";
 import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engine";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { cancelFollowUp } from "@/lib/follow-up-service";
 import { createSTTSession, type STTSession } from "@/lib/stt-service";
 import { CALL_NO_VOICE_NOTE, callIdleLabel } from "@/lib/call-idle-label";
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlob, playAudioBlobViaMediaElement, setCallAudioSessionActive } from "@/lib/tts-service";
+import { toneFor, voiceDelivery } from "@/lib/voice-tone";
 import { isCallRecordingSupported, resolveCloudSttConfig } from "@/lib/stt-cloud";
 import { useHoldToTalk } from "./use-hold-to-talk";
 import { suspendKeepAliveForCall, resumeKeepAliveAfterCall } from "@/lib/use-weixin-bridge";
@@ -377,6 +380,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         return () => {
             if (connectTimer) clearTimeout(connectTimer);
             if (timerRef.current) clearInterval(timerRef.current);
+            answerCall(session.id); // 還沒接就離開：他準備好的那句丟掉
             stopCameraStream();
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -458,7 +462,8 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
 
     // ── Full conversation turn ──────────────────────
 
-    const runConversationTurn = useCallback(async (userText?: string) => {
+    /** opening：他撥來、她接起來時他先說的那句，跟撥電話同一次回覆寫好的，不再打 API */
+    const runConversationTurn = useCallback(async (userText?: string, opening?: string) => {
         if (userText) {
             const userMsg = pushChatMessage({ sessionId: session.id, role: "user", content: userText });
             messagesRef.current = [...messagesRef.current, userMsg];
@@ -468,20 +473,20 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         setInterimText("");
 
         try {
-            const frame = captureCameraFrame();
-            const aiResponseText = flattenCompletionResult(await generateChatCompletion(session, messagesRef.current, {
+            const frame = opening ? null : captureCameraFrame();
+            const aiResponseText = opening ?? flattenCompletionResult(await generateChatCompletion(session, messagesRef.current, {
                 appTags: ["chat", "video"],
                 attachedImages: frame ? [frame] : undefined,
             }));
             if (stateRef.current === "ENDED") return;
 
             const { cleanParts } = processAIResponse(aiResponseText);
-            settleChatMemory(session.contactId);
+            if (!opening) settleChatMemory(session.contactId);
             const displayText = cleanParts.join("\n");
             const speechText = stripBilingualForSpeech(displayText);
 
             if (!displayText) {
-                setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
+                if (!opening) setSubtitles(prev => [...prev, { id: `none-${Date.now()}`, role: "assistant", text: CALL_NO_SPEECH_NOTICE }]);
                 setCallState("IDLE");
                 return;
             }
@@ -499,7 +504,10 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             const voiceConfig = resolveVoiceConfig(session.contactId);
             if (voiceConfig && !isSpeakerMutedRef.current) {
                 try {
-                    const audioBlob = await synthesizeSpeech(speechText, voiceConfig);
+                    // 語音世界書讓他標的停頓、嘆氣：字幕裡已經拿掉，唸的時候才放回去
+                    const tone = toneFor(session.id, displayText);
+                    const say = voiceDelivery(speechText, tone && stripBilingualForSpeech(tone), voiceConfig);
+                    const audioBlob = await synthesizeSpeech(say.text, voiceConfig, { emotion: say.emotion, speed: say.speed });
                     if (stateRef.current === "ENDED") return;
                     // 合成的時候縮小了：字已經留著，不出聲
                     if (audioBlob && !isSpeakerMutedRef.current && !minimizedRef.current) {
@@ -607,6 +615,13 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
         }
     }, [androidTextInputOnly, inputMode]);
 
+    /** 接起來：他有寫第一句就由他先開口；沒寫照舊等她說 */
+    const handleAnswer = useCallback(() => {
+        const opening = answerCall(session.id);
+        if (opening) void runConversationTurn(undefined, opening);
+        else setCallState("IDLE");
+    }, [session.id, runConversationTurn]);
+
     const handleTextSubmit = useCallback(() => {
         const text = typedText.trim();
         if (!text || callState !== "IDLE") return;
@@ -679,7 +694,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
             const now = Date.now();
             const elapsed = callStartRef.current ? now - callStartRef.current - (pausedAtRef.current === null ? 0 : now - pausedAtRef.current) : 0;
             const seconds = Math.max(0, Math.floor(elapsed / 1000));
-            const mediaData = { callDuration: `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}` };
+            const mediaData = { callDuration: `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`, callDropped: true };
             pushChatMessage({
                 sessionId: session.id, role: "user",
                 content: connecting ? "[我取消了視訊通話]" : "[我結束通話了視訊通話]",
@@ -778,7 +793,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     />
                 ) : (
                     <div className="call-initial-disc w-[150px] h-[150px] rounded-full bg-[#333] flex items-center justify-center">
-                        <span className="call-initial ts-60 text-[var(--c-icon)]">{character.name?.[0] || "?"}</span>
+                        <span className="call-initial ts-60 text-[var(--c-icon)]">{firstChar(character.name) || "?"}</span>
                     </div>
                 )}
             </div>
@@ -795,7 +810,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                     character.avatar ? (
                         <img src={character.avatar} alt={character.name} className="w-full h-full object-cover" />
                     ) : (
-                        <span className="ts-18 text-[var(--c-icon)]">{character.name?.[0] || "?"}</span>
+                        <span className="ts-18 text-[var(--c-icon)]">{firstChar(character.name) || "?"}</span>
                     )
                 ) : cameraEnabled ? (
                     <video
@@ -1118,6 +1133,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                         <button
                             onClick={() => {
                                 endMarkerWrittenRef.current = true;
+                                answerCall(session.id); // 沒接：他準備好的那句丟掉
                                 pushChatMessage({ sessionId: session.id, role: "user", content: `[我拒絕了視訊通話]` });
                                 onEnd();
                             }}
@@ -1129,7 +1145,7 @@ export function VideoCallScreen({ session, character, onEnd, onConnect, initiato
                             </svg>
                         </button>
                         <button
-                            onClick={() => setCallState("IDLE")}
+                            onClick={handleAnswer}
                             className="ui-call-btn ui-call-btn-success"
                         >
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

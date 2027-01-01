@@ -1,6 +1,7 @@
 // 設定存檔：兩頁各改各的、舊的只搬到一半、檔案匯入，都不能弄丟原本存著的東西
 import "./helpers/env";
 import test from "node:test";
+import * as chatApis from "../../lib/chat-api-configs";
 import assert from "node:assert/strict";
 import { mountFile } from "./helpers/mount-file";
 import { localFn } from "./helpers/local-fn";
@@ -121,7 +122,7 @@ function apiPage(over: Record<string, unknown> = {}, globals: Record<string, unk
     store.saveApiConfigs([api()]);
     const kids = (node: any) => [node.props.children].flat(9);
     const page = mountFile("components/settings/api-settings.tsx", "ApiSettings", {
-        "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts,
+        "../phone-settings-app": { SettingsContext: { val: { setSubpageRightAction() {} } } }, "@/lib/chat-api-configs": chatApis, "@/lib/settings-storage": store, "@/lib/settings-drafts": drafts,
         "@/lib/settings-delete-notice": { describeDeleteImpact: () => "" }, "@/lib/api-helpers": { determineBaseUrl, simpleLLMCall: async () => ({ content: "好" }) }, "@/lib/thinking-level": think,
         "@/lib/plain-error": plain, "@/lib/provider-error-text": reason, "@/lib/clip-text": clip, "@/lib/memory-embedding": { isEmbeddingModelName: () => false }, ...over,
     }, { localStorage: { getItem: () => null, setItem() {} }, ...globals });

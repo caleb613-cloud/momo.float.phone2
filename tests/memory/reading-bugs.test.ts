@@ -3,6 +3,7 @@ import { newChar } from "./helpers/memory-kit";
 import { mountFile } from "./helpers/mount-file";
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as oldTools from "../../lib/old-tool-results";
 import * as clip from "../../lib/clip-text";
 import * as cuts from "../../lib/llm-cut";
 import * as wrap from "../../lib/reading-line-wrap";
@@ -125,7 +126,7 @@ function asking(opts: Any = {}) {
         "./short-term-assembler": { prepareShortTermContext: (_: string, __: string, o: Any) => ({ recentBlocks: [], truncatedHistory: o.history ?? [], unifiedRecentItems: [] }) },
         "./llm-prompt-assembler": { assemblePromptPayload: (input: Any) => [input] },
         "./chat-engine": { sendLLMRequest: async (_: Any, __: Any, messages: Any) => { log.sent.push(messages[0]); return opts.answer ? opts.answer() : "嗯。"; } },
-        "./bilingual-prompt-defaults": { resolveBilingualPrompt: () => "" },
+        "./old-tool-results": oldTools, "./bilingual-prompt-defaults": { resolveBilingualPrompt: () => "" },
     }).out as typeof engine;
     const context = { chapterTitle: "一", chapterContent: "[1] 河邊", annotations: [], paragraphIndexes: [0] };
     return {
@@ -404,7 +405,7 @@ test("RE106 批註寫到上限停在半句：最後那則不留，前面寫完�
         const lib = mountFile("lib/reading-engine.ts", "generateAnnotationBatch", {
             "./clip-text": clip, "./chat-storage": chat, "./character-storage": chars, "./reading-storage": storage, "./settings-storage": settings, "./model-wrap": reply, "./llm-cut": { ...cuts, noticeLlmCut: (reason: string) => { said.push(reason); } },
             "./memory-storage": { loadMemoryConfig: () => ({}) }, "./memory-injector": { formatCoreMemories: () => "", formatLongTermMemories: () => "" }, "./memory-service": { retrieveCoreMemoriesForPrompt: async () => [], retrieveMemoriesForPrompt: async () => [] },
-            "./short-term-assembler": { prepareShortTermContext: () => ({ recentBlocks: [], truncatedHistory: [], unifiedRecentItems: [] }) }, "./llm-prompt-assembler": { assemblePromptPayload: () => [] }, "./bilingual-prompt-defaults": { resolveBilingualPrompt: () => "" },
+            "./short-term-assembler": { prepareShortTermContext: () => ({ recentBlocks: [], truncatedHistory: [], unifiedRecentItems: [] }) }, "./llm-prompt-assembler": { assemblePromptPayload: () => [] }, "./old-tool-results": oldTools, "./bilingual-prompt-defaults": { resolveBilingualPrompt: () => "" },
             "./chat-engine": { sendLLMRequest: async (_: Any, __: Any, ___: Any, ____: Any, _____: Any, options: Any) => { options.onFinishReason(finish); return text; } },
         }).out as typeof engine;
         const got = await lib.generateAnnotationBatch(book() as Any, "一", [0, 1].map(paragraphIndex => ({ chapterIndex: 0, paragraphIndex, text: "河邊" })) as Any, [], id);

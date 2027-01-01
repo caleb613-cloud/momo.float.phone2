@@ -1,6 +1,7 @@
 // lib/story-voice-groups.ts — 劇情朗讀：同一段裡同一個人連著說的幾句「」合成一次唸，語氣才連得起來。旁白不唸。
 // 畫面（story-html-renderer）用它決定哪幾句是一組，劇情頁照組播。純函式。
 import { splitBilingualText } from "./bilingual-text";
+import { stripStoryAccents } from "./story-accent";
 
 /** 一組最多幾個字；加下一句會超過就另起一組 */
 export const STORY_VOICE_GROUP_MAX = 300;
@@ -87,7 +88,7 @@ export function groupVoiceQuotes(source: string, quotes: readonly VoiceQuote[], 
 
 /** 送去唸的字：只留原文，畫面用的標記（粗體、強調、標籤）不唸 */
 export function storySpeechText(text: string): string {
-    const plain = text.replace(/<[^<>]*>/g, "").replace(/\*+|`+/g, "").replace(/~([^~\n]+)~/g, "$1").trim();
+    const plain = stripStoryAccents(text.replace(/<[^<>]*>/g, "").replace(/\*+|`+/g, "")).trim();
     return splitBilingualText(plain)?.original || plain;
 }
 

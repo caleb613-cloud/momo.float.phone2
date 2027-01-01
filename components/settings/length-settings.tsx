@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CharLimitInput } from "@/components/ui/char-limit-input";
+import { goAndComeBack } from "@/lib/mascot-events";
 import { LENGTH_APPS, loadLengthLimits, saveLengthLimit, type LengthApp, type LengthLimit } from "@/lib/length-limits";
 
 /** 設定 › 生成字數：九個 App 的最低／最高字數放同一頁。留空就照原本的。 */
@@ -30,7 +31,7 @@ export function LengthSettings() {
           </div>
         ))}
       </div>
-      <p className="menu-group-desc mx-2">劇情的字數每個角色分開，在「劇情 › 設定」裡改。</p>
+      <p className="menu-group-desc mx-2">劇情的字數每個角色分開，在「劇情 › 設定」裡改。<button type="button" className="error-settings-link" onClick={() => goAndComeBack("story", undefined, "length")}>打開劇情</button></p>
     </div>
   );
 }

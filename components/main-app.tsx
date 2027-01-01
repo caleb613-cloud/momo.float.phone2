@@ -302,15 +302,15 @@ export function MainApp() {
     return (
       <main className="app-root" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh", padding: "0 28px", background: "#0c0c12", color: "#e8e8ef" }}>
         <div style={{ maxWidth: 340, textAlign: "center" }}>
-          <div style={{ fontSize: 17, fontWeight: "var(--float-weight, 400)", marginBottom: 12 }}>本機資料暫時讀取失敗</div>
-          <div style={{ fontSize: 13, lineHeight: 1.8, opacity: 0.75, marginBottom: 20 }}>
+          <div style={{ fontSize: "var(--type-title)", fontWeight: "var(--float-weight, 400)", marginBottom: 12 }}>本機資料暫時讀取失敗</div>
+          <div style={{ fontSize: "var(--type-help)", lineHeight: 1.8, opacity: 0.75, marginBottom: 20 }}>
             瀏覽器的本機資料庫（IndexedDB）沒能開啟。資料本身還在，為了避免在讀不到資料的狀態下繼續使用把歷史記錄覆蓋掉，應用先暫停進入。
             <br />可以先重試；仍然不行的話，試試關掉本站的其他標籤頁、重啟瀏覽器，或確認沒有開無痕/隱私模式。
           </div>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}
+            style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: "var(--type-help)", cursor: "pointer" }}
           >
             重試
           </button>

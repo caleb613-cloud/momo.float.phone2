@@ -1,4 +1,5 @@
 // 築境生成、匯入、素材庫與 Tripo 路由的修正（全部用假網址和替身，不打真服務）
+import * as firstCharModule from "../../lib/first-char";
 import "./helpers/env";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +18,7 @@ function load(file: string, imports: Record<string, unknown>, env: Record<string
         compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
     const out: Record<string, any> = {};
-    Function("exports", "require", ...Object.keys(env), js)(out, (id: string) => imports[id] ?? {}, ...Object.values(env));
+    Function("exports", "require", ...Object.keys(env), js)(out, (id: string) => imports[id] ?? (id === "@/lib/first-char" ? firstCharModule : {}), ...Object.values(env));
     return out;
 }
 

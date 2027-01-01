@@ -11,7 +11,8 @@
   --sd-fill: var(--mist-fill);
   --sd-fill-edge: rgb(24 34 58 / 54%);
   --sd-glass: var(--mist-sheet);
-  --sd-blur: blur(14px);
+  --sd-blur: var(--mist-lift);
+  --sd-hair: var(--mist-hair);
 }
 :root[data-float-theme="dark"][data-float-dark="app"] .phone-shell[data-system-glass] {
   --sd-title: rgb(255 255 255 / 96%);
@@ -36,7 +37,7 @@
   --c-text: var(--sd-text);
   --c-danger: var(--sd-danger);
   padding: 20px;
-  border: 1px solid var(--sd-rim) !important;
+  border: var(--sd-hair, 1px) solid var(--sd-rim) !important;
   border-radius: 22px;
   background: var(--sd-glass) !important;
   -webkit-backdrop-filter: var(--sd-blur);
@@ -45,14 +46,14 @@
   color: var(--sd-title);
   text-shadow: none;
 
-  .modal-title { font: var(--float-weight, 400) calc(17px * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); letter-spacing: .04em; color: var(--sd-title); overflow-wrap: anywhere; }
+  .modal-title { font: var(--float-weight, 400) calc(var(--text-dialog) * var(--app-text-scale, 1))/1.4 var(--float-art-serif-regular); letter-spacing: .04em; color: var(--sd-title); overflow-wrap: anywhere; }
   .modal-body :is(p, small, .batch-choices, .batch-apply-all, .batch-results), .modal-body { font-family: var(--float-art-sans-light); font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.6; color: var(--sd-text); }
   .modal-body:not(.batch-body) p { text-wrap: pretty; }
   .batch-choices li > span:first-child { color: var(--sd-title); }
 
   .modal-footer .ui-btn {
-    min-height: 44px; padding-inline: 8px; border: 1px solid var(--sd-edge); border-radius: 99px; background: transparent; box-shadow: none; color: var(--sd-title);
-    font: var(--float-weight, 400) calc(13.1px * var(--app-text-scale, 1))/1.5 var(--float-art-serif-regular); letter-spacing: .05em;
+    border: 1px solid var(--sd-edge); background: transparent; box-shadow: none; color: var(--sd-title);
+    font: var(--float-weight, 400) calc(var(--text-button) * var(--app-text-scale, 1))/1.5 var(--float-art-serif-regular); letter-spacing: .05em;
   }
   .modal-footer .ui-btn:is(.ui-btn-primary, .ui-btn-action, .ui-btn-success) { border-color: var(--sd-fill-edge); background: var(--sd-fill); }
   .modal-footer .ui-btn-danger { border-color: var(--sd-danger-edge); color: var(--sd-danger); }
@@ -79,3 +80,10 @@
 /* 省電：不用毛玻璃，底厚一點 */
 :root:is(:not([data-float-theme="dark"]), [data-float-dark="app"]) .phone-shell[data-system-glass]:not([data-home-glass="own"]) .modal-dialog.modal-dialog:where([data-power-save] *) { background: rgb(214 226 246 / 96%) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root[data-float-theme="dark"][data-float-dark="app"] .phone-shell[data-system-glass]:not([data-home-glass="own"]) .modal-dialog.modal-dialog:where([data-power-save] *) { background: rgb(52 54 72 / 94%) !important; }
+
+/* 資源庫、外觀的淺色卡片：跟設定、角色、聊天同一種薄玻璃。自己換的桌布和自己的配色不走這裡 */
+html:not([data-float-theme="dark"]) .phone-shell[data-system-glass]:is([data-app="theme"], [data-app="resources"]):has(> .phone-wallpaper:not([data-custom])) {
+  --system-glass: var(--mist-glass);
+  --system-edge: var(--mist-rim);
+  .phone-app-pane { --c-text-title: var(--mist-ink); --c-text: var(--mist-soft); }
+}

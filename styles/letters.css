@@ -44,7 +44,7 @@
   --c-page-body-bg: var(--lt-cloth);
   color: var(--lt-ink);
   font-family: var(--lt-font);
-  font-size: calc(14px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 .letters-app {
   --c-header-bg: transparent;
@@ -90,7 +90,7 @@
 .letters-app > .page-body { background: transparent; overflow: hidden; }
 .phone-shell .letters-app > :is(.page-header, .page-body) { font-family: var(--lt-font); }
 /* atelier-type.css 的標題規則權重較高，這裡多疊一層才蓋得過 */
-.phone-shell .phone-app-pane .letters-app.letters-app .page-header .page-title { font-family: var(--lt-font); font-size: calc(var(--lt-bar-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .13em; text-indent: .13em; }
+.phone-shell .phone-app-pane .letters-app.letters-app .page-header .page-title { font-family: var(--lt-font); font-size: calc(var(--text-page) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .13em; text-indent: .13em; }
 .letters-app .page-header-content { grid-template-columns: 56px 1fr 56px; padding-inline: 18px; }
 /* 圖上的返回是字，不是箭頭 */
 .letters-app .page-back-btn { width: 44px; justify-items: start; }
@@ -125,7 +125,7 @@
 .letters-front::before { content: ""; flex: 0 1 calc(50cqh + var(--lt-at) * max(100cqh, 217.46cqw)); min-height: calc(var(--page-header-safe-top, 48px) + 60px); }
 .letters-now { flex: none; animation: letters-in 520ms var(--ease-out, ease-out) both; }
 .letters-now[data-after="seal"] { animation-delay: 560ms; }
-.letters-from { font-size: calc(13.2px * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .03em; }
+.letters-from { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .03em; }
 .letters-from i { display: inline-block; width: 1.1em; }
 .phone-shell .phone-app-pane .letters-app.letters-app .letters-now h2 {
   font-family: var(--lt-font);
@@ -140,20 +140,20 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.letters-when { font-size: calc(13.2px * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .03em; }
+.letters-when { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .03em; }
 /* 深色設計圖的按鈕比較扁、整組往上靠 */
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-home :is(.letters-from, .letters-when) { color: #dcdfe6; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-home .letters-actions { gap: 2px 17.6px; margin-top: 15px; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-home .letters-actions .letter-pill { min-height: 33.6px; min-width: 107px; }
-:where([data-float-theme="dark"][data-float-dark="app"]) .letters-home .letters-actions .letter-link { font-size: calc(12.4px * var(--app-text-scale, 1)); }
+:where([data-float-theme="dark"][data-float-dark="app"]) .letters-home .letters-actions .letter-link { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
 .letters-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin: 21.2px 0 0 -1.4px; }
-.letters-count { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--lt-soft); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .02em; }
+.letters-count { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--lt-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .02em; }
 .letters-front > .letters-count { flex: none; margin-top: auto; padding-top: 16px; }
 .letters-page > .letters-count { flex: none; margin: 8px 0 6px; }
 .letters-foot { flex: none; display: flex; justify-content: space-between; margin: 6px -4px max(0px, var(--lt-bottom) - 25px) 1px; } /* 避開橫條的空間加在這裡，主句的位置才不會跟著動 */
 .letters-now + .letters-foot { margin-top: auto; }
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-ink .letter-pen-date { display: none; } /* 夜裡的信封平躺著，圖上沒有寫日期 */
-.letters-foot button { flex: 1; min-height: 44px; font-size: calc(13.2px * var(--app-text-scale, 1)); letter-spacing: .03em; white-space: nowrap; }
+.letters-foot button { flex: 1; min-height: 44px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .03em; white-space: nowrap; }
 
 /* ── 按鈕 ── */
 .letter-pill {
@@ -166,13 +166,13 @@
   border-radius: 999px;
   background: transparent;
   color: var(--lt-ink);
-  font: var(--float-weight, 400) calc(14.4px * var(--app-text-scale, 1))/1.3 var(--lt-font);
+  font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--lt-font);
   letter-spacing: .02em;
   cursor: pointer;
 }
 .letter-pill::after { content: ""; position: absolute; inset: -5px 0; } /* 看起來 36，按得到 44 以上 */
 .letter-pill:disabled { color: var(--lt-hint); box-shadow: inset 0 0 0 var(--lt-hair) var(--lt-line); cursor: default; }
-.letter-link { min-height: 44px; min-width: 44px; padding: 0 2px; background: none; border: 0; color: var(--lt-ink); font: var(--float-weight, 400) calc(12px * var(--app-text-scale, 1))/1.3 var(--lt-font); letter-spacing: .02em; cursor: pointer; }
+.letter-link { min-height: 44px; min-width: 44px; padding: 0 2px; background: none; border: 0; color: var(--lt-ink); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--lt-font); letter-spacing: .02em; cursor: pointer; }
 .letter-link span { display: inline-block; line-height: 1.22; box-shadow: 0 var(--lt-hair) 0 var(--lt-edge); }
 :is(.letters-app, .letter-overlay) button { -webkit-tap-highlight-color: transparent; transition: opacity 140ms, transform 140ms; }
 :is(.letters-app, .letter-overlay) button:enabled:active { opacity: .55; transform: scale(.985); }
@@ -183,10 +183,10 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-app .modal-overlay { background: rgb(6 11 20 / 14%); }
 :where([data-float-theme="dark"][data-float-dark="app"]) .letters-app .modal-dialog { border: var(--lt-hair) solid rgb(214 222 236 / 26%); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 .letters-app .modal-dialog { padding: 26px 22px 20px; border-radius: 6px; box-shadow: 0 16px 40px -18px rgb(60 52 50 / 26%); }
-.phone-shell .phone-app-pane .letters-app.letters-app .modal-dialog .modal-title { font-family: var(--lt-font); font-size: calc(16.5px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .06em; }
-.letters-app .modal-dialog .modal-body p { font-size: calc(12.6px * var(--app-text-scale, 1)); color: var(--lt-soft); letter-spacing: .03em; }
+.phone-shell .phone-app-pane .letters-app.letters-app .modal-dialog .modal-title { font-family: var(--lt-font); font-size: calc(var(--text-dialog) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .06em; }
+.letters-app .modal-dialog .modal-body p { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--lt-soft); letter-spacing: .03em; }
 .letters-app .modal-dialog .modal-footer { align-items: center; margin-top: 6px; }
-.letters-app .modal-dialog .ui-btn { min-height: 44px; font-family: var(--lt-font); font-weight: var(--float-weight, 400); font-size: calc(13.6px * var(--app-text-scale, 1)); letter-spacing: .06em; box-shadow: none; }
+.letters-app .modal-dialog .ui-btn { font-family: var(--lt-font); font-weight: var(--float-weight, 400); font-size: calc(var(--text-button) * var(--app-text-scale, 1)); letter-spacing: .06em; box-shadow: none; }
 .letters-app .modal-dialog :is(.ui-btn-primary, .ui-btn-danger) { background: transparent; color: var(--lt-ink); border: 0; box-shadow: inset 0 0 0 var(--lt-hair) var(--lt-edge); border-radius: 999px; }
 .letters-app .modal-dialog .ui-btn-danger { color: var(--lt-danger); box-shadow: inset 0 0 0 var(--lt-hair) currentColor; }
 
@@ -203,13 +203,13 @@
   -webkit-overflow-scrolling: touch;
 }
 .letters-tabs { flex: none; display: flex; gap: 26px; }
-.letters-tabs button { min-height: 44px; min-width: 44px; color: var(--lt-hint); font-size: calc(13.6px * var(--app-text-scale, 1)); letter-spacing: .04em; white-space: nowrap; }
+.letters-tabs button { min-height: 44px; min-width: 44px; color: var(--lt-hint); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .04em; white-space: nowrap; }
 .letters-tabs button span { padding-bottom: 5px; box-shadow: 0 var(--lt-hair) 0 transparent; transition: box-shadow 200ms; }
 .letters-tabs [aria-selected="true"] { color: var(--lt-ink); }
 .letters-tabs [aria-selected="true"] span { box-shadow: 0 var(--lt-hair) 0 var(--lt-edge); }
 .letters-chars { flex: none; display: flex; gap: 18px; margin-inline: -26px; padding-inline: 26px; overflow-x: auto; scrollbar-width: none; }
 .letters-chars::-webkit-scrollbar { display: none; }
-.letters-chars button { flex: none; display: flex; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; max-width: 12em; color: var(--lt-hint); font-size: calc(12.6px * var(--app-text-scale, 1)); letter-spacing: .03em; white-space: nowrap; }
+.letters-chars button { flex: none; display: flex; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; max-width: 12em; color: var(--lt-hint); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .03em; white-space: nowrap; }
 .letters-chars button > span { overflow: hidden; text-overflow: ellipsis; }
 .letters-chars [aria-selected="true"] { color: var(--lt-ink); }
 .letters-chars em { color: var(--lt-seal); font: inherit; }
@@ -223,18 +223,19 @@
 .letters-row { flex: 1 1 0; min-width: 0; display: grid; gap: 5px; padding: 15px 0; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
 /* 沒有垃圾桶的列也留同樣寬度，右邊的動作才對得齊 */
 .letters-row:only-child { margin-inline-end: 48px; }
-.letters-row-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; color: var(--lt-soft); font-size: calc(11.8px * var(--app-text-scale, 1)); letter-spacing: .03em; }
-.letters-row-who time { color: var(--lt-pen); font: 400 calc(14.5px * var(--app-text-scale, 1))/1 "Float Hand TC", cursive; letter-spacing: .03em; }
-.letters-row strong { font-family: var(--lt-font); font-size: calc(16px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; letter-spacing: .06em; }
+.letters-row-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; color: var(--lt-soft); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .03em; }
+.letters-row-who time { color: var(--lt-pen); font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1 "Float Hand TC", cursive; letter-spacing: .03em; }
+.letters-row strong { font-family: var(--lt-font); font-size: calc(var(--type-title) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); line-height: 1.5; letter-spacing: .06em; }
 .letters-row[data-unread] strong::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-end: 8px; border-radius: 50%; background: var(--lt-seal); vertical-align: .2em; }
-.letters-row-text { color: var(--lt-soft); font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.letters-row-when { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: var(--lt-soft); font-size: calc(11.8px * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .02em; }
+.letters-row-text { color: var(--lt-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.letters-row-when { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: var(--lt-soft); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .02em; }
 .letters-row-when b { color: var(--lt-ink); font-weight: var(--float-weight, 400); box-shadow: 0 var(--lt-hair) 0 var(--lt-edge); }
 .letters-trash { flex: none; width: 44px; min-height: 44px; margin-inline-end: -14px; display: grid; place-items: center; color: var(--lt-icon); }
 .letters-more { flex: 0 0 100%; margin: -8px 0 6px; }
+.letters-more .letter-link { padding-inline-start: 0; text-align: start; } /* 字的左邊跟上面那行對齊 */
 .letters-more .letter-link + .letter-link { margin-left: 16px; }
-.letters-none { flex: 1; min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding-bottom: 80px; color: var(--lt-soft); font-size: calc(13.2px * var(--app-text-scale, 1)); letter-spacing: .04em; text-align: center; }
-.letters-error { margin: 12px 0 0; color: var(--lt-danger); font-size: calc(12.6px * var(--app-text-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; }
+.letters-none { flex: 1; min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding-bottom: 80px; color: var(--lt-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .04em; text-align: center; }
+.letters-error { margin: 12px 0 0; color: var(--lt-danger); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; }
 
 .letter-seal { display: block; width: 58px; height: auto; filter: drop-shadow(0 1px 1.5px rgb(70 45 30 / 16%)); }
 :where([data-float-theme="dark"][data-float-dark="app"]) :is(.letters-app, .letter-overlay) .letter-seal { filter: brightness(.7) saturate(.86) hue-rotate(-8deg) drop-shadow(0 1px 2px rgb(20 26 38 / 40%)); }
@@ -283,18 +284,18 @@
 .letters-paper-input::placeholder { color: var(--lt-hint); opacity: 1; font-size: calc(13.6px * var(--app-text-scale, 1)); }
 .letters-write .letter-sheet.letters-ask { flex: none; min-height: 0; }
 .letters-ask .letters-paper-input { flex: none; min-height: calc(var(--lt-row) * 4); }
-.letters-hint { margin-top: 4px; color: var(--lt-soft); font-size: calc(12.2px * var(--app-text-scale, 1)); letter-spacing: .03em; }
-.letters-days { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 14px; font-size: calc(13.2px * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
+.letters-hint { margin-top: 4px; color: var(--lt-soft); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .03em; }
+.letters-days { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 14px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
 .letters-days button { min-width: 44px; min-height: 44px; color: var(--lt-hint); }
 .letters-days button span { padding-bottom: 4px; box-shadow: 0 var(--lt-hair) 0 transparent; transition: box-shadow 200ms; }
 .letters-days [aria-checked="true"] { color: var(--lt-ink); }
 .letters-days [aria-checked="true"] span { box-shadow: 0 var(--lt-hair) 0 var(--lt-edge); }
 .letters-write > .letter-pill { margin-top: 16px; }
-.letters-auto { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; padding-top: 16px; box-shadow: inset 0 var(--lt-hair) 0 var(--lt-edge); color: var(--lt-ink); font-size: calc(14px * var(--app-text-scale, 1)); }
+.letters-auto { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; padding-top: 16px; box-shadow: inset 0 var(--lt-hair) 0 var(--lt-edge); color: var(--lt-ink); font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .letters-auto .ui-toggle { flex: none; background: var(--lt-line); }
 .letters-auto .ui-toggle[data-checked] { background: var(--lt-seal); }
 .letters-auto .num-field { border: 1px solid var(--lt-line); background: transparent; color: var(--lt-ink); }
-.letters-auto small { display: block; margin-top: 4px; font-size: calc(12px * var(--app-text-scale, 1)); color: var(--lt-soft); }
+.letters-auto small { display: block; margin-top: 4px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--lt-soft); }
 
 /* ── 讀信：一整頁信紙 ── */
 .letter-overlay.letter-reading { display: block; padding: 0; background: var(--lt-cloth); animation: letters-fade 220ms ease-out; }
@@ -324,20 +325,20 @@
   transform-origin: 50% 0;
   animation: letters-in 320ms var(--ease-out, ease-out) both;
 }
-.letter-paper > .letter-pen-date { align-self: flex-end; font-size: calc(18.5px * var(--app-text-scale, 1)); line-height: 1; letter-spacing: .04em; transform: rotate(-2deg); }
+.letter-paper > .letter-pen-date { align-self: flex-end; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); line-height: 1; letter-spacing: .04em; transform: rotate(-2deg); }
 .letter-paper .letter-head { gap: 4px; margin: 26px 0 20px; }
 .letter-overlay .letter-title,
-.phone-shell .phone-app-pane .letter-overlay.letter-overlay .letter-title { font-family: var(--lt-font); font-size: calc(19px * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .07em; color: var(--lt-ink); }
-.letter-overlay .letter-date { font-size: calc(11.8px * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
+.phone-shell .phone-app-pane .letter-overlay.letter-overlay .letter-title { font-family: var(--lt-font); font-size: calc(var(--type-large) * var(--app-text-scale, 1)); font-weight: var(--float-weight, 400); letter-spacing: .07em; color: var(--lt-ink); }
+.letter-overlay .letter-date { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
 .letter-overlay .letter-body {
   --lt-row: calc(32px * var(--app-text-scale, 1));
   min-height: calc(var(--lt-row) * 4);
-  font-size: calc(14.6px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: var(--lt-row);
   letter-spacing: .04em;
   background: repeating-linear-gradient(transparent 0 calc(var(--lt-row) - 1px), var(--lt-rule) calc(var(--lt-row) - 1px) var(--lt-row));
 }
-.letter-overlay .letter-body[data-hand] { font-size: calc(19px * var(--app-text-scale, 1)); letter-spacing: .02em; }
+.letter-overlay .letter-body[data-hand] { font-size: calc(var(--type-large) * var(--app-text-scale, 1)); letter-spacing: .02em; }
 /* 署名排在內文後面，信再短再長都在結尾右下，不會蓋到字 */
 .letter-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
 .letter-foot .letter-seal { flex: none; width: 60px; transform: rotate(-8deg); }
@@ -346,9 +347,13 @@
 .letter-overlay .letter-sign.char-signature { object-position: right center; text-align: right; &[data-kind="ink"] { background-position: right center; -webkit-mask-position: right center; mask-position: right center; } }
 .letter-overlay .letter-sign:not(.char-signature) { font-size: calc(17px * var(--app-text-scale, 1)); letter-spacing: .1em; }
 .letter-original { margin-top: 22px; box-shadow: 0 calc(-1 * var(--lt-hair)) 0 var(--lt-line); }
-.letter-overlay .letter-original summary { min-height: 44px; padding-top: 14px; font-size: calc(12.2px * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
-.letter-overlay .letter-original .letter-body { min-height: 0; margin: 0 0 6px; font-size: calc(13.6px * var(--app-text-scale, 1)); opacity: 1; color: var(--lt-soft); }
+.letter-overlay .letter-original summary { min-height: 44px; padding-top: 14px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); letter-spacing: .03em; color: var(--lt-soft); }
+.letter-overlay .letter-original .letter-body { min-height: 0; margin: 0 0 6px; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); opacity: 1; color: var(--lt-soft); }
 .letter-overlay .letter-close { flex: none; min-width: 120px; }
+/* 信停在半路：一句說明，旁邊是「接著寫」 */
+.letter-finish { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 6px; }
+.letter-finish .letter-link:disabled { opacity: .5; cursor: default; }
+.letter-finish .letters-error { flex-basis: 100%; margin-top: 2px; }
 
 /* ── 寄到的信：從上面飄下來、點一下拆開（五層同一張 1500×1460 的畫布，直接疊） ── */
 .letter-overlay {
@@ -412,9 +417,9 @@
 .new-letter-hit { position: absolute; z-index: 2; left: calc(50% - var(--nl-w) / 2); top: calc(var(--nl-top) - var(--nl-w) * .36); width: var(--nl-w); height: calc(var(--nl-w) * .72); padding: 0; border: 0; background: none; cursor: pointer; }
 .letter-overlay .new-letter-hit:enabled:active { transform: none; }
 .new-letter-text { position: absolute; z-index: 2; left: 24px; right: 24px; top: calc(var(--nl-top) + var(--nl-w) * .485); display: flex; flex-direction: column; align-items: center; text-align: center; color: #fff; text-shadow: 0 1px 8px rgb(8 14 30 / 45%); }
-.new-letter-text p { margin: 0; max-width: 100%; font-size: calc(16.4px * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .1em; text-indent: .1em; overflow-wrap: anywhere; }
-.new-letter-text button { min-width: 120px; min-height: 44px; margin-top: -4px; padding: 0 8px; border: 0; background: none; color: rgb(255 255 255 / 78%); font: var(--float-weight, 400) calc(12.7px * var(--app-text-scale, 1))/1.3 var(--lt-font); letter-spacing: .13em; text-indent: .13em; text-shadow: inherit; cursor: pointer; }
-.new-letter-text span { font-size: calc(11.4px * var(--app-text-scale, 1)); letter-spacing: .08em; color: rgb(255 255 255 / 70%); }
+.new-letter-text p { margin: 0; max-width: 100%; font-size: calc(var(--type-title) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .1em; text-indent: .1em; overflow-wrap: anywhere; }
+.new-letter-text button { min-width: 120px; min-height: 44px; margin-top: -4px; padding: 0 8px; border: 0; background: none; color: rgb(255 255 255 / 78%); font: var(--float-weight, 400) calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--lt-font); letter-spacing: .13em; text-indent: .13em; text-shadow: inherit; cursor: pointer; }
+.new-letter-text span { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .08em; color: rgb(255 255 255 / 70%); }
 
 /* 寄到 1.4 秒：飄下來、左右輕晃，影子由散變實，停下輕輕回彈，字最後才出現 */
 [data-from] .new-letter-veil { animation: letters-fade 420ms ease-out both; }

@@ -9,9 +9,11 @@
  *   5. Parse each segment for rich-media markers (direct matching, no placeholders)
  */
 
+import { takeCallOpening } from "./call-marker";
 import { MONEY_MAX, roundMoney } from "./number-draft";
 import { stripPaceMarks } from "./pace-mark";
 import { stripFeelingMark } from "./feeling-mark";
+import { readToneMarks } from "./voice-tone";
 import type { ChatMessage } from "./chat-storage";
 import type { StateValue } from "./chat-storage";
 import { parseStateValues, mergeStateValues } from "./state-value-parser";
@@ -37,6 +39,8 @@ export interface ParsedMessagePart {
 }
 
 export interface ParsedAIResponse {
+    /** 撥電話時一起寫好、接起來才說的第一句；沒寫是空的 */
+    callOpening?: string;
     parts: ParsedMessagePart[];
     /** 與歷史合併後的完整狀態快照（用於狀態鏈傳遞與下一輪提示詞） */
     stateValues: StateValue[];
@@ -275,11 +279,12 @@ const RICH_PATTERNS: {
         }),
     },
     {
-        regex: /\[我向[^\]]+(?:發起了|发起了)(?:語音|语音)(?:通話|通话)\]/,
+        // 「[我發起了語音通話]」是存在紀錄裡的寫法，模型會照著學：一樣算撥電話，不能變成一則文字
+        regex: /[\[［【]我(?:向[^\]］】]+)?(?:發起了|发起了)群?(?:語音|语音)(?:通話|通话)[\]］】]/,
         build: () => ({ content: "", mediaType: "voice_call" as const }),
     },
     {
-        regex: /\[我向[^\]]+(?:發起了|发起了)(?:視訊|视频|影片)(?:通話|通话)\]/,
+        regex: /[\[［【]我(?:向[^\]］】]+)?(?:發起了|发起了)群?(?:視訊|视频|影片)(?:通話|通话)[\]］】]/,
         build: () => ({ content: "", mediaType: "video_call" as const }),
     },
     {
@@ -692,7 +697,9 @@ function parseSegment(segment: string, parts: ParsedMessagePart[]) {
 
 /** splitLines：線上聊天用，純文字的單換行也拆成下一個氣泡（規則見 chat-bubble-split.ts）。 */
 export function parseAIResponse(rawText: string, previousState: StateValue[], options?: { splitLines?: boolean }): ParsedAIResponse {
-    rawText = stripFeelingMark(stripPaceMarks(rawText)); // 保險：正常在引擎那邊就拿掉了
+    rawText = readToneMarks(stripFeelingMark(stripPaceMarks(rawText))).text; // 保險：正常在引擎那邊就拿掉了
+    const call = takeCallOpening(rawText);
+    rawText = call.cleaned;
     const acceptedAvatarRecommendation = /[\[【]\s*接受頭像推薦\s*[\]】]/.test(rawText);
     const declinedAvatarRecommendation = /[\[【]\s*拒絕頭像推薦\s*[\]】]/.test(rawText);
     const characterRemarkMatch = spokenOnly(rawText).match(/[\[【]\s*(?:給使用者備註|給你備註|使用者備註)\s*[：:]\s*([^\]】\n]{1,40})\s*[\]】]/);
@@ -806,5 +813,6 @@ export function parseAIResponse(rawText: string, previousState: StateValue[], op
         statusPanel: restore(status.content),
         innerMonologue: restore(withoutWrappedInvites(mono.content)),
         characterRemarkForUser,
+        callOpening: call.opening,
     };
 }

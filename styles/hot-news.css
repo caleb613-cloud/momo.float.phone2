@@ -11,15 +11,15 @@
   --c-header-bg: transparent;
   --c-page-body-bg: #ecebea;
   --c-text-title: var(--news-ink);
-  --art-title: calc(19px * var(--app-text-scale, 1));
-  --art-body: calc(15px * var(--app-text-scale, 1));
-  --art-small: calc(12px * var(--app-text-scale, 1));
+  --art-title: calc(var(--type-large) * var(--app-text-scale, 1));
+  --art-body: calc(var(--type-body) * var(--app-text-scale, 1));
+  --art-small: calc(var(--type-help) * var(--app-text-scale, 1));
   container-type: inline-size;
   overflow-wrap: anywhere;
 }
 .phone-shell .hotnews-page.hotnews-page.page-shell > .page-header .page-title {
-  font: var(--float-weight, 400) var(--art-title)/1.35 var(--news-serif);
-  letter-spacing: .04em;
+  font: var(--float-weight, 400) calc(var(--text-page) * var(--app-text-scale, 1))/var(--text-page-line) var(--news-serif);
+  letter-spacing: var(--text-page-track); text-indent: var(--text-page-track);
 }
 .hotnews-page > .page-header { box-shadow: inset 0 -1px rgb(80 74 70 / 6%); }
 .hotnews-page .page-back-btn { margin-left: -10px; }
@@ -62,7 +62,7 @@
   gap: 2px;
   text-align: center;
 }
-.hotnews-notes p { margin: 0; font-size: var(--art-small); line-height: 1.6; letter-spacing: .04em; color: var(--news-text); }
+.hotnews-notes p { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .04em; color: var(--news-text); }
 
 /* 報紙：圖切成上、中、下三段，中段跟著內容伸縮，紙邊和摺疊的底不變形 */
 .hotnews-lead { display: block; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
@@ -105,9 +105,9 @@
   line-height: 1.4;
   flex-wrap: wrap;
 }
-.hotnews-masthead-name { -webkit-text-stroke: .25px; font-size: calc(16.4px * var(--app-text-scale, 1)); letter-spacing: .03em; }
+.hotnews-masthead-name { -webkit-text-stroke: .25px; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); letter-spacing: .03em; }
 .hotnews-masthead i { flex: 1; min-width: 12px; height: 1px; background: var(--news-red); }
-.hotnews-masthead-date { font-size: calc(11px * var(--app-text-scale, 1)); letter-spacing: .01em; }
+.hotnews-masthead-date { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .01em; }
 
 .phone-shell .hotnews-page .hotnews-paper .hotnews-print h1.hotnews-headline {
   margin: 14px 0 0;
@@ -122,7 +122,7 @@
   margin-top: 17px;
   padding-top: 17px;
   border-top: 1px solid var(--news-rule);
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.85;
   letter-spacing: .025em;
   text-wrap: wrap;
@@ -132,7 +132,7 @@
 .hotnews-summary[data-long] { line-height: 1.7; }
 .hotnews-notice {
   margin: 22px 0 0;
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.7;
   letter-spacing: .03em;
   text-wrap: balance;
@@ -144,7 +144,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.5;
 }
 .hotnews-more, .hotnews-retry { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; letter-spacing: .03em; }
@@ -156,7 +156,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: calc(15px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   cursor: pointer;
 }
 .hotnews-meta { display: flex; flex-wrap: wrap; min-width: 0; }
@@ -189,7 +189,7 @@
 }
 .hotnews-filters button {
   padding-bottom: 8px;
-  font-size: var(--art-body);
+  font-size: calc(var(--type-body) * var(--app-text-scale, 1));
   line-height: 1.5;
   letter-spacing: .04em;
 }
@@ -202,7 +202,7 @@
   transform: scaleX(0);
 }
 .hotnews-filters [aria-pressed="true"]::after { transform: scaleX(1); }
-.hotnews-updated { margin: 0 0 7px auto; font-size: var(--art-small); color: var(--news-text); }
+.hotnews-updated { margin: 0 0 7px auto; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); color: var(--news-text); }
 .hotnews-list { list-style: none; margin: 0; padding: 0; }
 .hotnews-item {
   display: grid;
@@ -215,28 +215,28 @@
   align-items: baseline;
   min-height: 51px;
   padding: 13px 0;
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   color: var(--news-text);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 .hotnews-link time {
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   letter-spacing: -.015em;
 }
-.hotnews-title { font-size: var(--art-body); line-height: 1.6; letter-spacing: .03em; color: var(--news-ink); }
+.hotnews-title { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .03em; color: var(--news-ink); }
 .hotnews-details { display: grid; place-items: center end; margin-right: -8px; padding-right: 6px; color: var(--news-text); }
 .hotnews-details[aria-expanded="true"] svg { transform: rotate(90deg); }
 .hotnews-desc { grid-column: 1 / -1; padding: 0 12px 15px var(--news-gutter); color: var(--news-text); }
-.hotnews-desc p { font-size: var(--art-body); line-height: 1.75; margin: 0 0 7px; text-wrap: pretty; }
+.hotnews-desc p { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); line-height: 1.75; margin: 0 0 7px; text-wrap: pretty; }
 .hotnews-desc .hotnews-meta, .hotnews-no-results, .hotnews-count {
   font-family: var(--float-art-sans-light);
   color: var(--news-sub);
-  font-size: var(--art-small);
+  font-size: calc(var(--type-note) * var(--app-text-scale, 1));
   line-height: 1.65;
 }
 .hotnews-no-results, .hotnews-count { text-align: center; margin: 20px 0 0; }
-.hotnews-no-results { font: inherit; font-size: var(--art-body); margin-block: 36px; }
+.hotnews-no-results { font: inherit; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); margin-block: 36px; }
 
 /* 夜報的圖包含整個門階。固定門框和石階，讓報紙跟著清單捲動。
    原圖 1290 × 2795，取中間一段素紙伸縮，留住上下紙角和投影。 */
@@ -306,7 +306,7 @@
 :where([data-float-theme="dark"][data-float-dark="app"]) .hotnews-summary {
   margin-inline: -1.35cqw;
   padding-top: 13px;
-  font-size: calc(14.2px * var(--app-text-scale, 1));
+  font-size: calc(var(--type-help) * var(--app-text-scale, 1));
   line-height: 1.7;
   letter-spacing: -.015em;
 }

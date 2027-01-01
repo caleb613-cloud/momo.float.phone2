@@ -1,7 +1,10 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { clipText } from "./clip-text";
 import { PLAIN_TALK_RULE } from "./plain-talk";
 import { SHORT_TALK_RULE } from "./writing-habits";
 import { toneRule } from "./tone-rule";
+import { tidyNetizenPrompt, tidyXiaohongshuMessages } from "./prompt-once-apps";
+import { tidyWording } from "./prompt-wording";
 import { getChatImageFromIndexedDB } from "./chat-asset-storage";
 import { nextPaint } from "./next-paint";
 import { userTimeText } from "./user-now-text";
@@ -14,9 +17,9 @@ import { DEFAULT_XIAOHONGSHU_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./
 import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { recallForPreview } from "./prompt-preview-recall";
 import { prepareShortTermContext } from "./short-term-assembler";
-import { buildCalendarScheduleMarker } from "./calendar-storage";
-import { characterWeekStart } from "./char-routine";
+import { buildRecentDaysSchedule } from "./group-schedule";
 import { resolveAiSelfModelName } from "./real-world/prompt";
 import {
   loadApiConfigs,
@@ -163,7 +166,7 @@ function buildXiaohongshuNpcPrompt(
 ): string {
   const guardTemplate = (settings.npcIdentityGuardPrompt ?? "").trim() || DEFAULT_XIAOHONGSHU_NPC_IDENTITY_GUARD_PROMPT;
   const guard = expandXiaohongshuNpcMacros(guardTemplate, context).trim();
-  const body = expandXiaohongshuNpcMacros(prompt, context).trim();
+  const body = expandXiaohongshuNpcMacros(tidyNetizenPrompt(prompt), context).trim();
   return [guard, body].filter(Boolean).join("\n\n");
 }
 
@@ -880,7 +883,7 @@ function resolveXiaohongshuNpcApiConfig(): ApiConfig | null {
   if (apiConfigId) {
     return configs.find(config => config.id === apiConfigId) ?? null;
   }
-  return configs[0] ?? null;
+  return chatApiConfigs(configs, loadBindingConfig())[0] ?? null;
 }
 
 /** 一組都沒有就去建一組；有了但這裡選的那組不在了，才是去重選 */
@@ -1189,6 +1192,7 @@ async function resolveCharacterAssemblerInput(
     trigger?: string;
   },
   settings?: XiaohongshuSettings,
+  /** 提示詞檢視用不連線的那份 */ recall = retrieveMemoriesForPrompt,
 ): Promise<AssemblerResult | null> {
   await nextPaint(); // 先讓「生成中」畫出來
   const character = loadCharacters().find(item => item.id === characterId);
@@ -1216,7 +1220,7 @@ async function resolveCharacterAssemblerInput(
   const activationContext = focus ? `${focus}\n${prepared.wbActivationContext}` : prepared.wbActivationContext;
   const memConfig = loadMemoryConfig();
   const [memories, coreMemories] = await Promise.all([
-    retrieveMemoriesForPrompt(characterId, activationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
+    recall(characterId, activationContext, memConfig, { events: prepared.recallEvents }).catch(() => []),
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => []),
   ]);
   // 想起記憶要等一下，這段時間收回或刪掉的訊息不能照舊送出去
@@ -1237,7 +1241,7 @@ async function resolveCharacterAssemblerInput(
     recentBlocks: latest.recentBlocks,
     unifiedRecentItems: latest.unifiedRecentItems,
     // 本週日程與現實世界段（關係、能不能見面、時間、天氣）：跟朋友圈發文一樣，發什麼、怎麼回照他真實的生活與你們的關係
-    scheduleSummary: buildCalendarScheduleMarker("character", characterId, characterWeekStart(characterId)),
+    scheduleSummary: buildRecentDaysSchedule(characterId),
     includeRealWorld: true,
     aiSelfModelName: resolveAiSelfModelName(characterId) || apiConfig?.defaultModel,
     hers: context.hers ?? [],
@@ -1248,6 +1252,14 @@ async function resolveCharacterAssemblerInput(
     xiaohongshuMentionContext: withPasserbyTone(context.mentionContext),
   };
   return { character, apiConfig, preset, regexes, input };
+}
+
+/** 真的送出和提示詞檢視都用這一份 */
+function assembleXiaohongshuMessages({ character, input }: Pick<AssemblerResult, "character" | "input">): LLMMessage[] {
+  const messages = assemblePromptPayload(input);
+  tidyXiaohongshuMessages(messages, { char: character.name, user: input.userIdentity?.name || "使用者" });
+  tidyWording(messages, { char: character.name, user: input.userIdentity?.name || "使用者" });
+  return messages;
 }
 
 export async function generateXiaohongshuNpcFeed(
@@ -1356,7 +1368,7 @@ export async function generateXiaohongshuCharacterActivity(
     feedContext: context,
   }, settings);
   if (!resolved?.apiConfig) return null;
-  const messages = assemblePromptPayload(resolved.input);
+  const messages = assembleXiaohongshuMessages(resolved);
   const raw = await sendLLMRequest(
     resolved.apiConfig,
     resolved.preset,
@@ -1382,7 +1394,7 @@ export async function generateXiaohongshuCharacterReactionToUserPost(
     hers: herWords(note),
   }, settings);
   if (!resolved?.apiConfig) return null;
-  const messages = assemblePromptPayload(resolved.input);
+  const messages = assembleXiaohongshuMessages(resolved);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
     messages.push(makeVisionMessage("這是當前小紅書筆記配圖。請結合上面的筆記內容判斷如何評論。", imageDataUrl));
@@ -1534,7 +1546,7 @@ export async function generateXiaohongshuCharacterReplyToUserComment(
     trigger: userComment.text,
   }, settings);
   if (!resolved?.apiConfig) return null;
-  const messages = assemblePromptPayload(resolved.input);
+  const messages = assembleXiaohongshuMessages(resolved);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
     messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合上面的筆記與評論內容，回覆當前觸發的評論。", imageDataUrl));
@@ -1574,7 +1586,7 @@ export async function generateXiaohongshuCharacterMentionReply(
     trigger: userComment.text,
   }, settings);
   if (!resolved?.apiConfig) return null;
-  const messages = assemblePromptPayload(resolved.input);
+  const messages = assembleXiaohongshuMessages(resolved);
   const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(note) : null;
   if (imageDataUrl) {
     messages.push(makeVisionMessage("這是當前小紅書筆記的配圖。請結合上面的筆記與評論內容，回覆這條 @ 評論。", imageDataUrl));
@@ -1638,9 +1650,10 @@ export async function previewXiaohongshuPromptPayload(
       trigger: mode === "comment" || mode === "mention" ? latestComment?.text : undefined,
     },
     settings,
+    recallForPreview,
   );
   if (!resolved?.apiConfig) throw new ChatEngineError("還沒設定小紅書 API。");
-  const messages = assemblePromptPayload(resolved.input);
+  const messages = assembleXiaohongshuMessages(resolved);
   if (firstNote && mode !== "activity") {
     const imageDataUrl = resolved.apiConfig.enableImageRecognition ? await resolveNoteImageDataUrl(firstNote) : null;
     if (imageDataUrl) {

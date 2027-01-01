@@ -44,7 +44,7 @@
     z-index: 30;
     overflow: hidden;
     font-family: var(--mix-serif);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 /* 線條圖示跟細明體一樣輕 */
 .mixology-app svg.lucide { stroke-width: 1.2; }
@@ -103,7 +103,7 @@
     position: absolute;
     inset-inline: 98px;
     text-align: center;
-    font: 400 var(--art-title)/1.3 var(--mix-serif);
+    font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.3 var(--mix-serif);
     letter-spacing: .13em;
     text-indent: .13em;
     white-space: nowrap;
@@ -127,20 +127,20 @@
     box-shadow: 0 16px 40px var(--mix-shadow);
     animation: mixFadeIn .16s ease;
 }
-.mix-menu p { padding: 10px 0; color: var(--mix-dim); font-size: var(--art-small); line-height: 1.6; }
+.mix-menu p { text-wrap: balance; padding: 10px 0; color: var(--mix-dim); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.6; }
 .mix-menu button {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px 0;
-    border-top: 1px solid var(--mix-line); color: var(--mix-text); text-align: left; font-size: var(--art-body);
+    border-top: 1px solid var(--mix-line); color: var(--mix-text); text-align: left; font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
 .mix-menu button:disabled { opacity: .5; }
 .mix-menu button > svg { flex: none; width: 24px; color: var(--mix-violet); }
-.mix-menu small { display: block; margin-top: 2px; color: var(--mix-dim); font-size: var(--art-small); overflow-wrap: anywhere; }
+.mix-menu small { display: block; margin-top: 2px; color: var(--mix-dim); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); overflow-wrap: anywhere; }
 
 /* ── 頂部分頁、材料種類 ── */
 .mix-subtabs { position: relative; z-index: 2; flex: none; display: flex; justify-content: center; gap: 18.2%; padding: 1px 18px 0 20px; }
 .mix-subtabs button, .mix-chip {
     position: relative; min-height: 44px; padding: 0; color: var(--mix-off);
-    font: 400 calc(14.3px * var(--app-text-scale, 1))/1.3 var(--mix-serif); letter-spacing: .12em; white-space: nowrap; cursor: pointer;
+    font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--mix-serif); letter-spacing: .12em; text-indent: .12em; min-width: var(--tap); white-space: nowrap; cursor: pointer;
 }
 .mix-subtabs button::after, .mix-chip::after {
     content: ""; position: absolute; inset: auto auto 2px 0; width: calc(100% - .4em); height: 1.8px; background: var(--mix-rule);
@@ -155,7 +155,7 @@
 .mix-chip-row::-webkit-scrollbar { display: none; }
 .mix-chip { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 58px; padding-bottom: 6px; }
 .mix-chip::after { bottom: 0; }
-.mix-chip small { margin-top: 1px; font-size: var(--art-small); letter-spacing: .04em; color: inherit; }
+.mix-chip small { margin-top: 1px; font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .04em; text-indent: .04em; color: inherit; }
 
 /* ── 底部分頁 ── */
 .mix-nav {
@@ -164,7 +164,7 @@
 .mix-nav::before { content: ""; position: absolute; inset: 0 8px auto; height: 1px; background: var(--mix-hair); }
 .mix-nav-btn {
     position: relative; flex: 1; min-width: 0; min-height: 56px; padding: 0 0 7px; color: var(--mix-off);
-    font: 400 calc(13.8px * var(--app-text-scale, 1))/1.3 var(--mix-serif); letter-spacing: .1em; text-indent: .1em; cursor: pointer;
+    font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.3 var(--mix-serif); letter-spacing: .1em; text-indent: .1em; cursor: pointer;
 }
 .mix-nav-btn[data-active="true"] { color: var(--mix-text); }
 .mix-nav-btn[data-active="true"]::after {
@@ -237,38 +237,38 @@
 .mix-bar-slots::-webkit-scrollbar { display: none; }
 .mix-bar-slots button {
     position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 33.33%; min-height: 54px; padding: 12px 4px 3px;
-    color: var(--mix-off); font: 400 calc(13.6px * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; white-space: nowrap; cursor: pointer;
+    color: var(--mix-off); font: 400 calc(var(--type-help) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; text-indent: .1em; white-space: nowrap; cursor: pointer;
 }
-.mix-bar-slots span { display: flex; align-items: center; gap: 2px; }
+.mix-bar-slots span { display: flex; align-items: center; gap: 2px; padding-left: 1px; }
 .mix-bar-slots svg { flex: none; }
-.mix-bar-slots small { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; color: var(--mix-violet); font-size: var(--art-small); line-height: 1.5; letter-spacing: .06em; animation: mixFadeIn .4s ease; }
+.mix-bar-slots small { max-width: 100%; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; letter-spacing: .06em; text-indent: .06em; animation: mixFadeIn .4s ease; }
 .mix-bar-slots [data-filled="true"] { color: var(--mix-text); }
 .mix-bar-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 92px; padding: 9px 5px 24px 11px; }
 .mix-bar-foot > .mix-mix-btn { margin-top: 8px; }
 .mix-bar-foot > div { min-width: 0; }
 .mix-bar-name::after { content: ""; position: absolute; inset: -5px -8px; }
 .mix-bar-name { position: relative; display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: 34px; color: var(--mix-text); text-align: left; cursor: pointer; }
-.mix-bar-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--art-title)/1.4 var(--mix-serif); letter-spacing: .1em; }
+.mix-bar-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.4 var(--mix-serif); letter-spacing: .1em; }
 .mix-bar-name svg { flex: none; color: var(--mix-off); }
-.mix-bar-parts { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: var(--art-small); line-height: 1.6; letter-spacing: .12em; }
-.mix-bar-drop { min-height: 44px; padding-right: 12px; color: var(--mix-violet); font-size: var(--art-small); text-decoration: underline; text-underline-offset: 3px; }
+.mix-bar-parts { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--mix-off); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; letter-spacing: .12em; }
+.mix-bar-drop { min-height: 44px; padding-right: 12px; color: var(--mix-violet); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); text-decoration: underline; text-underline-offset: 3px; }
 .mix-mix-btn {
-    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 18px 0 22px;
+    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; position: relative; min-width: 103px; min-height: 39px; padding: 0 20px 1px; padding-inline-start: 20px; /* 最後一個是箭頭，字距不在尾巴，不用補 */
     border: .75px solid var(--mix-btn-edge); border-radius: 99px; background: var(--mix-btn); box-shadow: 0 3px 10px color-mix(in srgb, var(--mix-shadow) 60%, transparent);
-    color: var(--mix-text); font: 400 var(--art-body)/1 var(--mix-serif); letter-spacing: .1em; cursor: pointer; transition: transform .15s ease;
+    color: var(--mix-text); font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1 var(--mix-serif); letter-spacing: .1em; cursor: pointer; transition: transform .15s ease;
 }
 .mix-mix-btn::after { content: ""; position: absolute; inset: -4px; }
 .mix-mix-btn:active { transform: scale(.97); }
 .mix-mix-btn:disabled { color: var(--mix-faint); box-shadow: none; }
-@media (max-width: 350px) { .mix-mix-btn { padding: 0 14px; min-width: 0; } }
+@media (max-width: 350px) { .mix-mix-btn { padding: 0 14.7px 1px; min-width: 0; } }
 
 /* ── 我的配方：每款自己的杯子 ── */
 .mix-saved, .mix-recipe-card { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--mix-line); overflow-wrap: anywhere; }
 .mix-thumb { position: relative; flex: none; width: 68px; height: 84px; overflow: hidden; --cup-floor: 4px; --cup-h: 62px; }
 .mix-recipe-main { flex: 1; min-width: 0; }
-.mix-recipe-main small { color: var(--mix-faint); font-size: var(--art-small); }
-.mix-recipe-name { font: 400 calc(17px * var(--app-text-scale, 1))/1.45 var(--mix-serif); }
-.mix-recipe-parts { letter-spacing: .06em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; color: var(--mix-dim); font-size: var(--art-small); line-height: 1.6; }
+.mix-recipe-main small { color: var(--mix-faint); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
+.mix-recipe-name { font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.45 var(--mix-serif); }
+.mix-recipe-parts { letter-spacing: .06em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; color: var(--mix-dim); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.6; }
 .mix-recipe-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 
 /* ── 空白頁：窗邊一只空杯，字在杯子下面 ── */
@@ -363,7 +363,7 @@
     border: none;
     border-radius: 999px;
     padding: 6px 10px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -385,7 +385,7 @@
     border: 1px solid var(--mix-line);
     border-radius: 999px;
     padding: 6px 12px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -400,7 +400,7 @@
 }
 
 .mix-filter-rule-bad {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: #e2a3a3;
 }
 
@@ -409,7 +409,7 @@
     padding: 10px 12px;
     border-radius: 10px;
     background: color-mix(in srgb, var(--mix-text) 4%, transparent);
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.7;
     white-space: pre-wrap;
     word-break: break-word;
@@ -443,7 +443,7 @@
 }
 
 .mix-author-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--mix-text);
     overflow: hidden;
@@ -461,7 +461,7 @@
     margin-left: 6px;
     padding: 1px 7px 2px;
     border-radius: 999px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     line-height: 1.5;
     vertical-align: 2px;
@@ -517,7 +517,7 @@
 }
 
 .mix-mat-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     line-height: 1.35;
     display: flex;
@@ -527,7 +527,7 @@
 
 .mix-mat-badge {
     flex: 0 0 auto;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--mix-gold);
     border: 1px solid color-mix(in srgb, var(--mix-gold) 33.8%, transparent);
@@ -543,7 +543,7 @@
  */
 .mix-tag {
     display: inline;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.5;
     color: color-mix(in srgb, var(--mix-text) 60%, transparent);
     white-space: nowrap;
@@ -557,20 +557,20 @@
 
 /* 詳情彈窗：同一套豎線，行內排布、裝不下自然換行 */
 .mix-tag-list {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.9;
 }
 
 .mix-form-note {
     margin: 6px 2px 0;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.5;
     color: var(--mix-faint);
 }
 
 .mix-mat-hook {
     margin-top: 3px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.45;
     color: var(--mix-dim);
     display: -webkit-box;
@@ -581,7 +581,7 @@
 
 .mix-mat-tags {
     margin-top: 5px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.5;
     white-space: nowrap;
     overflow: hidden;
@@ -590,7 +590,7 @@
 
 .mix-mat-author {
     margin-top: 5px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-faint);
 }
 
@@ -599,7 +599,7 @@
     padding: 46px 20px;
     text-align: center;
     color: var(--mix-dim);
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.8;
 }
 
@@ -613,7 +613,7 @@
 
 .mix-bar-hint {
     text-align: center;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-dim);
     margin: 4px 0 2px;
 }
@@ -654,7 +654,7 @@
 
 .mix-slot-kind {
     padding: 12px 14px 0;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     letter-spacing: 0.12em;
     color: var(--mix-faint);
     display: flex;
@@ -664,13 +664,13 @@
 
 .mix-slot-kind b {
     color: var(--mix-violet);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     letter-spacing: 0.06em;
 }
 
 .mix-slot-kind i {
     font-style: normal;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mix-slot-body {
@@ -697,7 +697,7 @@
 }
 
 .mix-slot-empty-text {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-dim);
 }
 
@@ -723,12 +723,12 @@
 }
 
 .mix-slot-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
 }
 
 .mix-slot-hook {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-dim);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -765,13 +765,14 @@
     width: calc(100% - 4px);
     margin: 14px 2px 4px;
     padding: 13px 0;
+   
     border: none;
     border-radius: 14px;
     background: var(--mix-fill);
     color: var(--mix-bg);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.08em; text-indent: 0.08em;
     cursor: pointer;
     box-shadow: 0 5px 22px -10px var(--mix-violet);
     transition: opacity 0.2s, transform 0.15s;
@@ -797,7 +798,7 @@
     border: none;
     border-radius: 999px;
     padding: 7px 16px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     cursor: pointer;
     background: color-mix(in srgb, var(--mix-violet) 15%, transparent);
@@ -822,7 +823,7 @@
     align-items: flex-start;
     gap: 8px;
     margin: 12px 2px;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     line-height: 1.6;
     color: var(--mix-text);
 }
@@ -913,7 +914,7 @@
     background: color-mix(in srgb, var(--mix-violet) 10.5%, transparent);
     color: var(--mix-violet);
     font-weight: 400;
-    font-size: calc(17px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-title) * var(--app-text-scale, 1));
 }
 
 .mix-session-info {
@@ -922,7 +923,7 @@
 }
 
 .mix-session-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
@@ -931,7 +932,7 @@
 
 .mix-session-sub {
     margin-top: 3px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-faint);
     white-space: nowrap;
     overflow: hidden;
@@ -973,7 +974,7 @@
 .mix-sheet-title {
     flex: 1;
     min-width: 0;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
 }
 
@@ -1026,14 +1027,14 @@
 }
 
 .mix-detail-label {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-violet);
     letter-spacing: 0.08em;
     margin-bottom: 4px;
 }
 
 .mix-detail-value {
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.7;
     color: var(--mix-text);
     white-space: pre-wrap;
@@ -1042,7 +1043,7 @@
 
 .mix-detail-value[data-code="true"] {
     font-family: ui-monospace, monospace;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     background: color-mix(in srgb, var(--mix-text) 4%, transparent);
     border-radius: 8px;
     padding: 8px 10px;
@@ -1053,7 +1054,7 @@
 /* ── 表單（編輯器） ── */
 .mix-form-label {
     display: block;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-dim);
     margin: 14px 2px 5px;
 }
@@ -1126,7 +1127,7 @@
     padding: 0 22px;
     background: color-mix(in srgb, var(--mix-text) 6%, transparent);
     color: var(--mix-dim);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     cursor: pointer;
 }
 
@@ -1208,7 +1209,7 @@
 
 .mix-bgtune-row span {
     flex: 0 0 auto;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: color-mix(in srgb, var(--mix-text) 75%, transparent);
 }
 
@@ -1226,7 +1227,7 @@
     border-radius: 9px;
     background: transparent;
     color: color-mix(in srgb, var(--mix-text) 70%, transparent);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mix-game-header {
@@ -1244,7 +1245,7 @@
     flex: 1;
     min-width: 0;
     text-align: center;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
@@ -1284,7 +1285,7 @@
     border-radius: 999px;
     background: var(--mix-panel);
     color: var(--mix-dim);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     letter-spacing: 0.04em;
     cursor: pointer;
     transition: background 0.2s, color 0.2s, transform 0.16s;
@@ -1329,7 +1330,7 @@
     background: color-mix(in srgb, var(--mix-panel) 62%, transparent);
     border: 1px solid color-mix(in srgb, var(--mix-text) 8%, transparent);
     color: rgba(var(--mix-prose-rgb), 0.9);
-    font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: var(--type-note)/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     text-indent: 0;
     white-space: pre;
     overflow-x: auto;
@@ -1370,8 +1371,8 @@
 .mix-scene {
     margin: 16px 0;
     text-align: center;
-    font-size: calc(12px * var(--app-text-scale, 1));
-    letter-spacing: 0.3em;
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+    letter-spacing: 0.3em; text-indent: 0.3em;
     color: var(--mix-faint);
 }
 
@@ -1397,8 +1398,10 @@
     transition: opacity 0.15s;
 }
 
-.mix-turn-actions:hover {
-    opacity: 0.8;
+@media (hover: hover) and (pointer: fine) {
+  .mix-turn-actions:hover {
+      opacity: 0.8;
+  }
 }
 
 .mix-turn-actions[data-align="right"] {
@@ -1481,7 +1484,7 @@
    按鈕位：宿主畫的圖示按鈕（標題欄/輸入欄），點選開合下方的停靠面板；
    流內位：嵌進滾動流的內嵌卡。按鈕與容器都是宿主的，沙盒只畫格子裡的內容 */
 .mix-slot-btn {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     line-height: 1;
 }
 
@@ -1615,7 +1618,7 @@
     border-radius: 12px;
     background: color-mix(in srgb, var(--mix-text) 4%, transparent);
     color: var(--mix-text);
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.7;
     padding: 12px 14px;
     margin-bottom: 10px;
@@ -1637,7 +1640,7 @@
     background: color-mix(in srgb, var(--mix-bg) 95%, transparent);
     border: 1px solid var(--mix-line);
     color: var(--mix-text);
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     padding: 9px 18px;
     border-radius: 999px;
     max-width: 84%;
@@ -1649,7 +1652,7 @@
 /* ── 酒單/大廳：資料行 · 點贊 · 評論 ── */
 .mix-mat-stats {
     margin-top: 5px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-faint);
     line-height: 1.5;
 }
@@ -1663,7 +1666,7 @@
     padding: 5px 12px;
     background: color-mix(in srgb, var(--mix-text) 6%, transparent);
     color: var(--mix-dim);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     flex: 0 0 auto;
     transition: background 0.2s, color 0.2s;
@@ -1704,7 +1707,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mix-comment-author {
@@ -1723,14 +1726,14 @@
     border: none;
     background: none;
     color: var(--mix-faint);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     padding: 2px 4px;
 }
 
 .mix-comment-content {
     margin-top: 4px;
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.65;
     color: var(--mix-text);
     white-space: pre-wrap;
@@ -1740,7 +1743,7 @@
 
 .mix-comment-empty {
     padding: 14px 0;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-faint);
     text-align: center;
 }
@@ -1750,7 +1753,7 @@
     align-items: center;
     gap: 8px;
     margin-top: 10px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-gold);
 }
 
@@ -1793,7 +1796,7 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--mix-text) 6%, transparent);
     color: var(--mix-dim);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: pointer;
     transition: background 0.2s, color 0.2s;
 }
@@ -1835,14 +1838,14 @@
 }
 
 .mix-guide-what {
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.7;
     color: var(--mix-text);
 }
 
 .mix-guide-where {
     margin-top: 6px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.6;
     color: var(--mix-dim);
 }
@@ -1851,7 +1854,7 @@
     margin-top: 7px;
     padding-top: 7px;
     border-top: 1px dashed color-mix(in srgb, var(--mix-violet) 16.5%, transparent);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.7;
     color: var(--mix-faint);
 }
@@ -1879,7 +1882,7 @@
     border: 1px solid color-mix(in srgb, var(--mix-violet) 24%, transparent);
     background: linear-gradient(180deg, color-mix(in srgb, var(--mix-violet) 12%, transparent), color-mix(in srgb, var(--mix-violet) 6%, transparent));
     color: var(--mix-violet);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     letter-spacing: 0.02em;
     cursor: pointer;
@@ -1911,7 +1914,7 @@
     border: 1px solid color-mix(in srgb, var(--mix-violet) 30%, transparent);
     background: color-mix(in srgb, var(--mix-violet) 15%, transparent);
     color: var(--mix-violet);
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     font-weight: 400;
     cursor: pointer;
     transition: background 0.18s, color 0.18s;
@@ -1929,7 +1932,7 @@
     border-radius: 12px;
     background: color-mix(in srgb, var(--mix-text) 4%, transparent);
     border: 1px solid color-mix(in srgb, var(--mix-text) 8%, transparent);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.8;
     color: var(--mix-dim);
     white-space: pre-wrap;
@@ -1939,7 +1942,7 @@
 }
 
 .mix-struct-note {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.75;
     color: var(--mix-dim);
 }
@@ -1950,7 +1953,7 @@
 
 .mix-struct-note code {
     font-family: ui-monospace, monospace;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     padding: 1px 5px;
     border-radius: 4px;
     background: color-mix(in srgb, var(--mix-text) 7%, transparent);
@@ -1977,13 +1980,13 @@
 
 .mix-struct-section {
     font-family: ui-monospace, monospace;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-violet);
 }
 
 .mix-struct-from {
     margin-top: 2px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.5;
     color: var(--mix-faint);
 }
@@ -1991,8 +1994,8 @@
 .mix-struct-divider {
     margin: 12px 0 4px;
     text-align: center;
-    font-size: calc(12px * var(--app-text-scale, 1));
-    letter-spacing: 0.16em;
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
+    letter-spacing: 0.16em; text-indent: 0.16em;
     color: var(--mix-faint);
 }
 
@@ -2022,7 +2025,7 @@
     background: color-mix(in srgb, var(--mix-text) 5%, transparent);
     color: var(--mix-text);
     text-align: left;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     cursor: pointer;
     transition: background 0.2s, opacity 0.2s;
 }
@@ -2054,7 +2057,7 @@
 
 .mix-action-row i {
     font-style: normal;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     line-height: 1.5;
     color: var(--mix-faint);
 }
@@ -2091,7 +2094,7 @@
     background: color-mix(in srgb, var(--mix-bg) 84%, transparent);
 
     color: var(--mix-gold);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-weight: 400;
     line-height: 1.6;
 }
@@ -2155,7 +2158,7 @@
 .mix-edit-large {
     min-height: 52vh;
     margin-top: 10px;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     line-height: 1.8;
 }
 
@@ -2195,7 +2198,7 @@
 }
 
 .mix-confirm-title {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--mix-text);
     text-align: center;
@@ -2203,7 +2206,7 @@
 
 .mix-confirm-body {
     margin-top: 10px;
-    font-size: calc(14px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.75;
     color: var(--mix-dim);
     text-align: center;
@@ -2227,7 +2230,7 @@
     border-radius: 12px;
     background: color-mix(in srgb, var(--mix-text) 7%, transparent);
     color: var(--mix-dim);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     cursor: pointer;
     transition: opacity 0.2s, transform 0.15s;
 }
@@ -2426,7 +2429,7 @@
     flex: 0 0 auto;
     width: 20px;
     text-align: center;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-variant-numeric: tabular-nums;
     color: var(--mix-faint);
 }
@@ -2452,7 +2455,7 @@
 }
 
 .mix-stack-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2470,7 +2473,7 @@
     border: none;
     border-radius: 999px;
     padding: 3px 10px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     background: color-mix(in srgb, var(--mix-violet) 12%, transparent);
@@ -2500,7 +2503,7 @@
     border-radius: 14px;
     background: transparent;
     color: var(--mix-violet);
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
 }
@@ -2512,7 +2515,7 @@
 
 /* ── 條件編輯 ── */
 .mix-cond-target {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-dim);
     margin-bottom: 12px;
 }
@@ -2526,7 +2529,7 @@
     border-radius: 14px;
     background: var(--mix-panel);
     cursor: pointer;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     line-height: 2;
 }
 
@@ -2556,7 +2559,7 @@
     border-radius: 8px;
     background: var(--mix-panel-2);
     color: inherit;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
 }
 
@@ -2577,7 +2580,7 @@
 
 .mix-cond-hint {
     font-style: normal;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-faint);
 }
 
@@ -2592,7 +2595,7 @@
     align-items: center;
     gap: 6px;
     margin-bottom: 10px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-faint);
 }
 
@@ -2600,7 +2603,7 @@
     border: 1px solid var(--mix-line);
     border-radius: 999px;
     padding: 4px 10px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     background: transparent;
@@ -2636,7 +2639,7 @@
 }
 
 .mix-var-empty {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-faint);
     margin-bottom: 10px;
 }
@@ -2670,7 +2673,7 @@
     align-items: baseline;
     gap: 4px;
     white-space: nowrap;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
 }
 
 .mix-state-chip i {
@@ -2685,7 +2688,7 @@
 
 .mix-state-more {
     margin-left: auto;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-faint);
 }
 
@@ -2705,7 +2708,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-dim);
 }
 
@@ -2743,7 +2746,7 @@
     padding: 9px 12px;
     border-radius: 12px;
     background: color-mix(in srgb, var(--mix-text) 4%, transparent);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-dim);
 }
 
@@ -2768,7 +2771,7 @@
     border: 1px solid var(--mix-line);
     border-radius: 999px;
     padding: 7px 14px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     font-family: inherit;
     cursor: pointer;
     background: transparent;
@@ -2839,7 +2842,7 @@
     gap: 6px;
     padding: 5px 9px;
     color: var(--mix-violet);
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     cursor: grab;
     touch-action: none;
 }
@@ -2968,7 +2971,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     color: var(--mix-text);
     background: color-mix(in srgb, var(--mix-bg) 40%, transparent);
@@ -2980,7 +2983,7 @@
     top: 50px;
     left: 14px;
     right: 14px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     opacity: 0.8;
     pointer-events: none;
 }
@@ -2997,7 +3000,7 @@
 
 .mix-mech-hint {
     margin-top: 6px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     line-height: 1.7;
     color: var(--mix-faint);
 }
@@ -3062,13 +3065,13 @@
 }
 
 .mix-conn-name {
-    font-size: calc(15px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-body) * var(--app-text-scale, 1));
     font-weight: 400;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .mix-conn-sub {
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-help) * var(--app-text-scale, 1));
     color: var(--mix-dim);
     white-space: nowrap;
     overflow: hidden;
@@ -3100,7 +3103,7 @@
 
 .mix-form-error {
     margin-top: 8px;
-    font-size: calc(12px * var(--app-text-scale, 1));
+    font-size: calc(var(--type-note) * var(--app-text-scale, 1));
     color: var(--mix-danger);
 }
 
@@ -3200,29 +3203,29 @@
 .mix-poster-flow, .mix-mat-card[data-flow="true"] .mix-mat-cover { background: #4f6685; }
 .mix-poster-veil { padding: 11px 13px 14px; }
 .mix-poster-author {
-    position: absolute; top: 8px; left: 8px; z-index: 2; max-width: calc(100% - 70px); padding: 2px 8px; border-radius: 99px; background: var(--mix-panel);
-    color: var(--mix-dim); font-size: var(--art-small); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    position: absolute; top: 8px; left: 8px; z-index: 2; max-width: calc(100% - 70px); padding: 1px 8px 2px; border-radius: 99px; background: var(--mix-panel);
+    color: var(--mix-dim); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mix-poster-author[data-inline="true"] { position: static; display: block; max-width: 100%; margin: 0 0 4px; padding: 0; background: none; }
 .mix-poster-badge { background: var(--mix-panel); border-radius: 99px; }
-.mix-poster-name { overflow-wrap: anywhere; font: 400 var(--art-body)/1.45 var(--mix-serif); }
-.mix-poster-hook, .mix-poster-tags { margin-top: 3px; color: var(--mix-dim); font-size: var(--art-small); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mix-poster-stats { margin-top: 4px; color: var(--mix-faint); font-size: var(--art-small); }
+.mix-poster-name { overflow-wrap: anywhere; font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.45 var(--mix-serif); }
+.mix-poster-hook, .mix-poster-tags { margin-top: 3px; color: var(--mix-dim); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mix-poster-stats { margin-top: 4px; color: var(--mix-faint); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }
 .mix-tag { color: var(--mix-faint); }
 .mix-mat-list { gap: 0; padding-top: 6px; }
 .mix-mat-row, .mix-session-row { gap: 14px; margin: 0; padding: 15px 0; border-radius: 0; border-bottom: 1px solid var(--mix-line); background: none; }
 .mix-mat-row-glyph { border: 1px solid var(--mix-edge); border-radius: 50%; background: var(--mix-glass); }
-.mix-mat-name { font: 400 var(--art-body)/1.45 var(--mix-serif); overflow-wrap: anywhere; flex-wrap: wrap; }
+.mix-mat-name { font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.45 var(--mix-serif); overflow-wrap: anywhere; flex-wrap: wrap; }
 .mix-mat-badge { border-color: var(--mix-line); border-radius: 99px; padding: 0 7px; }
 .mix-session-ava, .mix-session-ava-fallback { width: 52px; height: 52px; border-radius: 50%; }
-.mix-session-ava-fallback { border: 1px solid var(--mix-edge); background: var(--mix-glass); font: 400 var(--art-title)/1 var(--mix-serif); }
-.mix-session-name { font: 400 calc(16px * var(--app-text-scale, 1))/1.45 var(--mix-serif); }
+.mix-session-ava-fallback { border: 1px solid var(--mix-edge); background: var(--mix-glass); font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1 var(--mix-serif); }
+.mix-session-name { font: 400 calc(var(--type-body) * var(--app-text-scale, 1))/1.45 var(--mix-serif); }
 .mix-session-row .mix-icon-btn, .mix-recipe-actions .mix-icon-btn { color: var(--mix-dim); }
-.mix-empty { padding: 60px 12px; font-size: var(--art-body); }
+.mix-empty { padding: 60px 12px; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .mix-empty svg:not(.mix-cup svg) { color: var(--mix-violet); }
 .mix-sheet, .mix-confirm { border: 1px solid var(--mix-edge); background: var(--mix-sheet); box-shadow: 0 -10px 40px var(--mix-shadow); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
 .mix-sheet { border-width: 1px 0 0; }
-.mix-sheet-title, .mix-confirm-title { font: 400 calc(17px * var(--app-text-scale, 1))/1.45 var(--mix-serif); overflow-wrap: anywhere; }
+.mix-sheet-title, .mix-confirm-title { font: 400 calc(var(--type-title) * var(--app-text-scale, 1))/1.45 var(--mix-serif); overflow-wrap: anywhere; }
 .mix-sheet-backdrop::after { background: linear-gradient(color-mix(in srgb, var(--mix-panel) 84%, transparent), var(--mix-panel) 60%); }
 /* 自建／編輯的「取消、儲存」固定在彈層最下面：表單只比畫面高一點時，不會剛好停在橫條上 */
 .mix-sheet-body:has(.mix-editor-footer)::after { height: 0; }
@@ -3235,14 +3238,14 @@
 .mix-pill-btn, .mix-confirm-btn, .mix-like-btn, .mix-dock-chip, .mix-example-role, .mix-guide-btn { min-height: 44px; }
 .mix-confirm-btn { border-radius: 99px; }
 .mix-comment-op { min-height: 44px; padding: 0 8px; }
-.mix-action-row { min-height: 58px; margin: 0; padding: 10px 2px; border-radius: 0; border-top: 1px solid var(--mix-line); background: none; font-size: var(--art-body); }
+.mix-action-row { min-height: 58px; margin: 0; padding: 10px 2px; border-radius: 0; border-top: 1px solid var(--mix-line); background: none; font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .mix-action-row:first-of-type { margin-top: 0; }
 .mix-input, .mix-textarea, .mix-game-input { background: color-mix(in srgb, var(--mix-text) 4%, transparent); }
 .mix-toast { bottom: calc(96px + var(--mix-safe, 0px)); width: max-content; border-radius: 20px; background: var(--mix-sheet); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 8px 26px var(--mix-shadow); }
 
 /* ── 對局：同一扇窗，正文直接落在光裡 ── */
-.mix-game { font-size: var(--art-body); }
-.mix-game-title { font: 400 var(--art-title)/1.3 var(--mix-serif); letter-spacing: .12em; text-shadow: none; }
+.mix-game { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
+.mix-game-title { font: 400 calc(var(--type-large) * var(--app-text-scale, 1))/1.3 var(--mix-serif); letter-spacing: .12em; text-shadow: none; }
 .mix-game-scroll { padding: 10px 24px 0; }
 .mix-prose { font-size: var(--art-body); line-height: 1.95; letter-spacing: .03em; }
 .mix-game:not([data-scene="night"]) .mix-prose { text-shadow: none; }
@@ -3271,7 +3274,7 @@
 .mix-game:not([data-scene="night"]) .mix-game-bg[data-bg="cover"]::after {
     background: linear-gradient(color-mix(in srgb, var(--mix-bg) 84%, transparent), color-mix(in srgb, var(--mix-bg) 74%, transparent) 26%, color-mix(in srgb, var(--mix-bg) 84%, transparent) 55%, color-mix(in srgb, var(--mix-bg) 94%, transparent));
 }
-.mix-poster-blank, .mix-slot-glyph { font: 400 calc(34px * var(--app-text-scale, 1))/1 var(--mix-serif); }
+.mix-poster-blank, .mix-slot-glyph { font: 400 calc(var(--type-cover) * var(--app-text-scale, 1))/1 var(--mix-serif); }
 .mix-slot-glyph { border-radius: 50%; background: color-mix(in srgb, var(--mix-violet) 9%, transparent); }
 .mix-slot-kind { flex-wrap: wrap; gap: 2px 8px; letter-spacing: 0; }
 .mix-slot-kind b { white-space: nowrap; letter-spacing: .04em; }
@@ -3285,11 +3288,11 @@
 /* 字體：整個 App 都是細明體，內文 15、說明 12；只有程式碼用等寬 */
 .mixology-app { font-weight: var(--float-weight, 400); }
 .mix-sheet-body, .mix-prose, .mix-user-bubble, .mix-game-input, .mix-toast, .mix-bgtune { letter-spacing: .03em; }
-.mixology-app :is(.mix-brew-btn, .mix-ghost-btn, .mix-confirm-btn, .mix-pill-btn, .mix-stack-add, .mix-action-row > span) { letter-spacing: .08em; }
+.mixology-app :is(.mix-brew-btn, .mix-ghost-btn, .mix-confirm-btn, .mix-pill-btn, .mix-stack-add, .mix-action-row > span) { letter-spacing: .08em; text-indent: .08em; }
 .phone-shell:not([data-app="dwelling"]) .mixology-app.mixology-app .mix-sheet-title { font-family: var(--mix-serif); letter-spacing: .08em; }
 .mixology-app :is(.mix-detail-value, .mix-guide-what, .mix-confirm-body, .mix-input, .mix-textarea, .mix-stack-name, .mix-conn-name, .mix-opening-option, .mix-comment-content, .mix-turn-failed):not([data-code="true"]) { font-size: var(--art-body); line-height: 1.75; }
-.mixology-app :is(.mix-form-label, .mix-form-note, .mix-struct-note, .mix-detail-label, .mix-guide-where, .mix-guide-level, .mix-guide-btn, .mix-bar-hint, .mix-histlimit, .mix-dock-chip, .mix-bgtune-row span, .mix-bgtune-reset, .mix-stack-when, .mix-conn-sub, .mix-cond-hint) { font-size: var(--art-small); }
-.mix-sheet-body .mix-empty { font-size: var(--art-small); color: var(--mix-dim); }
+.mixology-app :is(.mix-form-label, .mix-form-note, .mix-struct-note, .mix-detail-label, .mix-guide-where, .mix-guide-level, .mix-guide-btn, .mix-bar-hint, .mix-histlimit, .mix-dock-chip, .mix-bgtune-row span, .mix-bgtune-reset, .mix-stack-when, .mix-conn-sub, .mix-cond-hint) { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); }
+.mix-sheet-body .mix-empty { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--mix-dim); }
 .mix-conn-name { font-family: inherit; }
 .mix-input::placeholder, .mix-textarea::placeholder, .mix-game-input::placeholder { color: var(--mix-off); opacity: .85; }
 
@@ -3304,16 +3307,16 @@
 .mix-input:focus, .mix-textarea:focus, .mix-game-input:focus { border-color: var(--mix-rule); }
 .mixology-app :is(.mix-cond-num, .mix-cond-val, .mix-cond-text, .mix-cond-sel):focus { outline: none; border-color: var(--mix-rule); }
 .mixology-app :is(.mix-brew-btn, .mix-confirm-btn, .mix-ghost-btn, .mix-pill-btn, .mix-craft-copy) {
-    border: 1px solid var(--mix-frame); background: transparent; box-shadow: none; color: var(--mix-dim); font-size: var(--art-body);
+    border: 1px solid var(--mix-frame); background: transparent; box-shadow: none; color: var(--mix-dim); font-size: calc(var(--type-body) * var(--app-text-scale, 1));
 }
-.mixology-app .mix-pill-btn { font-size: calc(13px * var(--app-text-scale, 1)); color: var(--mix-violet); }
+.mixology-app .mix-pill-btn { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--mix-violet); }
 .mixology-app :is(.mix-brew-btn, .mix-confirm-btn[data-tone="primary"]) { border-color: color-mix(in srgb, var(--mix-violet) 34%, transparent); background: color-mix(in srgb, var(--mix-violet) 7%, transparent); color: var(--mix-text); }
 .mixology-app .mix-confirm-btn[data-tone="danger"] { border-color: color-mix(in srgb, var(--mix-danger) 42%, transparent); background: color-mix(in srgb, var(--mix-danger) 5%, transparent); color: var(--mix-danger); }
 .mixology-app .mix-brew-btn[disabled] { border-color: var(--mix-frame); background: transparent; color: var(--mix-off); opacity: 1; }
 .mixology-app :is(.mix-stack-glyph, .mix-avatar-fallback, .mix-cover-preview, .mix-slot-glyph, .mix-slot-plus, .mix-conn-icon, .mix-mat-row-glyph) { border: 1px solid var(--mix-frame); background: transparent; box-shadow: none; }
 .mix-avatar-fallback { font-family: var(--mix-serif); }
 .mixology-app .mix-slot { border-color: var(--mix-frame); background: transparent; box-shadow: none; }
-.mix-slot-name { font-size: var(--art-body); }
+.mix-slot-name { font-size: calc(var(--type-body) * var(--app-text-scale, 1)); }
 .mixology-app :is(b, strong) { font-weight: var(--float-weight, 400); }
 .mix-struct-note b { color: var(--mix-violet); }
 .mix-stack-when, .mix-cond-opt, .mix-cond-num, .mix-cond-val, .mix-cond-text, .mix-cond-sel { border: 1px solid var(--mix-frame); background: transparent; }

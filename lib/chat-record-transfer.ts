@@ -57,6 +57,7 @@ function collectMessageMediaCandidates(messages: ChatMessage[]): Array<{ ref: st
     if (direct && isMediaStoreRef(direct)) candidates.set(direct, "media-store");
     const generated = message.mediaData?.imageGenerationMediaRef;
     if (generated && isMediaStoreRef(generated)) candidates.set(generated, "media-store");
+    for (const ref of [message.mediaData?.videoCover, ...(message.mediaData?.videoFrames ?? [])]) if (ref && isMediaStoreRef(ref)) candidates.set(ref, "media-store");
     const imageAsset = message.mediaData?.xiaohongshuImageAssetId;
     if (imageAsset && !imageAsset.startsWith("http") && !imageAsset.startsWith("data:")) {
       candidates.set(imageAsset, "image-asset");

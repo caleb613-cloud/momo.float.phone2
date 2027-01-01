@@ -3,6 +3,7 @@
 // 資源集市：社群資源市場（GitHub 倉庫當後端，瀏覽走 CDN）。
 import "./market.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { currentPresetName } from "@/lib/preset-brand-lines";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { loadCharacters } from "@/lib/character-storage";
 import { orderByCharacter } from "@/lib/character-view";
@@ -56,6 +57,7 @@ import type { Prompt, PresetConfig } from "@/lib/settings-types";
 // 標題欄圖示用 lucide 向量圖：⚙/⟳ 這些字元在 iOS 上會被當彩色 emoji 畫、
 // 或者字形本身偏小，各裝置長相不一；向量圖示則處處一致且小尺寸清晰。
 import { BookOpen, ChevronLeft, CircleUserRound, Clapperboard, FileText, Folder, Gamepad2, Globe, Hourglass, LayoutGrid, Martini, Medal, MessageCircle, MessagesSquare, Puzzle, ReceiptText, Regex, Signal, SlidersHorizontal, type LucideIcon, KeyRound, MoreHorizontal, Palette, Pencil, ChevronRight, RotateCw, Search, Settings, Trash2, TriangleAlert, X } from "lucide-react";
+import { LineIcon } from "@/components/ui/feedback";
 import { deleteShareEntry } from "@/lib/resource-hub-review";
 import { MediaPreviewOverlay } from "@/components/chat/media-preview-overlay";
 import { fetchFlowerCounts, hasSentFlowerToday, sendFlower, type FlowerCounts } from "@/lib/resource-hub-flowers";
@@ -1306,9 +1308,9 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                         </div>
                         <div className="rh-dialog-body rh-form">
                             <div className="rh-key-warning">
-                                <KeyRound size={16} strokeWidth={1.4} aria-hidden="true" /> 這串碼就是你對自己所有發布的所有權證明。<b>換手機/重灌前請存好</b>，
+                                <LineIcon icon={KeyRound} strokeWidth={1.4} /><span>這串碼就是你對自己所有發布的所有權證明。<b>換手機/重灌前請存好</b>，
                                 在新裝置貼上它，貨攤和編輯權限就都回來了。<b>不要發給任何人</b>——
-                                拿到的人能改能刪你的全部資源。
+                                拿到的人能改能刪你的全部資源。</span>
                             </div>
                             <div className="rh-form-field">
                                 <span>我的鑰匙（長按可複製）</span>
@@ -1435,7 +1437,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     <div className="rh-dialog" onClick={e => e.stopPropagation()}>
                         <div className="rh-titlebar"><span className="rh-titlebar-text">請備份你的攤主鑰匙</span></div>
                         <div className="rh-dialog-body rh-form">
-                            <div className="rh-key-danger"><TriangleAlert size={16} strokeWidth={1.4} aria-hidden="true" /> 鑰匙丟失將無法找回作品所有權</div>
+                            <div className="rh-key-danger"><LineIcon icon={TriangleAlert} strokeWidth={1.4} />鑰匙丟失將無法找回作品所有權</div>
                             <div className="rh-form-hint">
                                 這串碼是你對自己所有發布的唯一所有權證明，換裝置、清理瀏覽器資料後全靠它找回。
                                 請立刻儲存到檔案或備忘錄（只需這一次）。不要發給任何人。
@@ -1672,7 +1674,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                 <button className="rh-tb-btn" aria-label="關閉" disabled={entryBusy} onClick={() => setEntryImport(null)}><X size={17} aria-hidden="true" /></button>
                             </span>
                         </div>
-                        <div className="rh-import-filename">條目：{entryImport.prompt.name || entryImport.prompt.identifier}</div>
+                        <div className="rh-import-filename">條目：{currentPresetName(entryImport.prompt.name) || entryImport.prompt.identifier}</div>
 
                         {/* 第一步：新增還是覆蓋 */}
                         {!entryImport.mode && (
@@ -1713,7 +1715,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                                         onClick={() => void runEntryImport(p.identifier)}>
                                         <span className="rh-dest-label">
                                             {entryBusy && <><BusyHourglass size={13} /> </>}
-                                            {p.name || p.identifier}
+                                            {currentPresetName(p.name) || p.identifier}
                                         </span>
                                         <span className="rh-dest-hint">{p.marker ? "佔位條目" : p.role}</span>
                                     </button>
@@ -2023,6 +2025,7 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-center-hint {
                     padding: 42px 20px;
                     text-align: center;
+                    text-wrap: balance;
                     color: var(--c-text);
                     font-size: calc(12px * var(--app-text-scale, 1));
                     line-height: 1.8;
@@ -2277,6 +2280,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                 .rh-profile-stats {
                     display: flex;
                     flex-wrap: wrap;
+                    align-items: center;
+                    min-height: var(--tap);
                     gap: 10px;
                     font-size: calc(11px * var(--app-text-scale, 1));
                     color: var(--c-text);
@@ -2292,9 +2297,9 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     text-decoration: underline;
                     cursor: pointer;
                 }
-                .rh-profile-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+                .rh-profile-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); position: relative; z-index: 2; }
                 .rh-profile-name-row .rh-key-link { margin-left: auto; flex: none; }
-                .rh-profile-name-row .rh-profile-nickname { min-width: 0; }
+                .rh-profile-name-row .rh-profile-nickname { min-width: 0; height: var(--tap); }
                 .rh-profile-name-row .rh-profile-nickname-input { flex: 1; min-width: 0; }
                 .rh-profile-stats .rh-key-link { margin-left: auto; }
                 .rh-claim-files { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -2564,7 +2569,8 @@ export function ResourceHubApp({ onClose, onNotice }: { onClose: () => void; onN
                     gap: 10px;
                 }
                 .rh-dialog-icon { flex: none; color: var(--c-text-title); }
-                .rh-key-warning svg, .rh-key-danger svg { display: inline; vertical-align: -3px; }
+                .rh-key-warning, .rh-key-danger { display: flex; align-items: baseline; gap: 6px; }
+                .rh-key-danger { justify-content: center; }
                 .rh-notice-body { flex-direction: column; align-items: stretch; gap: 10px; line-height: 1.6; }
                 .rh-notice-body p { margin: 0; }
                 .rh-notice-no { font-weight: var(--float-weight, 400); margin-right: 2px; }

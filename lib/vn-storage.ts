@@ -313,6 +313,12 @@ export function loadVnSessions(): VnSession[] {
   return visibleSessions().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+/** 提示詞檢視：有就給存著的，還沒開過就給一份空的，不替她開 */
+export function peekVnSession(characterId: string): VnSession {
+  const owner = characterId.trim();
+  return visibleSessions().find((s) => s.characterId === owner) ?? { id: `vn_sess_${owner}`, characterId: owner, updatedAt: new Date().toISOString(), chapters: [], activeChapterIndex: -1 };
+}
+
 export function createOrGetVnSession(characterId: string): VnSession {
   const gone = dropDeleted();
   const owner = characterId.trim();

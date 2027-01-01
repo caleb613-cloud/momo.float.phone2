@@ -6,6 +6,7 @@ import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { markRestorePending } from "../data-management/restore-pending";
 import { ensureNoPendingWrites, waitForWrites } from "../durable-table";
 import { resetAllLinkBackfill } from "../memory-links";
+import { restoreMemorySourcesStart } from "../memory-sources-start";
 import { sha256BlobHex, sha256TextHex } from "../sha256-stream";
 import type { CloudBackupConfig } from "./config";
 import { ensureBucket, getObject, listObjects, putObject, removeObject } from "./storage-client";
@@ -927,7 +928,7 @@ async function restoreFromCloudManifestInternal(
         };
         try {
           markRestorePending(true);
-          const result = await importSource(payload.sources[sourceIndex], Boolean(options.overwrite), resolver, importProgress, false, true);
+          const result = await importSource(restoreMemorySourcesStart(mod.id, payload.sources[sourceIndex]), Boolean(options.overwrite), resolver, importProgress, false, true);
           total.added += result.added;
           total.skipped += result.skipped;
           total.overwritten += result.overwritten;

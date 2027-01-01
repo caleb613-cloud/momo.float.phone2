@@ -1,5 +1,6 @@
 "use client";
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { Plus, Trash2, Wifi, WifiOff, AlertCircle, MessageSquare, Loader2, RefreshCw, Copy, Check } from "lucide-react";
 import {
@@ -257,9 +258,9 @@ export function LineSettings() {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
                     <span className="menu-desc !mt-0" style={{ wordBreak: "break-all", flex: 1 }}>{webhookUrl}</span>
-                    <button type="button" onClick={() => void copyWebhook()} aria-label="複製 webhook 網址" style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", display: "flex", alignItems: "center", gap: 4 }}>
+                    <button type="button" onClick={() => void copyWebhook()} aria-label="複製 webhook 網址" className="ui-link-btn shrink-0" data-variant="muted">
                         {copied ? <Check size={14} /> : <Copy size={14} />}
-                        <span className="menu-desc !mt-0">{copied ? "已複製" : "複製"}</span>
+                        <span>{copied ? "已複製" : "複製"}</span>
                     </button>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
@@ -335,7 +336,7 @@ export function LineSettings() {
                         const char = characters.find(c => c.id === bot.characterId);
                         const status = getLineBotStatus(bot.id);
                         return (
-                            <div key={bot.id} className="menu-row" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <div key={bot.id} className="ui-group-card !flex-row !items-center">
                                 <MessageSquare size={18} />
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <span className="menu-label">{char?.name ?? bot.nickname ?? bot.characterId}</span>
@@ -344,10 +345,8 @@ export function LineSettings() {
                                     </span>
                                 </div>
                                 {statusIcon(bot.id)}
+                                <RowMenu title={char?.name ?? bot.nickname ?? "這個 Bot"} items={[{ label: "刪除 Bot", icon: Trash2, run: () => setConfirmDeleteId(bot.id) }]} />
                                 <Toggle checked={bot.enabled} onChange={v => handleToggle(bot.id, v)} />
-                                <button type="button" aria-label="刪除 Bot" onClick={() => setConfirmDeleteId(bot.id)} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit" }}>
-                                    <Trash2 size={16} />
-                                </button>
                             </div>
                         );
                     })}

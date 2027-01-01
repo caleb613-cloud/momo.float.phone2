@@ -176,8 +176,8 @@ export function buildScreenEffectPromptHint(): string {
         const on = EFFECT_HINT_LABELS.filter(([type]) => builtins[type].enabled).map(([, label]) => label);
         if (on.length === 0) return "";
         // 前面留空行與上一板塊隔開（掛在自定義 APP 指令之後）
-        return "\n\n### 聊天室全屏特效\n"
-            + `想烘托氣氛時，單獨發一條只包含對應圖示的訊息即可觸發全屏動畫：${on.join("、")}。圖示夾在其他文字裡不會觸發。`
+        return "\n\n### 聊天室全螢幕特效\n"
+            + `想烘托氣氛時，單獨發一條只包含對應圖示的訊息即可觸發全螢幕動畫：${on.join("、")}。圖示夾在其他文字裡不會觸發。`
             + (!builtins.dice.enabled ? "\n" : "擲骰子會擲出 1-6 點，結果由系統旁白公佈（「🎲 擲出了 N 點」）。使用者擲的點數你能直接看到；你自己擲的結果要到下一輪才可見。請以旁白公佈的點數為準回應，不要自行編造點數。\n");
     } catch {
         return "";

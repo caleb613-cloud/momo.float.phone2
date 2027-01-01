@@ -8,7 +8,7 @@ import { undoRevision } from "@/lib/memory-revise-runner";
 import { MEMORY_BUSY_MESSAGE } from "@/lib/memory-unbox-runner";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
-const COGNITION_WHY = { doubled: "重複了，從常駐認知拿掉了", updated: "有新的記憶，常駐認知改成", done: "約定已經結束，從常駐認知拿掉了", crowded: "放不下了，常駐認知換成新的" } as const;
+const COGNITION_WHY = { doubled: "重複了，從常駐認知拿掉了", updated: "有新的記憶，常駐認知改成", done: "約定已經結束，從常駐認知拿掉了", crowded: "放不下了，常駐認知換成新的", wrong: "跟原本的記憶對不上，從常駐認知拿掉了", past: "已經是以前的事，從近況拿掉了" } as const;
 function changeLabel(record: ReviseRecord): string {
     if (record.from?.kind === "cognition" && record.from.why) return COGNITION_WHY[record.from.why];
     if (record.from) return `訊息收回了，從${record.from.kind === "core" ? "核心記憶" : "常駐認知"}拿掉了`;
@@ -60,7 +60,7 @@ export function ReviseRow({
                     <span className="menu-desc">{records.some(record => record.from?.kind === "cognition" && record.from.why) ? `收回、改過訊息或整理之後，有 ${records.length} 條記憶改了，可以復原` : `妳收回或改過訊息之後，有 ${records.length} 條記憶跟著改了，可以復原`}</span>
                 </div>
                 <div className="menu-right memory-digest-actions">
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12 mem-touch-btn" onClick={() => setOpen(true)}>查看</button>
+                    <button className="ui-btn ui-btn-small ui-btn-outline mem-touch-btn" onClick={() => setOpen(true)}>查看</button>
                 </div>
             </div>
             {open ? (
@@ -69,7 +69,7 @@ export function ReviseRow({
                         <div className="modal-header" data-ui="modal-header">
                             <button className="modal-header-btn modal-header-btn-muted" aria-label="關閉" onClick={() => setOpen(false)}><X size={18} /></button>
                             <h3 className="modal-title">跟著訊息改的記憶</h3>
-                            <span style={{ width: 44 }} />
+                            <span style={{ width: 28 }} />
                         </div>
                         <div className="modal-body modal-body-tight" data-ui="modal-body">
                             {records.length === 0 ? <p className="mem-sum-sheet-note">都復原了</p> : null}

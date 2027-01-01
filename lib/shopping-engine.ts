@@ -1,3 +1,4 @@
+import { chatApiConfigs } from "./chat-api-configs";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
 import { clipText } from "./clip-text";
 import { nothingFoundText } from "./generate-error";
@@ -7,6 +8,7 @@ import type { ApiConfig } from "./settings-types";
 import type { ShoppingCatalog, ShoppingCategory, ShoppingRefreshResult, ShoppingSearchResponse } from "./shopping-types";
 import type { LLMMessage } from "./llm-prompt-assembler";
 import { withShoppingCurrency } from "./shopping-currency";
+import { withPlainTaiwan } from "./tone-rule";
 
 export const SHOPPING_RECOMMENDATION_CATEGORIES: Array<Pick<ShoppingCategory, "id" | "title" | "subtitle">> = [
   { id: "digital", title: "3C 好物", subtitle: "小裝置、桌面裝備、智慧配件" },
@@ -142,7 +144,7 @@ function resolveShoppingApiConfig(): ApiConfig | null {
   if (apiConfigId) {
     return configs.find(config => config.id === apiConfigId) ?? null;
   }
-  return configs[0] ?? null;
+  return chatApiConfigs(configs, loadBindingConfig())[0] ?? null;
 }
 
 function cleanText(value: unknown, maxLength: number): string {
@@ -385,9 +387,9 @@ function applySearchPromptTemplate(prompt: string, query: string): string {
   const slots = /\{\{(?:query|搜尋詞|keyword)\}\}/g;
   const filled = template.replace(slots, () => query);
   // 看有沒有留位置，不看字有沒有剛好出現過（搜「2」遇到「搜尋 12 款」）
-  return withShoppingCurrency(filled !== template
+  return withPlainTaiwan(withShoppingCurrency(filled !== template
     ? filled
-    : `${filled}\n\n當前搜尋詞：${query}`, template);
+    : `${filled}\n\n當前搜尋詞：${query}`, template));
 }
 
 export async function generateShoppingCatalog(refreshPrompt: string): Promise<ShoppingRefreshResult> {
@@ -400,7 +402,7 @@ export async function generateShoppingCatalog(refreshPrompt: string): Promise<Sh
     const rawOutput = await sendLLMRequest(
       apiConfig,
       null,
-      [{ role: "user", content: withShoppingCurrency(refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT) }],
+      [{ role: "user", content: withPlainTaiwan(withShoppingCurrency(refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT)) }],
       [],
       { characterName: "購物App" },
       { skipOutputRegex: true, appId: "shopping" },
@@ -486,7 +488,7 @@ export async function previewShoppingPromptPayload(
   if (!apiConfig) throw new Error("未找到可用的 API 設定");
   const prompt = mode === "search"
     ? applySearchPromptTemplate(params?.searchPrompt || DEFAULT_SHOPPING_SEARCH_PROMPT, cleanText(params?.query, SEARCH_QUERY_MAX) || "禮物")
-    : withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT);
+    : withPlainTaiwan(withShoppingCurrency(params?.refreshPrompt || DEFAULT_SHOPPING_REFRESH_PROMPT));
   const messages = [{ role: "user" as const, content: prompt, _debugMeta: { marker: mode === "search" ? "shopping_search" : "shopping_catalog" } }];
   return {
     messages: previewMessagesForApi(apiConfig, null, messages),

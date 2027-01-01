@@ -27,9 +27,9 @@
 
 /* 寫在 .phone-shell 也算一次：字級倍率設在哪一層都跟著放大 */
 :root, .phone-shell {
-  --art-title: calc(20px * var(--app-text-scale, 1));
-  --art-body: calc(15px * var(--app-text-scale, 1));
-  --art-small: calc(12px * var(--app-text-scale, 1));
+  --art-title: calc(var(--type-large) * var(--app-text-scale, 1));
+  --art-body: calc(var(--type-body) * var(--app-text-scale, 1));
+  --art-small: calc(var(--type-help) * var(--app-text-scale, 1));
 }
 
 /* 捲動時蓋在底圖上的深藍，濃度由 ArtBackdrop 控制；停在最上面時是 0 */

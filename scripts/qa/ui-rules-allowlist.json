@@ -1,0 +1,11 @@
+{
+  "偏心": {},
+  "玻璃": {
+    "components/desktop-customizer.css": 1,
+    "styles/character.css": 1,
+    "styles/chat-list.css": 1,
+    "styles/chat-sheets-art.css": 2,
+    "styles/home-glass.css": 3,
+    "styles/night-desk.css": 2
+  }
+}

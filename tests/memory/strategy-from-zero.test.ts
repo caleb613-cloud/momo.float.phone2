@@ -57,7 +57,7 @@ test("從零開始：開場、中段、最後一回、結局都不帶私聊、�
         assert.equal(sent.length, 1);
         assert.equal(game.affection, 0);
         assert.equal(game.rounds[0].affectionAfter, 0);
-        assert.match(all, /第一次遇見，兩個人都在現場、面對面。禁止寫成打電話、傳訊息、視訊、投影/);
+        assert.match(all, /第一次遇見，兩個人都在現場、面對面。禁止寫成投影/);
         assert.match(all, /話少，先做再說/);
         assert.match(all, /沉穩、有分寸/);
         assert.match(all, /舊稱呼、約定、共同回憶，這一局全部不存在/);
@@ -65,7 +65,7 @@ test("從零開始：開場、中段、最後一回、結局都不帶私聊、�
         assert.match(all, /選項的對白禁止叫他的名字/);
         assert.match(all, /階段：認識/);
         assert.match(all, /第三人稱敘事/);
-        assert.match(all, /不替小晴說話/);
+        assert.match(all, /禁止代寫使用者的想法、決定和沒說過的話[\s\S]*小晴的言行只照小晴實際選的、寫的，不編沒發生過的事/);
         assert.ok(game.meet && all.includes(game.meet.split("・")[0]));
         for (let i = 2; i <= 5; i++) {
             model(() => scene(5, `第${i}招`, `${SCENE}第${i}段的結尾停在這裡。`));
@@ -180,7 +180,7 @@ test("選項漏寫、被截斷：正文留著、看得出沒寫完、不自動�
     model(() => ({ truncated: `【招】撿東西\n【劇情】\n${SCENE}` }));
     let game = await startStrategyGame({ characterId: id, mode: "novel", totalRounds: 5 });
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].max, 8192);
+    assert.equal(sent[0].max, 8192 + 8192); // 後面那份留給思考
     assert.equal(game.rounds[0].cut, "length");
     assert.ok(sceneUnfinished(game.rounds[0]) && !sceneCutMidway(game.rounds[0]));
     // 又沒寫出來：說一聲，什麼都不動

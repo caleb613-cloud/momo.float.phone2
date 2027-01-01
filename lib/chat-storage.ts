@@ -1,6 +1,7 @@
 // lib/chat-storage.ts
 
-import { DELETED_PREVIEW } from "./chat-line-notes";
+import { clipText } from "./clip-text";
+import { DELETED_PREVIEW, isTechnicalNotice } from "./chat-line-notes";
 import { noteLateMessage } from "./late-messages";
 import { noteChangedMessage } from "./changed-messages";
 import { moveReplaced } from "./replaced-replies";
@@ -23,6 +24,7 @@ import { normalizeSimplifiedText } from "./simplified-normalizer";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
 import type { TypingSpeedSettings } from "./typing-speed";
 import type { ReplyCountSettings } from "./reply-count";
+import { storedIdOf, withVoiceAudio } from "./rescued-voice";
 import { findUserAvatarChangeIntent, inferAvatarDecisionFromReply } from "./chat-avatar-intent";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
@@ -93,8 +95,8 @@ export type ChatSession = {
      * 關掉就只調一次 API，那一輪沒摘要（不進短期記憶的事件流）。按次計費的介面想省一半呼叫時關它。
      */
     offlineSummaryRetry?: boolean;
-    /** 線下寫法（本體以外、線下格式沒改過時生效）："inner" 側重內心（預設）／"action" 側重動作與神情、內心寫得少 */
-    offlineStyle?: "inner" | "action";
+    /** 線下寫法（本體以外、線下格式沒改過時生效）：預設／內心／動作／輕快。沒有這一欄＝沒選過，用預設 */
+    offlineStyle?: "plain" | "inner" | "action" | "brisk";
     /**
      * 角色專屬提示音（私聊聊天資訊裡設定）。按種類覆蓋全域性聊天資訊裡的同名配置：
      * 會話裡顯式設定的欄位優先，其餘（音訊來源、子開關等）繼承全域性；群聊暫無設定入口。
@@ -139,6 +141,10 @@ export type ChatMessage = {
     rawResponseText?: string; // Assistant raw response before parsing/splitting
     responseRoundId?: string; // Group-chat whole-round id shared across all bubbles in one assistant turn
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
+    /** 失敗說明背後的原始錯誤（金鑰已遮），只給她在「看完整訊息」看 */
+    noticeDetail?: string;
+    /** 「定時訊息沒有送出」那一行：她原本排的那一筆和開始送的時間，重新傳送用（見 timed-wake-failed） */
+    timedWake?: { wake: import("./timed-wake-storage").TimedWakeSchedule; startedAt: number; unsure?: true };
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
     /** 收回的時候他還沒回過話：這則從來沒交給他看，之後不管回幾次都不送內容 */
@@ -166,6 +172,12 @@ export type ChatMessage = {
         | `plugin:${string}`; // 聊天外掛自定義訊息型別（由註冊該 kind 的外掛渲染氣泡）
     origin?: "chat" | "reading_discuss" | "custom_app" | "custom_app_background" | "story_floating_phone";
     mediaUrl?: string;
+    /** 只在組提示詞的那份副本上：這輪剛傳的照片用大張；長截圖切開後，第二塊起放 visionMore。不存 */
+    visionLarge?: boolean;
+    visionMore?: string[];
+    /** 同上，也不存：她這輪傳的影片，抽出來的畫面（data URL）；visionPast＝之前傳的影片 */
+    visionFrames?: string[];
+    visionPast?: boolean;
     mediaData?: {
         amount?: number;          // 紅包/轉賬金額
         count?: number;           // 紅包個數
@@ -246,8 +258,11 @@ export type ChatMessage = {
         xiaohongshuCoverIcon?: string;
         xiaohongshuTone?: string;
         callDuration?: string;    // 通話時長（如 05:23）
+        callDropped?: boolean;    // 沒按掛斷鍵通話就結束了（離開畫面、被切掉）；舊紀錄沒有
         voiceDuration?: number;   // 語音條時長（秒）
         synthesizedFromText?: string; // 語音條當前音訊對應的合成文本
+        rescuedVoices?: Record<string, string>; // 從原文補救出來的語音條：要唸的字 → 合成好的音訊（rescued-voice.ts）
+        voiceTone?: string; // 他標了怎麼唸的那份字（只在合成時用，見 voice-tone.ts）
         synthesizedEmotion?: string; // 舊語音條存的情緒（現在合成不指定情緒，也不拿它判斷要不要重做）
         memoryContent?: string;   // 記憶寫入內容
         memoryCharacterId?: string;    // 誰想記的（群聊）
@@ -271,6 +286,12 @@ export type ChatMessage = {
         fileType?: "audio" | "image" | "video" | "file";
         fileName?: string;
         fileDuration?: number;
+        /** 使用者傳的影片：封面（media-store）。有這欄才用影片泡泡，工具給的影片照舊 */
+        videoCover?: string;
+        /** 抽出來給他看的畫面（media-store），照時間先後；重新生成還要用，所以留著 */
+        videoFrames?: string[];
+        videoCoverOnly?: boolean;
+        videoLive?: boolean;
         useReferenceImage?: boolean; // AI photo tag: whether to send the character reference image to the generator
         imageGenerationMediaRef?: string;
         imageGenerationPrompt?: string;
@@ -279,6 +300,8 @@ export type ChatMessage = {
         imageGenerationError?: string;
         mediaCompressedAt?: string;
         mediaCleanedAt?: string;
+        /** 她在「照片和影片」親手刪的；一定同時有 mediaCleanedAt */
+        mediaDeletedAt?: string;
         readingBookTitle?: string; // 閱讀討論所屬書名，用於 prompt 短期記憶邊界
         readingBookId?: string; // 是哪一本（同名的書分得開）；舊訊息沒有
         appId?: string;
@@ -604,7 +627,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     xiaohongshu_note_share: "[小紅書分享]",
     app_card: "[應用卡片]",
     tool_notice: "[執行動作]",
-    system_instruction: "[系統指令]",
+    system_instruction: "[旁白]",
     media_file: "[檔案]",
 };
 
@@ -660,7 +683,7 @@ export function getChatMessagePreview(msg: ChatMessage): string {
     if (isSystemInstructionMessage(msg)) {
         const content = getSystemInstructionDisplayContent(msg.content);
         if (msg.mediaData?.compactSystemInstruction) return content;
-        return content ? `[系統指令] ${content}` : "[系統指令]";
+        return content ? `[旁白] ${content}` : "[旁白]";
     }
 
     // Action notifications: show natural language with user name → "你"
@@ -702,6 +725,10 @@ export function getChatMessagePreview(msg: ChatMessage): string {
         const dSender = (userName && sender === userName) ? "你" : sender;
         const dTarget = (userName && target === userName) ? "你" : target;
         return `${dSender} 拍了拍 ${dTarget}`;
+    }
+    if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "video") {
+        const note = msg.role === "user" && (msg.mediaData.videoCover || msg.mediaData.mediaDeletedAt) ? msg.content.trim() : "";
+        return note ? `[影片] ${note}` : "[影片]";
     }
     if (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image") {
         return msg.mediaData.label ? `[圖片] ${msg.mediaData.label}` : "[圖片]";
@@ -764,7 +791,7 @@ function isSessionPreviewCandidate(msg: ChatMessage): boolean {
     if (isReadingDiscussMessage(msg)) return false;
     if (msg.mediaData?.letterEvent) return msg.mediaData.letterEvent !== "wrote";
     if (msg.mediaType === "tool_result" || msg.mediaType === "tool_call") return false;
-    if (msg.mediaType === "tool_notice") return false;
+    if (msg.mediaType === "tool_notice" || isTechnicalNotice(msg)) return false;
     if (msg.mediaType === "memory_write_request") return false;
     if (msg.role === "tool") return false;
     if (msg.nativeToolCalls?.length && !hasPreviewText(msg.content)) return false;
@@ -1603,6 +1630,14 @@ export function chatMessageTexts(ids: Iterable<string>): Map<string, string | nu
     return new Map(_messagesCache.filter(message => wanted.has(message.id)).map(message => [message.id, message.isRetracted ? null : message.content ?? ""]));
 }
 
+/** 這幾則是誰說的、說了什麼（收回的、系統的不列）；群聊裡別的成員算 other */
+export function chatMessageLines(ids: Iterable<string>): Map<string, { by: "user" | "me" | "other"; text: string }> {
+    const wanted = new Set(ids);
+    if (wanted.size === 0) return new Map();
+    return new Map(_messagesCache.filter(message => wanted.has(message.id) && !message.isRetracted && (message.role === "user" || message.role === "assistant"))
+        .map(message => [message.id, { by: message.role === "user" ? "user" as const : message.senderCharacterId ? "other" as const : "me" as const, text: message.content ?? "" }]));
+}
+
 export function deleteChatSession(sessionId: string) {
     _deletedSessionIds.add(sessionId);
     const sessions = loadChatSessions();
@@ -2303,7 +2338,7 @@ export function editChatMessage(messageId: string, newContent: string) {
         _messagesCache[msgIdx] = { ..._messagesCache[msgIdx], content: newContent };
         markMessagesChanged();
         dbPutMessage(_messagesCache[msgIdx]);
-        syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, newContent.slice(0, 50));
+        syncQuotesOf(_messagesCache[msgIdx].sessionId, messageId, clipText(newContent, 50));
 
         const sessionId = _messagesCache[msgIdx].sessionId;
         const lastMsg = getLastVisibleSessionMessage(sessionId);
@@ -2566,27 +2601,19 @@ export async function persistMessageVoiceAudio(
     mediaUrl: string,
     synthesizedFromText: string,
 ): Promise<void> {
-    const idx = _messagesCache.findIndex(m => m.id === messageId);
+    // 從原文補救出來的泡泡（編號帶 __display_）：記在它原本那一則上，不然下次進來又要扣一次
+    const storedId = storedIdOf(messageId);
+    const idx = _messagesCache.findIndex(m => m.id === storedId);
     if (idx !== -1) {
-        const next = {
-            ..._messagesCache[idx],
-            mediaUrl,
-            mediaData: { ..._messagesCache[idx].mediaData, synthesizedFromText },
-        };
+        const next = withVoiceAudio(_messagesCache[idx], mediaUrl, synthesizedFromText);
         _messagesCache[idx] = next;
         markMessagesChanged();
         dbPutMessage(next);
         return;
     }
     try {
-        const stored = await chatDb.messages.get(messageId);
-        if (stored) {
-            await dbWriteMessage({
-                ...stored,
-                mediaUrl,
-                mediaData: { ...stored.mediaData, synthesizedFromText },
-            });
-        }
+        const stored = await chatDb.messages.get(storedId);
+        if (stored) await dbWriteMessage(withVoiceAudio(stored, mediaUrl, synthesizedFromText));
     } catch (err) {
         console.warn("[ChatDB] persist voice audio failed:", err);
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { chatApiConfigs, withNonChatNote } from "@/lib/chat-api-configs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronDown, Code2, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { CHAT_APP_SETTINGS_UPDATED_EVENT, loadChatAppSettings } from "@/lib/chat-storage";
@@ -35,6 +36,8 @@ import { readThemeProfile } from "@/lib/theme-storage";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import type { Character } from "@/lib/character-types";
+import { WORLD_BOOK_GROUPS_CHANGED_EVENT, groupOfBook, loadWorldBookGroups, type WorldBookGroup } from "@/lib/worldbook-groups";
+import { ConfirmDialog } from "@/components/ui/modal";
 
 type QuickScope = "global" | "character";
 type FloatingPosition = { left: number; top: number };
@@ -58,9 +61,23 @@ function clampFloatingPosition(value: number, max: number): number {
     return Math.min(Math.max(12, value), max);
 }
 
-function itemName<T extends { id: string; name?: string }>(items: T[], id?: string): string {
-    if (!id) return "";
-    return items.find(item => item.id === id)?.name || "已刪除的設定";
+/** 找不到就回空字串：那個 API 已經刪了，送出時會直接報錯，不會改用別個 */
+function apiName(items: ApiConfig[], id?: string): string {
+    const api = items.find(item => item.id === id);
+    return api ? api.name || api.defaultModel || api.provider : "";
+}
+
+/** 掛著的書還在幾本。刪掉的書編號會留在綁定裡（復原刪除要用），這裡只是不算進去 */
+function countHung(books: WorldBookConfig[], ids: readonly string[]): number {
+    return books.filter(book => ids.includes(book.id)).length;
+}
+
+/** 跟世界書頁同一個順序：各分組照存的順序，沒分組的放最後；沒有書的組不列 */
+function bookSections(books: WorldBookConfig[], groups: WorldBookGroup[]) {
+    return [
+        ...groups.map(group => ({ id: group.id, name: group.name, off: !group.enabled, books: books.filter(book => groupOfBook(book, groups)?.id === group.id) })),
+        { id: "", name: "未分組", off: false, books: books.filter(book => !groupOfBook(book, groups)) },
+    ].filter(section => section.books.length > 0);
 }
 
 function getStatusSafeTop(element: HTMLElement): number {
@@ -70,7 +87,7 @@ function getStatusSafeTop(element: HTMLElement): number {
 }
 
 /** 使用者自己定過這幾個顏色沒有；沒有的話深色在每個 App 裡都用跟桌面同一套透灰 */
-function hasOwnColors(): boolean {
+export function hasOwnColors(): boolean {
     const theme = readThemeProfile();
     return ["--c-panel", "--c-text-title", "--c-text", "--c-icon-active"].some(name =>
         Boolean(theme.cssOverrides?.[name]) || new RegExp(`${name}\\s*:`).test(theme.globalCustomCSS || ""));
@@ -84,6 +101,10 @@ export function QuickActionFloat() {
     const [config, setConfig] = useState<BindingConfig>(EMPTY_BINDING_CONFIG);
     const [apiConfigs, setApiConfigs] = useState<ApiConfig[]>([]);
     const [worldBooks, setWorldBooks] = useState<WorldBookConfig[]>([]);
+    const [bookGroups, setBookGroups] = useState<WorldBookGroup[]>([]);
+    const [openGroupIds, setOpenGroupIds] = useState<string[]>([]);
+    const [apiListOpen, setApiListOpen] = useState(false);
+    const [confirmClear, setConfirmClear] = useState(false);
     const [characters, setCharacters] = useState<Character[]>([]);
     const [floatingPosition, setFloatingPosition] = useState<FloatingPosition | null>(null);
     const [popoverPosition, setPopoverPosition] = useState<PopoverPosition | null>(null);
@@ -101,6 +122,7 @@ export function QuickActionFloat() {
 
     const handleClose = useCallback(() => {
         setOpen(false);
+        setConfirmClear(false);
         if (floatingDockEnabled) {
             collapseFloatingDock();
         }
@@ -139,6 +161,7 @@ export function QuickActionFloat() {
         setConfig(loadBindingConfig());
         setApiConfigs(loadApiConfigs());
         setWorldBooks(loadWorldBooks());
+        setBookGroups(loadWorldBookGroups());
         setCharacters(nextCharacters);
         setSelectedCharId(prev => {
             if (prev && nextCharacters.some(character => character.id === prev)) return prev;
@@ -171,10 +194,12 @@ export function QuickActionFloat() {
         window.addEventListener("settings-bindings-updated", handleBindingsUpdated);
         window.addEventListener("focus", handleFocus);
         window.addEventListener(CHARACTER_VIEW_UPDATED_EVENT, reloadData);
+        window.addEventListener(WORLD_BOOK_GROUPS_CHANGED_EVENT, reloadData);
         return () => {
             window.removeEventListener("settings-bindings-updated", handleBindingsUpdated);
             window.removeEventListener("focus", handleFocus);
             window.removeEventListener(CHARACTER_VIEW_UPDATED_EVENT, reloadData);
+            window.removeEventListener(WORLD_BOOK_GROUPS_CHANGED_EVENT, reloadData);
         };
     }, [enabled, reloadData]);
 
@@ -260,11 +285,13 @@ export function QuickActionFloat() {
         [characters, selectedCharId]
     );
     const selectedWorldBookIds = currentSlot.worldBookIds || [];
-    const selectedWorldBookNames = selectedWorldBookIds.map(id => itemName(worldBooks, id)).filter(Boolean);
-    const inheritedApiName = scope === "character" ? itemName(apiConfigs, config.globalDefaults.apiConfigId) : "";
-    const inheritedWorldBookNames = scope === "character"
-        ? (config.globalDefaults.worldBookIds || []).map(id => itemName(worldBooks, id)).filter(Boolean)
-        : [];
+    const sections = useMemo(() => bookSections(worldBooks, bookGroups), [worldBooks, bookGroups]);
+    // 跟 resolveBinding 同一個規則：自己有綁（就算書都刪了）就不讀全域的；加掛的兩邊都讀
+    const globalBookIds = config.globalDefaults.worldBookIds || [];
+    const ownBookCount = countHung(worldBooks, selectedWorldBookIds);
+    const addsToGlobal = scope === "character" && currentSlot.worldBookMode === "append";
+    const inheritsBooks = scope === "character" && (selectedWorldBookIds.length === 0 || (addsToGlobal && ownBookCount === 0));
+    const effectiveBookCount = countHung(worldBooks, inheritsBooks ? globalBookIds : addsToGlobal ? [...globalBookIds, ...selectedWorldBookIds] : selectedWorldBookIds);
 
     const persistConfig = useCallback((next: BindingConfig) => {
         setConfig(next);
@@ -440,6 +467,8 @@ export function QuickActionFloat() {
         }
 
         reloadData();
+        setOpenGroupIds([]);
+        setApiListOpen(false);
         setOpen(true);
     }
 
@@ -460,16 +489,25 @@ export function QuickActionFloat() {
     if (!enabled) return null;
 
     const characterDisabled = scope === "character" && characters.length === 0;
+    const globalApiId = config.globalDefaults.apiConfigId;
+    /** 誤選到向量的那組照樣顯示，後面寫明不能聊天 */
+    const apiLabel = (id?: string) => {
+        const name = apiName(apiConfigs, id);
+        return name && withNonChatNote(name, apiConfigs.find(api => api.id === id), config);
+    };
+    const pickableApis = chatApiConfigs(apiConfigs, config, currentSlot.apiConfigId);
     const inheritApiLabel = scope === "global"
         ? "未設定"
-        : inheritedApiName
-            ? `繼承全域：${inheritedApiName}`
+        : globalApiId
+            ? `繼承全域：${apiLabel(globalApiId) || "API 已刪，請重選"}`
             : "繼承全域";
-    const inheritWorldBookLabel = scope === "global"
-        ? "未設定"
-        : inheritedWorldBookNames.length > 0
-            ? `繼承全域：${inheritedWorldBookNames.join("、")}`
-            : "繼承全域";
+    const currentApiLabel = currentSlot.apiConfigId
+        ? apiLabel(currentSlot.apiConfigId) || "原本選的 API 已經刪了，請重選"
+        : inheritApiLabel;
+    const bookCountLabel = effectiveBookCount > 0 ? `已掛 ${effectiveBookCount} 本` : "沒有掛世界書";
+    const extraBookCount = addsToGlobal && !inheritsBooks ? effectiveBookCount - ownBookCount : 0;
+    const worldBookLabel = inheritsBooks ? `繼承全域：${bookCountLabel}` : extraBookCount > 0 ? `${bookCountLabel}（全域 ${extraBookCount} 本）` : bookCountLabel;
+    const pickApi = (id: string | undefined) => { updateApiConfig(id); setApiListOpen(false); };
     const popoverStyle: CSSProperties | undefined = popoverPosition
         ? { left: popoverPosition.left, top: popoverPosition.top }
         : undefined;
@@ -580,14 +618,14 @@ export function QuickActionFloat() {
                             <button
                                 type="button"
                                 data-active={scope === "global"}
-                                onClick={() => setScope("global")}
+                                onClick={() => { setScope("global"); setApiListOpen(false); }}
                             >
                                 全域
                             </button>
                             <button
                                 type="button"
                                 data-active={scope === "character"}
-                                onClick={() => setScope("character")}
+                                onClick={() => { setScope("character"); setApiListOpen(false); }}
                             >
                                 角色
                             </button>
@@ -595,7 +633,7 @@ export function QuickActionFloat() {
 
                         {scope === "character" ? (
                             <label className="quick-action-select-wrap">
-                                <span><UserRound size={15} />角色</span>
+                                <span><UserRound size={16} />角色</span>
                                 <div className="quick-action-select-shell">
                                     <select
                                         value={selectedCharId}
@@ -614,37 +652,49 @@ export function QuickActionFloat() {
                         ) : null}
 
                         <section className="quick-action-section" data-disabled={characterDisabled ? "" : undefined}>
-                            <div className="quick-action-section-heading">
+                            <div className="quick-action-select-wrap">
                                 <span><Code2 size={16} />API</span>
-                                {currentSlot.apiConfigId ? <small>{itemName(apiConfigs, currentSlot.apiConfigId)}</small> : <small>{scope === "global" ? "未設定" : "繼承"}</small>}
-                            </div>
-                            <div className="quick-action-option-list">
                                 <button
                                     type="button"
-                                    className="quick-action-option"
-                                    data-selected={!currentSlot.apiConfigId}
+                                    className="quick-action-select-shell"
+                                    aria-label={`API：${currentApiLabel}`}
+                                    aria-expanded={apiListOpen}
                                     disabled={characterDisabled}
-                                    onClick={() => updateApiConfig(undefined)}
+                                    onClick={() => setApiListOpen(value => !value)}
                                 >
-                                    <span>{inheritApiLabel}</span>
-                                    {!currentSlot.apiConfigId ? <Check size={15} /> : null}
+                                    <span>{currentApiLabel}</span>
+                                    <ChevronDown size={16} />
                                 </button>
-                                {apiConfigs.length === 0 ? (
-                                    <div className="quick-action-empty">暫無 API 設定</div>
-                                ) : apiConfigs.map(api => (
+                            </div>
+                            {apiListOpen ? (
+                                <div className="quick-action-option-list">
                                     <button
                                         type="button"
-                                        key={api.id}
                                         className="quick-action-option"
-                                        data-selected={currentSlot.apiConfigId === api.id}
+                                        data-selected={!currentSlot.apiConfigId}
                                         disabled={characterDisabled}
-                                        onClick={() => updateApiConfig(api.id)}
+                                        onClick={() => pickApi(undefined)}
                                     >
-                                        <span>{api.name || api.defaultModel || api.provider}</span>
-                                        {currentSlot.apiConfigId === api.id ? <Check size={15} /> : null}
+                                        <span>{inheritApiLabel}</span>
+                                        {!currentSlot.apiConfigId ? <Check size={15} /> : null}
                                     </button>
-                                ))}
-                            </div>
+                                    {pickableApis.length === 0 ? (
+                                        <div className="quick-action-empty">暫無 API 設定</div>
+                                    ) : pickableApis.map(api => (
+                                        <button
+                                            type="button"
+                                            key={api.id}
+                                            className="quick-action-option"
+                                            data-selected={currentSlot.apiConfigId === api.id}
+                                            disabled={characterDisabled}
+                                            onClick={() => pickApi(api.id)}
+                                        >
+                                            <span>{apiLabel(api.id)}</span>
+                                            {currentSlot.apiConfigId === api.id ? <Check size={15} /> : null}
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
                         </section>
 
                         <section className="quick-action-section" data-disabled={characterDisabled ? "" : undefined}>
@@ -654,46 +704,73 @@ export function QuickActionFloat() {
                                     type="button"
                                     className="quick-action-clear-btn"
                                     disabled={characterDisabled || selectedWorldBookIds.length === 0}
-                                    onClick={() => updateWorldBooks([])}
+                                    onClick={() => setConfirmClear(true)}
                                 >
                                     清空
                                 </button>
                             </div>
-                            <button
-                                type="button"
-                                className="quick-action-option quick-action-inherit-option"
-                                data-selected={selectedWorldBookIds.length === 0}
-                                disabled={characterDisabled}
-                                onClick={() => updateWorldBooks([])}
-                            >
-                                <span>{selectedWorldBookIds.length === 0 ? inheritWorldBookLabel : selectedWorldBookNames.join("、")}</span>
-                                {selectedWorldBookIds.length === 0 ? <Check size={15} /> : null}
-                            </button>
-                            {worldBooks.length === 0 ? (
+                            <div className="quick-action-option quick-action-inherit-option">
+                                <span>{worldBookLabel}</span>
+                            </div>
+                            {sections.length === 0 ? (
                                 <div className="quick-action-empty">暫無世界書</div>
-                            ) : (
-                                <div className="quick-action-chip-grid">
-                                    {worldBooks.map(book => {
-                                        const selected = selectedWorldBookIds.includes(book.id);
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={book.id}
-                                                className="quick-action-chip"
-                                                data-selected={selected}
-                                                disabled={characterDisabled}
-                                                onClick={() => toggleWorldBook(book.id)}
-                                            >
-                                                <span>{book.name}</span>
-                                                {selected ? <Check size={14} /> : null}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                            ) : sections.map(section => {
+                                const expanded = openGroupIds.includes(section.id);
+                                const picked = countHung(section.books, selectedWorldBookIds);
+                                return (
+                                    <div key={section.id}>
+                                        <button
+                                            type="button"
+                                            className="quick-action-option quick-action-group"
+                                            aria-expanded={expanded}
+                                            disabled={characterDisabled}
+                                            onClick={() => setOpenGroupIds(ids => expanded ? ids.filter(id => id !== section.id) : [...ids, section.id])}
+                                        >
+                                            <span>{section.name}</span>
+                                            <small>
+                                                {section.off ? <span>這組已關閉</span> : null}
+                                                <span>已選 {picked}／共 {section.books.length} 本</span>
+                                            </small>
+                                            <ChevronDown size={16} />
+                                        </button>
+                                        {expanded ? (
+                                            <div className="quick-action-chip-grid">
+                                                {section.books.map(book => {
+                                                    const selected = selectedWorldBookIds.includes(book.id);
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={book.id}
+                                                            className="quick-action-chip"
+                                                            data-selected={selected}
+                                                            aria-pressed={selected}
+                                                            disabled={characterDisabled}
+                                                            onClick={() => toggleWorldBook(book.id)}
+                                                        >
+                                                            <span>{book.name}</span>
+                                                            {selected ? <Check size={14} /> : null}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
                         </section>
                     </div>
                 </div>
+            ) : null}
+
+            {open && confirmClear ? (
+                <ConfirmDialog
+                    title="清空已選的世界書？"
+                    message={scope === "global" ? "全域會變成沒有選世界書，書不會刪掉。" : "會改回繼承全域，書不會刪掉。"}
+                    variant="danger"
+                    confirmLabel="清空"
+                    onConfirm={() => { setConfirmClear(false); updateWorldBooks([]); }}
+                    onCancel={() => setConfirmClear(false)}
+                />
             ) : null}
         </div>
     );

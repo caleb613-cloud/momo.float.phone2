@@ -108,6 +108,12 @@ export function recencyScore(iso: string | undefined, now: number): number {
     return Math.pow(0.5, days / RECENCY_HALF_LIFE_DAYS);
 }
 
+/** 重要度 0–1 對應 1–5 級；沒有記的算 3 */
+export function importanceToLevel(importance: number | undefined): number {
+    const value = typeof importance === "number" && Number.isFinite(importance) ? importance : 0.5;
+    return Math.min(5, Math.max(1, Math.round(value * 4) + 1));
+}
+
 function clamp01(value: number): number {
     return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 }
@@ -444,6 +450,10 @@ export type SummaryItem = {
     /** 模型判斷只是把已經記過的同一件事再說一次：哪條舊記憶（M1、M2…），或這批前面第幾條（從 1 數） */
     repeatOf?: string;
     repeatOfNew?: number;
+    /** 已經記過的那條沒有的新事實（模型寫的）；""＝沒有新的，沒有這欄＝模型漏填 */
+    newFact?: string;
+    /** 那條已經補過兩次：連同新事實重寫成一段（模型寫的，程式核對過才用） */
+    rewrite?: string;
     /** 這件事發生在哪一天（YYYY-MM-DD，模型寫的；summarizer 再檢查是否在這批時間內） */
     date?: string;
     /** 提到的專有名稱（人名、寵物、地名…），點名比對時當標籤用；最多 12 個 */
@@ -456,6 +466,10 @@ export type SummaryItem = {
     withoutUser?: string;
     /** 怎麼知道的（見 memory-how-known） */
     howKnown?: string;
+    /** 模型標的：事實、提問、猜測、願望、約定（見 memory-gate） */
+    saidAs?: string;
+    /** 上次沒存進去、這次照原話重寫的是哪一條（R1、R2…） */
+    retry?: string;
 };
 
 export type ProofRef = { code: string; quote: string };
@@ -521,7 +535,7 @@ export function splitLongItems(items: SummaryItem[], max = MEMORY_ITEM_MAX_CHARS
             parts.push(rest.slice(0, cut));
             rest = rest.slice(cut);
         }
-        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, repeatOf: _repeat, repeatOfNew: _repeatNew, eventTitle: _title, ...shared } = item;
+        const { correct: _correct, sameEvent: _same, sameEventNew: _sameNew, repeatOf: _repeat, repeatOfNew: _repeatNew, newFact: _fact, rewrite: _rewrite, eventTitle: _title, ...shared } = item;
         extra.push(...parts.slice(1).map(part => ({ ...shared, content: part.trim() })).filter(part => part.content));
         return { ...item, content: parts[0].trim() };
     });
@@ -574,7 +588,10 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
         items.push({ content, importance, category, tags, ...(room ? { room } : {}), ...(mood ? { mood } : {}), ...(pinDays ? { pinDays } : {}), ...(correct ? { correct } : {}),
             ...(sameEvent ? { sameEvent } : {}), ...(sameEventNew ? { sameEventNew } : {}), ...(eventTitle ? { eventTitle } : {}),
             ...(repeatOf ? { repeatOf } : {}), ...(repeatOfNew ? { repeatOfNew } : {}),
+            ...((repeatOf || repeatOfNew) && "new_fact" in record && (record.new_fact === null || typeof record.new_fact === "string") ? { newFact: blankFact(record.new_fact) } : {}),
+            ...((repeatOf || repeatOfNew) && typeof record.rewrite === "string" && record.rewrite.trim() ? { rewrite: record.rewrite.trim() } : {}),
             ...(date ? { date } : {}), ...(entities.length ? { entities } : {}),
+            ...(typeof record.said_as === "string" && record.said_as.trim() ? { saidAs: record.said_as.trim() } : {}), ...(typeof record.retry === "string" && /^R\d+$/i.test(record.retry.trim()) ? { retry: record.retry.trim().toUpperCase() } : {}),
             ...(about === undefined ? {} : { aboutUser: about }), ...(proof.length ? { proof } : {}), ...(typeof record.without_user === "string" ? { withoutUser: record.without_user.trim() } : {}), ...(isHowKnown(typeof record.source === "string" ? record.source.trim() : "") ? { howKnown: (record.source as string).trim() } : {}) });
         itemNo.set(rawIndex + 1, items.length);
     }
@@ -582,6 +599,9 @@ export function parseSummaryItems(text: string): SummaryItem[] | null {
     if (data.length > revisions && items.length === 0) return null;
     return items;
 }
+
+/** 沒有新事實時，模型可能寫「無」「沒有」 */
+const blankFact = (raw: string | null): string => { const text = (raw ?? "").replace(/^補充[：:]/, "").trim(); return /^(?:無|没有|沒有(?:新的)?(?:事實|內容)?|空(?:字串)?|none|null|n\/a|-+)[。.]?$/i.test(text) ? "" : text; };
 
 /** 常駐認知的一條：字串，或 {text, from} */
 const cognitionText = (item: unknown): string => {

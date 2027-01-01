@@ -7,6 +7,7 @@ import { goAndComeBack } from "@/lib/mascot-events";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { LetterReader, LetterSeal } from "./letter-envelope";
+import { LetterFinish } from "./letter-finish";
 import { EnvelopeDate, EnvelopeFrame, EnvelopePhoto, LetterCloth, LetterScene, preloadLetterScene } from "./letter-scene";
 import { LetterWrite, type SealedLetter } from "./letter-write";
 import { isOpened, isSealed, isUnread, isWaiting, letterTitle, penDate, zhDate, type ReadKind } from "./letter-labels";
@@ -20,7 +21,7 @@ import { characterHandwritingFamily } from "@/lib/handwriting";
 import { pickDefaultCharacterId } from "@/lib/recent-character";
 import { subscribeGenerationRuns } from "@/lib/generation-runs";
 import {
-  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isReplyOnTheWay, isUserLetter, letterArrivalDay, loadFutureLetters,
+  FUTURE_LETTERS_UPDATED_EVENT, deleteFutureLetter, finishSlowLetterReply, isLetterReplyCut, isLetterReplyStuck, isLetterWaitingForApi, isReplyOnTheWay, isUserLetter, letterArrivalDay, loadFutureLetters,
   markEnvelopeOpened, markFutureLetterPeeked, writeSlowLetterReply, type FutureLetter,
 } from "@/lib/future-letters";
 
@@ -109,7 +110,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
     if (!isUserLetter(l)) return isUnread(l) ? `${date}寄到，可以拆了` : l.delivered ? `${date}寄到` : `${date}可拆信`;
     if (!l.delivered) return `${date}送到`;
     if (l.reply) return `${isUnread(l) ? "他回信了，可以拆了" : "他回信了"}${isLetterReplyCut(l) ? "，信沒寫完" : l.replyCut ? "，正在寫完" : ""}`;
-    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : isReplyOnTheWay(l) ? "，回信在路上" : l.replyPending ? "，等他回信" : ""}`;
+    return `${date}已送到${isLetterReplyStuck(l) ? "，回信沒寫成" : isReplyOnTheWay(l) ? "，回信在路上" : isLetterWaitingForApi(l) ? "，設好 API 他才會回" : l.replyPending ? "，等他回信" : ""}`;
   };
 
   // 打開、要刪的那封都照現在存著的：在別處刪掉就收起來，剛寫完、剛寄到的也看得到
@@ -187,7 +188,8 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
   }
 
   if (view.kind === "sealed") {
-    const { mode, characterId, date, cut } = view.sealed;
+    const { mode, characterId, date, letterId } = view.sealed;
+    const sealed = letterId ? all.find(l => l.id === letterId) : undefined;
     const who = names.get(characterId) ?? "他";
     return (
       <PageShell title="寫一封信" onBack={() => setView({ kind: "home" })} className="letters-app letters-home">
@@ -198,7 +200,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
             <p className="letters-from">{mode === "mine" ? <>我<i />寄給{who}</> : <>{who}<i />寄給我</>}</p>
             <h2>{mode === "mine" ? "信寄出了" : "信封好了"}</h2>
             <p className="letters-when">{mode === "mine" ? `${zhDate(date)}送到` : `他選了 ${zhDate(date)}寄到`}</p>
-            {cut && <p className="letters-when">模型寫到長度上限，信的結尾可能沒收完</p>}
+            {sealed && <LetterFinish letter={sealed} />}
             <div className="letters-actions">
               <button type="button" className="letter-pill" onClick={() => { setFilter(""); setView({ kind: "box", tab: mode === "mine" ? "sent" : "waiting" }); }}>回到信箱</button>
               <button type="button" className="letter-link" onClick={() => { setWriteTo(characterId); setView({ kind: "write", mode }); }}><span>再寫一封</span></button>
@@ -247,6 +249,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
               {rows.map(l => {
                 const mine = isUserLetter(l);
                 const asReply = mine && tab !== "sent";
+                const noApi = tab === "sent" && isLetterWaitingForApi(l);
                 const act = tab === "sent" && !l.reply ? { label: "再看", run: () => read(l, "sent") } : actionOf(l);
                 const stuck = isLetterReplyStuck(l);
                 return (
@@ -265,12 +268,13 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                         <Trash2 size={17} strokeWidth={1.2} />
                       </button>
                     )}
-                    {(tab === "sent" ? stuck || l.reply : mine && isLetterReplyCut(l)) && (
+                    {(tab === "sent" ? stuck || noApi || l.reply : mine && isLetterReplyCut(l)) && (
                       <div className="letters-more">
+                        {noApi && <button type="button" className="letter-link" onClick={() => goAndComeBack("settings", "api")}><span>去設定</span></button>}
                         {isLetterReplyCut(l) && <button type="button" className="letter-link" onClick={() => void askReply(l.id, true)}><span>請他寫完</span></button>}
                         {stuck
                           ? <button type="button" className="letter-link" onClick={() => void askReply(l.id)}><span>請他再回</span></button>
-                          : tab === "sent" && <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
+                          : tab === "sent" && l.reply && <button type="button" className="letter-link" onClick={() => read(l, "sent")}><span>看我寄的信</span></button>}
                       </div>
                     )}
                   </li>
@@ -322,6 +326,7 @@ export function LettersApp({ onClose }: { onClose: () => void }) {
                 {unread && <button type="button" className="letter-pill" onClick={act.run}>{act.label}</button>}
                 {write}
                 {!unread && <button type="button" className="letter-link" onClick={act.run}><span>{act.label}</span></button>}
+                {isLetterWaitingForApi(featured) && <button type="button" className="letter-link" onClick={() => goAndComeBack("settings", "api")}><span>去設定</span></button>}
                 {isLetterReplyStuck(featured) && <button type="button" className="letter-link" onClick={() => void askReply(featured.id)}><span>重新生成</span></button>}
               </div>
               {error && <p className="letters-error" role="alert"><ErrorText text={error} comeBack /></p>}

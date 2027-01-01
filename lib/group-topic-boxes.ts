@@ -282,6 +282,13 @@ export function markTopicsShared(groupId: string, shared: Record<string, string[
     if (changed) writeGroupTopics(groupId, { ...state, boxes });
 }
 
+/** 這麼多天內的話題，有成員還沒收到就補；更早的不補 */
+export const TOPIC_MISSED_DAYS = 14;
+/** 還有成員沒收到的話題盒：整理出來時他正在整理記憶，或中途被關掉。收過、重複、後來自己刪掉的都算收到 */
+export function missedTopics(groupId: string, memberIds: readonly string[], now = Date.now()): TopicBox[] {
+    return loadGroupTopics(groupId).boxes.filter(box => now - Date.parse(box.to) < TOPIC_MISSED_DAYS * 86_400_000 && memberIds.some(id => !box.sharedTo?.includes(id)));
+}
+
 /** 有哪些群的話題盒（給私聊用；只讀）。 */
 export function loadAllGroupTopics(): Record<string, GroupTopicState> {
     return readAll();
@@ -340,7 +347,9 @@ export async function runGroupTopicBatch(
     call: (prompt: string) => Promise<{ content: string | null; error?: string; wasTruncated?: boolean }>,
     options: { manual?: boolean; now?: () => number; /** 群和這批訊息都還在；不在就丟掉結果，不寫入、不記失敗 */ alive?: (ids: readonly string[]) => boolean;
         /** 送出去的這批現在還是一樣的字；整理期間有收回或改過就丟掉結果，水位不動，照失敗的冷卻等下次 */
-        unchanged?: (batch: readonly TopicLine[]) => boolean } = {},
+        unchanged?: (batch: readonly TopicLine[]) => boolean;
+        /** 存之前照原話核對一次：回可以留的字，整段都不對就是空的 */
+        check?: (summary: string, batch: readonly TopicLine[]) => string } = {},
 ): Promise<{ added: number; error?: string; running?: boolean; /** 整理期間原文變了，這次沒存 */ changed?: boolean; boxes?: TopicBox[] }> {
     if (running.has(groupId)) return { added: 0, running: true };
     const clock = options.now ?? Date.now;
@@ -378,8 +387,9 @@ export async function runGroupTopicBatch(
         }
         if (!result.content || result.wasTruncated) return fail(result.error || "整理結果被截斷");
         const now = clock();
-        const boxes = parseTopicBoxes(result.content, batch, now, () => `gtopic_${now}_${Math.random().toString(36).slice(2, 8)}`);
-        if (!boxes) return fail("整理結果無法解析");
+        const parsed = parseTopicBoxes(result.content, batch, now, () => `gtopic_${now}_${Math.random().toString(36).slice(2, 8)}`);
+        if (!parsed) return fail("整理結果無法解析");
+        const boxes = options.check ? parsed.flatMap(box => { const summary = options.check!(box.summary, batch); return summary ? [{ ...box, summary }] : []; }) : parsed;
         // 寫入前重讀：整理期間被刪掉的盒不會被寫回
         const latest = loadGroupTopics(groupId);
         writeGroupTopics(groupId, { ...plan.apply(latest), lastAttemptAt: now, failures: 0, boxes: [...latest.boxes, ...boxes] });

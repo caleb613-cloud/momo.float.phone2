@@ -14,7 +14,7 @@ import { giveBackInput, takeRecoveredInput } from "@/lib/generation-journal";
 import { takePageDraft, useDraftOnHide } from "@/lib/use-page-draft";
 
 /** 封好的那封：誰寫的、哪天到 */
-export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; cut?: boolean };
+export type SealedLetter = { mode: "mine" | "his"; characterId: string; date: string; /** 他寫的那封 */ letterId?: string };
 
 /** 選好的天數跟沒寄出的字一起留著：切到別人再回來不會變回預設 */
 const keptDays = new Map<string, number>();
@@ -77,7 +77,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
       setNote("");
       typed.current.note = "";
       // 切去寫自己的信了：也不拉走
-      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), cut: result.cut });
+      if (here.current && modeNow.current === "his") onSealed({ mode: "his", characterId, date: letterArrivalDay(result.letter), letterId: result.letter.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : "這次沒寫成，晚點再試");
     }
@@ -125,6 +125,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
               <button key={d} type="button" role="radio" aria-checked={days === d} onClick={() => pickDays(d)}><span>{d} 天</span></button>
             ))}
           </div>
+          <p className="letters-hint">送到後他會回信，用 1 次 API</p>
           {sendError && <p className="letters-error" role="alert">{sendError}</p>}
           <button type="button" className="letter-pill" disabled={!body.trim()} onClick={send}>寄出</button>
         </>
@@ -132,7 +133,7 @@ export function LetterWrite({ characterId, name, initialMode = "mine", onSealed 
         <>
           <div className="letter-sheet letters-ask">
             <p className="letter-title">請{name}寫一封給未來的信</p>
-            <p className="letters-hint">他自己挑日子，那天早上或中午會寄到</p>
+            <p className="letters-hint">他挑日子，那天早上或中午寄到，用 1 次 API</p>
             <textarea
               className="letters-paper-input"
               aria-label="想跟他說的話"

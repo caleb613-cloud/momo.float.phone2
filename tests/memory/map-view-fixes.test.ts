@@ -1,4 +1,6 @@
 import "./helpers/env";
+import * as firstCharModule from "../../lib/first-char";
+import * as chatApis from "../../lib/chat-api-configs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,7 +34,7 @@ function mountView(modules: Record<string, any>, globals: Record<string, any>) {
     const blank = new Proxy({}, { get: () => () => undefined });
     const js = ts.transpileModule(readFileSync("components/map/map-view.tsx", "utf8"), { fileName: "map-view.tsx", compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const out: any = {};
-    Function("exports", "require", ...Object.keys(globals), js)(out, (id: string) => known[id] ?? blank, ...Object.values(globals));
+    Function("exports", "require", ...Object.keys(globals), js)(out, (id: string) => known[id] ?? (id === "@/lib/first-char" ? firstCharModule : blank), ...Object.values(globals));
     const flat = (tree: any): any[] => Array.isArray(tree) ? tree.flatMap(flat) : tree?.props ? [tree, ...flat(tree.props.children)] : [];
     return {
         render(props: any) { at = 0; const tree = out.default(props); for (const run of queue.splice(0)) run(); return flat(tree); },
@@ -81,6 +83,7 @@ function rig(options: any = {}) {
         "@/lib/character-storage": { loadCharacters: () => people },
         "@/lib/app-styles": { appStyle: (_: string, s: string) => ({ id: s || "old" }) },
         "@/lib/use-page-draft": { usePageDraft: (key: string, empty: string) => [drafts.get(key) ?? empty, (v: string) => drafts.set(key, v)] },
+        "@/lib/chat-api-configs": chatApis,
         "@/lib/settings-storage": { resolveBinding: () => ({}), loadApiConfigs: () => [api], loadBindingConfig: () => ({}), resolveUserIdentity: () => ({ name: "小滿" }), resolveAuxiliaryApiConfig: () => api },
         "./map-text-stream": { ADVENTURE_THEMES: [{ name: "白" }] },
         "@/lib/map-rpg-engine": {

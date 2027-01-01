@@ -33,8 +33,10 @@ export function buildStoryMeetBlock(kind: StoryMeetKind, userName: string | null
 /** 小動作：漫卷、共創、冒險、黑市小劇場、劇情共用；線上聊天不用 */
 export const STORY_HABIT_LINE =
     "角色的小動作（包含角色卡寫的習慣動作）：情緒對得上才寫；前文剛出現過的禁止又寫，換個說法寫同一個動作也禁止。";
+/** 給使用者選的選項：攻略本、漫卷共用 */
+export const OPTION_TIMELINE = "選項裡的話和動作必須符合當下已經發生的事，禁止把還沒打開、還沒吃喝、還沒看到的東西寫成已經知道。";
 /** 漫卷另外管選項 */
-const VN_OPTION_HABIT = "選項寫使用者可以做的決定，禁止拿角色的小動作當選項。";
+const VN_OPTION_HABIT = `選項寫使用者可以做的決定，禁止拿角色的小動作當選項。${OPTION_TIMELINE}`;
 
 export function buildStoryHabitBlock(kind: StoryMeetKind): string {
     // 桌遊不用；劇情自己已經帶了小動作那條（lib/story-engine.ts）

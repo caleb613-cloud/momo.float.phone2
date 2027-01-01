@@ -239,7 +239,7 @@ export function CheckPhoneNotesPage({
           <div
             style={{
               maxWidth: "100%",
-              fontSize: "calc(12px*var(--app-text-scale,1))",
+              fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
               lineHeight: 1.65,
               color: "var(--cph-text)",
               fontStyle: "italic",
@@ -255,7 +255,7 @@ export function CheckPhoneNotesPage({
               padding: "48px 24px",
               textAlign: "center",
               color: "var(--cph-text)",
-              fontSize: "calc(14px*var(--app-text-scale,1))",
+              fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
               fontStyle: "italic",
             }}
           >
@@ -332,7 +332,7 @@ export function CheckPhoneNotesPage({
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: "calc(14px*var(--app-text-scale,1))",
+                          fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                           fontWeight: "var(--float-weight, 400)",
                         }}
                       >
@@ -341,14 +341,14 @@ export function CheckPhoneNotesPage({
                       <div style={{ display: "flex", flexDirection: "column" }}>
                         <span
                           style={{
-                            fontSize: "calc(12px*var(--app-text-scale,1))",
+                            fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                             fontWeight: "var(--float-weight, 400)",
                             color: "var(--cph-ink)",
                           }}
                         >
                           {character.name}
                         </span>
-                        <span style={{ fontSize: "calc(10px*var(--app-text-scale,1))", color: "var(--cph-text)" }}>
+                        <span style={{ fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))", color: "var(--cph-text)" }}>
                           {formatCheckPhoneTimeLabel(note.updatedLabel)}
                         </span>
                       </div>
@@ -358,7 +358,7 @@ export function CheckPhoneNotesPage({
                         style={{
                           background: "var(--memo-tag)",
                           color: "var(--memo-tag-text)",
-                          fontSize: "calc(10px*var(--app-text-scale,1))",
+                          fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                           padding: "3px 7px",
                           borderRadius: "4px",
                           fontWeight: "var(--float-weight, 400)",
@@ -371,7 +371,7 @@ export function CheckPhoneNotesPage({
                         style={{
                           background: "var(--memo-tag)",
                           color: "var(--memo-tag-text)",
-                          fontSize: "calc(10px*var(--app-text-scale,1))",
+                          fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                           padding: "3px 7px",
                           borderRadius: "4px",
                           fontWeight: "var(--float-weight, 400)",
@@ -386,7 +386,7 @@ export function CheckPhoneNotesPage({
                     {note.title && (
                       <h2
                         style={{
-                          fontSize: "calc(20px*var(--app-text-scale,1))",
+                          fontSize: "calc(var(--type-large) * var(--app-text-scale, 1))",
                           fontWeight: "var(--float-weight, 400)",
                           color: "var(--cph-ink)",
                           margin: 0,
@@ -402,7 +402,7 @@ export function CheckPhoneNotesPage({
 
                   <p
                     style={{
-                      fontSize: "calc(13px*var(--app-text-scale,1))",
+                      fontSize: "calc(var(--type-help) * var(--app-text-scale, 1))",
                       color: "var(--cph-text)",
                       lineHeight: 1.95,
                       margin: 0,
@@ -421,7 +421,7 @@ export function CheckPhoneNotesPage({
                         padding: "10px 12px",
                         background: "var(--memo-tag)",
                         color: "var(--memo-tag-text)",
-                        fontSize: "calc(11px*var(--app-text-scale,1))",
+                        fontSize: "calc(var(--type-note) * var(--app-text-scale, 1))",
                         fontStyle: "italic",
                         lineHeight: 1.55,
                         boxShadow: "0 2px 5px rgba(92, 73, 22, 0.035)",

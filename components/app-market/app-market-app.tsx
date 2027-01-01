@@ -27,6 +27,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { MiddleName } from "@/components/ui/file-field";
 
 import { customAppGlyphPath } from "@/components/icon-glyph";
 
@@ -1749,19 +1750,19 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                       <FileJson size={18} />
                       <span>manifest.json</span>
                       <input type="file" accept=".json,application/json" onChange={event => updateManualFile("manifest", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.manifest, marketEditTarget ? "manifest.json" : "", "建議必選", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.manifest, marketEditTarget ? "manifest.json" : "", "建議必選", manualExistingLoading)} /></em>
                     </label>
                     <label className="am-file-pick" data-active={Boolean(manualFiles.entry || manualExistingEntryPath)}>
                       <FileCode2 size={18} />
                       <span>入口 HTML</span>
                       <input type="file" accept=".html,.htm,text/html" onChange={event => updateManualFile("entry", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.entry, manualExistingEntryPath, "選擇 index.html", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.entry, manualExistingEntryPath, "選擇 index.html", manualExistingLoading)} /></em>
                     </label>
                     <label className="am-file-pick" data-active={Boolean(manualFiles.icon || manualExistingIconPath)}>
                       <ImageIcon size={18} />
                       <span>圖示檔案</span>
                       <input type="file" accept="image/*" onChange={event => updateManualFile("icon", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.icon, manualExistingIconPath, "可選上傳", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.icon, manualExistingIconPath, "可選上傳", manualExistingLoading)} /></em>
                     </label>
                   </div>
                 </div>
@@ -1775,25 +1776,25 @@ export function AppMarketApp({ onClose, onOpenCustomApp, onInstallToDesktop, onN
                       <Layers size={18} />
                       <span>presets.json</span>
                       <input type="file" accept=".json,application/json" onChange={event => updateManualFile("presets", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.presets, manualExistingPresetsPath, "預設條目", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.presets, manualExistingPresetsPath, "預設條目", manualExistingLoading)} /></em>
                     </label>
                     <label className="am-file-pick" data-active={Boolean(manualFiles.regex || manualExistingRegexPath)}>
                       <Sparkles size={18} />
                       <span>regex.json</span>
                       <input type="file" accept=".json,application/json" onChange={event => updateManualFile("regex", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.regex, manualExistingRegexPath, "正則美化", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.regex, manualExistingRegexPath, "正則美化", manualExistingLoading)} /></em>
                     </label>
                     <label className="am-file-pick" data-active={Boolean(manualFiles.worldBooks || manualExistingWorldBooksPath)}>
                       <FileJson size={18} />
                       <span>worldbooks.json</span>
                       <input type="file" accept=".json,application/json" onChange={event => updateManualFile("worldBooks", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.worldBooks, manualExistingWorldBooksPath, "世界書資料", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.worldBooks, manualExistingWorldBooksPath, "世界書資料", manualExistingLoading)} /></em>
                     </label>
                     <label className="am-file-pick" data-active={Boolean(manualFiles.bindings || manualExistingBindingsPath)}>
                       <CheckCircle2 size={18} />
                       <span>bindings.json</span>
                       <input type="file" accept=".json,application/json" onChange={event => updateManualFile("bindings", event.target.files)} />
-                      <em>{fileSlotLabel(manualFiles.bindings, manualExistingBindingsPath, "預設綁定", manualExistingLoading)}</em>
+                      <em><MiddleName name={fileSlotLabel(manualFiles.bindings, manualExistingBindingsPath, "預設綁定", manualExistingLoading)} /></em>
                     </label>
                   </div>
                 </div>

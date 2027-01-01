@@ -1,6 +1,6 @@
 "use client";
 
-// 私聊標頭的「一起聽中」小標籤：正在播放且本場次未關閉時顯示；點開看目前歌曲與歌詞，可停止一起聽。
+// 私聊標頭的「一起聽中」小標籤：正在播放時顯示；點開看目前歌曲與歌詞，可停止一起聽，停了再按就打開。
 // 只讀音樂狀態快取，不碰輸入列與送出流程。
 
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -31,7 +31,21 @@ export function ListenTogetherChip({ sessionId }: { sessionId: string }) {
         return () => window.clearInterval(t);
     }, [open, playing, off]);
 
-    if (!playing || off) return null;
+    if (!playing) return null;
+    // 停掉之後標籤留著，再按就打開
+    if (off) {
+        return (
+            <button
+                type="button"
+                className="chat-listen-chip"
+                onClick={() => setListenTogetherOff(sessionId, false)}
+                aria-label="沒有一起聽，按一下打開"
+            >
+                <Music size={12} strokeWidth={2} />
+                <span>沒有一起聽</span>
+            </button>
+        );
+    }
     const now = open ? getListenTogetherNow() : null;
 
     return (

@@ -29,7 +29,7 @@ label > .num-field, .flex-col > .num-field { align-self: flex-start; }
 /* 名稱和數字框同一行的：上下置中 */
 :is(.length-fields > label, .his-letter-days, .mem-tier-custom, .float-invite-days, .diary-entry-number-field, .nw-interval-field) > .num-field { align-self: center; }
 /* 填超過時旁邊的「最多 70 天」：自己排一行，不撐寬原本那格。外面那層要能換行 */
-.num-note { order: 9; display: flex; width: 0; min-width: 100%; white-space: nowrap; color: var(--c-danger); font-size: calc(12px * var(--app-text-scale, 1)); line-height: 1.4; }
+.num-note { order: 9; display: flex; width: 0; min-width: 100%; white-space: nowrap; color: var(--c-danger); font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.4; }
 :is(.auto-api-number, .day-range-fields > span, .mem-tier-custom, .his-letter-days, .float-invite-days) { flex-wrap: wrap; }
 .auto-api-value .num-note { justify-content: flex-end; }
 /* 他主動寫信：至少隔 ＿ 天 */
@@ -38,4 +38,4 @@ label > .num-field, .flex-col > .num-field { align-self: flex-start; }
 .day-range { display: inline-flex; flex-direction: column; gap: 4px; font-size: calc(13px * var(--app-text-scale, 1)); }
 .day-range-fields { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; }
 .day-range-fields > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.day-range-error { font-size: calc(12px * var(--app-text-scale, 1)); color: var(--c-danger); }
+.day-range-error { font-size: calc(var(--type-help) * var(--app-text-scale, 1)); color: var(--c-danger); }

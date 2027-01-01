@@ -8,6 +8,7 @@ import { clipText } from "./clip-text";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import type { MemoryEntry } from "./memory-types";
 import { recordRecall } from "./memory-dynamics";
+import { LIFELIKE, settleTalk } from "./memory-lifelike";
 import { recordCoRecall } from "./memory-links";
 import { saveTrace, traceOf } from "./memory-recall-trace";
 
@@ -53,10 +54,23 @@ function toItem(entry: MemoryEntry): MemoryUsageItem {
   };
 }
 
-/** 算進「被想起過」；一起被想起的連結變強：今天各自記過、但還沒一起算過的那幾對也加一次 */
+/** 算進「聊過」（LIFELIKE.talkedCounts 關掉時是「被想起過」）；一起被想起的連結變強：今天各自記過、但還沒一起算過的那幾對也加一次 */
 function countRecall(characterId: string, ids: string[], at: number): void {
-  const fresh = recordRecall(characterId, ids, at);
+  const fresh = recordRecall(characterId, ids, at, LIFELIKE.talkedCounts);
   recordCoRecall(characterId, ids, { day: localDateKey(at), onlyNew: !fresh });
+}
+
+type Talk = { history: Parameters<typeof settleTalk>[0]["history"]; /** 群聊只看這個人說的 */ speaker?: string; /** 另外多帶的那一條 */ also?: MemoryEntry | null };
+
+/** 挑記憶之前先看：之前給他的那幾條後來有沒有聊到（聊到的算進去，他提了她沒接的這次就先不拿出來） */
+export function noteTalk(sessionId: string, characterId: string, talk: Talk, given: MemoryEntry[] = [], at = Date.now()): void {
+  if (!sessionId || !characterId) return;
+  try {
+    const talked = settleTalk({ characterId, sessionId, history: talk.history, speaker: talk.speaker, memories: given, now: at });
+    if (talked.length) countRecall(characterId, talked, at);
+  } catch {
+    // 紀錄失敗不影響聊天
+  }
 }
 
 /** 記下一次回覆注入的記憶；失敗不影響回覆。 */
@@ -66,15 +80,19 @@ export function recordMemoryUsage(
   longTerm: MemoryEntry[] | null | undefined,
   core: MemoryEntry[] | null | undefined,
   at = Date.now(),
+  /** 這段聊天；有給才會看後來有沒有聊到 */
+  talk?: Talk,
 ): void {
   try {
+    const given = [...(longTerm ?? []), ...(talk?.also ? [talk.also] : [])];
+    if (talk) noteTalk(sessionId, characterId, talk, given, at);
     // 便利貼合成的那一筆，記成實際的那幾條長期記憶（記憶庫裡找得到、能當場修改）
     const expanded = (core ?? []).flatMap(entry => {
       const pinnedEntries = entry?.metadata?.pinnedEntries;
       if (!Array.isArray(pinnedEntries)) return [entry];
       return pinnedEntries.map(item => ({ ...entry, id: String(item.id), type: "long_term" as const, content: String(item.content ?? "") }));
     });
-    const items = [...expanded, ...(longTerm ?? [])]
+    const items = [...expanded, ...given]
       .filter(entry => entry && typeof entry.id === "string")
       .map(toItem);
     if (!sessionId || !characterId) return;
@@ -83,7 +101,8 @@ export function recordMemoryUsage(
     // 衰減晉升：長期記憶記下今天被想起過（一天只算一次）
     const longTermIds = (longTerm ?? []).filter(entry => entry?.type === "long_term").map(entry => entry.id);
     // 一起被想起的記憶連結變強；同一天同一批不重複算
-    countRecall(characterId, longTermIds, at);
+    // 放進提示詞不等於聊過：上面看過真的有聊的才算
+    if (!LIFELIKE.talkedCounts) countRecall(characterId, longTermIds, at);
     const record: MemoryUsageRecord = {
       id: `mu_${at}_${Math.random().toString(36).slice(2, 7)}`,
       sessionId,
@@ -105,7 +124,8 @@ export function recordMemoryUsage(
 export function recordAppRecall(characterId: string, longTerm: MemoryEntry[] | null | undefined, at = Date.now()): void {
   try {
     const ids = (longTerm ?? []).filter(entry => entry?.type === "long_term" && typeof entry.id === "string").map(entry => entry.id);
-    if (!characterId || ids.length === 0) return;
+    // 這些地方沒有跟她聊
+    if (LIFELIKE.talkedCounts || !characterId || ids.length === 0) return;
     countRecall(characterId, ids, at);
   } catch {
     // 紀錄失敗不影響生成

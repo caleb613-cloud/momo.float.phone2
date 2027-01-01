@@ -9,6 +9,7 @@
 // 注意：本模組只負責「生成文本」，不直接寫角色儲存——角色編輯器把簡介當作
 // 普通表單欄位隨 SAVE 持久化，避免與編輯器記憶體狀態互相覆寫。
 
+import { withPlainTaiwan } from "./tone-rule";
 import { simpleLLMCall } from "./api-helpers";
 import { resolveSummaryFirstApiConfig } from "./summary-api-first";
 import type { Character } from "./character-types";
@@ -27,8 +28,8 @@ export async function generateBriefPersonaText(character: Character): Promise<st
 
     const name = character.name?.trim() || "該角色";
     const systemPrompt = [
-        `你是角色檔案助手。以下是角色「${name}」的完整設定，請為TA寫一段「簡量版人設」。`,
-        "它會被注入到同一世界觀中與TA有關係的其他角色的上下文裡，幫助他們在提及、轉述或與TA互動時保持TA的人設一致。",
+        `你是角色檔案助手。以下是角色「${name}」的完整設定，請為這個角色寫一段「精簡版人設」。`,
+        "它會被注入到同一世界觀中與這個角色有關係的其他角色的上下文裡，幫助他們在提及、轉述或互動時保持這個角色的人設一致。",
         "",
         `【角色設定】\n${character.persona?.trim() || "（暫無）"}`,
         ...(character.personality?.trim() ? ["", `【性格】\n${character.personality.trim()}`] : []),
@@ -36,7 +37,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
         "要求：",
         "- 第三人稱，100~200 字",
         "- 概括：身份背景、性格核心、說話方式與外在氣質、與人相處時的顯著特徵",
-        "- 只寫別人可感知的資訊；不要洩露只有TA自己知道的秘密設定、內心隱情或劇情伏筆",
+        "- 只寫別人可感知的資訊；不要洩露只有角色自己知道的秘密設定、內心隱情或劇情伏筆",
         "- 用台灣繁體中文寫，用詞照台灣習慣",
         "- 只輸出簡介正文，不要標題、引號或任何額外說明",
     ].join("\n");
@@ -45,7 +46,7 @@ export async function generateBriefPersonaText(character: Character): Promise<st
         apiConfig,
         [
             { role: "system", content: systemPrompt },
-            { role: "user", content: `請為「${name}」生成簡量版人設。` },
+            { role: "user", content: withPlainTaiwan(`請為「${name}」生成精簡版人設。`) },
         ],
         // 思考模型（gemini-pro/deepseek-reasoner 等）會先燒隱藏思考 token 再寫正文，
         // 上限給小了會 finishReason=length 且正文為空——給足餘量

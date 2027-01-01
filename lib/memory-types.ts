@@ -72,6 +72,8 @@ export type MemoryConfig = {
     recallLimitMigrated?: boolean;
     shortTermAllowedSources?: {
         chat?: boolean;
+        /** 一起看書：陪讀時說的話和共讀紀錄（沒設定＝跟著私聊） */
+        reading?: boolean;
         group_chat?: boolean;
         moments?: boolean;
         checkphone?: boolean;
@@ -96,11 +98,16 @@ export type MemoryConfig = {
 /** 預設關閉的記憶來源：沒明確開啟（=== true）就不納入。其餘來源沒明確關閉（=== false）就納入。 */
 const SHORT_TERM_SOURCES_DEFAULT_OFF: ReadonlySet<string> = new Set(["music"]);
 
+/** 編出來的故事：全新安裝時先關著，舊使用者照原樣（見 memory-sources-start） */
+export const FICTION_SOURCES = ["interview_magazine", "cocreate", "story", "vn", "adventure"] as const;
+
+/** 記憶來源開著沒有：所有地方都用這一個判斷。時間軸上冒險叫 map，開關叫 adventure。 */
 export function isShortTermSourceAllowed(
     rules: MemoryConfig["shortTermAllowedSources"] | undefined,
     source: string,
 ): boolean {
-    const value = (rules as Record<string, boolean | undefined> | undefined)?.[source];
+    const valueOf = (key: string) => (rules as Record<string, boolean | undefined> | undefined)?.[key];
+    const value = source === "map" ? valueOf("adventure") : source === "reading" ? valueOf("reading") ?? valueOf("chat") : valueOf(source);
     return SHORT_TERM_SOURCES_DEFAULT_OFF.has(source) ? value === true : value !== false;
 }
 
@@ -337,7 +344,8 @@ export const DEFAULT_CORE_MEMORY_PROMPT = `你是一個核心記憶整理助手�
 要保留的：
 - 最穩定、最影響關係判斷的事實：在一起／分手／複合、訂婚／結婚／離婚、紀念日、明確的長期關係身份
 - 共同生活的重要里程碑（同居、見家長、一起養寵物等）
-- 目前核心記憶裡仍然成立的內容；被新記憶推翻的要改成最新狀態
+- 目前核心記憶裡仍然成立的關係、紀念日、重要里程碑；被新記憶推翻的要改成最新狀態
+- 核心記憶只放關係、紀念日、重要里程碑，和會影響安全的事（過敏、不能吃的、身體狀況）；有根據、還成立的照舊留著
 
 不要寫進來的：
 - 普通日常聊天、一般情緒波動、暫時性的矛盾或曖昧、普通喜好
@@ -347,12 +355,18 @@ export const DEFAULT_CORE_MEMORY_PROMPT = `你是一個核心記憶整理助手�
 
 新的核心記憶：`;
 
+/** 上一版預設。設定裡存著的還是這段（沒改過）時，讀取時換成現在的預設；改過的不動。 */
+export const PREVIOUS_DEFAULT_CORE_MEMORY_PROMPT = DEFAULT_CORE_MEMORY_PROMPT.replace(
+    /- 目前核心記憶裡仍然成立的[^\n]*\n- 核心記憶只放[^\n]*/,
+    "- 目前核心記憶裡仍然成立的內容；被新記憶推翻的要改成最新狀態",
+);
+
 /**
  * 常駐認知層：幾塊有上限的清單，每次整理全量重寫。
  * Placeholders: {{char}}, {{blocks}}, {{events}}
  */
 export const COGNITION_BLOCKS = [
-    { id: "user_now", label: "使用者近況", limit: 6 },
+    { id: "user_now", label: "使用者近況", limit: 3 },
     { id: "user_likes", label: "喜好與雷點", limit: 8 },
     { id: "promises", label: "還沒兌現的約定", limit: 6 },
     { id: "relationship", label: "關係現況", limit: 4 },

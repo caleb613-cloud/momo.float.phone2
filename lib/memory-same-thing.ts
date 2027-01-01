@@ -9,6 +9,18 @@
 
 /** 真的在講作夢；名字、形容詞裡的「夢」不算（夢婷、夢幻） */
 export const DREAM = "夢(?=[到見裡裏中境])|[做作個場惡噩美]夢";
+const TOLD = new RegExp(`故事|劇情|小劇場|漫卷|扮演|一起寫的|${DREAM}`);
+/** 寫明是在那裡面發生的 */
+const INSIDE = new RegExp(`(?:故事|劇情|小劇場|漫卷|扮演)(?:裡|裏|中|的時候|時|情節|[：:])|一起寫的|${DREAM}`);
+/** 真的事：聽故事、講故事、看故事書、聊電影劇情、玩角色扮演、聽他講做了什麼夢、做惡夢沒睡好 */
+const REAL_LIFE = new RegExp([
+    "(?:一起)?(?:聽|講|說|寫(?!的)|看|唸|念|讀|編|買|借|畫|翻)(?![^，。；！？\\n]{0,5}(?:了|個)[^，。；！？\\n]{0,5}故事[，,：:])[^，。；！？\\n]{0,6}故事(?!裡|裏|中|情節|[：:])(?:書|繪本)?", "故事書", "(?:床邊|睡前)故事(?!裡|裏|中|[：:])",
+    "(?:電影|影集|漫畫|小說|遊戲|動畫|戲)的?劇情(?!裡|裏|中)", "劇情片", "(?:聊|討論|追|看|劇透)[^，。；！？\\n]{0,6}劇情(?!裡|裏|中|的時候|[：:])",
+    "(?:喜歡|愛|玩|討厭|想)[^，。；！？\\n]{0,4}扮演(?!的時候|時|中|裡|裏|[：:])", "角色扮演(?=遊戲|社|服)",
+    "(?:聽|講|說|聊|分享|記)(?![^，。；！？\\n]{0,8}夢[，,：:])[^，。；！？\\n]{0,8}夢(?![到見裡裏中境])", "(?:怕|常常?|老是|一直|總是|沒有?)[^，。；！？\\n]{0,3}做?[惡噩]夢", "做?了?[個場]?[惡噩]夢(?=[，,\\s]*(?:沒睡|睡不|嚇醒|驚醒|醒來|所以|$))",
+].join("|"), "g");
+/** 內容是故事、劇情、扮演或夢裡的，不是真的發生。sure：已經知道是親眼看到或親口說的，寫明在裡面才算 */
+export const inStory = (text: string, sure = false): boolean => (sure ? INSIDE : TOLD).test(text.replace(REAL_LIFE, " "));
 
 const CN_DIGIT: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const CN = "[零〇一二兩三四五六七八九十百千萬]+";
@@ -256,6 +268,19 @@ export function factsConflict(one: string, other: string): boolean {
     const theirs = byUnit(b);
     return [...byUnit(a)].some(([unit, values]) => apart(values, theirs.get(unit) ?? new Set()));
 }
+
+/** text 有沒有寫齊 sources 裡的日期、星期、時刻、數量，也沒有多出 sources 沒寫過的 */
+export function sameFactSet(text: string, sources: readonly string[]): boolean {
+    const mine = factsOf(text, []), theirs = sources.map(source => factsOf(source, []));
+    const all = (key: "dates" | "months" | "weekdays" | "relative" | "times" | "partOfDay") => new Set(theirs.flatMap(facts => [...facts[key]]));
+    for (const key of ["dates", "months", "weekdays", "relative", "times", "partOfDay"] as const) if (missingFrom(all(key), mine[key]) || missingFrom(mine[key], all(key))) return false;
+    // 「一次」「一個」多半只是說法，不算數量
+    const amounts = (facts: Facts) => [...facts.numbers].filter(([value]) => value !== "1").map(([value]) => value);
+    const wrote = new Set(amounts(mine)), had = new Set(theirs.flatMap(amounts));
+    return !missingFrom(wrote, had) && !missingFrom(had, wrote);
+}
+/** a 寫了 b 沒寫過的日期、時刻、數量 */
+export const hasNewFacts = (a: string, b: string): boolean => newFacts(factsOf(a, []), factsOf(b, []));
 
 /** 句子裡會改變意思的記號：否定、取消、改期、假設、夢、討厭 */
 export const meaningMarks = (text: string): string[] => { const { body } = factsOf(text, []); return [NEG, "\uE002", "\uE003", "\uE007", "\uE009", HATE].filter(mark => body.includes(mark)); };

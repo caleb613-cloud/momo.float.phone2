@@ -7,7 +7,8 @@
 import type { CSSProperties } from "react";
 import { useVisibleInterval } from "@/lib/use-visible-timer";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, FileText, Puzzle, ScrollText, Settings2, Download } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, FileText, Puzzle, ScrollText, Settings2, Download } from "lucide-react";
+import { Alert } from "@/components/ui/feedback";
 import { PageShell } from "@/components/ui/page-shell";
 import { Toggle } from "@/components/ui/form";
 import type { ChatPluginSettingField, InstalledChatPlugin } from "@/lib/chat-plugin-types";
@@ -175,24 +176,18 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
 
                 {/* 安全模式 */}
                 {safeMode && (
-                    <div className="menu-group">
-                        <div className="menu-item" style={{ cursor: "default" }}>
-                            <div className="menu-icon" style={iconWrap("#f59e0b")}>
-                                <AlertTriangle size={17} strokeWidth={1.8} />
-                            </div>
-                            <div className="menu-label-group">
-                                <span className="menu-label">安全模式已開啟</span>
-                                <span className="menu-desc">所有外掛已跳過載入。先停用有問題的外掛，再退出安全模式。</span>
-                            </div>
-                        </div>
+                    <>
+                        <Alert variant="warning" title="安全模式已開啟">所有外掛已跳過載入。先停用有問題的外掛，再退出安全模式。</Alert>
+                        <div className="menu-group">
                         <button
                             className="menu-item"
                             onClick={() => { setChatPluginSafeMode(false); setSafeMode(false); setHint({ ok: true, text: "已退出安全模式，重新整理頁面後外掛恢復載入" }); }}
                         >
-                            <div className="menu-label-group"><span className="menu-label" style={{ color: "#f59e0b" }}>退出安全模式（重新整理後生效）</span></div>
+                            <div className="menu-label-group"><span className="menu-label" style={{ color: "var(--c-warning)" }}>退出安全模式（重新整理後生效）</span></div>
                             <div className="menu-right"><ChevronRight size={16} /></div>
                         </button>
                     </div>
+                    </>
                 )}
 
                 {/* 已安裝外掛 */}
@@ -332,7 +327,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                         </button>
                         {hint && (
                             <div style={{ padding: "10px 16px 14px" }}>
-                                <span className="menu-desc" style={{ color: hint.ok ? "var(--c-success)" : "var(--c-danger)" }}>{hint.text}</span>
+                                <Alert variant={hint.ok ? "success" : "danger"} role="status">{hint.text}</Alert>
                             </div>
                         )}
                         <input ref={fileInputRef} type="file" className="hidden" onChange={e => { void handleFileChosen(e.target.files?.[0]); }} />
@@ -361,7 +356,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     <>
                                         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 256, overflowY: "auto" }}>
                                             {[...errors].reverse().map((e, i) => (
-                                                <div key={i} style={{ fontSize: 11, lineHeight: 1.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: e.level === "error" ? "var(--c-danger)" : "var(--c-text)", opacity: e.level === "error" ? 1 : 0.65 }}>
+                                                <div key={i} style={{ fontSize: "var(--type-note)", lineHeight: 1.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: e.level === "error" ? "var(--c-danger)" : "var(--c-text)", opacity: e.level === "error" ? 1 : 0.65 }}>
                                                     <span style={{ opacity: 0.6 }}>{e.at.slice(5, 19).replace("T", " ")}</span>
                                                     {" "}[{e.pluginId}] {e.where}: {e.message}
                                                 </div>
@@ -399,7 +394,7 @@ export function ChatPluginManager({ onBack }: { onBack: () => void }) {
                                     readOnly
                                     spellCheck={false}
                                     aria-label="外掛開發文件全文"
-                                    style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11.5, lineHeight: 1.55 }}
+                                    style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "var(--type-note)", lineHeight: 1.55 }}
                                 />
                                 <button className="ui-btn ui-btn-primary" onClick={handleCopyDoc}>{docCopied ? "已複製 ✓" : "複製全文"}</button>
                             </div>

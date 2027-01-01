@@ -6,7 +6,8 @@ import type { Character } from "./character-types";
 import { buildCharLanguageLine } from "./char-language";
 import { buildRelationshipLine, describeMeetMode, getMeetMode, meetNoteTail } from "./real-world/relationship";
 import { loadRealWorldSettings, WORLD_VIEWS } from "./real-world/types";
-import { AI_SELF_TURN_LINES, CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
+import { SERIOUS_LINE } from "./private-hints";
+import { PRIVATE_CALL_LINES, PRIVATE_TURN_LINES, PRIVATE_TURN_LINES_AI_SELF } from "./private-talk";
 import { WORLD_SETTING_PRIORITY_LINE } from "./world-setting-priority";
 
 const WHO_MAX = 100;
@@ -24,6 +25,27 @@ const ONLY_WHEN = /(?:時候?|之後|以後|起來|場合|狀態下)(?:[，,會�
 /** 只有吵架、生氣時才那樣對使用者說話：排在平常的後面 */
 const ONLY_ANGRY = /(?:吵架|吵起來|爭執|冷戰|生氣|發火|動怒|氣頭上)[^，,。]{0,3}(?:時|才)/;
 
+/** 只管線下、敘事怎麼寫的：放在線上聊天旁邊會把口氣帶成小說 */
+const HOW_TO_NARRATE = /線下|第[一二三]人稱|敘事|旁白|小說/;
+/** 身分那一行也不帶線下、敘述怎麼寫的句子；寫小說、做配音的職業照留 */
+const OFFLINE_WRITING = /線下(?:模式|場景|互動|時|以|用|要|寫|敘|規則|[】：:])|第[一二三]人稱|敘[事述](?:時|方式|視角|人稱|用|以)|旁白(?:時|用|以|要|寫)/;
+const withoutOfflineWriting = (text: string): string => text.split("\n").filter(row => !/^\s*[【\[#*\s]*線下/.test(row))
+    .map(row => OFFLINE_WRITING.test(row) ? (row.match(/(?:「[^」]*」|[^。！？])+[。！？]*/g) ?? []).filter(line => !OFFLINE_WRITING.test(line)).join("") : row).join("\n");
+/** 專門講口氣的那一節的標題 */
+const STYLE_HEADING = /^[^，。！？：:]{0,12}(?:怎麼說話|說話(?:方式|風格|習慣|語氣|特點)|語言風格|口吻|語氣)[^，。！？]{0,6}[：:]?$/;
+/** 卡片用「你」叫角色自己：「你」就不是在講使用者 */
+const CARD_SAYS_YOU = /「你」是|^\s*你(?:就)?(?:是|叫)/m;
+const plainLine = (line: string) => line.replace(/^[\s\-*#•【\[]+|[】\]\s*]+$/g, "");
+
+/** 卡片有專門講怎麼說話的一節，就照那一節開頭的幾句 */
+function styleSection(text: string): string[] {
+    const rows = text.split("\n");
+    const at = rows.findIndex((row, i) => STYLE_HEADING.test(plainLine(row)) && plainLine(rows[i + 1] ?? "") !== "");
+    if (at < 0) return [];
+    const end = rows.findIndex((row, i) => i > at + 1 && (/^\s*(?:[_=—-]{4,}|#{1,6}\s|【|[一二三四五六七八九十]{1,3}、)/.test(row) || !row.trim()));
+    return rows.slice(at + 1, end < 0 ? undefined : end).flatMap(row => plainLine(row).match(/(?:「[^」\n]*」|[^\n。！？])+/g) ?? []).map(line => line.trim()).filter(Boolean);
+}
+
 function fillMacros(text: string, charName: string, userName: string): string {
     return text.replace(/\{\{\s*char\s*\}\}/gi, () => charName).replace(/\{\{\s*user\s*\}\}/gi, () => userName);
 }
@@ -38,7 +60,7 @@ function clip(text: string, max: number): string {
 }
 
 function whoLine(character: Character, userName: string): string {
-    const source = character.briefPersona?.trim() || character.persona?.trim() || "";
+    const source = withoutOfflineWriting(character.briefPersona?.trim() || character.persona?.trim() || "").trim();
     if (!source) return "";
     const firstPara = source.split(/\n\s*\n/)[0] ?? source;
     return clip(fillMacros(firstPara, character.name, userName), WHO_MAX);
@@ -50,13 +72,15 @@ function styleLine(character: Character, userName: string, who: string): string 
     // 引號裡的句號、問號不斷句：口頭禪要整句留著
     const sentences = ([character.personality ?? "", character.persona ?? ""].join("\n").match(/(?:「[^」\n]*」|[^\n。！？])+/g) ?? [])
         .map(line => fillMacros(line.replace(/^[\s\-*#•]+/, ""), character.name, userName).trim())
-        .filter(line => STYLE_WORDS.test(line) && !who.includes(line));
-    const toUser = sentences.filter(line => { const own = line.replace(HER_PEOPLE, "家人"); return TO_USER.test(own) || own.includes(userName); });
+        .filter(line => STYLE_WORDS.test(line) && !HOW_TO_NARRATE.test(line) && !who.includes(line));
+    const section = styleSection(character.persona ?? "").map(line => fillMacros(line, character.name, userName)).filter(line => !HOW_TO_NARRATE.test(line));
+    const saysYou = CARD_SAYS_YOU.test(character.persona ?? "");
+    const toUser = sentences.filter(line => { const own = (saysYou ? line.replace(/你/g, "") : line).replace(HER_PEOPLE, "家人"); return TO_USER.test(own) || own.includes(userName); });
     const usual = sentences.filter(line => !toUser.includes(line) && !TO_OTHERS.test(line) && !ONLY_WHEN.test(line));
     // 怎麼對使用者說話的排前面；整句放得下才放，不切半句
     const picked: string[] = [];
     const calm = toUser.filter(line => !ONLY_ANGRY.test(line));
-    for (const line of [...new Set([...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
+    for (const line of [...new Set(section.length ? section : [...calm.slice(0, 2), ...usual.slice(0, 2), ...toUser.slice(0, 2)])]) {
         if (!picked.length) picked.push(clip(line, STYLE_MAX));
         else if ([...picked, line].join("。").length <= STYLE_MAX) picked.push(line);
     }
@@ -103,7 +127,7 @@ export function countRecentApologies(history: Array<{ role: string; content?: st
  * alreadySaid：同一輪裡緊挨著的「現實世界」段。那裡已經寫了關係、世界觀、能不能見面時，這裡不再重複一次
  * （同樣的話隔幾則講兩遍只是佔位置；那段的寫法比這裡的標籤更完整）。
  */
-export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string; /** 語音、視訊通話 */ call?: boolean; /** 有指派表情包時才有（lib/sticker-rule.ts） */ stickers?: string }): string {
+export function buildPersonaAnchor(input: { character: Character; userName: string; aiSelf: boolean; aiSelfModel?: string; conflict?: boolean; alreadySaid?: string; /** 語音、視訊通話 */ call?: boolean; /** 她這一輪是認真的（lib/private-hints.ts） */ serious?: boolean; /** 有指派表情包時才有（lib/sticker-rule.ts） */ stickers?: string }): string {
     const { character, userName, aiSelf } = input;
     const said = input.alreadySaid ?? "";
     const lines: string[] = [];
@@ -128,7 +152,8 @@ export function buildPersonaAnchor(input: { character: Character; userName: stri
     lines.push(aiSelf
         ? "回到你自己，照你的人設回應。"
         : "回到你自己：句式、停頓和反應都是你的，就算遮住名字，熟悉你的人也認得出是你。不必每句都端著，閒聊可以隨口，沒話時應一聲就好。");
-    lines.push("這一輪照做：", ...(input.call ? CALL_TURN_LINES : aiSelf ? AI_SELF_TURN_LINES : CHAT_TURN_LINES));
+    lines.push("這一輪照做：", ...(input.call ? PRIVATE_CALL_LINES : aiSelf ? PRIVATE_TURN_LINES_AI_SELF : PRIVATE_TURN_LINES));
     if (input.stickers && !input.call) lines.push(input.stickers);
+    if (input.serious) lines.push(SERIOUS_LINE);
     return `【回話前的提醒】\n${lines.join("\n")}`;
 }

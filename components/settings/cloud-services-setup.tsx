@@ -448,7 +448,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
         <label className="flex items-center gap-3 rounded-[14px] bg-black/[0.03] px-3 py-2.5">
             <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
             <span className="menu-label flex-1">{label}</span>
-            {deployed && <span className="text-[11px] text-green-600">已部署</span>}
+            {deployed && <span className="text-[length:var(--type-note)] text-green-600">已部署</span>}
         </label>
     );
 
@@ -488,7 +488,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
                     <ExternalLink size={15} strokeWidth={1.8} />
                     開啟 Supabase 權杖頁
                 </button>
-                <p className="text-center text-[calc(11px*var(--app-text-scale,1))] leading-relaxed text-gray-400">
+                <p className="text-center text-[length:calc(var(--type-note)*var(--app-text-scale,1))] leading-relaxed text-gray-400">
                     生成 Access Token 後複製貼上；只用一次，不儲存<br />
                     sbp_fc… 細粒度 Token 需要授權目標組織及部署權限
                 </p>
@@ -507,7 +507,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
                 <button
                     type="button"
                     aria-label="確認並選擇 Supabase 組織與部署範圍"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white shadow-sm transition-all hover:bg-gray-800 active:scale-95 disabled:opacity-30 focus:outline-none"
+                    className="ui-btn ui-btn-primary ui-btn-icon shrink-0"
                     onClick={() => void openScopeDialog()}
                     disabled={Boolean(busy) || !token.trim()}
                 >
@@ -518,7 +518,7 @@ export function CloudServicesSetup({ onConfigChanged, onOpenPage }: { onConfigCh
             {/* 換裝置重連：雲端服務還活著，只是本機丟了連線標記——不需要重新部署 */}
             <button
                 type="button"
-                className="self-center text-[calc(12px*var(--app-text-scale,1))] text-gray-500 underline underline-offset-2 hover:text-gray-700 disabled:opacity-40"
+                className="text-link self-center"
                 onClick={openConnectDialog}
                 disabled={Boolean(busy)}
             >

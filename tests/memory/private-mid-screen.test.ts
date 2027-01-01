@@ -9,10 +9,12 @@ import * as goals from "../../lib/char-goals";
 import * as life from "../../lib/char-life";
 import * as invites from "../../lib/float-invites";
 import * as numbers from "../../lib/number-draft";
+import * as vectors from "../../lib/embedding-setup";
 import * as settings from "../../lib/settings-storage";
 import * as stickers from "../../lib/custom-sticker-storage";
 import { extractHiddenBlocks } from "../../lib/hidden-blocks";
 import { isToolFlowMessage } from "../../lib/tool-flow-message";
+import { BODY_NUMBERS_RULE } from "../../lib/plain-talk";
 import { localFn } from "./helpers/local-fn";
 import { localUi } from "./helpers/local-ui";
 import { mountFile } from "./helpers/mount-file";
@@ -124,7 +126,7 @@ test("請他取備註：工具呼叫不當對話、內心不當備註、空引�
         const { sid } = newChar(), out: Record<string, unknown> & { history?: unknown[] } = {};
         chat.pushChatMessage({ sessionId: sid, role: "assistant", content: "測試資料", ...extra } as never);
         await localFn("components/chat/chat-settings-panel.tsx", "requestCharacterRemark", {
-            ...settings, ...chat, isToolFlowMessage, extractHiddenBlocks, session: chat.loadChatSessions()[0], character: chars.loadCharacters()[0], refreshingCharacterRemark: false, userIdentity: { name: "小晴" }, plainTalkAndRested: () => "", toneAfter: (text: string) => text,
+            ...settings, ...chat, isToolFlowMessage, extractHiddenBlocks, session: chat.loadChatSessions()[0], character: chars.loadCharacters()[0], refreshingCharacterRemark: false, userIdentity: { name: "小晴" }, plainTalkAndRested: () => "", BODY_NUMBERS_RULE, toneAfter: (text: string) => text,
             setRefreshingCharacterRemark() {}, setCharacterRemarkForUser() {}, updateSession: (x: object) => Object.assign(out, x),
             sendLLMRequest: async (_: unknown, __: unknown, m: unknown[]) => { out.history = m.slice(1, -1); return answer; }, alert: (text: string) => { out.error = text; },
         })();
@@ -137,7 +139,7 @@ test("請他取備註：工具呼叫不當對話、內心不當備註、空引�
 });
 
 test("新手清單：他回過就一直算聊過；只有背後的工具不算", () => {
-    const talked = () => localFn("components/chat/onboarding-checklist.tsx", "readProgress", { ...chat, ...chars, ...settings, isToolFlowMessage })().chat;
+    const talked = () => localFn("components/chat/onboarding-checklist.tsx", "readProgress", { ...chat, ...chars, ...settings, ...vectors, isToolFlowMessage })().chat;
     const { sid } = newChar();
     chat.pushChatMessage({ sessionId: sid, role: "assistant", content: "測試", mediaType: "tool_call" } as never);
     assert.equal(talked(), false);

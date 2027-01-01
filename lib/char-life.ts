@@ -9,6 +9,7 @@ import { scheduleTimeZoneOf } from "./char-routine";
 import { loadChatMessages, loadChatSessions, type ChatMessage } from "./chat-storage";
 import { isAiSelfCharacter } from "./real-world/prompt";
 import { COMMON_WORDS, isPlainChar } from "./rested-topics";
+import { getScheduleNow } from "./schedule-now";
 
 /** 同時進行的最多幾件 */
 export const LIFE_ONGOING_MAX = 2;
@@ -183,8 +184,8 @@ const stepLine = (step: LifeStep) => `${step.date} ${step.text}（${LIFE_STATE_L
 
 export type LifePlace = "chat" | "group" | "diary" | "moments" | "checkphone";
 const PLACE_RULE: Record<LifePlace, string> = {
-  chat: "只當背景：聊到相關的事才帶到，禁止每次都提，禁止報告進度。標了「還沒跟對方說過」的，對方不知道，要提就從頭講起；標了「跟對方說過」的，禁止當成第一次講。",
-  group: "只有你自己知道，別的成員沒聽你說過就不會知道；聊到相關的事才帶到，禁止報告進度。",
+  chat: "聊得順時可以主動挑一件還沒跟對方說過的來講，一次一件，說發生了什麼、自己怎麼想，禁止報告進度，禁止每次都提。標了「還沒跟對方說過」的，對方不知道，要提就從頭講起；標了「跟對方說過」的，有新進展才再提，禁止當成第一次講。",
+  group: "只有你自己知道，別的成員沒聽你說過就不會知道；聊得順時可以主動挑一件來講，一次一件，說發生了什麼、自己怎麼想，講過的有新進展才再提，禁止報告進度。",
   diary: "日記只寫你自己的感受和別處沒寫的細節，不用每篇都寫。",
   moments: "要發就只挑其中一個片段，不用每篇都寫；沒跟對方說過的，禁止寫得像對方早就知道。",
   checkphone: "手機裡只留下做這件事會有的痕跡，每個 App 留不同的細節，不用每個 App 都有。",
@@ -204,6 +205,22 @@ export function buildLifePromptLine(characterId: string, place: LifePlace, now: 
   if (!lines.length) return "";
   return `【你這陣子自己的事】\n${lines.join("\n")}\n日期、做到哪、成功或失敗以這裡為準，禁止改寫；沒列出的進展就是還沒發生，禁止說成做過。${PLACE_RULE[place]}禁止照抄上面的句子。`;
 }
+
+/** 他一直重複時，可以改聊哪幾類：手上真的有資料才列，沒有就是空的。本體只有共同回憶 */
+export function otherTopics(characterId: string, input: { now: Date; messages?: readonly ChatMessage[]; remembers: boolean; userName: string; held?: (text: string) => boolean }): string[] {
+  const found: string[] = [];
+  if (!isAiSelfCharacter(characterId)) {
+    const { events, wall } = loadLife(characterId, input.now.getTime(), input.messages);
+    if (events.some(event => event.steps.some(step => !step.toldAt && happened(step, wall)) && !input.held?.(event.what))) found.push("這陣子自己的事");
+    const { previous, next, today } = getScheduleNow(characterId, input.now);
+    if (previous?.date === today && !input.held?.(previous.title)) found.push("今天做完的事");
+    if (next && !input.held?.(next.title)) found.push("接下來的行程");
+    if (loadCharGoals(characterId).goals.some(goal => !input.held?.(goal.text))) found.push("自己的目標");
+  }
+  if (input.remembers) found.push(`跟${input.userName}的共同回憶`);
+  return found;
+}
+export const otherTopicsLine = (topics: readonly string[], who = ""): string[] => topics.length ? [`${who}要說自己的就換一件：${topics.join("、")}，挑還沒說過的，一次一件。`] : [];
 
 /** 排日程時附上：現在做到哪、可以從哪些目標開始、每一步怎麼寫。batch：一起排好幾個人時不帶目標，避免寫進別人那裡。 */
 export function buildLifeScheduleLines(characterId: string, dates: readonly string[], options: { batch?: boolean; hideNames?: readonly string[]; hideIf?: (text: string) => boolean } = {}): string {
@@ -227,7 +244,7 @@ export function buildLifeScheduleLines(characterId: string, dates: readonly stri
 
 /** 每一步怎麼寫；單人和一起排共用。 */
 export const lifeStepRules = (prefix = ""): string[] => [
-  "每個人自己的事要跨好幾天慢慢發展，中間隔幾天很正常；一件事一週走一到三步，要排進日程裡，日程那一條照樣只寫他打算做什麼。",
+  "每個人自己的事要跨好幾天慢慢發展，中間隔幾天很正常；一件事一週走一到三步，要排進日程裡。",
   `走了一步，就在那一天最後一條日程後面另起一行寫：${prefix}進展：哪件事|日期|開始時間|狀態|那天做了什麼、結果怎樣。日期和開始時間必須跟日程裡做這件事的那一條一樣。`,
   "哪件事：進行中的寫「事1」「事2」；從目標開始的新事寫「目標1：事情的名稱」；其他新事寫「新：事情的名稱」，名稱 12 字內。狀態只能填「有進展」「失敗」「卡住」「完成」「放棄」。結果 30 字內，只寫在這一行，禁止寫進日程條目。",
   "可以失敗、卡住、放慢或放棄，照這件事的難度和他的個性決定；禁止每一步都順利，也禁止為了曲折硬湊。已經發生的步驟禁止改寫或重來一次，下一步要接得上。完成或放棄之後，這件事就結束。",
