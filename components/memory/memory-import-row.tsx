@@ -93,7 +93,7 @@ export function MemoryImportRow({
                     </span>
                 </div>
                 <div className="menu-right">
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12 mem-touch-btn" onClick={() => setOpen(true)}>
+                    <button className="ui-btn ui-btn-small ui-btn-outline mem-touch-btn" onClick={() => setOpen(true)}>
                         <PackageOpen size={12} className="mr-1" />
                         {running ? "處理中..." : "貼上"}
                     </button>
@@ -147,7 +147,7 @@ export function MemoryImportRow({
                                                 </div>
                                                 <div className="menu-right">
                                                     <button
-                                                        className="ui-btn ui-btn-soft-danger py-1 px-3 ts-12 mem-touch-btn"
+                                                        className="ui-btn ui-btn-small ui-btn-soft-danger mem-touch-btn"
                                                         disabled={running || batch.count === 0}
                                                         onClick={() => setRemoving(batch)}
                                                     >

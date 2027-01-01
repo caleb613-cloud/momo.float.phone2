@@ -72,8 +72,7 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky :is(.ui-input, .ui-textarea, textarea, select) { border: 1px solid var(--c-input-border); background-color: var(--c-input) !important; color: var(--sky-paper); font-family: var(--sky-sans); font-weight: var(--float-weight, 400); }
 .chat-info-root .chat-info-sky .menu-item :is(select, input).ui-input { min-height: 36px; border-radius: 999px; padding-inline: 14px; }
 .chat-info-root .chat-info-sky select option { background: #38425c; color: #fff; }
-.chat-info-root .chat-info-sky .menu-item .ui-btn { min-height: 38px; padding-inline: 16px; box-shadow: inset 0 0 0 .6px var(--sky-btn-edge, var(--sky-rim)); }
-.chat-info-root .chat-info-sky .menu-item .ui-btn.p-0 { padding: 0; }
+.chat-info-root .chat-info-sky .menu-item .ui-btn { box-shadow: inset 0 0 0 .6px var(--sky-btn-edge, var(--sky-rim)); }
 /* 一排選一個：選中有橘點和亮字，沒選的淡 */
 .chat-info-root .chat-info-sky .chat-sound-mode { border: .6px solid var(--sky-rim); background: rgb(255 255 255 / 7%); }
 .chat-info-root .chat-info-sky :is(.chat-sound-mode button, .screen-fx-tabs button) { color: var(--sky-muted); font-family: var(--sky-sans); font-weight: var(--float-weight, 400); opacity: .78; }
@@ -113,7 +112,6 @@ body:has(.phone-shell:is([data-custom-font], [data-font-weight="700"])) .chat-in
 .chat-info-root .chat-info-sky .screen-fx-tabs { border: .6px solid var(--sky-rim); background: rgb(255 255 255 / 7%); }
 
 .chat-info-root .chat-info-sky .modal-overlay .ui-btn { box-shadow: inset 0 0 0 .6px var(--sky-rim); }
-.chat-info-root .chat-info-sky .modal-footer .ui-btn { padding-inline: 8px; white-space: nowrap; }
 .chat-info-root .chat-info-sky .screen-fx-field > input { border: 0; background: none !important; font-weight: var(--float-weight, 400); }
 .chat-info-root .chat-info-sky .screen-fx-field { background: rgb(255 255 255 / 8%); }
 .chat-info-root .chat-info-sky .screen-fx-name { font-weight: var(--float-weight, 400); }
@@ -159,8 +157,7 @@ body:has(.phone-shell[data-ui-motion="off"]) .chat-info-sky .chat-info-sheet { a
 
 /* ── 專屬音效的設定 ── */
 .chat-info-root .chat-info-sky .chat-sound-editor { background: none; }
-.chat-info-root .chat-info-sky .chat-sound-editor .ui-btn { min-height: 34px; padding-inline: 12px; background: rgb(255 255 255 / 12%); color: var(--sky-paper); font-weight: var(--float-weight, 400); box-shadow: inset 0 0 0 .6px var(--sky-btn-edge, var(--sky-rim)); }
-.chat-info-root .chat-info-sky .chat-sound-editor .ui-btn.p-0 { padding: 0; }
+.chat-info-root .chat-info-sky .chat-sound-editor .ui-btn { background: rgb(255 255 255 / 12%); color: var(--sky-paper); font-weight: var(--float-weight, 400); box-shadow: inset 0 0 0 .6px var(--sky-btn-edge, var(--sky-rim)); }
 .chat-info-root .chat-info-sky .chat-sound-editor .ui-input { min-height: 34px; border-radius: 999px; padding-inline: 14px; }
 .chat-info-root .chat-info-sky :is(.chat-sound-source, .chat-sound-or) { color: var(--sky-muted); font-family: var(--sky-sans); opacity: 1; }
 .chat-info-root .chat-info-sky .chat-sound-subtoggles { border-top: 1px solid var(--sky-line); }

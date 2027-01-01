@@ -392,7 +392,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
                     <button
                         type="button"
-                        className="ui-btn ui-btn-outline w-full justify-center"
+                        className="ui-btn ui-btn-outline w-full"
                         disabled={!cloudSupabaseReady || Boolean(cloudAssistantBusy)}
                         onClick={() => void handleTestCloudAssistant()}
                     >
@@ -550,7 +550,7 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
                                 {qrStatusText[qrStatus] ?? "等待中…"}
                             </span>
                             {qrStatus === "expired" && (
-                                <button className="ui-btn flex items-center gap-1" onClick={startQrLogin}>
+                                <button className="ui-btn" onClick={startQrLogin}>
                                     <RefreshCw size={12} /> 重新整理 QR Code 
                                 </button>
                             )}

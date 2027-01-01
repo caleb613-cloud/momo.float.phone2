@@ -574,7 +574,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                                     <span className="menu-desc settings-tools-menu-desc">@{account.username}</span>
                                                 </span>
                                                 <span className="menu-right">
-                                                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" style={{ whiteSpace: "nowrap" }} onClick={handleCopyUsername}>複製</button>
+                                                    <button className="ui-btn ui-btn-small ui-btn-outline" style={{ whiteSpace: "nowrap" }} onClick={handleCopyUsername}>複製</button>
                                                 </span>
                                             </div>
                                             <button type="button" className="menu-item settings-tools-menu-item w-full text-left" onClick={() => { setAccountSheetOpen(false); setPwdModalOpen(true); }}>

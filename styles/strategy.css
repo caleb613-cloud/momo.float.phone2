@@ -260,7 +260,7 @@
 .strategy-app .modal-overlay { background: rgb(110 78 88 / 22%); -webkit-backdrop-filter: none; backdrop-filter: none; }
 [data-float-theme="dark"][data-float-dark="app"] .strategy-app .modal-overlay { background: rgb(31 25 23 / 52%); }
 .strategy-app .modal-dialog { font-family: var(--strategy-serif); border-radius: 20px; }
-.strategy-app .modal-dialog .ui-btn { min-height: 44px; border-radius: 22px; font-weight: var(--float-weight, 400); box-shadow: none; }
+.strategy-app .modal-dialog .ui-btn { border-radius: 22px; font-weight: var(--float-weight, 400); box-shadow: none; }
 .strategy-app .modal-dialog .ui-btn-ghost { color: var(--strategy-ink); }
 .strategy-app .modal-dialog .ui-btn-danger { border: 1px solid var(--strategy-blush); background: var(--strategy-press); color: var(--strategy-rose); }
 

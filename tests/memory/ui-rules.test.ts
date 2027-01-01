@@ -80,6 +80,18 @@ test("小按鈕按得到的範圍只寫一份，而且撐到 44", () => {
   assert.match(readFileSync("components/ui/row-menu.tsx", "utf8"), /className="ui-row-menu"/);
 });
 
+test("共用按鈕只有兩種高度、一種字級：頁面改大小要抓到，換顏色字體放行", () => {
+  const css = (text: string) => rules.scanText(text).按鈕大小.length;
+  assert.equal(css(".x .ui-btn { min-height: 38px; }"), 1);
+  assert.equal(css(".x .settings-pill { font-size: calc(var(--type-note) * var(--app-text-scale, 1)); }"), 1);
+  assert.equal(css(".x .ui-btn { min-height: var(--btn-small); border-radius: 99px; font: 400 calc(var(--text-button) * var(--app-text-scale, 1))/1.4 var(--y); }"), 0);
+  assert.equal(css(".x button:not(.ui-btn) { min-height: 38px; }"), 0);
+  const tsx = (name: string) => rules.resizedButtonClass(`<button className="${name}">`).length;
+  assert.equal(tsx("ui-btn ui-btn-outline py-1 px-3 ts-12"), 1);
+  assert.equal(tsx("ui-btn ui-btn-primary min-h-11"), 1);
+  assert.equal(tsx("ui-btn ui-btn-small ui-btn-outline w-full mt-2"), 0);
+});
+
 test("刪工具套件前說清楚會一起刪掉幾個子工具", () => {
   assert.match(readFileSync("components/settings/toolbox-settings.tsx", "utf8"), /裡面的 \$\{deletingChildren\} 個子工具會一起刪掉/);
 });
