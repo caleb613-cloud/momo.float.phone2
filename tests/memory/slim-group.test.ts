@@ -110,6 +110,6 @@ test("全群最多三條、重要的先；還有空位才算改聊什麼", () =>
 test("她說過不要提的一定送，不佔三條", async () => {
   const long = "先把外套掛起來，外面風大，晚餐要吃什麼我都可以，你倒是敢不敢試試看";
   const text = await sent([["不要再提圍巾了", ["周遠", "好，不提。"]], ...["嗯", "喔", "好", "是喔"].map(hers => [hers, ["周遠", long], ["周遠", long], ["林澄", long], ["林澄", long]] as Turn), ["嗯嗯"]]);
-  assert.match(text, /周遠：禁止再提「圍巾」/); assert.match(text, /寫了「禁止再提」的事/);
+  assert.match(text, /群裡所有成員都禁止再提「圍巾」/); assert.match(text, /寫了「禁止再提」的事/);
   const block = text.slice(text.indexOf("### 這一輪先改掉")).split("\n\n")[0].split("\n").slice(1); assert.ok(block.length > 0 && block.length <= 3, block.join("\n"));
 });

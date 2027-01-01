@@ -3,6 +3,7 @@
 // 全屏特效管理：底部全寬彈層，兩個 Tab——「表情雨」自定義觸發詞規則；
 // 「全屏特效」內建玩法（煙花/愛心/禮花/炸彈/骰子）。全域配置，所有會話共用。
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
@@ -96,9 +97,7 @@ export function ScreenEffectSettingsModal({ onClose }: { onClose: () => void }) 
                                         <button className="screen-fx-pill-btn" onClick={() => playPreview("emoji_rain", rule.emojis)}>
                                             預覽
                                         </button>
-                                        <button className="screen-fx-icon-btn" aria-label="刪除規則" onClick={() => setConfirming(rule.id)}>
-                                            <Trash2 size={17} />
-                                        </button>
+                                        <RowMenu title={rule.keyword || "這條規則"} items={[{ label: "刪除規則", icon: Trash2, run: () => setConfirming(rule.id) }]} />
                                         <Toggle checked={rule.enabled} onChange={c => patchRule(rule.id, { enabled: c })} />
                                     </div>
                                 </div>

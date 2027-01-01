@@ -23,8 +23,7 @@
 }
 .phone-shell .chat-app :is(.chat-list-page, .moments-art.moments-art) .page-header .page-title.page-title {
   position: relative;
-  top: -1.2px;
-  left: -1.4px;
+  left: -1.4px; /* 上下不另外移：跟返回、右邊圖示同一條中線 */
   -webkit-text-stroke: .22px currentColor;
   font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.35 var(--sky-serif);
   letter-spacing: 0;

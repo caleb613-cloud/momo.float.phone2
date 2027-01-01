@@ -1,5 +1,6 @@
 "use client";
 
+import { RowMenu } from "@/components/ui/row-menu";
 import { useState, useEffect, useRef, type ChangeEvent } from "react";
 import { Plus, Trash2, Wifi, WifiOff, AlertCircle, MessageSquare, Loader2, RefreshCw, Copy, Check } from "lucide-react";
 import {
@@ -344,10 +345,8 @@ export function LineSettings() {
                                     </span>
                                 </div>
                                 {statusIcon(bot.id)}
+                                <RowMenu title={char?.name ?? bot.nickname ?? "這個 Bot"} items={[{ label: "刪除 Bot", icon: Trash2, run: () => setConfirmDeleteId(bot.id) }]} />
                                 <Toggle checked={bot.enabled} onChange={v => handleToggle(bot.id, v)} />
-                                <button type="button" aria-label="刪除 Bot" onClick={() => setConfirmDeleteId(bot.id)} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit" }}>
-                                    <Trash2 size={16} />
-                                </button>
                             </div>
                         );
                     })}

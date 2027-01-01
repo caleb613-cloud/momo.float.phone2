@@ -405,7 +405,7 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
   .ui-btn:is(.ui-btn-primary, .ui-btn-action, .ui-btn-success) { border-color: var(--hg-pick-edge); background: var(--hg-pick); color: var(--c-text-title); }
   .ui-btn:is(.ui-btn-danger, .ui-btn-soft-danger) { border-color: color-mix(in srgb, var(--c-danger) 62%, transparent); background: transparent; color: var(--c-danger); }
   .ui-btn-ghost { border-color: transparent; color: var(--c-text); }
-  .ui-btn:active { scale: .97; transform: none; }
+  .ui-btn:active { transform: none; scale: .97; }
 }
 
 /* 懸浮球外觀那一列：選項比按鈕小一號，點按範圍仍是 44px */
@@ -837,8 +837,8 @@ html[data-float-theme="dark"][data-float-dark="app"] .phone-shell-wrap:has(.phon
     .modal-overlay[data-hg-leaving] :is(.modal-dialog, .modal-expand, .binding-picker-dialog) { transform: scale(.975); transition: transform .16s ease-out; animation: none; }
     /* 按下去 */
     :is(.settings-pill, .msfb-btn, .ui-icon-btn, .binding-app-card, .binding-choice-card, .data-module-chip, .generation-parameter-chip, .worldbook-scene-chip) { transition: scale .16s ease-out, background-color .2s, border-color .2s, color .2s, opacity .16s; }
-    :is(.settings-pill, .msfb-btn, .ui-icon-btn, .binding-app-card, .data-module-chip, .generation-parameter-chip, .worldbook-scene-chip):active:not(:disabled) { scale: .96; transform: none; }
-    :is(.binding-choice-card, .binding-sheet-option, .settings-main-menu .settings-row-link):active { scale: 1; transform: none; opacity: .62; }
+    :is(.settings-pill, .msfb-btn, .ui-icon-btn, .binding-app-card, .data-module-chip, .generation-parameter-chip, .worldbook-scene-chip):active:not(:disabled) { transform: none; scale: .96; }
+    :is(.binding-choice-card, .binding-sheet-option, .settings-main-menu .settings-row-link):active { transform: none; scale: 1; opacity: .62; }
   }
 }
 @keyframes hg-forward { from { opacity: 0; transform: translateX(16px); } }

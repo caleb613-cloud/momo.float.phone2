@@ -689,7 +689,7 @@ export function loadNativeTimeline(
 
         const likeNames = filteredLikes.map(resolveLikeName).filter(Boolean);
         if (likeNames.length > 0) {
-            lines.push(`♡ 點贊：${likeNames.join("，")}`);
+            lines.push(`♡ 按讚：${likeNames.join("，")}`);
             short.lines.push({ before: "", text: lines[lines.length - 1], after: "", keep: false });
         }
 

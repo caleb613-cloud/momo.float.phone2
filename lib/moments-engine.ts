@@ -1645,7 +1645,7 @@ function buildMomentUiSnapshot(
         const likeNames = likes.map((like) =>
             resolveMomentAuthorName(like.authorType, like.authorId, userName, chars, like.authorName)
         );
-        parts.push(`點贊：${likeNames.join("，")}`);
+        parts.push(`按讚：${likeNames.join("，")}`);
     }
 
     parts.push("");

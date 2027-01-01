@@ -144,7 +144,7 @@ import { buildGroupNowBlock, buildMemberDriveLine, loadGroupNowMembers } from ".
 import { buildCareLines, offlineNowLine } from "./chat-alive";
 import { CALL_TURN_LINES, CHAT_TURN_LINES } from "./writing-habits";
 import { todayLines } from "./date-anchors";
-import { bothSides, GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
+import { bothSides, GROUP_REST_SILENCE, isStateTalk, repeatedStateLines, repeatedStates, restedForAll, sameForAll, staleStateLines, staleStates, overusedTopics, peekRestedTopics, tiredWordLine, tiredWords, restedBlock, restedTopicLines, updateRestedTopics } from "./rested-topics";
 import { quietFor } from "./rested-text";
 import { coolingLines, coolingPlans, promisedPlans } from "./plan-cooldown";
 import { buildGroupContinuationPrompt, isGroupContinuation } from "./group-continue";
@@ -671,7 +671,7 @@ async function buildGroupChatPromptMessages(
         } catch { /* 此刻段失敗不影響回覆 */ }
     }
     // 日曆這個時段沒排、但「此刻」說誰在睡或在忙時，「當前日程：無」會和它打架：改成指過去
-    const seeNow = groupNowBlock.includes("：照作息在睡覺") || groupNowBlock.includes("：正在忙") || groupNowBlock.includes("：休息中（");
+    const seeNow = /：照(?:作息|日程)在睡覺/.test(groupNowBlock) || groupNowBlock.includes("：正在忙") || groupNowBlock.includes("：休息中（");
     const currentSchedule = activeMemberSchedules.length > 0
         ? activeMemberSchedules.map(item => `${item.name}：${item.schedule}`).join("\n") + (seeNow ? "\n（忙不忙、睡了沒看「此刻（群成員）」）" : "")
         : seeNow
@@ -799,10 +799,9 @@ async function buildGroupChatPromptMessages(
     if (!session.isSpectator && activeAppTags.includes("group_chat")) {
         try {
             const skip = [userName, ...members.flatMap(m => [m.character.name, m.character.persona ?? "", m.character.personality ?? ""])];
-            let anyRested = false;
+            // 她叫其中一個人別提的，全群都不提：別人順口拿來開玩笑一樣踩到
+            const rested = sameForAll(members.flatMap(({ character }) => options?.preview ? peekRestedTopics(character.id, history) : updateRestedTopics([character.id], history)));
             const lines = members.flatMap(({ character, coreMemories, longTermMemories }) => {
-                const rested = options?.preview ? peekRestedTopics(character.id, history) : updateRestedTopics([character.id], history);
-                anyRested ||= rested.length > 0;
                 const known = `${coreMemories ?? ""}\n${longTermMemories ?? ""}`;
                 const cooling = coolingPlans({
                     characterId: character.id,
@@ -818,23 +817,22 @@ async function buildGroupChatPromptMessages(
                 if (online) {
                     const who = character.name, add = (kind: GroupHint["kind"], lines: readonly string[]) => hints.push(...lines.filter(Boolean).map(text => ({ kind, text, who })));
                     const again = { states: states.filter(state => state.talk.test(said)), overused: overused.filter(word => said.includes(word)) };
-                    const always = restedTopicLines(rested, [], userName, who);
                     add("callEnd", callEndLines(history, userName, { now: now.getTime(), speaker: character.id, who, connection: false }));
-                    add("overused", restedTopicLines(rested, again.overused, userName, who).slice(always.length));
+                    add("overused", restedTopicLines(rested, again.overused, userName, who).slice(rested.length));
                     add("states", repeatedStateLines(again.states, userName, who));
                     add("cooling", coolingLines(cooling, userName, who));
                     add("tired", tiredWordLine(tired.filter(word => said.includes(word)), who));
                     if ((again.states.length || again.overused.length) && !needsAnswer(history)) others.push(() => suggest().map(text => ({ kind: "others", text, who })));
-                    return always;
+                    return [];
                 }
-                return [...restedTopicLines(rested, overused, userName, character.name), ...repeatedStateLines(states, userName, character.name), ...(isOfflineMode ? [] : callEndLines(history, userName, { now: now.getTime(), speaker: character.id, who: character.name, connection: false })),
+                return [...restedTopicLines(rested, overused, userName, character.name).slice(rested.length), ...repeatedStateLines(states, userName, character.name), ...(isOfflineMode ? [] : callEndLines(history, userName, { now: now.getTime(), speaker: character.id, who: character.name, connection: false })),
                     ...((states.length || overused.length) && !needsAnswer(history) ? suggest() : []), ...tiredWordLine(tired, character.name), ...coolingLines(cooling, userName, character.name)];
             });
             if (!isOfflineMode) {
                 const ended = callEndLines(history, userName, { now: now.getTime(), speaker: " " }), stale = staleStateLines(staleStates(history, now.getTime()), userName);
                 if (online) hints.push(...ended.map(text => ({ kind: "callEnd" as const, text })), ...stale.map(text => ({ kind: "stale" as const, text }))); else lines.push(...ended, ...stale);
             }
-            if (anyRested) lines.push(GROUP_REST_SILENCE);
+            if (rested.length) lines.unshift(...restedForAll(rested, userName, "群裡所有成員"), GROUP_REST_SILENCE);
             if (lines.length) llmMessages.push({ role: "system", content: `### 先不要提的事\n${lines.map(line => `- ${line}`).join("\n")}` });
         } catch { /* 讀不到不影響回覆 */ }
     } else {

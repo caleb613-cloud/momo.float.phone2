@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /* eslint-disable */
-// 介面自動檢查，兩條：
+// 介面自動檢查，四條：
 //   偏心  字有字距又置中時，最後一個字後面會多出一格，看起來偏左。多出來的一半超過 0.5px 就要補 text-indent（同寬）；
 //        會折行的補 padding-inline-start，每一行都算到。
 //   玻璃  系統介面（設定、聊天、角色、資源庫、外觀、現實世界）的毛玻璃只能用共用變數，不能自己寫 blur()。
+//   被吃掉  同一條規則裡 translate／scale／rotate 寫在 transform 前面，打包時會被整個刪掉（正式站才看得到：短線偏掉、按下去沒反應）。
+//          transform 放前面，或改用別的寫法。
+//   擠排  有開關的那一列：連開關最多三顆，多的收進「⋯」；刪除不跟開關擺在一起（2027-01-01 世界書分組那排）。
 //
 //   node scripts/qa/ui-rules.cjs            印出每條還剩幾處
 //   node scripts/qa/ui-rules.cjs --list     逐條列出（檔案:行 選擇器）
@@ -57,23 +60,43 @@ function offCenter({ body }, sizes) {
   const size = named ? sizes[named[1]] ?? 13 : px ? Number(px[1]) : 13;
   return Number(spacing[1]) * (spacing[2] === "em" ? size : 1) / 2 > MAX_OFF;
 }
+const swallowed = ({ body }) => {
+  const names = body.split(";").map(part => part.split(":")[0].trim()), last = names.lastIndexOf("transform");
+  return last >= 0 && ["translate", "scale", "rotate"].some(name => names.includes(name) && names.lastIndexOf(name) < last);
+};
 const ownGlass = ({ body }) => { const v = value(body, "backdrop-filter"); return Boolean(v) && !/^(?:none|var\(--[\w-]+(?:\s*,.*)?\))(?:\s*!important)?$/s.test(v); };
 
+/** 開關的同一層裡還有哪些按鈕。整列可按的那顆（flex-1）和文字按鈕不算 */
+function crowdedRows(text) {
+  const lines = text.split("\n"), indent = line => line.length - line.trimStart().length, out = [];
+  lines.forEach((line, i) => {
+    if (!/^\s*<(?:Toggle|HitToggle)\b/.test(line)) return;
+    const depth = indent(line), side = step => { const got = []; for (let j = i + step; lines[j] !== undefined && (!lines[j].trim() || indent(lines[j]) >= depth); j += step) got.push(lines[j]); return step < 0 ? got.reverse() : got; };
+    const near = [...side(-1), ...side(1)];
+    if (near.length > 60) return;
+    const buttons = near.join("\n").split(/<button\b/).slice(1).filter(button => !/\bflex-1\b/.test(button.split("</button>")[0]));
+    if (buttons.length > 2 || buttons.some(button => /<Trash2\b/.test(button.split("</button>")[0]))) out.push({ line: i + 1, selector: `開關旁邊 ${buttons.length} 顆` });
+  });
+  return out;
+}
+
 function scanText(text, file = "", sizes = typeSizes()) {
-  const found = { 偏心: [], 玻璃: [] };
+  const found = { 偏心: [], 玻璃: [], 被吃掉: [] };
   for (const rule of readRules(text)) {
     if (offCenter(rule, sizes)) found.偏心.push(rule);
+    if (swallowed(rule)) found.被吃掉.push(rule);
     if (GLASS_FILES.has(file) && ownGlass(rule)) found.玻璃.push(rule);
   }
   return found;
 }
-function files(dir) {
+function files(dir, end = ".css") {
   return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap(entry =>
-    entry.isDirectory() ? files(`${dir}/${entry.name}`) : entry.name.endsWith(".css") ? [`${dir}/${entry.name}`] : []);
+    entry.isDirectory() ? files(`${dir}/${entry.name}`, end) : entry.name.endsWith(end) ? [`${dir}/${entry.name}`] : []);
 }
 function scanAll() {
-  const out = { 偏心: {}, 玻璃: {} }, sizes = typeSizes();
-  for (const file of ["styles", "components", "app"].flatMap(files).sort())
+  const out = { 偏心: {}, 玻璃: {}, 被吃掉: {}, 擠排: {} }, sizes = typeSizes();
+  for (const file of files("components", ".tsx").sort()) { const hits = crowdedRows(fs.readFileSync(path.join(ROOT, file), "utf8")); if (hits.length) out.擠排[file] = hits; }
+  for (const file of ["styles", "components", "app"].flatMap(dir => files(dir)).sort())
     for (const [rule, hits] of Object.entries(scanText(fs.readFileSync(path.join(ROOT, file), "utf8"), file, sizes))) if (hits.length) out[rule][file] = hits;
   return out;
 }
@@ -87,7 +110,7 @@ function compare(now, allowed) {
   }
   return { more, less };
 }
-module.exports = { scanText, scanAll, compare, LIST_FILE };
+module.exports = { crowdedRows, scanText, scanAll, compare, LIST_FILE };
 
 if (require.main === module) {
   const mode = process.argv[2] ?? "", now = scanAll();

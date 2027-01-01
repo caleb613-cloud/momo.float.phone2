@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-type Rule = "偏心" | "玻璃";
+type Rule = "偏心" | "玻璃" | "被吃掉" | "擠排";
 type Found = Record<Rule, { line: number; selector: string }[]>;
 const rules = createRequire(import.meta.url)("../../scripts/qa/ui-rules.cjs") as {
-  scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
+  crowdedRows(text: string): unknown[]; scanText(text: string, file?: string): Found; scanAll(): Record<Rule, Record<string, unknown[]>>;
   compare(now: Record<string, Record<string, unknown[]>>, allowed: Record<string, Record<string, number>>): { more: string[]; less: string[] }; LIST_FILE: string;
 };
 const off = (css: string) => rules.scanText(css).偏心.length;
@@ -52,4 +52,19 @@ test("淺色玻璃：後面的天空多暗，都不會比以前那組暗，深�
   assert.ok(thin.a < panel.a && panel.a < thick.a, "薄、中、厚");
   assert.ok(thick.a < .88, "彈窗比以前少蓋一點白");
   assert.match(css, /@supports not \(\(backdrop-filter[^{]+\{\s*:root \{ --mist-panel: rgb\(214 226 246 \/ 88%\); --mist-sheet: rgb\(214 226 246 \/ 88%\); \}/);
+});
+
+test("有開關的那一列：連開關最多三顆，刪除不跟開關擺一起", () => {
+  const row = (...buttons: string[]) => rules.crowdedRows(["<div>", ...buttons.map(b => `  <button>${b}</button>`), "  <Toggle checked />", "</div>"].join("\n")).length;
+  assert.equal(row("<More />", "<Pick />"), 0);
+  assert.equal(row("<Plus />", "<Pick />", "<Sort />"), 1);
+  assert.equal(row("<Trash2 size={14} />"), 1);
+});
+
+test("translate／scale 寫在 transform 前面會被打包刪掉：抓到；放後面、只寫一種的放行", () => {
+  const gone = (css: string) => rules.scanText(css).被吃掉.length;
+  assert.equal(gone(".a::after { left: 50%; translate: -50%; transform: scaleX(0); }"), 1);
+  assert.equal(gone(".a:active { scale: .97; transform: none; }"), 1);
+  assert.equal(gone(".a:active { transform: none; scale: .97; }"), 0);
+  assert.equal(gone(".a { translate: 0 -50%; transition: transform .2s; }"), 0);
 });

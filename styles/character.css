@@ -157,7 +157,7 @@
 }
 .cs-home::before { content: ""; flex: 62 1 0; }
 .cs-world {
-  translate: 3.4px .8px;
+  translate: 0 .8px;
   -webkit-text-stroke: .08px currentColor;
   display: inline-flex;
   align-items: center;
@@ -261,7 +261,8 @@
   color: #fff;
   -webkit-text-stroke: .07px currentColor;
   font: 400 var(--cs-title)/1.35 var(--float-art-serif);
-    text-align: center;
+  text-align: center;
+  text-indent: var(--float-tracking, 0); /* 抵掉最後一個字後面的字距，才會真的置中 */
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;

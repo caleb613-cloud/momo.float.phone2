@@ -360,7 +360,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
                             <span className="ts-12 opacity-75">餘額管理 · 銀行卡與明細</span>
                             <span className="h-8 px-3 rounded-full bg-[var(--c-card)] border border-[var(--c-card-border)] ts-12 flex items-center gap-1 text-[var(--c-text-title)]">
                                 檢視
-                                <ChevronRight size={14} />
+                                <ChevronRight size={14} className="-mr-1" />
                             </span>
                         </div>
                     </button>
