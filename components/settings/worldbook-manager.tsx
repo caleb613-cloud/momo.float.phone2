@@ -3,7 +3,7 @@
 import { HeaderAction } from "@/components/ui/header-action";
 import type { CSSProperties } from "react";
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderInput, FolderPlus, Pencil, Check, RotateCcw, X, ChevronDown, ListChecks, ListOrdered } from "lucide-react";
+import { MoreHorizontal, Plus, BookOpen, Trash2, Upload, Download, AlertCircle, Maximize2, Replace, FolderInput, FolderPlus, Pencil, Check, RotateCcw, X, ChevronDown, ListChecks, ListOrdered } from "lucide-react";
 import {
     loadWorldBooks,
     saveWorldBooks,
@@ -874,6 +874,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         ...(booksIn(menuGroup.id).length < books.length ? [{ label: "加入已經有的世界書", icon: FolderInput, run: () => setAddSheet({ groupId: menuGroup.id, ids: new Set<string>() }) }] : []),
         ...(booksIn(menuGroup.id).length > 1 ? [{ label: "調整這組的順序", icon: ListOrdered, run: () => setSortSheet({ groupId: menuGroup.id }) }] : []),
         { label: "重新命名", icon: Pencil, run: () => setGroupSheet({ mode: "rename", id: menuGroup.id, name: menuGroup.name }) },
+        { label: "刪除這組", icon: Trash2, run: () => setConfirmDeleteGroup(menuGroup) },
     ] : [];
 
     const addTarget = addSheet ? groups.find(group => group.id === addSheet.groupId) : undefined;
@@ -952,21 +953,13 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                                     <span className="menu-desc ts-12 shrink-0">{group.enabled ? `${inGroup.length} 本` : "整組已關"}</span>
                                                 </button>
                                                 {selectMode ? selectGroupButton(inGroup) : <>
-                                                <button type="button" className="wb-group-tool" aria-label={`${group.name} 的選單`} onClick={() => setGroupMenuId(group.id)}><Plus size={18} strokeWidth={1.6} /></button>
+                                                <button type="button" className="wb-group-tool" aria-label={`${group.name} 的選單`} onClick={() => setGroupMenuId(group.id)}><MoreHorizontal size={18} strokeWidth={1.6} /></button>
                                                 {inGroup.length > 0 && <button type="button" className="wb-group-tool" data-pick="" aria-label={`多選 ${group.name}`} onClick={() => { setCollapsed(group.id, false); setSelectMode(true); }}><ListChecks size={17} strokeWidth={1.6} /></button>}
                                                 <HitToggle
                                                     checked={group.enabled}
                                                     label={`${group.name} 整組開關`}
                                                     onChange={(on) => persistGroups(groups.map(g => g.id === group.id ? { ...g, enabled: on } : g))}
                                                 />
-                                                <button
-                                                    type="button"
-                                                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-transparent border-none p-0 cursor-pointer text-[var(--c-text-sub)]"
-                                                    aria-label={`刪除分組 ${group.name}`}
-                                                    onClick={() => setConfirmDeleteGroup(group)}
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
                                                 </>}
                                             </div>
                                             {group.collapsed ? null : inGroup.length === 0
