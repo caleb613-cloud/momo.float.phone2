@@ -2,6 +2,7 @@
 // 隔離：合併的提示詞裡只放人設、世界設定、作息、最近的公開日程。
 // 私聊、記憶、目標與錢包、跟使用者的約定一律不放進去，所以不可能寫進別人的日程；
 // 已經約好的、手動新增的由程式保留，提示詞裡只寫「這段已有安排」。
+import { toneAfter } from "./tone-rule";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookEntry } from "./settings-types";
 import type { CalendarScheduleItem } from "./calendar-types";
 import type { Character } from "./character-types";
@@ -271,7 +272,7 @@ export function buildBatchMessages(plan: BatchPlan, weekStart: string): LLMMessa
     `某個人排到最後一天還有事情沒做完，另起一行寫「代號|未完：簡短描述」，每人最多 3 行；沒有就不寫。`,
     `全部的人都排完後，最後單獨一行寫「${SCHEDULE_DONE_MARK}」。`,
   ].join("\n");
-  return [{ role: "system", content: system }, { role: "user", content: user, _debugMeta: { marker: "calendar_trigger" } }];
+  return [{ role: "system", content: system }, { role: "user", content: toneAfter(user), _debugMeta: { marker: "calendar_trigger" } }];
 }
 
 /** 依代號拆成每個人自己的文字；沒有代號或代號不認得的行一律丟掉，不猜是誰的。 */

@@ -195,7 +195,7 @@
 | 103 | 請以「周遠」當下的表現與你們的關係，用小說的筆法寫他醒來之後。 | 夢境・action・wake |
 | 104 | 現實什麼都沒改變，不要讓夢裡的事延續到現實；結尾停在他自己的一個小動作上，不要總結、不要說教。 | 夢境・action・wake |
 | 105 | 角色名\|"台詞" = 對話，前面沒有角色名 = 旁白 | App・vn |
-| 106 | *絕對禁止煽情、發雞湯、強行昇華、硬講大道理*。 | App・moments/post |
+| 106 | *絕對禁止煽情、寫心靈雞湯、強行昇華、硬講大道理*。 | App・moments/post |
 | 107 | 不必每條都有意義、都得有人理，允許發一條很日常、甚至沒人回的流水帳。 | App・moments/post |
 | 108 | 你也可以在回覆中附帶給小滿發私訊，或是在群聊中發言，以下是具體規範： | App・moments/post、App・moments/comment、App・moments/npc、App・moments/reply、App・moments/npc_reply、App・moments |
 | 109 | 發訊息/私訊: | App・moments/post、App・moments/comment、App・moments/npc、App・moments/reply、App・moments/npc_reply、App・moments |
@@ -248,14 +248,14 @@
 | 156 | 標題和正文照周遠平常的口氣和習慣寫；本來就偏文藝的人才帶文氣，平實的人就寫得平實。 | App・checkphone/notes |
 | 157 | 禁止寫成散文段落或小說獨白 | App・checkphone/notes |
 | 158 | [正文] 按內容需要自由發揮，可以是清單、記錄、提醒、觀察、計畫或較長的自我整理；可以自然換行，但不要機械套用範例的斷句方式 | App・checkphone/notes |
-| 159 | *絕對禁止講大道理、爹味說教、強行昇華*，落於實際、輕鬆，別假大空。 | App・checkphone/douyin、App・checkphone/weibo、App・checkphone/xiaohongshu |
-| 160 | 留言區禁止一邊倒誇作者或誇周遠；路人多種性格並存（尖銳/溫和/挑事/看戲/敲碗後續/抬槓/離題），可有不同觀點甚至輕微爭執。 | App・checkphone/weibo、App・checkphone/xiaohongshu |
+| 159 | *絕對禁止講大道理、爹味說教、強行昇華*，落於實際、輕鬆，別空泛。 | App・checkphone/douyin、App・checkphone/weibo、App・checkphone/xiaohongshu |
+| 160 | 留言區禁止一邊倒誇作者或誇周遠；路人多種性格並存（尖銳/溫和/挑事/看戲/敲碗後續/硬槓/離題），可有不同觀點甚至輕微爭執。 | App・checkphone/weibo、App・checkphone/xiaohongshu |
 | 161 | *絕對禁止“引用原文+這句太真實了/說到我心坎裡了”這種格式*。 | App・checkphone/douyin、App・checkphone/weibo、App・checkphone/xiaohongshu |
 | 162 | 頁面資訊固定分成三區：Posts、Comments、About。 | App・checkphone/reddit |
 | 163 | 延續仍然合理的 subreddit 偏好、發文語氣和留言習慣 | App・checkphone/reddit |
 | 164 | 這是周遠自己的主頁痕跡頁，不是推薦流，也不是私訊頁。 | App・checkphone/x |
 | 165 | 保留一部分仍然合理的話題傾向，但要有自然更新，像同一個人在繼續發文和瀏覽 | App・checkphone/x |
-| 166 | *絕對禁止講大道理、說教、強行昇華*，落於實際、輕鬆，別假大空。 | App・checkphone/instagram |
+| 166 | *絕對禁止講大道理、說教、強行昇華*，落於實際、輕鬆，別空泛。 | App・checkphone/instagram |
 | 167 | 延續仍然合理的主頁氣質、發文風格和互動關係 | App・checkphone/instagram |
 | 168 | 生成 5 到 8 條貼文，使用 ##貼文1、##貼文2 這種編號標題。 | App・checkphone/instagram |
 | 169 | 每條貼文都必須包含：圖示、畫面描述、發帖時間、正文、點讚量、留言量、分享量、3 到 6 條留言。 | App・checkphone/instagram |
@@ -274,7 +274,7 @@
 | 182 | 訊息頁可用主題包括求連結、問參數、問地點、經驗諮詢、推坑心得、同縣市揪團、興趣群交流和簡短誇讚等。 | App・checkphone/xiaohongshu |
 | 183 | 【筆記、訊息數量要求】生成 4 到 6 條 #首頁筆記、4 到 6 條 #影片筆記、4 到 6 條 #我的筆記、4 到 6 條 #訊息。 | App・checkphone/xiaohongshu |
 | 184 | 【留言要求】每條筆記直接生成 3 到 6 條留言。 | App・checkphone/xiaohongshu |
-| 185 | 筆記和留言口語化、碎片化、去精緻，可用台灣常見的網路用語/表情/不完整句，語法標點不必嚴格；不煽情、不寫小作文。 | App・checkphone/xiaohongshu |
+| 185 | 筆記和留言口語化、碎片化、去精緻，可用台灣常見的網路用語/表情/不完整句，語法標點不必嚴格；不煽情、不寫長篇大論。 | App・checkphone/xiaohongshu |
 | 186 | 訊息 中的 direct 是陌生網友的私訊，不是現實聯絡人；group 是小紅書站內興趣群，不是現實社交群。 | App・checkphone/xiaohongshu |
 | 187 | 如果需要稱呼 周遠，只能用“原PO”“老師”“你好”“請問”等中性平台稱呼，不得寫熟人姓名。 | App・checkphone/xiaohongshu |
 | 188 | 訊息 中必須包含 2 到 3 條 [類型]group 的小紅書群聊，其餘為 [類型]direct 的私訊。 | App・checkphone/xiaohongshu |
@@ -325,7 +325,7 @@
 | 31 | 輕輕、微微、故意這類詞一輪最多用一次，句型和前幾段錯開，多寫這個場景才有的細節。 | `lib/strategy-book.ts` |
 | 32 | 開口前核對角色設定、誰先說了什麼和已經發生的事； | `lib/writing-habits.ts` |
 | 33 | 針對對方那句話自然 | `lib/xiaohongshu-storage.ts` |
-| 34 | 針對對方那句話自然往下聊（調侃、反問、附和、輕懟、跑題），*絕對禁止說教、爹味、強行昇華或客服式回應*。 | `lib/xiaohongshu-types.ts` |
+| 34 | 針對對方那句話自然往下聊（調侃、反問、附和、小小吐槽、離題），*絕對禁止說教、爹味、強行昇華或客服式回應*。 | `lib/xiaohongshu-types.ts` |
 
 ## 五、次數和字數（main 3e26018a → 合完，「禁止、不要、不得」）
 

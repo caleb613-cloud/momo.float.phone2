@@ -9,6 +9,7 @@ import { PLAIN_TALK_RULE, withBodyNumbers } from "./plain-talk";
 import { looksLikeJson, parseLlmJson } from "./llm-json";
 import { nextPaint } from "./next-paint";
 import { clipText } from "./clip-text";
+import { restedBlock } from "./rested-topics";
 import { assertCharacterHere, isCharacterGone } from "./gone";
 import { parseGroupChatResponse } from "./group-chat-engine";
 import { AGREED, answerOf, conflictWith, sharedLength, sharesMatter, withoutDates } from "./memory-stance";
@@ -18,7 +19,7 @@ import { loadCharacters } from "./character-storage";
 import type { Character } from "./character-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { previewMessagesForApi, sendLLMRequest, ChatEngineError } from "./chat-engine";
-import { assemblePromptPayload, worldBookRoll, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, worldBookMatcher, type LLMMessage } from "./llm-prompt-assembler";
 import { tidyHostSystem } from "./prompt-once-more";
 import { banSpeakingForUser, speakForUserBanFor } from "./not-for-user";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
@@ -292,14 +293,14 @@ function formatUserSnapshot(snapshot: InterviewUserSnapshot | null, guestListTex
   ].filter(Boolean).join("\n") || "（未提供共同受訪者資料）";
 }
 
-function snapshotWorldBooks(worldBooks: WorldBookConfig[], passes: (entry: WorldBookConfig["entries"][number]) => boolean = () => true): InterviewWorldBookSnapshot[] {
+function snapshotWorldBooks(worldBooks: WorldBookConfig[]): InterviewWorldBookSnapshot[] {
   // 跟嘉賓回答同一個場合：限定私聊、記憶整理用的條目不給主持人和編輯
   const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return filterActiveWorldBooks(worldBooks).map((book) => ({
     id: book.id,
     name: book.name,
     entries: (book.entries || [])
-      .filter((entry) => !entry.disable && entryInScenes(entry, scenes) && (!entry.constant || passes(entry)))
+      .filter((entry) => !entry.disable && entryInScenes(entry, scenes))
       .map((entry) => ({
         key: entry.key,
         comment: entry.comment,
@@ -459,15 +460,38 @@ function formatGuestCards(context: InterviewContext): string {
     .join("\n\n");
 }
 
-function formatGuestWorldBooks(context: InterviewContext): string {
+/** 主持人和編輯只需要跟這一期有關的：每位嘉賓最多幾條、共幾個字 */
+const BACKGROUND_ENTRIES = 15;
+const BACKGROUND_CONSTANTS = 8;
+const BACKGROUND_CHARS = 12000;
+/** 親密場面用的書和條目不給主持人看 */
+const INTIMATE = /NSFW|R-?18|18禁|親密|亲密|性愛|性爱|情色|床戲|床戏|體位|体位/i;
+
+function formatGuestWorldBooks(context: InterviewContext, scanText: string): string {
   if (context.guests.every((guest) => guest.worldBookSnapshot.length === 0)) return "（未提供補充資料）";
-  // 常駐條目照勾選的觸發機率；幾位嘉賓共用的書，同一條只抽一次
-  const passes = worldBookRoll();
+  // 常駐照勾選的觸發機率、關鍵字要主題或實錄真的提到才算，跟嘉賓回答同一套；幾位嘉賓共用的書，同一條只抽一次
+  const matches = worldBookMatcher();
+  const scenes = scenesForTags([INTERVIEW_MAGAZINE_APP_ID]);
   return context.guests
-    .map((guest) => [
-      `【${guest.character.name} 的補充資料】`,
-      formatWorldBooks(snapshotWorldBooks(guest.worldBooks, passes), cardText(guest.character.name, context.userName)),
-    ].join("\n"))
+    .map((guest) => {
+      const books = filterActiveWorldBooks(guest.worldBooks).filter((book) => !INTIMATE.test(book.name));
+      const open = books.flatMap((book) => (book.entries || []).filter((entry) => !entry.disable && entryInScenes(entry, scenes) && entry.content?.trim() && !INTIMATE.test(`${entry.comment} ${entry.key}`)));
+      const constants = open.filter((entry) => entry.constant && matches(entry, scanText)).slice(0, BACKGROUND_CONSTANTS);
+      const named = open.filter((entry) => !entry.constant && matches(entry, scanText));
+      const picked = new Set<WorldBookConfig["entries"][number]>();
+      let chars = 0;
+      for (const entry of [...constants, ...named]) {
+        if (picked.size >= BACKGROUND_ENTRIES) break;
+        if (chars + entry.content.length > BACKGROUND_CHARS) continue;
+        chars += entry.content.length;
+        picked.add(entry);
+      }
+      const snapshot = snapshotWorldBooks(books.map((book) => ({ ...book, entries: (book.entries || []).filter((entry) => picked.has(entry)) }))).filter((book) => book.entries.length > 0);
+      return [
+        `【${guest.character.name} 的補充資料】`,
+        formatWorldBooks(snapshot, cardText(guest.character.name, context.userName)),
+      ].join("\n");
+    })
     .join("\n\n");
 }
 
@@ -476,8 +500,9 @@ function buildHostBriefing(params: {
   theme: string;
   phase: string;
   transcript: InterviewMessage[];
+  wholeTalk?: boolean;
 }): string {
-  const { context, theme, phase, transcript } = params;
+  const { context, theme, phase, transcript, wholeTalk } = params;
   return [
     "<interview_briefing>",
     `本期主題：${theme}`,
@@ -490,7 +515,8 @@ function buildHostBriefing(params: {
     "</guest_reference>",
     "",
     "<guest_background>",
-    formatGuestWorldBooks(context),
+    // 追問看主題和最近幾句，成刊看整份實錄
+    formatGuestWorldBooks(context, [theme, ...(wholeTalk ? transcript : transcript.slice(-6)).map((message) => message.content)].join("\n")),
     "</guest_background>",
     "",
     "<user_profile>",
@@ -544,13 +570,18 @@ function expandMemoryPromptMacros(prompt: string, context: InterviewContext): st
 /** 好幾位嘉賓時照第一位的；策劃那一頁選的時候，選到的人會一起記 */
 const interviewStyle = (context: InterviewContext) => appStyleRule("interview", savedAppStyle("interview", context.primaryGuest.character.id));
 
-function buildHostSystemPrompt(context: InterviewContext, lines: string[]): string {
+/** 主持人和編輯是外人：只知道公開的事；先不要提的事也不從他們嘴裡出來 */
+const publicOnlyRule = (userName: string) => `你只知道嘉賓對外公開的身分和經歷，還有旁人平常看得到的樣子。參考材料裡的機密、私事、嘉賓瞞著別人的事、只有嘉賓和${userName}知道的事，禁止當成已經知道的事來問、拿來暗示或寫進刊物；嘉賓或${userName}在實錄裡自己說出來的才可以接。`;
+
+function buildHostSystemPrompt(context: InterviewContext, lines: string[], theme: string, transcript: InterviewMessage[]): string {
   const host = expandInterviewPromptMacros(loadInterviewHostPrompt(), context);
   return [
     host,
     "",
     ...tidyHostSystem(host, lines),
     speakForUserBanFor(lines, context.userName),
+    publicOnlyRule(context.userName),
+    ...[restedBlock(context.guests.map((guest) => ({ id: guest.character.id, name: guest.character.name })), context.userName, [theme, ...transcript.filter((message) => message.role === "user").map((message) => message.content)])].filter(Boolean),
     PLAIN_TALK_RULE,
     "所有文字都用台灣繁體中文，用詞照台灣習慣。",
     "輸出必須是 JSON，不要 markdown，不要解釋。",
@@ -570,7 +601,7 @@ export async function generateHostOpening(
       "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
       "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
       interviewStyle(context),
-    ]),
+    ], theme, []),
     [
       briefing,
       "",
@@ -621,7 +652,7 @@ export async function generateHostQuestion(params: {
       "當前任務：根據嘉賓材料和已有實錄自然追問。",
       "問題要推動對談，不要總結，不要代答。",
       interviewStyle(context),
-    ]),
+    ], params.theme, params.transcript),
     [
       briefing,
       "",
@@ -797,6 +828,7 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
     theme: params.theme,
     phase: "採訪結束，編輯部將實錄整理為雜誌專欄",
     transcript: params.transcript,
+    wholeTalk: true,
   });
   const memoryPrompt = expandMemoryPromptMacros(loadInterviewMemoryPrompt(), context);
   return {
@@ -804,7 +836,7 @@ function buildArticlePrompt(context: InterviewContext, params: { theme: string; 
       "當前任務：以主編視角將採訪實錄整理成中文雜誌專欄。",
       "你不新增使用者事實，不編造參考材料以外的背景。",
       titledProse(foldProseInline(withBodyNumbers(houseProse("interview", sharedBooks(context.guests.map((guest) => filterActiveWorldBooks(guest.worldBooks))), { scenes: ["other_apps"] })), Boolean(toneRule()))),
-    ]),
+    ], params.theme, params.transcript),
     user: [
       briefing,
       "",
@@ -850,7 +882,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "當前任務：為本期採訪開場，並向嘉賓提出第一問。",
           "你不扮演嘉賓，也不替使用者回答。你只負責做足功課、提出有現場感和人物縱深的問題。",
           interviewStyle(context),
-        ]),
+        ], params.theme, []),
       },
       {
         role: "user",
@@ -888,7 +920,7 @@ export async function previewInterviewMagazinePromptPayload(params: {
           "當前任務：根據嘉賓材料和已有實錄自然追問。",
           "問題要推動對談，不要總結，不要代答。",
           interviewStyle(context),
-        ]),
+        ], params.theme, transcript),
       },
       {
         role: "user",

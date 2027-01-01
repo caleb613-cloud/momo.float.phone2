@@ -1511,7 +1511,7 @@ export function prepareShortTermContext(
     const lateIds = lateMessageIds(characterId);
     // 線下、日記、朋友圈附帶的線上私聊：最近 20 則，更早的整理進記憶了才不帶。她選「自訂最近幾則」的照她的
     const mark = memConfig.skipSummarizedRaw === false ? null : summarizedMark([characterId]);
-    const attachesChat = mark !== null && ((appId === "chat" && options?.includeDirectChatEntries === true && !options.readingRoom) || appId === "diary" || appId === "moments");
+    const attachesChat = mark !== null && ((appId === "chat" && options?.includeDirectChatEntries === true && !options.readingRoom) || appId === "diary" || appId === "moments" || appId === "calendar");
     const isAttachedChat = (e: NativeTimelineEntry) => e.sourceApp === "chat" && e.sourceDetail === "direct" && !e.id.startsWith("listen_together_");
     const attached = attachesChat
         ? new Map(fitAttachedChat(timeline.filter(isAttachedChat), e => !lateIds.has(e.id) && compareTime(e.timestamp, mark!) <= 0, memConfig.summarizedRawTail ?? DEFAULT_SUMMARIZED_RAW_TAIL).map(e => [e.id, e]))
