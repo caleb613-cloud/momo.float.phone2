@@ -148,3 +148,9 @@ test("有別人在的場合：常駐記憶拿掉私下親密的那句，過敏�
   for (const [file, times] of [["lib/group-chat-engine.ts", 1], ["lib/interview-magazine-engine.ts", 2]] as const) assert.equal(readFileSync(file, "utf8").split(".then(forSharedScene)").length - 1, times, file);
   assert.equal(loadCharacters().length, 2);
 });
+
+test("記憶寫法：言情套話和居高臨下的說法禁止，真的失火照實記", async () => {
+  const { MEMORY_WRITING_RULES } = await import("../../lib/plain-talk");
+  for (const word of ["點火", "惹火", "撩起火", "玩火", "滅火", "膽子大了", "膽子肥了", "膽子不小", "膽子見長", "還敢……", "看你還有沒有那個膽子"]) assert.match(MEMORY_WRITING_RULES, new RegExp(`禁止寫[^\\n]*「${word}」`), word);
+  assert.match(MEMORY_WRITING_RULES, /真的失火、滅火照實記/);
+});
