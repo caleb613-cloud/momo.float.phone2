@@ -24,7 +24,6 @@ export async function entries(): Promise<Entry[]> {
   const grp = (id: string, tag: string) => () => group.previewGroupPromptRequestSnapshot(room(id), (tag === "offline" ? [{ ...chat.loadChatMessages(id).at(-1)! }] : chat.loadChatMessages(id)) as Any, { appTags: ["group_chat", tag, ...(id === GID ? [] : ["spectator"])], paceMarks: true } as Any);
   for (const [who, id] of [["群聊", GID], ["圍觀群", `${GID}_s`]]) for (const [name, tag] of [["打字", "text"], ["語音通話", "voice"], ["視訊", "video"], ["線下", "offline"]]) add(who, name, grp(id, tag), view);
   add("群聊", "聊完自己接著聊", () => group.previewGroupPromptRequestSnapshot(room(GID), chat.loadChatMessages(GID), { appTags: ["group_chat", "text", "group_aftertalk"] } as Any), view);
-  add("群聊", "話題分箱", () => group.runGroupTopicBoxes(room(GID), USER, { manual: true }), tool);
   add("群聊", "臨時群員建議", async () => (await import("../../lib/group-extras")).suggestGroupExtras(room(GID), 3), tool);
 
   const mom = await import("../../lib/moments-engine");
@@ -47,7 +46,7 @@ export async function entries(): Promise<Entry[]> {
   add("夢境", "偷看（內心）", () => dream.generateDream(A, "inner")); add("夢境", "偷看（動作）", () => dream.generateDream(A, "action"));
   for (const style of ["inner", "action", "hazy"]) for (const [name, action] of [["開場", { kind: "start" }], ["接著寫", { kind: "user", text: "我走過去" }], ["醒來", { kind: "wake" }]] as const) add("夢境", `入夢${style === "inner" ? "內心" : style === "action" ? "動作" : "朦朧"}・${name}`, () => {
     const story = { ...dreams.newDreamStory(A, "", style as Any, false), id: `dream_${style}_${name}`, turns: name === "開場" ? [] : [{ role: "char", text: "他推開門，海水停在門檻外面。", at: 1 }] };
-    return dreams.generateDreamStoryTurn(story as Any, action as Any);
+    dreams.saveDreamStory(story as Any); return dreams.generateDreamStoryTurn(story as Any, action as Any);
   });
 
   const story = await import("../../lib/story-engine");
@@ -127,7 +126,7 @@ export async function entries(): Promise<Entry[]> {
   add("陪伴短句", "陪專注", async () => (await import("../../lib/focus")).sayFocusEnd({ characterId: A, minutes: 25, calls: 0 } as Any)); add("陪伴短句", "背單字", async () => (await import("../../lib/vocab")).sayVocabCheer(A, 10, 2));
   add("陪伴短句", "記帳回顧", async () => { const l = await import("../../lib/ledger"); return l.getLedgerRecap("2026-01", A, l.summarizeMonth([], "2026-01"), 1000, true); });
   add("他的生活", "此刻", async () => (await import("../../lib/now-moment")).getNowMoment(A, true)); add("他的生活", "目標", async () => (await import("../../lib/char-goals")).suggestCharGoals(A));
-  add("他的生活", "錢包結算", async () => { const w = await import("../../lib/char-wallet"); w.setCharWalletEnabled(A, true); w.setCharWalletBalance(A, 8000); return w.settleCharWalletSchedule(A, new Date(NOW)); }, tool);
+  add("他的生活", "錢包結算", async () => { const w = await import("../../lib/char-wallet"); w.setCharWalletEnabled(A, true); w.setCharWalletBalance(A, 8000); return w.settleCharWalletSchedule(A, new Date(NOW + 20 * 3_600_000)); }, tool);
   add("他的生活", "看你手機", async () => { const { kvSet } = await import("../../lib/kv-db"), peek = await import("../../lib/peek-phone"); kvSet("float_threads_auth_v1", JSON.stringify({ token: "stub", username: "t", savedAt: NOW })); kvSet("float_threads_posts_v1", JSON.stringify([{ id: "p1", text: "下班要搭船" }])); peek.setPeekPrefs(A, { enabled: true, sources: ["threads"] } as Any); return peek.generatePeek(A); });
   add("他的生活", "主動邀約", async () => { const f = await import("../../lib/float-invites"), { kvRemove } = await import("../../lib/kv-db"); kvRemove("float_invite_state_v1"); f.setInviteInterval(A, 1); f.setInviteInterval(B, 0); f.setInviteInterval(C, 0); const noon = new Date(NOW); noon.setHours(12, 0, 0, 0); Math.random = () => 0; await f.maybeSendFloatInvite(noon); });
   add("角色", "簡短人設", async () => (await import("../../lib/brief-persona")).generateBriefPersonaText(him()), tool); add("角色", "生成配角", async () => (await import("../../lib/npc-generator")).generateSupportingCharacters(A, "", 1), tool);
@@ -138,12 +137,19 @@ export async function entries(): Promise<Entry[]> {
   add("記憶", "核心記憶", async () => (await import("../../lib/core-memory-builder")).runCoreMemoryPipeline(A, NAME, { force: true }), tool);
   add("記憶", "記在心上", async () => { const batchM = (await loadMemoryEntries(A)).filter(m => m.type === "long_term").slice(0, 5); return (await import("../../lib/memory-cognition")).rewriteCognition(A, NAME, batchM.map(m => m.content).join("\n"), "", undefined, undefined, { batch: batchM, all: batchM }); }, tool);
   add("記憶", "回頭看看", async () => (await import("../../lib/memory-digest")).runDigest(A, NAME, { force: true }), tool);
-  add("記憶", "重新評分", async () => (await import("../../lib/memory-rescore-runner")).rescoreOldMemories(A, NAME), tool);
+  add("記憶", "重新評分", async () => { await (await import("../../lib/memory-storage")).saveMemoryEntry({ id: "rs", characterId: A, sourceApp: "chat", type: "long_term", content: "一起整理花店的倉庫。", importance: 1, createdAt: iso(NOW), updatedAt: iso(NOW), metadata: { batchId: "b1" } } as Any); return (await import("../../lib/memory-rescore-runner")).rescoreOldMemories(A, NAME); }, tool);
   add("記憶", "匯入", async () => (await import("../../lib/memory-import-runner")).startMemoryImport(A, NAME, "2026/12/01 小滿：今天花店很忙\n2026/12/01 周遠：辛苦了"), tool);
   add("其他", "思考翻譯", async () => (await import("../../lib/reasoning-translate")).translateReasoningText("He wants to answer briefly."), tool);
-  add("其他", "助手", async () => (await import("../../lib/mascot-engine")).mascotChatWithTools({ page: "settings", pageLabel: "設定" } as Any, [{ id: "u", role: "user", content: "字太小了怎麼調", createdAt: NOW }] as Any, []), tool);
+  add("其他", "助手", async () => (await import("../../lib/mascot-engine")).mascotChatWithTools({ page: "settings", mode: "idle", label: "設定", fields: {} } as Any, [{ id: "u", role: "user", text: "字太小了怎麼調", createdAt: NOW }] as Any, []), tool);
   // 放最後：要他剛回過話才會判斷，會多一則私聊
   add("他的生活", "心情判斷", async () => { const m = await import("../../lib/mood-tracker"); m.setMoodTrackEnabled(A, true); chat.pushChatMessage({ sessionId: SID, role: "assistant", content: "那我去買。", createdAt: iso(NOW) } as Any); await m.assessMood(A, SID); }, tool);
+  // 要夠長的群才會整理，另開一個，放最後才不會混進別的入口
+  add("群聊", "話題分箱", () => {
+    const old = { ...room(GID), id: "g_topic", groupName: "買菜群" };
+    chat.saveChatSessions([...chat.loadChatSessions().filter(s => s.id !== old.id), old] as Any);
+    for (let i = 0; i < 80; i++) chat.upsertImportedChatMessage({ id: `gt${i}`, sessionId: old.id, role: i % 2 ? "assistant" : "user", ...(i % 2 ? { senderCharacterId: B, senderName: NAME_B } : {}), content: `第${i}句，週末去市場買蔥。`, status: "sent", createdAt: iso(NOW - (200 - i) * 60_000) } as Any);
+    return group.runGroupTopicBoxes(old as Any, USER, { manual: true });
+  }, tool);
   return out;
 }
 

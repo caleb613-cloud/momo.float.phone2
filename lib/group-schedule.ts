@@ -1,5 +1,5 @@
-// lib/group-schedule.ts — 短版日程，約好的事不管哪天都留。群聊每位成員：此刻、今天剩下的、明天的重點；日記、朋友圈、查手機這些 App：昨天和今天。
-// 私聊、線下、劇情照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
+// lib/group-schedule.ts — 短版日程，約好的事不管哪天都留。群聊每位成員：此刻、今天剩下的、明天的重點；日記、朋友圈、劇情、查手機這些 App：昨天和今天。
+// 私聊、線下照舊帶整週（calendar-storage 的 buildCalendarScheduleMarker）。只讀日程，不呼叫模型。
 import { asideLines, formatCalendarScheduleForPrompt, loadCalendarWeekPlan, planContextFor, zonedWallClock } from "./calendar-storage";
 import type { CalendarScheduleItem } from "./calendar-types";
 import { formatIsoDate, getWeekStartIso, getWeekdayLabel, sortScheduleItems, timeToMinutes } from "./calendar-utils";
@@ -24,7 +24,7 @@ function agreedPlans(characterId: string, context: UserPlanContext): (item: Cale
     || others.some(name => isTogetherItem(`${item.title} ${item.location} ${item.detail ?? ""}`, name));
 }
 
-/** 日記、朋友圈、查手機這些 App 用：只帶昨天和今天；這週之後的日子只留約好的。取消、改期、下週以後約好的照舊 */
+/** 日記、朋友圈、劇情、查手機這些 App 用：只帶昨天和今天；這週之後的日子只留約好的。取消、改期、下週以後約好的照舊 */
 export function buildRecentDaysSchedule(characterId: string, now: Date = new Date()): string {
   const wall = zonedWallClock(now, scheduleTimeZoneOf(characterId)), day = (offset: number) => new Date(wall.getFullYear(), wall.getMonth(), wall.getDate() + offset);
   const today = formatIsoDate(day(0)), yesterday = formatIsoDate(day(-1)), week = getWeekStartIso(day(0)), before = getWeekStartIso(day(-1));
@@ -38,7 +38,8 @@ export function buildRecentDaysSchedule(characterId: string, now: Date = new Dat
     return kept.length ? [`${line.slice(0, line.indexOf("：") + 1)}${kept.map(item => lineOf(item, context)).join("；")}`] : [];
   });
   const last = before === week ? [] : formatCalendarScheduleForPrompt("character", characterId, before).split("\n").filter(line => line.startsWith(`${yesterday} `));
-  return ["你昨天和今天的日程：", ...last, ...lines].join("\n");
+  const clock = `${String(wall.getHours()).padStart(2, "0")}:${String(wall.getMinutes()).padStart(2, "0")}`;
+  return [`你昨天和今天的日程（現在是 ${clock}，今天這之後的時段還沒到）：`, ...last, ...lines].join("\n");
 }
 
 export function buildGroupMemberSchedule(characterId: string, now: Date = new Date()): string {

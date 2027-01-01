@@ -27,6 +27,10 @@ const ONLY_ANGRY = /(?:吵架|吵起來|爭執|冷戰|生氣|發火|動怒|氣�
 
 /** 只管線下、敘事怎麼寫的：放在線上聊天旁邊會把口氣帶成小說 */
 const HOW_TO_NARRATE = /線下|第[一二三]人稱|敘事|旁白|小說/;
+/** 身分那一行也不帶線下、敘述怎麼寫的句子；寫小說、做配音的職業照留 */
+const OFFLINE_WRITING = /線下(?:模式|場景|互動|時|以|用|要|寫|敘|規則|[】：:])|第[一二三]人稱|敘[事述](?:時|方式|視角|人稱|用|以)|旁白(?:時|用|以|要|寫)/;
+const withoutOfflineWriting = (text: string): string => text.split("\n").filter(row => !/^\s*[【\[#*\s]*線下/.test(row))
+    .map(row => OFFLINE_WRITING.test(row) ? (row.match(/(?:「[^」]*」|[^。！？])+[。！？]*/g) ?? []).filter(line => !OFFLINE_WRITING.test(line)).join("") : row).join("\n");
 /** 專門講口氣的那一節的標題 */
 const STYLE_HEADING = /^[^，。！？：:]{0,12}(?:怎麼說話|說話(?:方式|風格|習慣|語氣|特點)|語言風格|口吻|語氣)[^，。！？]{0,6}[：:]?$/;
 /** 卡片用「你」叫角色自己：「你」就不是在講使用者 */
@@ -56,7 +60,7 @@ function clip(text: string, max: number): string {
 }
 
 function whoLine(character: Character, userName: string): string {
-    const source = character.briefPersona?.trim() || character.persona?.trim() || "";
+    const source = withoutOfflineWriting(character.briefPersona?.trim() || character.persona?.trim() || "").trim();
     if (!source) return "";
     const firstPara = source.split(/\n\s*\n/)[0] ?? source;
     return clip(fillMacros(firstPara, character.name, userName), WHO_MAX);
