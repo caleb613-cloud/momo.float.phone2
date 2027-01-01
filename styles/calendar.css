@@ -2521,6 +2521,9 @@ html:not([data-float-dark]:where([data-float-theme="dark"])) .calendar-app-shell
 .calendar-desk .calendar-coils i::after { width: 8px; height: 8px; }
 .calendar-desk .calendar-month-title strong { font: 400 calc(var(--type-large) * var(--app-text-scale, 1)) var(--float-heading); }
 .calendar-desk .calendar-month-title small { font: 400 var(--type-note) var(--float-heading); color: var(--cal-muted); }
+/* 換月箭頭跟月份那行同一條中線；選到的那天是正圓 */
+.calendar-desk .calendar-month-arrow { top: 16.5px; }
+.calendar-desk .calendar-month-face { width: 32px; }
 .calendar-desk .calendar-month-num { font: 400 calc(var(--type-body) * var(--app-text-scale, 1)) var(--float-body); }
 .calendar-desk .calendar-month-cell:is([data-today],[data-selected]) .calendar-month-face,
 .calendar-app-shell .calendar-strip-bubble { border-radius: 50%; background: color-mix(in srgb,var(--ui-sky) var(--cal-day-mix, 36%),var(--c-panel)); color: var(--c-text-title); box-shadow: none; }
