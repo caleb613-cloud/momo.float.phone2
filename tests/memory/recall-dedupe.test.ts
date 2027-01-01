@@ -24,17 +24,29 @@ test("同一條、內容一樣的只寫一次", () => {
     assert.equal(count(text, "小美喜歡豚骨拉麵"), 1);
 });
 
-test("盒和盒裡的記憶一起被想起：寫成一項，成員縮排接在盒底下、帶自己的日期", () => {
+test("盒的經過是讀過這兩條寫成的：只印經過，不再印「當時記下」", () => {
     const a = mem({ ageDays: 4, content: "小美被主管罵，哭了一晚。", category: "emotion" });
     const b = mem({ ageDays: 3, content: "隔天主管道歉了。", category: "emotion" });
     const box = mem({ ageDays: 3, content: "小美被主管罵到哭，隔天主管道歉。", meta: { origin: "box", title: "被罵那週", memberIds: [a.id, b.id], integratedCount: 1 } });
     const other = mem({ ageDays: 1, content: "喜歡綠茶", category: "preference" });
     const lines = fmt([box, a, other, b]).split("\n");
-    assert.equal(lines.length, 4);
+    assert.equal(lines.length, 2);
     assert.match(lines[0], /^- \[事件：被罵那週\] 3 天前（\d+\/\d+） 小美被主管罵到哭/);
-    assert.match(lines[1], /^ {2}- 當時記下：\[心情\] 4 天前（\d+\/\d+） 小美被主管罵，哭了一晚。$/);
-    assert.match(lines[2], /^ {2}- 當時記下：\[心情\] 3 天前（\d+\/\d+） 隔天主管道歉了。$/);
-    assert.match(lines[3], /^- \[喜好\] .*喜歡綠茶$/);
+    assert.match(lines[1], /^- \[喜好\] .*喜歡綠茶$/);
+});
+
+test("經過沒寫到的約定、過敏、不要提的，那條照留；寫到了才省；寫完經過才進盒或改過的也照留", () => {
+    const show = (content: string, story: string, extra: Record<string, unknown> = {}, meta: Record<string, unknown> = {}) => {
+        const a = mem({ ageDays: 4, content, ...extra });
+        const box = mem({ ageDays: 3, content: story, meta: { origin: "box", title: "聚餐", memberIds: [a.id], integratedCount: 1, ...meta } });
+        return fmt([box, a]);
+    };
+    const STORY = "小美和我去吃了火鍋，聊得很開心。";
+    for (const keep of ["吃火鍋時小美說她對花生過敏。", "吃火鍋時我們約好下週六去看海。", "吃火鍋時小美說不要再提她前公司。"]) assert.match(show(keep, STORY), /當時記下/, keep);
+    assert.match(show("下週六去看海。", STORY, { category: "promise" }), /當時記下/);
+    assert.doesNotMatch(show("吃火鍋時小美笑得很開心。", STORY), /當時記下/);
+    assert.doesNotMatch(show("我們約好下週六去看海。", `${STORY}後來我們約好下週六去看海，還訂了票。`, { category: "promise" }), /當時記下/);
+    assert.match(show("吃火鍋時小美笑得很開心。", STORY, {}, { integratedIds: [] }), /當時記下/);
 });
 
 test("盒的經過一字不差寫到的那條才省掉；排在盒前面的成員也收到盒底下；只用 boxId 標的成員也算", () => {
@@ -66,13 +78,12 @@ const all = (msgs: LLMMessage[]) => msgs.map(textOf).join("\n");
 
 function assertBoxOnce(text: string, where: string) {
     assert.equal(count(text, "[事件：被主管罵的那一週]"), 1, `${where}：事件盒一項`);
-    // 以前是盒一行、盒裡兩條各自一行（同一件事三行）；現在兩條接在盒底下
-    assert.equal(count(text, "小美工作上被主管罵，哭了一晚。"), 1, where);
-    assert.ok(text.includes("  - 當時記下：[心情]") && text.includes("小美工作上被主管罵，哭了一晚。"), `${where}：成員縮排在盒底下`);
+    // 經過已經寫到：盒裡兩條不再各印一次
+    assert.doesNotMatch(text, /當時記下：\[心情\] .*小美工作上被主管罵/, where);
     assert.ok(!/^- \[心情\] .*小美工作上被主管罵/m.test(text), `${where}：成員不再各自成一項`);
 }
 
-test("私聊：被主管罵那件事寫成一項，兩條原始記錄接在盒底下", async (t) => {
+test("私聊：被主管罵那件事寫成一項，盒裡的原始記錄不再重印", async (t) => {
     const now = Date.now();
     const msgs = (await buildChatPromptMessages(env.priv as never, herHistory(env.priv.id, now) as never, { appTags: ["chat", "text"] })).llmMessages;
     const text = all(msgs);

@@ -101,10 +101,11 @@ import {
 import { loadMemoryConfig, incrementEventCounter } from "./memory-storage";
 import { isShortTermSourceAllowed } from "./memory-types";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
+import { forSharedScene } from "./memory-private-scale";
 import { recallForPreview } from "./prompt-preview-recall";
 import { simpleLLMCall } from "./api-helpers";
 import { checkTopicSummary } from "./memory-spot-check";
-import { formatGroupTopics, isGroupTopicRunning, loadGroupTopics, pickTopicBoxes, runGroupTopicBatch, type TopicLine } from "./group-topic-boxes";
+import { formatGroupTopics, isGroupTopicRunning, loadGroupTopics, missedTopics, pickTopicBoxes, runGroupTopicBatch, type TopicLine } from "./group-topic-boxes";
 import { noteTalk, recordMemoryUsage } from "./memory-usage-log";
 import { shareTopicsToMembers } from "./group-topic-share-runner";
 import { formatFailureLine } from "./usage-log";
@@ -428,11 +429,13 @@ export async function runGroupTopicBoxes(session: ChatSession, userName?: string
         });
     // 新話題也收進每位成員自己的記憶（重複的不收）；記憶來源關掉群聊或關掉自動整理時不收；失敗不影響
     const memConfig = loadMemoryConfig();
-    if (result.boxes?.length && memConfig.autoSummarizeEnabled && isShortTermSourceAllowed(memConfig.shortTermAllowedSources, "group_chat")) {
+    // 上次正在整理記憶、沒收到的成員，這次補給他
+    const missed = missedTopics(session.id, session.participantIds || []).filter(box => !result.boxes?.some(item => item.id === box.id));
+    if ((result.boxes?.length || missed.length) && memConfig.autoSummarizeEnabled && isShortTermSourceAllowed(memConfig.shortTermAllowedSources, "group_chat")) {
         try {
             // 成員以現在的群為準（整理期間可能有人退群）；群已經不在就不發給任何人，不退回舊名單
             const current = loadChatSessions().find(item => item.id === session.id);
-            if (current) await shareTopicsToMembers({ id: session.id, name: current.groupName || session.groupName || "群聊" }, current.participantIds || [], result.boxes);
+            if (current) await shareTopicsToMembers({ id: session.id, name: current.groupName || session.groupName || "群聊" }, current.participantIds || [], result.boxes ?? [], missed);
         } catch (err) {
             console.warn("[GroupChat] Topic share skipped:", err);
         }
@@ -556,7 +559,7 @@ async function buildGroupChatPromptMessages(
         try {
             if (!options?.preview) noteTalk(session.id, charId, { history, speaker: charId });
             const [coreResults, results] = await Promise.all([
-                retrieveCoreMemoriesForPrompt(charId, memConfig),
+                retrieveCoreMemoriesForPrompt(charId, memConfig).then(forSharedScene),
                 (options?.preview ? recallForPreview : retrieveMemoriesForPrompt)(charId, wbActivationContext, memConfig, {
                     // 圍觀群沒有她的話：照群裡最近說的內容各自去查
                     ...(session.isSpectator && history.length > 0 && !history.some(message => message.role === "user")
@@ -1702,6 +1705,9 @@ export async function generateGroupOfflineChatCompletion(
             break;
         }
     }
+
+    // 線下也算一輪：以前只有線上會看要不要整理，整場在線下的聚餐就一直沒記進任何成員的記憶
+    if (parsed.content.trim()) scheduleGroupMemorySummarization(session.participantIds || [], loadCharacters(), history, 1);
 
     return {
         ...parsed,
