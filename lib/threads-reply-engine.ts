@@ -99,7 +99,7 @@ async function buildThreadsReplyRequest(
   const recentLines = recentPrivateChat(character.id, { char: name, user: userName }, 10, 160).map(line => line.text);
   // 每則照長度截斷時可能切在表情中間，半個字元拿掉
   const recent = recentLines.join("\n").replace(/\p{Surrogate}/gu, "");
-  const worldSetting = buildAppWorldSetting(character.id, "threads", [postText, recent, coreText, longTermText].filter(Boolean).join("\n"), { char: name, user: userName },
+  const worldSetting = buildAppWorldSetting(character.id, "threads", [postText, recent].filter(Boolean).join("\n"), { char: name, user: userName },
     // 條目設了「看最近幾則」：只看那幾則私聊和這篇貼文
     { recent: depth => [...recentLines.slice(-depth), postText].join("\n") });
   const storedNow = new Set(loadThreadsReplies().map(r => r.id));

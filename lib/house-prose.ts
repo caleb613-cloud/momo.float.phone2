@@ -469,6 +469,9 @@ export function houseProse(kind: HouseProseKind, books: readonly Book[] = [], { 
   return parts.length ? [HOUSE_PROSE_LEAD, ...parts].map(withoutToneLines).join("\n").replace(/\n(?:[ \t]*\n)+/g, "\n") : "";
 }
 
+/** 信和日記寫完就是寫完，沒有人在等著接話：「停下來等」那半句不帶，其他禁止照舊 */
+export const withoutWaiting = (text: string): string => text.replaceAll("，到了真的需要使用者回應的時刻，寫到那裡停下來等", "");
+
 /** 送出的順序：先講怎麼寫、人怎麼動，再列禁止。私人書寫、專訪、一起寫作品在最後 */
 const ORDER = ["文風", "貼著人寫", "角色帶著劇情走", "節奏", "像真的人", "合常理", "重要的時刻", "穿著", "台灣語感", "禁用套話", "禁用 AI 腔", "敘事與收尾", "比喻與重複"];
 /** 每一塊排第幾；不認得的標題（她自己加的）跟在它原本前面那一塊後面，前面沒有就留在最前面 */

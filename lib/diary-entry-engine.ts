@@ -1,5 +1,6 @@
 import { lengthLimitRule } from "./length-limits";
 import { loadCharacters } from "./character-storage";
+import { withoutWaiting } from "./house-prose";
 import { nextPaint } from "./next-paint";
 import { recordAppRecall } from "./memory-usage-log";
 import type { Character } from "./character-types";
@@ -39,8 +40,6 @@ type ResolvedDiaryEntryGeneration = {
   messages: LLMMessage[];
   userName: string;
 };
-
-const WAIT_FOR_REPLY = "，到了真的需要使用者回應的時刻，寫到那裡停下來等";
 
 /** 現在幾點、他正在做什麼：早上寫日記時，下午才要做的事不能寫成做完了 */
 function diaryNowBlock(characterId: string, now: Date): string {
@@ -132,7 +131,7 @@ async function resolveDiaryEntryGeneration(
   if (ownLength) messages.push({ role: "system", content: ownLength });
   banSpeakingForUser(messages, { char: character.name, user: userName });
   // 日記寫完就是寫完，沒有人在等著接話
-  for (const message of messages) if (message.role === "system" && typeof message.content === "string") message.content = message.content.replaceAll(WAIT_FOR_REPLY, "");
+  for (const message of messages) if (message.role === "system" && typeof message.content === "string") message.content = withoutWaiting(message.content);
   messages.push({ role: "user", content: "請寫一篇今天的日記。", _debugMeta: { marker: "diary_trigger" } });
   return { character, apiConfig, preset, regexes, messages, userName };
 }

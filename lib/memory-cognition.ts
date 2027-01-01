@@ -844,7 +844,7 @@ export async function rewriteCognition(
         .replace(/\{\{blocks\}\}/gi, () => `${describeBlocks(state)}\n${describeProfile(profile, manual)}`)
         .replace(/\{\{events\}\}/gi, () => numbered)
         + memoryPeopleSection(characterName, memoryUserName(characterId), "cognition")
-        + COGNITION_SOURCE_RULE
+        + COGNITION_SOURCE_RULE.replace(/\{\{char\}\}/g, () => characterName)
         + MEMORY_WRITING_RULES
         + coreRetractedSection(retracted.befores, "清單和側寫");
 

@@ -13,7 +13,7 @@ import { CHARACTER_GONE_MESSAGE, isCharacterGone } from "./gone";
 import { compareTime } from "./time-order";
 import { halfWidthDigits } from "./number-draft";
 import { withBodyNumbers } from "./plain-talk";
-import { houseProse, titledProse } from "./house-prose";
+import { houseProse, titledProse, withoutWaiting } from "./house-prose";
 import { notYetRule } from "./writing-habits";
 import { speakForUserBanFor } from "./not-for-user";
 import { APP_NO_INVENTED_HISTORY_RULE, appWorldBooks, buildAppWorldSetting, formatUserIdentityLines, loadAppMemories, recentPrivateChatLines } from "./app-character-context";
@@ -211,7 +211,8 @@ async function buildLetterBackground(
   const queryOf = ({ recent, about }: ReturnType<typeof read>, aboutFirst: boolean) => (aboutFirst ? [about, recent] : [recent, about]).join("\n");
   const { core, recalled } = await loadAppMemories(characterId, queryOf(read(), slowReply).slice(-600) || "信", asOf, recall);
   const now = read(), lines = [...now.recent.split("\n"), now.about].filter(line => line.trim());
-  const world = buildAppWorldSetting(characterId, "letters", [queryOf(now, slowReply), core, recalled].filter(Boolean).join("\n"), names, { recent: depth => lines.slice(-depth).join("\n") });
+  // 只看近況和信要寫的事；記憶裡的人名會把沒提到的人整份帶進來
+  const world = buildAppWorldSetting(characterId, "letters", queryOf(now, slowReply), names, { recent: depth => lines.slice(-depth).join("\n") });
   const idLines = formatUserIdentityLines(identity, names.user);
   return [
     world ? `世界設定（參考）：\n${world}` : "",
@@ -237,7 +238,7 @@ function recentOwnLetters(characterId: string, except?: string): string {
 export type WriteLetterResult = { ok: true; letter: FutureLetter } | { ok: false; error: string };
 
 /** 內建文風，加上「禁止替她決定或說話」（文風裡已經有就不加） */
-const proseWithBan = (prose: string, userName: string) => [prose, speakForUserBanFor([prose], userName)];
+const proseWithBan = (house: string, userName: string) => { const prose = withoutWaiting(house); return [prose, speakForUserBanFor([prose], userName)]; };
 
 /** 組「寫給未來的信」要送的內容：真的送出和提示詞檢視都用這一份。unfinished：寫到一半的那封，從斷掉的地方接下去 */
 async function buildFutureLetterRequest(characterId: string, userNote?: string, recall?: RecallMemories, unfinished?: FutureLetter) {
@@ -274,11 +275,7 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
     ...proseWithBan(titledProse(withBodyNumbers(houseProse("first", appWorldBooks(characterId, "letters"), { scenes: ["other_apps"] }))), userName),
     writingMomentRule(at, characterLetterZone(characterId), userName, unfinished?.deliverOn),
     `今天（${userName}那邊）是 ${today}。${unfinished ? "" : "請依信的內容自己挑一個寄達日，必須在今天起 3 天到 1 年之間，挑得有道理（例如一個之後的節點、或剛好想起這封信的時候）。"}`,
-    "輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
-    "第一行：寄達日：YYYY-MM-DD",
-    "第二行：標題：（一句短標題）",
-    "第三行起：信的正文。",
-    // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）：放最後，空一行自成一段
+    // 現實世界（世界觀、所在地、天氣；本體角色的身分說明也在裡面）：空一行自成一段
     appRealWorldSection({
       characterId,
       characterName: character.name,
@@ -287,11 +284,16 @@ async function buildFutureLetterRequest(characterId: string, userNote?: string, 
       modelName: resolveAiSelfModelName(characterId) || apiConfig.defaultModel,
       ...(unfinished ? { now: at.getTime() } : {}),
     }),
+    // 格式離動筆最近
+    "\n輸出格式嚴格如下，不要加任何其他說明或程式碼框：",
+    "第一行：寄達日：YYYY-MM-DD",
+    "第二行：標題：（一句短標題）",
+    "第三行起：信的正文。",
   );
 
   const userParts = [recent ? `最近的對話：\n${recent}` : "（最近沒有對話）"];
   const written = quietFor(characterId)(recentOwnLetters(characterId, unfinished?.id));
-  if (written) userParts.push(`你最近寫給${userName}的信（這封不要重複一樣的內容、開頭和標題）：\n${written}`);
+  if (written) userParts.push(`你最近寫給${userName}的信（這封禁止重複一樣的內容、開頭和標題）：\n${written}`);
   if (userNote?.trim()) userParts.push(`${userName}想跟你說的話：${userNote.trim()}`);
   userParts.push("請開始寫信。");
 
