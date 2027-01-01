@@ -206,7 +206,7 @@
 :is(.vns-enter, .vns-settings-action, .vns-asset-entry-btn, .vn-end-btn, .vn-history-msg-edit-btn, .vn-beat-add-btn, .vna-add-btn, .vna-naming-btn),
 :is(.vn-shell, .vna-skin, .vns-shell, .vnc-shell) .modal-footer .ui-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 44px; padding: 0 16px;
+  min-height: var(--btn-large); padding: 0 16px;
   border: 1px solid var(--vn-ui-input-border); border-radius: 12px;
   background: var(--vn-ui-accent-bg); box-shadow: none; color: var(--vn-ink);
   font: var(--float-weight, 400) calc(var(--text-button) * var(--app-text-scale, 1))/1.3 var(--vn-font);

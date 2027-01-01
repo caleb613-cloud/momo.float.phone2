@@ -4614,7 +4614,7 @@ button.quick-action-select-shell > span {
 }
 .media-modal-actions .ui-btn {
   flex: 1;
-  padding: 11px 0;
+  padding-inline: 0;
   font-size: calc(var(--text-button) * var(--app-text-scale, 1));
   font-weight: var(--float-weight, 400);
   border-radius: 10px;

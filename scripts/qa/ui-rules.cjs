@@ -83,11 +83,23 @@ function crowdedRows(text) {
   return out;
 }
 
+// 共用按鈕只有兩種高度（tokens.css 的 --btn-large、--btn-small）、一種字級（--text-button）。頁面可以換顏色、邊框、字體，不准改大小。通話畫面負責人驗收過，照它自己的
+function resizedButton({ selector, body }) {
+  const target = selector.replace(/:not\([^()]*\)/g, "");
+  if (!/\.(?:ui-btn|settings-pill)(?![\w-])/.test(target) || /::(?:before|after)/.test(target) || /^\[data-call-art\]/.test(target.trim())) return false;
+  const tall = ["min-height", "height"].map(name => value(body, name)).filter(Boolean), size = [value(body, "font-size"), value(body, "font")].filter(Boolean);
+  return tall.some(v => !/^(?:auto|var\(--btn-(?:large|small)\))$/.test(v)) || size.some(v => !/--text-button\)|^inherit$/.test(v));
+}
+function resizedButtonClass(text) {
+  return text.split("\n").flatMap((line, i) => [...line.matchAll(/(["'`])((?:(?!\1).)*\bui-btn\b(?:(?!\1).)*)\1/g)].filter(m => /(?:^|[\s!])(?:min-h-|h-\[?\d|p-[\d.]|py-|pt-|pb-|ts-\d|text-(?:xs|sm|base|lg)\b|text-\[(?:length|\d))/.test(m[2])).map(m => ({ line: i + 1, selector: m[2] })));
+}
+
 function scanText(text, file = "", sizes = typeSizes()) {
-  const found = { 偏心: [], 玻璃: [], 被吃掉: [] };
+  const found = { 偏心: [], 玻璃: [], 被吃掉: [], 按鈕大小: [] };
   for (const rule of readRules(text)) {
     if (offCenter(rule, sizes)) found.偏心.push(rule);
     if (swallowed(rule)) found.被吃掉.push(rule);
+    if (resizedButton(rule)) found.按鈕大小.push(rule);
     if (GLASS_FILES.has(file) && ownGlass(rule)) found.玻璃.push(rule);
   }
   return found;
@@ -97,8 +109,8 @@ function files(dir, end = ".css") {
     entry.isDirectory() ? files(`${dir}/${entry.name}`, end) : entry.name.endsWith(end) ? [`${dir}/${entry.name}`] : []);
 }
 function scanAll() {
-  const out = { 偏心: {}, 玻璃: {}, 被吃掉: {}, 擠排: {} }, sizes = typeSizes();
-  for (const file of files("components", ".tsx").sort()) { const hits = crowdedRows(fs.readFileSync(path.join(ROOT, file), "utf8")); if (hits.length) out.擠排[file] = hits; }
+  const out = { 偏心: {}, 玻璃: {}, 被吃掉: {}, 擠排: {}, 按鈕大小: {} }, sizes = typeSizes();
+  for (const file of files("components", ".tsx").sort()) { const text = fs.readFileSync(path.join(ROOT, file), "utf8"), hits = crowdedRows(text), resized = resizedButtonClass(text); if (hits.length) out.擠排[file] = hits; if (resized.length) out.按鈕大小[file] = resized; }
   for (const file of ["styles", "components", "app"].flatMap(dir => files(dir)).sort())
     for (const [rule, hits] of Object.entries(scanText(fs.readFileSync(path.join(ROOT, file), "utf8"), file, sizes))) if (hits.length) out[rule][file] = hits;
   return out;
@@ -113,7 +125,7 @@ function compare(now, allowed) {
   }
   return { more, less };
 }
-module.exports = { crowdedRows, scanText, scanAll, compare, LIST_FILE };
+module.exports = { crowdedRows, resizedButtonClass, scanText, scanAll, compare, LIST_FILE };
 
 if (require.main === module) {
   const mode = process.argv[2] ?? "", now = scanAll();
