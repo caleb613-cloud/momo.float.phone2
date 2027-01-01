@@ -524,7 +524,6 @@ html:not([data-float-theme="dark"]) .phone-shell[data-home-glass="sky"]:has(> .p
     color: var(--c-text-title);
     font-weight: var(--float-weight, 400);
   }
-  .settings-pill { min-height: 36px; font-size: calc(var(--text-button) * var(--app-text-scale, 1)); }
     .settings-pill.is-primary, .msfb-btn.msfb-done { border-color: var(--hg-pick-edge); background: var(--hg-pick); color: var(--c-text-title); }
   :is(.settings-pill.is-danger, .msfb-btn.msfb-danger, .mem-select-btn.is-danger) { border-color: color-mix(in srgb, var(--c-danger) 70%, transparent); color: var(--c-danger); }
   .settings-pill:focus-visible { outline-color: var(--c-text-title); }

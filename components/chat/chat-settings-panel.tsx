@@ -1385,7 +1385,7 @@ export function ChatSettingsPanel({
                         <div className="menu-right gap-2">
                             <button
                                 type="button"
-                                className="ui-btn ui-btn-ghost h-11 w-11 p-0"
+                                className="ui-btn ui-btn-icon ui-btn-ghost"
                                 onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit - 1)}
                                 disabled={visionImagePromptLimit <= 0}
                             >
@@ -1401,14 +1401,14 @@ export function ChatSettingsPanel({
                             />
                             <button
                                 type="button"
-                                className="ui-btn ui-btn-ghost h-11 w-11 p-0"
+                                className="ui-btn ui-btn-icon ui-btn-ghost"
                                 onClick={() => updateVisionImagePromptLimit(visionImagePromptLimit + 1)}
                                 disabled={visionImagePromptLimit >= MAX_VISION_IMAGE_PROMPT_LIMIT}
                             >
                                 +
                             </button>
                             {!visionLimitUsesGlobal && (
-                                <button type="button" className="ui-btn ui-btn-ghost h-8 px-2" onClick={() => {
+                                <button type="button" className="ui-btn ui-btn-small ui-btn-ghost" onClick={() => {
                                     const next = normalizeVisionImagePromptLimit(loadChatAppSettings().globalVisionImagePromptLimit);
                                     setVisionImagePromptLimit(next);
                                     setVisionLimitUsesGlobal(true);

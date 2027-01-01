@@ -418,7 +418,7 @@
   :is(.phone-shell, .chat-info-root) .chat-list-page { --sky-panel: linear-gradient(#a9b4d4, #6b6c90); }
   :where([data-float-theme="dark"][data-float-dark="app"]) :is(.phone-shell, .chat-info-root) .chat-list-page { --sky-panel: rgb(52 58 67 / 94%); }
 }
-:is(.phone-shell, .chat-info-root) .chat-list-page .ui-btn { min-height: 44px; border-radius: 999px; background: rgb(255 255 255 / 9%); color: var(--sky-paper); }
+:is(.phone-shell, .chat-info-root) .chat-list-page .ui-btn { border-radius: 999px; background: rgb(255 255 255 / 9%); color: var(--sky-paper); }
 :is(.phone-shell, .chat-info-root) .chat-list-page .ui-btn:is(.ui-btn-success, .ui-btn-primary) { background: rgb(255 255 255 / 20%); color: var(--sky-paper); box-shadow: inset 0 0 0 .6px var(--sky-rim); }
 
 /* 後面的內容柔開：標題列和懸浮分頁留清楚，天空和雲不變暗 */

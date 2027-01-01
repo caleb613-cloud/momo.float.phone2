@@ -322,7 +322,7 @@
 .importError small { color: var(--ink-soft); font-size: calc(var(--type-note) * var(--app-text-scale, 1)); letter-spacing: .16em; }
 .importError p { margin: 0; font-size: calc(var(--type-help) * var(--app-text-scale, 1)); line-height: 1.65; overflow-wrap: anywhere; }
 .importError pre { flex-shrink: 0; margin: 0; max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--float-weight, 400) calc(var(--type-note) * var(--app-text-scale, 1))/1.6 var(--face-small); color: var(--ink-soft); }
-.importError :global(.ui-btn) { flex-shrink: 0; min-height: 44px; }
+.importError :global(.ui-btn) { flex-shrink: 0; min-height: var(--btn-large); }
 .shelf .importClose { position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink-soft); }
 
 /* ── 書籍資料 ── */
@@ -331,7 +331,7 @@
 .infoCover { flex: none; align-self: flex-start; width: 92px; margin-bottom: 8px; --cover-font: 13px; }
 .info strong { font: var(--float-weight, 400) calc(var(--type-title) * var(--app-text-scale, 1))/1.45 var(--face); color: var(--ink); }
 .infoActions { display: flex; gap: 10px; padding: 14px 0 10px; }
-.infoActions :global(.ui-btn) { min-height: 44px; }
+.infoActions :global(.ui-btn) { min-height: var(--btn-large); }
 .infoActions :global(.ui-btn-primary) { flex: 1; }
 .shelf .infoActions :global(.ui-btn-danger) { background: none; box-shadow: none; color: var(--c-danger); }
 .recentBody div > span:nth-child(2), .progress, .count, .info > div:last-child > span, .importError p { font-family: var(--face-small); font-weight: var(--float-weight, 400); }
